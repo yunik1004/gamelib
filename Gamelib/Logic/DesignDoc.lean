@@ -75,11 +75,25 @@ structure Row (K : Type) where
 def requirement (key : K) (r : Requirement D) (e : Evidence r) (uses : List K := []) :
     Row K := {key, label := r.label, content := .requirement ⟨e.status⟩, uses}
 
-/-- Attach the input order and failed indices of an executable subsystem check. -/
+/-- Store the count and failed indices. A summary alone cannot identify changes
+to the predicate or the input data. Use `versionedCheck` for incremental checks. -/
 def checked (key : K) (rule : Check D) (reference : String) (cases : List D)
     (uses : List K := []) : Row K :=
   requirement key rule.toRequirement (.sampleWith reference cases
     (fun d => inferInstanceAs (Decidable (rule.test d = true)))) uses
+
+/-- Encode each part with a length so embedded separators cannot merge revisions. -/
+def revisionParts (parts : List String) : String :=
+  String.join (parts.map fun s => toString s.length ++ ":" ++ s)
+
+/-- Record the implementation revision and ordered case data separately from
+the outcome. Supply an injective encoding and change the revision when the
+predicate changes. Use an empty revision to request conservative rechecking. -/
+def versionedCheck (key : K) (rule : Check D) (reference implementation : String)
+    (encode : D → String) (cases : List D) (uses : List K := []) : Row K :=
+  { checked key rule reference cases uses with
+    revision := if implementation.isEmpty then "" else
+      revisionParts (implementation :: reference :: cases.map encode) }
 
 /-- Project a tagged quantity into the unit chosen by this column. -/
 def parameter {U : Type} (key : K) (label unit : String) (value : Quantity U Rat) : Row K :=

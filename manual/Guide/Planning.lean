@@ -2512,4 +2512,4 @@ def pass : OrbitContact :=
 end PlanningExamples.Orbit
 ```
 
-{name}`Gamelib.Motion.OrbitContact.clearThrough` checks the entire prefix of the frame. The upper endpoint returned by {name}`Gamelib.Motion.OrbitContact.first?` can lie after separation. For spheres with positive radii, use their sum as the contact distance. The second center stays fixed in the orbit frame.
+{name}`Gamelib.Motion.OrbitContact.clearThrough` checks the frame through the given time. A negative deadline gives an empty prefix. Deadlines past one cover only the unit frame. The upper endpoint returned by {name}`Gamelib.Motion.OrbitContact.first?` can lie after separation. For spheres with positive radii, use their sum as the contact distance. The second center stays fixed in the orbit frame.

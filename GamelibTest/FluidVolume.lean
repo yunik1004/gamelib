@@ -38,4 +38,11 @@ private def volume : Array Voxel :=
     total b == 3840*scale && closed s b && project? s b == some b &&
     b.any fun c => c.u != 0 && c.v != 0 && c.w != 0
 
+-- A tree correction used to turn one unit of flow into a four-face loop.
+private def pulse : Array Voxel := #[{},{},{u := 1},{}]
+#guard project? settings pulse == some #[{},{},{},{}]
+#guard (project? {settings with sweeps := 0} #[{},{},{u := 100},{}]).any
+  fun b => energy b ≤ 10000 && closed settings b
+#guard !valid settings #[{solid := true,dye := 1},{},{},{}] #[{solid := true},{dye := 1},{},{}]
+
 end GamelibTest.FluidVolume

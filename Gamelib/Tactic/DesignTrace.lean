@@ -53,6 +53,13 @@ def capture (env : Environment) (scopes roots : List Name) (budget : Nat := 1000
   if let some n := todo[result.size]? then throw (.budget n)
   return result.toList
 
+/-- Link a captured check to its implementation, dependency keys and ordered
+case encodings. Pass the check named by the source. Include helper sources
+in the same snapshot with `attach`. -/
+def Source.checkedRow {D : Type} (s : Source) (rule : Check D) (reference : String)
+    (encode : D → String) (cases : List D) : Row String :=
+  versionedCheck s.key rule reference s.revision encode cases s.uses
+
 /-- Merge evidence and inferred references by fully qualified name. Keep
 manually supplied edges, including dependencies on external assets. -/
 def attach (sources : List Source) (rows : List (Row String) := []) : List (Row String) :=
@@ -62,7 +69,7 @@ def attach (sources : List Source) (rows : List (Row String) := []) : List (Row 
     | none => r
     | some s =>
       { r with
-        revision := r.revision ++ "#" ++ s.revision
+        revision := if r.needsReview then "" else revisionParts [r.revision,s.revision]
         uses := r.uses ++ s.uses.filter (!r.uses.contains ·) }
   annotated ++ sources.filterMap fun s =>
     if keys.contains s.key then none else

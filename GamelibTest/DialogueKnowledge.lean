@@ -56,6 +56,7 @@ private def secret : Knowledge Unit Unit Bool Unit :=
   let d := wide n duplicate
   d.auditKnowledgeIndexed secret limit == d.auditKnowledge secret limit
 #guard story.auditKnowledgeIndexed memory 1 == .found [.choose false]
+#guard (wide 10000 false).auditKnowledgeIndexed secret 0 == .cutoff
 #guard (saga 5).auditKnowledgeIndexed secret 5 == .found (List.replicate 5 (.choose true))
 
 end GamelibTest.DialogueKnowledge

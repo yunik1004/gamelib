@@ -31,6 +31,7 @@ import Gamelib.Core.LinearLimit
 import Gamelib.Core.Slider
 import Gamelib.Core.Probability
 import Gamelib.Core.Quadratic
+import Gamelib.Core.Precision
 import Gamelib.Core.Radical
 import Gamelib.Core.Variation
 import Gamelib.Core.Resources
@@ -129,6 +130,7 @@ import Gamelib.Logic.Ranking
 import Gamelib.Logic.RankRewards
 import Gamelib.Logic.Specification
 import Gamelib.Logic.Unlock
+import Gamelib.Physics.Shuttle
 import Gamelib.Physics.BallisticLanding
 import Gamelib.Physics.OrbitContact
 import Gamelib.Physics.TensorDynamics
@@ -155,6 +157,7 @@ import Gamelib.Physics.Sweep
 import Gamelib.Physics.TickMotion
 import Gamelib.Physics.Trajectory
 import Gamelib.Presentation.FluidGrid
+import Gamelib.Presentation.AssetMetadata
 import Gamelib.Presentation.FluidVolume
 import Gamelib.Presentation.FreeIK
 import Gamelib.Presentation.GuidedIK
@@ -229,6 +232,7 @@ import Gamelib.Presentation.SpatialAudio
 import Gamelib.Presentation.Template
 import Gamelib.Presentation.SlotBatch
 import Gamelib.Presentation.Wrapping
+import Gamelib.Simulation.RoundTable
 import Gamelib.Simulation.MarketConvergence
 import Gamelib.Simulation.MarketDynamics
 import Gamelib.Simulation.Prediction.Snapshot
@@ -311,6 +315,7 @@ import Gamelib.Space.Traffic
 import Gamelib.Space.Transitions
 import Gamelib.Tactic
 import Gamelib.Time.UnitPlayback
+import Gamelib.Time.InputClock
 import Gamelib.Time.UnitClock
 import Gamelib.Time.Acquisition
 import Gamelib.Time.Allocation
@@ -370,6 +375,7 @@ import Gamelib.Time.VoiceStealing.GroupedLimits
 import Gamelib.Time.WindowPeak
 import Gamelib.Verification.Reachability.Resume
 import Gamelib.Verification.DialogueKnowledge
+import Gamelib.Verification.Outcome
 import Gamelib.Verification.DesignDiff
 import Gamelib.Verification.Allocation
 import Gamelib.Verification.Assignment

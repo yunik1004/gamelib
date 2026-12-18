@@ -26,9 +26,10 @@ def gap : Quadratic :=
   ⟨(c + 2*o.arm*o.target.x)*o.slope^2,
     -4*o.arm*o.target.y*o.slope,c - 2*o.arm*o.target.x⟩
 
-/-- Test the entire prefix, including tangencies between rational samples. -/
+/-- Test the frame through time t, including tangencies between samples.
+Negative times give an empty prefix. Times past one use the whole frame. -/
 def clearThrough (t : Rat) : Bool :=
-  (o.gap.contactWindow (t^(o.power+1)) 0).isNone
+  if t < 0 then true else (o.gap.contactWindow ((min t 1)^(o.power+1)) 0).isNone
 
 def refine (lo hi : Rat) : Nat → Rat × Rat
   | 0 => (lo,hi)

@@ -18,4 +18,16 @@ run_cmd shop.guardCases [("min",1),("bonus",6)]
 #guard_msgs in
 run_cmd shop.guardCases ([] : List (String × Nat))
 
+run_cmd do
+  unless (← shop.guardAffected ⟨[],[]⟩ [("skip",6)]) == 0 do throwError "unexpected rule"
+  unless (← shop.guardAffected ⟨[],[("stock",0)]⟩ [("large",6)]) == 1 do throwError "wrong count"
+/-- error: game check has no rules -/
+#guard_msgs in
+run_cmd do
+  discard <| (RuleSuite.mk ([] : List (String × Check Nat))).guardAffected ⟨[],[]⟩ [("case",0)]
+/-- error: case 'large' failed rule 'cap': at most five items -/
+#guard_msgs in
+run_cmd do
+  discard <| shop.guardAffected ⟨[],[("cap",0)]⟩ [("large",6)]
+
 end GamelibTest.VerifyRules

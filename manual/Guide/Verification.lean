@@ -1,4 +1,6 @@
 import VersoManual
+import Gamelib.Verification.Outcome
+import Gamelib.Verification.Reachability.Search
 import Gamelib.Physics.BallisticLanding
 import Gamelib.Space.Itinerary
 import Gamelib.Tactic.DesignTrace
@@ -2034,10 +2036,13 @@ run_cmd do
   let .ok delta := diff (attach old) (attach current) | throwError "Invalid links"
   let rules : Gamelib.RuleSuite String Nat :=
     ⟨[("TraceWorkshop.allowed",⟨"need eight coins",TraceWorkshop.allowed⟩)]⟩
-  (rules.affected delta).guardCases [("exact",8)]
+  let count ← rules.guardAffected delta [("exact",8)]
+  unless count == 1 do throwError "Expected one affected rule"
   unless delta.affected.contains ("TraceWorkshop.allowed",2) do
     throwError "Missing the dependent rule"
 ```
+
+{name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected` returns zero for a valid suite with no matching keys. An empty suite or empty case list still fails. Use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checkedRow` to track ordered inputs alongside the captured declaration.
 
 The example simulates an earlier fingerprint. To compare builds, save the source list with `Lean.toJson` and read it with `Lean.fromJson?`. Keep the toolchain and scopes fixed. A fingerprint can collide. Dependencies on files, runtime inputs and declarations outside the chosen scopes need explicit links. Use {name Gamelib.RuleSuite.affected}`RuleSuite.affected` for targeted checks and run the full suite before relying on the result.
 
@@ -2160,3 +2165,26 @@ end VerificationExamples.Lift
 ```
 
 {name Gamelib.Motion.Flight.first?}`Flight.first?` compares exact crossing times and keeps the first listed surface on a tie. Use {name Gamelib.Motion.LandingTime.bounds?}`LandingTime.bounds?` to display the result. A foot must descend relative to the world and the surface. Touching only the edge does not count. Split a reversing lift at each turn and express every segment’s position relative to launch time.
+
+# Distinguish a cutoff from an exclusion
+%%%
+tag := "verification-outcomes"
+%%%
+
+A switch starts off. The first query stops before it can reach the on state. The last query exhausts both states.
+
+Import `Gamelib.Verification.Outcome`, `Gamelib.Verification.Reachability.Search`.
+
+```lean
+namespace VerificationExamples.Switch
+open Gamelib Gamelib.Verification
+
+def toggle : Gamelib.System Bool Unit Unit := ⟨false,fun s _ => some ⟨!s,[]⟩⟩
+#guard Outcome.route (toggle.findRoute [()] 0 id) == .cutoff
+#guard Outcome.route (toggle.findRoute [()] 1 id) == .witness
+#guard Outcome.route (toggle.findRoute [()] 1 (fun _ => false)) == .excluded
+#guard !(Outcome.contact (.unresolved 0 1)).conclusive
+end VerificationExamples.Switch
+```
+
+Keep the original result for diagnostics. {name Gamelib.Verification.Outcome.conclusive}`Outcome.conclusive` says whether the search settled its question. A witness to a violation means that the design failed the check.

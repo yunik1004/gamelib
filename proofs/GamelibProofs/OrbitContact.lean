@@ -37,7 +37,7 @@ private theorem gap_pos (t : ℝ) :
 
 theorem clearThrough_real {b : ℚ} (pos : 0 ≤ b) (bound : b ≤ 1) :
     o.clearThrough b ↔ ∀ t : ℝ, 0 ≤ t → t ≤ b → t ∉ o.contact.times := by
-  rw [clearThrough,Option.isNone_iff_eq_none,Quadratic.contactWindow_none_real,Rat.cast_pow]
+  rw [clearThrough,ite_eq_right (not_lt.mpr pos),min_eq_left bound,Option.isNone_iff_eq_none,Quadratic.contactWindow_none_real,Rat.cast_pow]
   have hb : (b : ℝ) ≤ 1 := by exact_mod_cast bound
   have eq (t : ℝ) (l : 0 ≤ t) (u : t ≤ b) :
       t ∉ o.contact.times ↔ 0 < o.gap.valueReal (t^(o.power+1)) := by
@@ -52,6 +52,20 @@ theorem clearThrough_real {b : ℚ} (pos : 0 ≤ b) (bound : b ≤ 1) :
         ⟨by simpa using l,u⟩)
     rw [← e]
     exact (eq t ht.1 ht.2).mp (h t ht.1 ht.2)
+
+/-- The query includes exactly the times in the frame up to the deadline. -/
+theorem clearThrough_frame (b : ℚ) :
+    o.clearThrough b ↔ ∀ t ∈ o.contact.times, t > (b : ℝ) := by
+  by_cases neg : b < 0
+  · exact ⟨fun _ _ ht => (show (b : ℝ) < 0 by exact_mod_cast neg).trans_le ht.1.1,fun _ => by simp [clearThrough,neg]⟩
+  have pos := le_of_not_gt neg
+  have eq : o.clearThrough b = o.clearThrough (min b 1) := by
+    have h : 0 ≤ min b 1 := le_min pos zero_le_one
+    simp [clearThrough,neg,not_lt.mpr h]
+  rw [eq,clearThrough_real _ (le_min pos zero_le_one) (min_le_right _ _)]
+  simp only [Rat.cast_min,Rat.cast_one,le_min_iff]
+  exact ⟨fun h t ht => lt_of_not_ge fun u => h t ht.1.1 ⟨u,ht.1.2⟩ ht,
+    fun h t _ u ht => (h t ht).not_ge u.1⟩
 
 theorem first?_none (bits : ℕ) :
     o.first? bits = none ↔ o.contact.first? = none := by

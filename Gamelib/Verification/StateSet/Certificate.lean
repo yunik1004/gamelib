@@ -108,7 +108,7 @@ def depthIssuesBy (bound : Option Nat) (depth : Std.HashMap S Nat) : List (Depth
 theorem depthIssuesBy_nil_iff (bound : Option Nat) (depth : Std.HashMap S Nat) :
     game.depthIssuesBy actions bound depth = [] ↔ game.checkDepthsBy actions bound depth := by
   cases bound <;>
-    simp [depthIssuesBy,checkDepthsBy,excludesBy,List.flatMap_eq_nil_iff,List.filterMap_eq_nil_iff,
+    simp [depthIssuesBy,checkDepthsBy,excludesBy,Internal.excludesWith,List.flatMap_eq_nil_iff,List.filterMap_eq_nil_iff,
       edgeIssue_none,List.all_eq_true,Option.all] <;> grind
 
 theorem checkDepthsBy_sound {bound : Option Nat} {depth : Std.HashMap S Nat}

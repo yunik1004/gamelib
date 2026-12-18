@@ -1,4 +1,5 @@
 import Gamelib.Logic.RuleSuite
+import Gamelib.Tactic.DesignTrace
 import Gamelib.Tactic.Logic
 import Lean.Elab.Command
 import Lean.Elab.Tactic.Omega
@@ -32,5 +33,16 @@ def guardCases {K D A : Type} [ToString K] [ToString A] (suite : RuleSuite K D)
     for (k,r) in suite.rules do
       unless r.test d do
         throwError "case '{toString a}' failed rule '{toString k}': {r.message}"
+
+/-- Validate the original suite and cases even when the selection is empty.
+Return the number of selected rules. Zero means that no rule key matched. -/
+def guardAffected {K D A : Type} [DecidableEq K] [Hashable K] [ToString K] [ToString A]
+    (suite : RuleSuite K D) (delta : DesignDoc.Comparison K)
+    (cases : List (A × D)) : Elab.Command.CommandElabM Nat := do
+  let selected := suite.affected delta
+  if suite.rules.isEmpty || cases.isEmpty then suite.guardCases cases
+  if !selected.rules.isEmpty then
+    selected.guardCases cases
+  return selected.rules.length
 
 end Gamelib.RuleSuite

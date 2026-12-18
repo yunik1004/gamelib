@@ -1,3 +1,4 @@
+import Gamelib.Physics.TensorDynamics
 import Gamelib.Physics.BodyDynamics
 import Gamelib.Presentation.BlendMachine
 import Gamelib.Time.UnitPlayback
@@ -92,6 +93,68 @@ theorem advanceSamples_convert {U V : Type} (b : UnitBody D M)
   rw [advanceSamples,advanceSamples,(source.convertSpan?_iff target a c).mp ok]
 
 end UnitBody
+namespace UnitTensorBody
+/-- Mass times squared distance per second. -/
+inductive AngularMomentum (D M : Type)
+end UnitTensorBody
+
+/-- A tensor body with project distance and mass units. Momentum uses
+world axes and the inverse inertia tensor uses the body's local axes. -/
+structure UnitTensorBody (D M : Type) where
+  position : Quantity D Vector3 := ⟨⟨0,0,0⟩⟩
+  rotation : Rotation3 := .identity
+  velocity : Velocity3 D UnitClock.Second := ⟨⟨0⟩,⟨0⟩,⟨0⟩⟩
+  momentum : Quantity (UnitTensorBody.AngularMomentum D M) Vector3 := ⟨⟨0,0,0⟩⟩
+  inverseMass : Quantity (UnitBody.InverseMass M) Rat := ⟨1⟩
+  inertia : Option (Quantity (UnitBody.InverseInertia D M) InverseTensor) := some ⟨{}⟩
+  nonneg : 0 ≤ inverseMass.value := by decide +kernel
+
+namespace UnitTensorBody
+variable {D M : Type}
+
+def toBody (b : UnitTensorBody D M) : TensorBody :=
+  ⟨⟨b.position.value,b.rotation⟩,⟨b.velocity.x.value,b.velocity.y.value,b.velocity.z.value⟩,
+    b.momentum.value,b.inverseMass.value,b.inertia.map Quantity.value,b.nonneg⟩
+
+/-- Assign tags to a body whose measurements already use the chosen units
+and seconds. This operation does not rescale coordinates. -/
+def ofBody (b : TensorBody) : UnitTensorBody D M :=
+  ⟨⟨b.pose.position⟩,b.pose.rotation,⟨⟨b.velocity.x⟩,⟨b.velocity.y⟩,⟨b.velocity.z⟩⟩,
+    ⟨b.momentum⟩,⟨b.inverseMass⟩,b.inertia.map Quantity.mk,b.nonneg⟩
+
+@[simp] theorem ofBody_toBody (b : UnitTensorBody D M) : ofBody b.toBody = b := by
+  cases b
+  simp [toBody,ofBody,Function.comp_def]
+
+@[simp] theorem toBody_ofBody (D M : Type) (b : TensorBody) :
+    (ofBody (D := D) (M := M) b).toBody = b := by
+  cases b
+  simp [toBody,ofBody,Function.comp_def]
+
+/-- Integrate a world force at a body-local anchor over positive elapsed
+seconds. Each unlocked coordinate uses the same subdivisions per unit. -/
+def advanceRounded? (b : UnitTensorBody D M) (p : Precision) (elapsed : UnitClock.Seconds)
+    (force : Quantity (UnitBody.Force D M) Vector3) (anchor : Quantity D Vector3) :
+    Option (UnitTensorBody D M) :=
+  (b.toBody.advanceRounded? p.divisions elapsed.value anchor.value force.value).map ofBody
+
+theorem advanceRounded?_spec {b out : UnitTensorBody D M} {p : Precision}
+    {elapsed : UnitClock.Seconds} {force : Quantity (UnitBody.Force D M) Vector3}
+    {anchor : Quantity D Vector3} (hit : b.advanceRounded? p elapsed force anchor = some out) :
+    TensorBody.roundingOK p.divisions
+      (b.toBody.advance elapsed.value anchor.value force.value) out.toBody := by
+  obtain ⟨next,ok,rfl⟩ := Option.map_eq_some_iff.mp hit
+  rw [toBody_ofBody]
+  exact TensorBody.advanceRounded?_spec ok
+
+/-- Use a duration in samples of a tagged clock. Ignore the clock origin. -/
+def advanceSamplesRounded? {U : Type} (b : UnitTensorBody D M) (p : Precision)
+    (clock : UnitClock U) (span : Quantity U) (force : Quantity (UnitBody.Force D M) Vector3)
+    (anchor : Quantity D Vector3) :=
+  b.advanceRounded? p (clock.elapsed span) force anchor
+
+end UnitTensorBody
+
 end Motion
 
 namespace Animation

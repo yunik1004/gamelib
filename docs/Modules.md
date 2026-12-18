@@ -285,12 +285,13 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [Ramp](../Gamelib/Core/Ramp.lean) | Exact rational interpolation and clamped tick fractions |
 | [Rate](../Gamelib/Core/Rate.lean) | Apply and compose rational rates with distinct input and output units |
 | [Resources](../Gamelib/Core/Resources.lean) | Resource spending, balance conservation, batch settlement, minimum reserves and distributions with integer weights |
+| [Precision](../Gamelib/Core/Precision.lean) | Round tagged rational values and bound absolute error and denominator size |
 | [Rounding](../Gamelib/Core/Rounding.lean) | Floor and ceiling of signed rational values and scaled counts |
 | [Scale](../Gamelib/Core/Scale.lean) | Rates with units, ramps, geometric growth, rounding, clamping, expected values and probabilities |
 | [StableSort](../Gamelib/Core/StableSort.lean) | Prove that filtering before or after a stable sort preserves the same sequence |
 | [Stock](../Gamelib/Core/Stock.lean) | Check and deduct costs by resource kind |
 | [Structure](../Gamelib/Core/Structure.lean) | Composition of entities, components and relations |
-| [SublistCost](../Gamelib/Core/SublistCost.lean) | Minimum-cost accepted subsequence, filtering with `cheapest_filter`, coverage and capacity pruning, [ties and budget changes](../manual/Guide/Modeling.lean) |
+| [SublistCost](../Gamelib/Core/SublistCost.lean) | Minimum-cost accepted subsequence, filtering with `cheapest_filter`, coverage and capacity pruning, [ties and budget changes](../manual/Guide/Modeling/Selection.lean) |
 | [SublistCost.Length](../Gamelib/Core/SublistCost/Length.lean) | Compare total cost, then item count, and preserve the inclusive budget |
 | [NatRange](../Gamelib/Core/NatRange.lean) | Find a match, minimize cost or check every value in a range without building a list |
 | [Threshold](../Gamelib/Core/Threshold.lean) | All threshold searches |
@@ -299,7 +300,7 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [Threshold.Changes](../Gamelib/Core/Threshold/Changes.lean) | Change points on constant intervals |
 | [Threshold.Intervals](../Gamelib/Core/Threshold/Intervals.lean) | Equal-value ranges and the first hit across resets |
 | [Threshold.Pairs](../Gamelib/Core/Threshold/Pairs.lean) | Minimal passing pairs in two dimensions |
-| [Threshold.Prefix](../Gamelib/Core/Threshold/Prefix.lean) | Return a full solution or [locate the first failing prefix](../manual/Guide/Modeling.lean) for a solver that preserves success on shorter prefixes |
+| [Threshold.Prefix](../Gamelib/Core/Threshold/Prefix.lean) | Return a full solution or [locate the first failing prefix](../manual/Guide/Modeling/Taps.lean) for a solver that preserves success on shorter prefixes |
 | [Threshold.Witness](../Gamelib/Core/Threshold/Witness.lean) | Least and greatest successful inputs with their results, including reuse of a known passing upper bound |
 | [TicketSource.Wide](../Gamelib/Core/TicketSource/Wide.lean) | Fixed and automatic block widths with original word counts |
 | [TicketSource](../Gamelib/Core/TicketSource.lean) | Bounded rejection sampling, generator state and replay differences |
@@ -498,9 +499,9 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [TapPlan.Basic](../Gamelib/Interaction/TapPlan/Basic.lean) | Timing parameters, trace construction and feasibility conditions |
 | [TapPlan.Held](../Gamelib/Interaction/TapPlan/Held.lean) | Hold and recovery planning, `planHeld`, `planHeldChecked`, `heldConflict?` and `greatestHold` |
 | [TapPlan.Instant](../Gamelib/Interaction/TapPlan/Instant.lean) | Earliest available taps with `plan`, failing row indices and feasibility proofs |
-| [TapPlan.Repair](../Gamelib/Interaction/TapPlan/Repair.lean) | [Repair tick charts](../manual/Guide/Modeling.lean) by deleting editable presses and rests at minimum cost |
+| [TapPlan.Repair](../Gamelib/Interaction/TapPlan/Repair.lean) | [Repair tick charts](../manual/Guide/Modeling/Taps.lean) by deleting editable presses and rests at minimum cost |
 | [TapPlan.Spaced](../Gamelib/Interaction/TapPlan/Spaced.lean) | Per-key tap spacing, the first blocking row with `planSpacedChecked` and the maximum feasible gap |
-| [TapPlan.Spaced.Diagnosis](../Gamelib/Interaction/TapPlan/Spaced/Diagnosis.lean) | [Find conflicting taps and rests](../manual/Guide/Modeling.lean) and every single deletion that repairs a chart |
+| [TapPlan.Spaced.Diagnosis](../Gamelib/Interaction/TapPlan/Spaced/Diagnosis.lean) | [Find conflicting taps and rests](../manual/Guide/Modeling/Taps.lean) and every single deletion that repairs a chart |
 | [TapPlan.Spaced.Search](../Gamelib/Interaction/TapPlan/Spaced/Search.lean) | Search candidate ticks for out-of-order prompts on a key |
 | [TapReplay](../Gamelib/Interaction/TapReplay.lean) | Replay proofs for planned taps, closed rests and press consumption |
 | [TextFade](../Gamelib/Interaction/TextFade.lean) | Readable intervals, missed ticks and panel diagnostics for scheduled text |
@@ -622,6 +623,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [BodyDynamics](../Gamelib/Physics/BodyDynamics.lean) | Apply impulses and forces with isotropic inertia and check pinned anchors after a bounded number of passes |
 | [UnitDynamics](../Gamelib/Physics/UnitDynamics.lean) | Apply typed forces and impulses over elapsed clock samples and convert animation durations to exact ticks |
 | [TensorDynamics](../Gamelib/Physics/TensorDynamics.lean) | Apply body-frame inverse inertia and solve coupled linear and angular velocity constraints. Singular systems can fail |
+| [Shuttle](../Gamelib/Physics/Shuttle.lean) | Split moving surfaces at each turn from an active launch timestamp |
 | [BallisticLanding](../Gamelib/Physics/BallisticLanding.lean) | Compare exact descending crossings of moving platforms. Split motion at reversals and pass the segments in tie order |
 | [OrbitContact](../Gamelib/Physics/OrbitContact.lean) | Bracket first contact with a stationary sphere along a fixed-axis orbit with a power-law half-angle tangent |
 | [RotationSearch](../Gamelib/Physics/RotationSearch.lean) | Search rotating sphere sweeps for a contact witness, certified separation or an unresolved interval |
@@ -785,6 +787,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [RoomAudio](../Gamelib/Presentation/RoomAudio.lean) | Accumulate delay and gain along a supplied route through rooms and compute radial Doppler shifts |
 | [EchoSearch](../Gamelib/Presentation/EchoSearch.lean) | Search reflection orders up to a bounce limit and select the earliest echo |
 | [SceneLighting](../Gamelib/Presentation/SceneLighting.lean) | Check spotlight occlusion, perspective projection, focus blur and exposure |
+| [AssetMetadata](../Gamelib/Presentation/AssetMetadata.lean) | Compare PNG headers and PCM WAV metadata against typed requirements and identify missing or malformed resources |
 | [FluidVolume](../Gamelib/Presentation/FluidVolume.lean) | Project and advect fixed-point velocity and dye in a sealed voxel grid with solid cells |
 | [FluidGrid](../Gamelib/Presentation/FluidGrid.lean) | Advect velocity and dye on a periodic 2D grid, apply viscosity and project to zero divergence. Reject unstable steps |
 | [Smoke](../Gamelib/Presentation/Smoke.lean) | Transport smoke between connected cells in link order and apply wind to moving particles |
@@ -938,6 +941,7 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Population](../Gamelib/Simulation/Population.lean) | Round a two-strategy forecast to whole players and reuse cycles within a transition budget |
 | [StrategyConvergence](../Gamelib/Simulation/StrategyConvergence.lean) | Check whether every allocation on a finite roster reaches a fixed point within a round limit |
 | [MarketDynamics](../Gamelib/Simulation/MarketDynamics.lean) | Bound convergence by tolerance-specific progress, certify drift or detect an exact cycle |
+| [RoundTable](../Gamelib/Simulation/RoundTable.lean) | Advance simultaneous updates while retaining the previous ordered table for fallback queries |
 | [MarketConvergence](../Gamelib/Simulation/MarketConvergence.lean) | Certify geometric convergence of a joint affine price and balance update to a supplied fixed point |
 | [StrategyPopulation](../Gamelib/Simulation/StrategyPopulation.lean) | Round cumulative strategy shares to whole players, reuse cycles and certify fixed points of the rounded model |
 | [Recording.Basic](../Gamelib/Simulation/Recording/Basic.lean) | Timed inputs, state queries, indexed seeks and forks, and first failure positions |
@@ -1339,6 +1343,7 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Transition.Plan](../Gamelib/Time/Transition/Plan.lean) | Request timing, cut timing and minimum wait for uncertain preparation times |
 | [Transition.Timing](../Gamelib/Time/Transition/Timing.lean) | Check a proposed plan against lead times, cycles and waiting limits |
 | [TrialClock](../Gamelib/Time/TrialClock.lean) | Wall timestamps, overlapping pauses, rewind detection, finish times and snapshot checks against replay |
+| [InputClock](../Gamelib/Time/InputClock.lean) | Replay timestamped controls with one active clock, excluding paused wall time |
 | [UnitClock](../Gamelib/Time/UnitClock.lean) | Convert tagged positions across clocks without rounding and compute distance from elapsed units |
 | [UnitPlayback](../Gamelib/Time/UnitPlayback.lean) | Convert timelines between tagged clocks, locate off-grid events, validate order and stop time, and apply three-axis velocities |
 | [VoiceLimits](../Gamelib/Time/VoiceLimits.lean) | Build capacity checks from priority and replacement policies and diagnose conflicts |
@@ -1366,7 +1371,7 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Voices.Validation](../Gamelib/Time/Voices/Validation.lean) | Check voice accounting and compare recorded survivors and losses with a reference policy |
 | [WeightedAdmission](../Gamelib/Time/WeightedAdmission.lean) | Weighted scheduling and the unit-score comparison with maximum-count selection |
 | [WeightedAdmission.Planning](../Gamelib/Time/WeightedAdmission/Planning.lean) | Maximum total score under a channel limit, score monotonicity and agreement with single-channel playback |
-| [WindowPeak](../Gamelib/Time/WindowPeak.lean) | [Find the earliest peak or strict budget excess](../manual/Guide/Assets.lean) with a proved upper bound for each half-open interval |
+| [WindowPeak](../Gamelib/Time/WindowPeak.lean) | [Find the earliest peak or strict budget excess](../manual/Guide/Assets/Particles.lean) with a proved upper bound for each half-open interval |
 
 #### Time imports
 
@@ -1481,7 +1486,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Assignment.Components](../Gamelib/Verification/Assignment/Components.lean) | Additive optimization across independent groups with a final compatibility check |
 | [Assignment.Constraints](../Gamelib/Verification/Assignment/Constraints.lean) | Forced choices, distinct solutions, row filters, supported keys under simultaneous requests and conflict diagnosis |
 | [Assignment.CountAudit](../Gamelib/Verification/Assignment/CountAudit.lean) | Enumerate reachable counts, prune partial selections against required bounds during independent and pairwise audits, or audit a final selection predicate with forbidden counts |
-| [Assignment.Deletion](../Gamelib/Verification/Assignment/Deletion.lean) | [Find minimum-cost deletions](../manual/Guide/Modeling.lean) with fixed rows, an inclusive budget and deterministic ties |
+| [Assignment.Deletion](../Gamelib/Verification/Assignment/Deletion.lean) | [Find minimum-cost deletions](../manual/Guide/Modeling/Placement.lean) with fixed rows, an inclusive budget and deterministic ties |
 | [Assignment.Impact](../Gamelib/Verification/Assignment/Impact.lean) | Baseline and constrained costs, requests forcing a price increase and conflicts |
 | [Assignment.Isolation](../Gamelib/Verification/Assignment/Isolation.lean) | Isolate a failing sublist and skip prefixes before a request that forces failure |
 | [Assignment.Limits](../Gamelib/Verification/Assignment/Limits.lean) | Budget conflicts and least-cost increases to flexible limits |
@@ -1493,7 +1498,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Assignment.Optimization.Minimum](../Gamelib/Verification/Assignment/Optimization/Minimum.lean) | Minimize a score under hard limits or balance count penalties |
 | [Assignment.Path](../Gamelib/Verification/Assignment/Path.lean) | Minimum-cost paths through rows with forbidden transitions |
 | [Assignment.Picks](../Gamelib/Verification/Assignment/Picks.lean) | Check a choice per row and pairwise compatibility, with proofs for filtering or dropping rows |
-| [Assignment.Prefix](../Gamelib/Verification/Assignment/Prefix.lean) | [Isolate a conflict in the first failing prefix](../manual/Guide/Modeling.lean) and find single-row repairs for the full input |
+| [Assignment.Prefix](../Gamelib/Verification/Assignment/Prefix.lean) | [Isolate a conflict in the first failing prefix](../manual/Guide/Modeling/Placement.lean) and find single-row repairs for the full input |
 | [Assignment.Shared](../Gamelib/Verification/Assignment/Shared.lean) | Shared resource costs, distinct key limits and keys forced by candidate rows |
 | [Balance](../Gamelib/Verification/Balance.lean) | Repeatable gains, startup costs, growth limits and payoff comparisons |
 | [Balance.Cash](../Gamelib/Verification/Balance/Cash.lean) | Startup capital, profitable cycles and solvency under repetition |
@@ -1532,6 +1537,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [CueWindow.Timing.Earliest](../Gamelib/Verification/CueWindow/Timing/Earliest.lean) | Minimize elapsed ticks to failure with an optional input budget |
 | [CueWindow.Timing.Frontier](../Gamelib/Verification/CueWindow/Timing/Frontier.lean) | Compare elapsed time and input count across failing paths |
 | [CueWindow.Timing.Replay](../Gamelib/Verification/CueWindow/Timing/Replay.lean) | Locate the first failure in a supplied recording and measure elapsed ticks |
+| [Outcome](../Gamelib/Verification/Outcome.lean) | Distinguish witnesses, exclusions, cutoffs, budget limits, unresolved cases and invalid inputs or certificates |
 | [DesignDiff](../Gamelib/Verification/DesignDiff.lean) | Compare design revisions by key, flag broken references and trace dependent rows by distance |
 | [DialogueKnowledge](../Gamelib/Verification/DialogueKnowledge.lean) | Find a shortest path to a knowledge conflict in a line or visible reply, with optional indexing for wide menus |
 | [Dialogue](../Gamelib/Verification/Dialogue.lean) | Shortest paths to empty menus, ambiguous replies and missing inputs |
@@ -1816,6 +1822,8 @@ Modules that isolate failing requests, such as `Gamelib.Verification.Cover`, imp
 
 ### Other import changes
 
+`Gamelib.Physics.UnitDynamics` now imports `Gamelib.Physics.TensorDynamics`. `Gamelib.Tactic.RuleSuite` imports `Gamelib.Tactic.DesignTrace` for incremental checks.
+
 `Gamelib.Time.TrackPeak.Copies`, `Mix` and `Phases` use `Gamelib.Time.Pulse.Basic`. When importing these modules individually, add `Gamelib.Time.Pulse.Search` for `firstCommon` or `nextOverlap`, or `Gamelib.Time.Pulse` for all window operations. `TrackPeak.Overlap` includes `Pulse.Overlap` and needs a separate `Pulse.Search` import for common ticks. The full `Gamelib.Time.TrackPeak` import retains both.
 
 If you import individual modules, add the import in the second column when you use its declarations. The full `import Gamelib` still includes all five.
@@ -1859,6 +1867,8 @@ Import `Gamelib.Core.Foundation` for the full set of shared declarations. For na
 
 ### Units and identifiers
 
+Use `Precision.quantity` to round without dropping the unit tag. Ties go toward positive infinity. `UnitTensorBody.advanceSamplesRounded?` converts elapsed sample counts to seconds. Supply the force in world axes and the anchor in body-local units. The error bound covers one step from the same starting state. Use `TensorBody.advance` for exact updates when rational growth is acceptable.
+
 Use type parameters on `Key`, `Quantity` and `Rate` to distinguish values with different meanings. You can use unit types without defining `DecidableEq` or `Repr` for them. For the numeric type in `Quantity`, supply the instances your operations require.
 
 ```lean
@@ -1876,6 +1886,10 @@ def distance : Quantity Meter Rat := speed.apply elapsed
 ```
 
 ### Time, space and input
+
+Use [one active clock](../manual/Guide/Platforming.lean) for player inputs and platform phases. `InputClock.system` rejects backward times, unmatched pause controls and gameplay inputs during pauses. `Shuttle.legs?` splits a flight at each reversal. Adjacent legs include the turn. Input order breaks ties. Qualify `Motion.Jump.Flight` for discrete jumps and `Motion.Flight` for ballistic crossings.
+
+`OrbitContact.clearThrough` treats negative times as an empty prefix and clamps times above one to the end of the frame. `FluidGrid.valid` and `FluidVolume.valid` now reject malformed source grids and invalid dye. Volume projection bounds the sum of squared open-face speeds. The integer correction can damp circulation.
 
 `InputBuffer.dispatch` classifies each request once per dispatch. It reports expired requests first, executes the first eligible live action and reports overflow last. The compiled `InputBuffer.select` and `InputBuffer.recordFrom` traverse long queues and recordings with constant call stack. Each recorded step still retains a queue snapshot. Repeatedly scanning a growing queue can take quadratic time.
 
@@ -1910,6 +1924,10 @@ For consecutive turns, use adjacent windows such as `[0, 10)` and `[10, 20)`. At
 | `Panel.binding` | A disabled widget blocks input to the widgets below it when it is the topmost visible widget at the input position. |
 
 ### Search and transitions
+
+Use `Verification.Outcome` to compare search results. Only witnesses and exclusions settle the query. Keep the underlying result for the path, interval or error. `Population.allSettleBy` stops at the first failing allocation. A passing result still requires every opening. `RoundTable.advance` computes each output from ordered input rows, keeping the last two rounds for fallback queries.
+
+`DesignDoc.diff` includes unversioned requirements in `affected` at distance zero. `edits` lists observable row changes only. Supply a new implementation revision and a distinct encoding for each input with `versionedCheck`. For captured declarations, use `Source.checkedRow` and include the dependent sources with `attach`. `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
 
 Use `Gamelib.Core.SublistCost` to select a minimum-cost subsequence. Compiled searches on more than 32 entries store pending choices on the heap and keep the selected prefix in reverse order. Predicates still receive entries in their original order. Search depth uses linear working space, and the number of subsequences can grow exponentially. The stack and running time of a caller's predicates depend on their implementations.
 
@@ -2085,7 +2103,7 @@ Use `Panel.diagnoseKeyMismatchBy` to compare a controller activation with the ex
 
 Use `Panel.diagnoseClickMismatch` for expectations at specific pointer coordinates. It compares widget IDs and actions even when they produce identical game changes. A pointer cover extends the shortest setup guarantee to all viewport coordinates for the chosen controls. Destination checks cover only the listed inputs. See the [chest example](../manual/Guide/Controls.lean).
 
-For a closed recording, `CuePlan.issues` reports unfinished observation windows, invalid variants, count errors and unexpected outputs. See [presentation checks](../manual/Guide/Systems.lean).
+For a closed recording, `CuePlan.issues` reports unfinished observation windows, invalid variants, count errors and unexpected outputs. See [presentation checks](../manual/Guide/Systems/Feedback.lean).
 
 Use a distinct trigger ID for each occurrence. `CueRule.satisfied` counts events that match the trigger, channel, asset list and inclusive delay range. Check the full response window before interpreting a missing cue. Other events do not affect the count. Use `Catalog.issue` to catch missing IDs, duplicate IDs and unsupported channels.
 
@@ -2107,6 +2125,8 @@ Use one time unit for `Audio.loopFits` and supply an exclusive loop end. For a f
 
 ### Asset checks
 
+Pass bytes from your asset loader to `AssetMetadata.audit`. PNG inspection checks the signature and IHDR with its checksum. It accepts a header without decoded pixels. WAV inspection requires a complete little-endian RIFF container with integer PCM. It cannot check visual content or whether a sound matches a scene.
+
 Import `Gamelib.Presentation.Revision` for all editing operations. `Revision.Content` and `Revision.Patch` each import `Assembly.Audit`. `Revision.Fork` imports `Revision.Patch` for undo. The theorem `Assembly.applyPatch_keep` covers any selection of unchanged parts whose source passes structural checks and whose target passes the requested audit. The selected order determines the result.
 
 Import `Gamelib.Logic.Bands` for all range operations. If you used indirect imports through tuning, cadence, framing, rewards, cue pricing or band impact, import the range module you use directly. For example, `Time.Cadence` imports `Bands.Basic`. Add `Gamelib.Logic.Bands.Table` for `Band.partitioned` or `Gamelib.Logic.Bands.Diff` for `Band.diff`.
@@ -2125,19 +2145,19 @@ Code that relied on indirect imports through selection, placement, revisions, li
 
 Pass the assembly, rule predicate and asset key in that order to `Assembly.mountCountBy`, `Assembly.auditQuotasBy` and `Assembly.explainQuotaBy`. The last argument is one quota for counting or explanation and a list for the audit. The key groups asset IDs only for `.asset` counts. Reports retain each matching path and its original ID. The versions without `By` use the identity key.
 
-Use `LinkRule` to constrain the number of sources and targets and check every linked target. Use `Assembly.mount` to bind a path to a checked payload after validating the entire assembly. See [link checks](../manual/Guide/Assets.lean).
+Use `LinkRule` to constrain the number of sources and targets and check every linked target. Use `Assembly.mount` to bind a path to a checked payload after validating the entire assembly. See [link checks](../manual/Guide/Assets/Inventory.lean).
 
-Use `MountContact` to constrain the gap between two model points under one root. `Assembly.firstContactIssue` reports the first failing sample in list order. The maximum gap includes equality. Separation reports use squared distance. Changing the root pose preserves the result. See the [crate example](../manual/Guide/Assets.lean).
+Use `MountContact` to constrain the gap between two model points under one root. `Assembly.firstContactIssue` reports the first failing sample in list order. The maximum gap includes equality. Separation reports use squared distance. Changing the root pose preserves the result. See the [crate example](../manual/Guide/Assets/Animation.lean).
 
-For fixed local orientations and linearly moving sockets and pivots, `Assembly.slideContact_iff` reduces the contact check to the two endpoints. Every `JointSlide` uses the same rational fraction between zero and one. A rotating joint can violate the gap between passing endpoints. See the [rail example](../manual/Guide/Assets.lean).
+For fixed local orientations and linearly moving sockets and pivots, `Assembly.slideContact_iff` reduces the contact check to the two endpoints. Every `JointSlide` uses the same rational fraction between zero and one. A rotating joint can violate the gap between passing endpoints. See the [rail example](../manual/Guide/Assets/Animation.lean).
 
-Use `Assembly.closestSlide` to find the minimum squared gap and its fraction of the segment. The measurement ignores `MountContact.maxGap`. `Assembly.closestSlide_contact_iff` checks whether the points come within that limit at least once. See the [sensor example](../manual/Guide/Assets.lean).
+Use `Assembly.closestSlide` to find the minimum squared gap and its fraction of the segment. The measurement ignores `MountContact.maxGap`. `Assembly.closestSlide_contact_iff` checks whether the points come within that limit at least once. See the [sensor example](../manual/Guide/Assets/Animation.lean).
 
-`Gamelib.Presentation.Placement` imports `Gamelib.Core.Threshold.Intervals` for `Assembly.slideContactTicks`. Two binary searches find the inclusive range of matching ticks. A zero-duration slide tests only its start. A valid slide can touch between ticks and return `.ok none`. See the [beacon example](../manual/Guide/Assets.lean).
+`Gamelib.Presentation.Placement` imports `Gamelib.Core.Threshold.Intervals` for `Assembly.slideContactTicks`. Two binary searches find the inclusive range of matching ticks. A zero-duration slide tests only its start. A valid slide can touch between ticks and return `.ok none`. See the [beacon example](../manual/Guide/Assets/Animation.lean).
 
 `Assembly.slideDistanceTicks` accepts a test on squared distance and a proof that smaller distances also pass. It uses the mount paths and local points and ignores the contact limit. The returned tick range includes both endpoints.
 
-Use `Assembly.firstSlideContact` to trigger once on the earliest tick that includes contact, even if the points separate before the tick ends. The returned fraction gives a time in contact within that tick. Initial contact belongs to tick zero. Later ticks exclude their starting boundary. See the [gate example](../manual/Guide/Assets.lean).
+Use `Assembly.firstSlideContact` to trigger once on the earliest tick that includes contact, even if the points separate before the tick ends. The returned fraction gives a time in contact within that tick. Initial contact belongs to tick zero. Later ticks exclude their starting boundary. See the [gate example](../manual/Guide/Assets/Animation.lean).
 
 Read asset files in your project and pass measurements to `Inspection`. The results apply only to the values you supply.
 

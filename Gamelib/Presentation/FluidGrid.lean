@@ -75,8 +75,11 @@ private def transport (g : Grid) (a : Array Cell) (dt viscosity : Rat)
 /-- Sum cell-centered dye over the entire grid. -/
 def total (a : Array Cell) := a.foldl (fun t c => t+c.dye) (0 : Rat)
 
-/-- Require zero divergence, nonnegative dye and exact conservation of dye. -/
+/-- Require grids of the requested size, nonnegative dye in both grids,
+zero output divergence and exact conservation of dye. The input can have
+nonzero divergence before the initial projection. -/
 def valid (width height : Nat) (before after : Array Cell) : Bool :=
+  before.size == width*height && before.all (·.dye ≥ 0) &&
   solenoidal width height after && after.all (·.dye ≥ 0) && total before == total after
 
 private def integrate (width height : Nat) (dt : Rat) (cells : Array Cell)

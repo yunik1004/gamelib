@@ -33,3 +33,12 @@ run_cmd do
   let selected := checks.affected changes
   unless selected.audit [("low",7),("exact",8)] == [("low","TraceExample.allowed","cost")] do
     throwError "incorrect selection"
+
+  let some src := rows.find? (·.key == "TraceExample.allowed") | throwError "source"
+  let make (xs : List Nat) :=
+    attach rows [src.checkedRow ⟨"cost",fun x => decide (TraceExample.allowed x)⟩
+      "shop" toString xs]
+  let .ok same := diff (make [8,9]) (make [8,9]) | throwError "unchanged inputs"
+  unless same.affected.isEmpty do throwError "unexpected changes"
+  let .ok changed := diff (make [8,9]) (make [9,8]) | throwError "changed inputs"
+  unless changed.affected.contains ("TraceExample.ready",1) do throwError "missing dependent"

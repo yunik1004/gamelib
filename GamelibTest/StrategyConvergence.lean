@@ -16,4 +16,12 @@ private def rotate : MetaDynamics Nat := ⟨fun _ i => .certain ((i+1)%3)⟩
 #guard !p.settledBy reset [(1,11)] 2
 #guard p.settledBy reset [(1,10)] 0
 
+-- The first allocation fails. Enumerating the entire roster is infeasible.
+#guard !(Population.mk (10^10) (by decide)).allSettleBy reset [0,1,2,3] 0
+#guard [[0],[0,1],[1,1],[0,1,2]].all fun roster =>
+  [reset,rotate].all fun model =>
+    [0,1,2,3].all fun budget =>
+      p.allSettleBy model roster budget ==
+        (Population.allocations roster p.size).all (p.settledBy model · budget)
+
 end GamelibTest.StrategyConvergence

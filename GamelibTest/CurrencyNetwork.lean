@@ -32,4 +32,14 @@ private def network : CurrencyNetwork Bool where
   let s := network.advance (fun i => if i then 3 else 4) n
   (s true,s false) == pair.advance (3,4) n
 
+-- Compare listed and unlisted queries with direct iteration.
+#guard (List.range 6).all fun n =>
+  let start := fun k : Nat => (k : Rat) + 1
+  [0,1,2,3].all fun i => cycle.advance start n i == Nat.repeat cycle.step n start i
+private def mintOnly : CurrencyNetwork Unit where
+  keys := [()]
+  mint _ := 1
+  rate _ _ := 1
+#guard mintOnly.advance (fun _ => 0) 100000 () == 100000
+
 end GamelibTest.CurrencyNetwork

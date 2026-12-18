@@ -1,7 +1,24 @@
+import Gamelib.Core.Precision
 import Gamelib.Physics.BodyDynamics
 import Gamelib.Core.Linear
 
 /-! Advance angular momentum and solve coupled velocity constraints at local anchors. -/
+
+namespace Gamelib.Precision
+
+/-- Round each component to the same grid. -/
+def roundVector (p : Precision) (v : Vector3) : Vector3 :=
+  ⟨p.round v.x,p.round v.y,p.round v.z⟩
+
+/-- Check the denominator and error separately on each coordinate. -/
+def withinVector (n : Nat) (a b : Vector3) : Bool :=
+  within n a.x b.x && within n a.y b.y && within n a.z b.z
+
+theorem within_roundVector (p : Precision) (v : Vector3) :
+    withinVector p.divisions v (p.roundVector v) := by
+  simp [withinVector,roundVector,within_round]
+
+end Gamelib.Precision
 
 namespace Gamelib.Motion
 
@@ -83,6 +100,81 @@ theorem free_momentum (b : TensorBody) (dt : Rat) (anchor : Vector3) :
   split
   · rfl
   simp [kick,mulV,crossV,Vector3.add_eq,Rat.zero_mul,Rat.mul_zero,Rat.sub_self,Rat.add_zero]
+
+private def peak (q : Quaternion) :=
+  max (max q.w.abs q.x.abs) (max q.y.abs q.z.abs)
+
+private def standard (r : Rotation3) := r.q.scale (peak r.q)⁻¹
+
+open Precision
+
+/-- Check each unlocked coordinate against one exact step. The denominator
+is at most n and the error is at most 1/(2n). Compare quaternions after
+scaling the exact representative to maximum absolute component one.
+Locked degrees of freedom must remain unchanged. -/
+def roundingOK (n : Nat) (exact out : TensorBody) : Bool :=
+  let q := standard exact.pose.rotation
+  let r := out.pose.rotation.q
+  n > 0 && exact.inverseMass == out.inverseMass && exact.inertia == out.inertia &&
+  (if exact.inverseMass == 0 then
+    exact.pose.position == out.pose.position && exact.velocity == out.velocity
+   else withinVector n exact.pose.position out.pose.position && withinVector n exact.velocity out.velocity) &&
+  (if exact.inertia.isNone then
+    exact.pose.rotation == out.pose.rotation && exact.momentum == out.momentum
+   else peak r == 1 && within n q.w r.w && withinVector n q.vector r.vector &&
+    withinVector n exact.momentum out.momentum)
+
+private def rounded (b : TensorBody) (n : Nat) : Option TensorBody := do
+  let p ← Precision.ofNat? n
+  let c := if b.inverseMass == 0 then b else
+    {b with pose.position := p.roundVector b.pose.position, velocity := p.roundVector b.velocity}
+  if b.inertia.isNone then return c
+  let q := standard b.pose.rotation
+  let r ← Rotation3.ofQuaternion ⟨p.round q.w,p.round q.x,p.round q.y,p.round q.z⟩
+  return {c with pose.rotation := r,momentum := p.roundVector b.momentum}
+
+/-- Advance one positive time step and round unlocked coordinates to the
+nearest multiple of 1/n. Halfway cases round toward positive infinity.
+Reject zero precision or a failed rounding check. The error bound applies
+to this step alone, before feeding the result into a later step. -/
+def advanceRounded? (b : TensorBody) (n : Nat) (dt : Rat) (anchor force : Vector3) :=
+  let exact := b.advance dt anchor force
+  if dt ≤ 0 then none else (exact.rounded n).filter (roundingOK n exact)
+
+theorem advanceRounded?_spec {b out : TensorBody} {n : Nat} {dt : Rat}
+    {anchor force : Vector3} (hit : b.advanceRounded? n dt anchor force = some out) :
+    roundingOK n (b.advance dt anchor force) out := by
+  unfold advanceRounded? at hit
+  dsimp only at hit
+  split at hit
+  · contradiction
+  cases eq : (b.advance dt anchor force).rounded n with
+  | none => simp [eq] at hit
+  | some result =>
+    simp [eq,Option.filter] at hit
+    exact hit.2 ▸ hit.1
+
+/-- At every successful unlocked step the quaternion has maximum component
+magnitude one. Each component has bounded denominator and scaled error. -/
+theorem advanceRounded?_rotation {b out : TensorBody} {n : Nat} {dt : Rat}
+    {anchor force : Vector3} (hit : b.advanceRounded? n dt anchor force = some out)
+    (unlocked : b.inertia.isSome) :
+    let r := out.pose.rotation.q
+    let raw := (b.advance dt anchor force).pose.rotation.q
+    let q := raw.scale (max (max raw.w.abs raw.x.abs) (max raw.y.abs raw.z.abs))⁻¹
+    max (max r.w.abs r.x.abs) (max r.y.abs r.z.abs) = 1 ∧
+      ∀ pair ∈ [(q.w,r.w),(q.x,r.x),(q.y,r.y),(q.z,r.z)],
+        pair.2.den ≤ n ∧ 2*n*(pair.1-pair.2).abs ≤ 1 := by
+  have h := advanceRounded?_spec hit
+  have lock : (b.advance dt anchor force).inertia.isNone = false := by
+    unfold advance
+    split <;> simp [kick,unlocked]
+  simp only [roundingOK,lock,Bool.false_eq_true,↓reduceIte,Bool.and_eq_true] at h
+  obtain ⟨_,⟨⟨e,w⟩,v⟩,_⟩ := h
+  simp only [withinVector,within,Bool.and_eq_true,decide_eq_true_eq] at w v
+  simp only [standard,peak,Quaternion.vector] at w v e
+  simp only [List.forall_mem_cons]
+  exact ⟨beq_iff_eq.mp e,w,v.1.1,v.1.2,v.2,by simp⟩
 
 end TensorBody
 

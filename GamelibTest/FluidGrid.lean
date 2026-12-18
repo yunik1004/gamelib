@@ -31,4 +31,7 @@ private def plume : Array Cell :=
 #guard (step? 3 3 (1/4) plume (1/10)).any fun b =>
   valid 3 3 plume b && total b == 3 && b[0]!.dye < 2 && some b != project? 3 3 plume
 
+#guard !valid 1 1 #[] #[{}]
+#guard !valid 2 1 #[{dye := -2},{dye := 2}] #[{},{}]
+
 end GamelibTest.FluidGrid

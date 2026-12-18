@@ -73,11 +73,14 @@ def Step.dx (z : Step) (x y : ℝ) := z.along*x - √(z.acrossSq : ℝ)*y
 def Step.dy (z : Step) (x y : ℝ) := z.along*y + √(z.acrossSq : ℝ)*x
 
 /-- The remaining vector to the tip is (u,v). Every step has a real
-transverse component and moves by exactly the specified link length. -/
+transverse component and moves by exactly the specified link length.
+The local forward axis must point toward the tip unless it already coincides
+with the current joint. -/
 def Realizes (u v : ℝ) : List ℚ → List Step → Prop
   | [], [] => u = 0 ∧ v = 0
   | a :: ls, z :: zs =>
     0 ≤ z.acrossSq ∧ ∃ x y : ℝ, x^2+y^2 = 1 ∧
+      (∃ r : ℝ, 0 ≤ r ∧ u = r*x ∧ v = r*y) ∧
       z.dx x y ^ 2 + z.dy x y ^ 2 = (a : ℝ)^2 ∧
       Realizes (u - z.dx x y) (v - z.dy x y) ls zs
   | _,_ => False
@@ -106,7 +109,7 @@ private theorem build_real (ls : List ℚ) (ok : ∀ a ∈ ls, 0 ≤ a)
     obtain ⟨area,link,tail⟩ := localStep ok.1 pos (nonneg.trans lo) x1 x2 x3
     obtain ⟨x,y,axis,hx,hy⟩ := axes r u v dist
     have hsq : (√(z.acrossSq : ℝ))^2 = z.acrossSq := Real.sq_sqrt area
-    refine ⟨Rat.cast_nonneg.mp area,x,y,axis,?_,ih ok.2 d lo hi _ _ ?_⟩
+    refine ⟨Rat.cast_nonneg.mp area,x,y,axis,⟨r,Rat.cast_nonneg.mpr pos,hx,hy⟩,?_,ih ok.2 d lo hi _ _ ?_⟩
     · change z.dx x y ^ 2 + z.dy x y ^ 2 = _
       calc
         _ = ((z.along : ℝ)^2 + (√(z.acrossSq : ℝ))^2) * (x^2+y^2) := by

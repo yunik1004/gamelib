@@ -64,103 +64,36 @@ private def menu (s : N × S) : List (A × K × Change (N × S) E) :=
   | .menu _ _ rows => rows.filterMap (·.offer s.2)
   | _ => []
 
--- Build one table before entering the loop over actions. Preserve ambiguous
--- keys so that only a single visible reply permits a transition.
+-- Pair the menu with its lookup so the compiler cannot move index construction
+-- into the loop over individual inputs.
+-- Reject a key with multiple visible replies.
 @[noinline] private def dispatch (s : N × S) :
-    Memoized (Input A) (Option (Change (N × S) E)) :=
+    List (Input A) × (Input A → Option (Change (N × S) E)) :=
   let table := groupValuesByKey Prod.fst id (d.menu s)
-  ⟨fun input => match input with
+  ⟨d.candidates s, fun input => match input with
     | .advance => d.step s .advance
     | .choose a => match table.getD a [] with
       | [row] => some row.2.2
       | _ => none⟩
 
 omit [BEq N] [Hashable N] [BEq S] [Hashable S] in
-private theorem dispatch_eq (s : N × S) : (d.dispatch s).run = d.step s := by
+private theorem dispatch_eq (s : N × S) : d.dispatch s = (d.candidates s,d.step s) := by
+  refine Prod.ext rfl ?_
   funext input
   cases input with
   | advance => rfl
   | choose a =>
     simp only [dispatch,groupValuesByKey_lookup,List.map_id]
     rfl
-
-
--- Match the certified search exactly, moving dispatch outside the inner loop.
-private def search (recordDepth : Bool) (limit : Nat) (goal : N × S → Bool) :
-    System.Internal.SearchResult (N × S) (Input A) := Id.run do
-  let mut paths : Std.HashMap (N × S) (List (Input A)) := ∅
-  paths := paths.insert d.system.initial []
-  let mut levels : Std.HashMap (N × S) Nat := ∅
-  if recordDepth then levels := levels.insert d.system.initial 0
-  if goal d.system.initial then return ⟨⟨paths,false⟩,some [],levels⟩
-  let mut layer := #[d.system.initial]
-  for depth in [:limit+1] do
-    let mut next := #[]
-    for s in layer do
-      let path := paths.getD s []
-      let table := d.dispatch s
-      for a in d.candidates s do
-        if let some change := table.run a then
-          unless paths.contains change.state do
-            if depth == limit then return ⟨⟨paths,false⟩,none,levels⟩
-            if goal change.state then return ⟨⟨paths,false⟩,some (a::path).reverse,levels⟩
-            if recordDepth then levels := levels.insert change.state (depth+1)
-            paths := paths.insert change.state (a::path)
-            next := next.push change.state
-    if next.isEmpty then break
-    layer := next
-  return ⟨⟨paths,true⟩,none,levels⟩
-
-
-private theorem search_eq (limit : Nat) (goal : N × S → Bool) :
-    d.search true limit goal = System.Internal.search d.system true d.candidates limit goal := by
-  have eq : @search.match_1.{1} N S E = @System.Internal.search.match_1.{1} (N × S) E := by
-    funext motive x yes no; cases x <;> rfl
-  simp only [search,System.Internal.search,dispatch_eq,system,eq]
-
-private def excludes (goal : N × S → Bool) (bound : Option Nat)
-    (depth : Std.HashMap (N × S) Nat) : Bool :=
-  depth[d.system.initial]? == some 0 &&
-  depth.toList.all fun (s,n) =>
-    !bound.all (n < ·) || (!goal s && (!bound.all (n+1 < ·) ||
-      let table := d.dispatch s
-      (d.candidates s).all fun a =>
-        (table.run a).all fun out => depth[out.state]?.any (· ≤ n+1)))
-
-private theorem excludes_eq (goal : N × S → Bool) (bound : Option Nat)
-    (depth : Std.HashMap (N × S) Nat) :
-    d.excludes goal bound depth = d.system.excludesBy d.candidates goal bound depth := by
-  simp only [excludes,System.excludesBy,dispatch_eq,system]
-
-private def check (limit : Nat) (goal : N × S → Bool)
-    (depth : Std.HashMap (N × S) Nat) : RouteResult (Input A) → Bool
-  | .found path =>
-    path.length ≤ limit && (d.system.endpointBy d.candidates d.system.initial path).any goal &&
-      d.excludes goal (some path.length) depth
-  | .unreachable => d.excludes goal none depth
-  | .cutoff => d.excludes goal (some (limit+1)) depth
-  | .invalidCertificate => false
-
-private theorem check_eq (limit : Nat) (goal : N × S → Bool)
-    (depth : Std.HashMap (N × S) Nat) (candidate : RouteResult (Input A)) :
-    d.check limit goal depth candidate =
-      d.system.checkRouteBy d.candidates limit goal depth candidate := by
-  cases candidate <;> simp only [check,System.checkRouteBy,excludes_eq]
-
 /-- Index visible replies once per page and state in each search and certificate
 pass. A key with multiple visible replies still rejects the choice. -/
 def auditKnowledgeIndexed (memory : Knowledge S P K F) (limit : Nat) :=
-  let goal := fun s => (d.conflict? memory s).isSome
-  let result := d.search true limit goal
-  let candidate := match result.path with
-    | some path => RouteResult.found path
-    | none => if result.reached.complete then .unreachable else .cutoff
-  if d.check limit goal result.depth candidate then candidate else .invalidCertificate
+  System.Internal.findRouteWith d.system d.dispatch d.candidates limit fun s =>
+    (d.conflict? memory s).isSome
 
 @[simp] theorem auditKnowledgeIndexed_eq (memory : Knowledge S P K F) (limit : Nat) :
-    d.auditKnowledgeIndexed memory limit = d.auditKnowledge memory limit := by
-  simp only [auditKnowledgeIndexed,auditKnowledge,System.findRouteBy,check_eq,search_eq]
-  cases (System.Internal.search d.system true d.candidates limit (fun s => (d.conflict? memory s).isSome)).path <;> rfl
+    d.auditKnowledgeIndexed memory limit = d.auditKnowledge memory limit :=
+  System.Internal.findRouteWith_eq d.system d.dispatch _ _ _ d.dispatch_eq
 
 end Script
 end Gamelib.Dialogue

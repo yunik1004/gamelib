@@ -20,4 +20,19 @@ private def cost (x : Rat) (unit : String) : Row Nat :=
 #guard (Edit.mk 1 (some (cost 5 "gold")) (some (cost 3 "gems"))).delta == none
 #guard (impact ((List.range 10000).map fun k => node (k+1) [k]) [0]).getLast? ==
   some (10000,10000)
+private def cap (n : Nat) : Gamelib.Check Nat := ⟨"cap",fun x => x ≤ n⟩
+private def untracked (n : Nat) := [checked 1 (cap n) "shop" [0,1],node 2 [1]]
+#guard (diff (untracked 10) (untracked 5)).toOption.any fun d =>
+  d.edits.isEmpty && d.affected == [(1,0),(2,1)]
+private def tracked (n : Nat) (xs : List Nat) :=
+  [versionedCheck 1 (cap n) "shop" (toString n) toString xs,node 2 [1]]
+#guard (diff (tracked 10 [0,1]) (tracked 5 [0,1])).toOption.any fun d =>
+  d.edits.map (·.key) == [1] && d.affected == [(1,0),(2,1)]
+#guard (diff (tracked 10 [0,1]) (tracked 10 [1,0])).toOption.any fun d =>
+  d.edits.map (·.key) == [1]
+#guard (diff (tracked 10 [0,1]) (tracked 10 [0,1])).toOption.any (·.affected.isEmpty)
+#guard revisionParts ["a:b","c"] != revisionParts ["a","b:c"]
+#guard (impact ((List.range 50000).map fun i => node (i+1) [0]) [0]).getLast? ==
+  some (50000,1)
+
 end GamelibTest.DesignDiff

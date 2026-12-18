@@ -7,6 +7,11 @@ open Gamelib.Motion
 private def path : OrbitContact :=
   {arm := 5,target := ⟨3,4,0⟩,distance := 0,power := 1}
 
+#guard path.clearThrough (-1)
+#guard {path with power := 0}.clearThrough (-1)
+#guard {path with slope := 1/8}.clearThrough 2
+#guard !{path with distance := 5}.clearThrough 0
+#guard !{path with target := ⟨0,5,0⟩}.clearThrough 2
 #guard path.first? 0 == some (0,1)
 #guard path.first? 10 == some (724/1024,725/1024)
 #guard path.clearThrough (724/1024) && !path.clearThrough (725/1024)

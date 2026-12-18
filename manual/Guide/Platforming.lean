@@ -1,4 +1,7 @@
 import VersoManual
+import Gamelib.Time.InputClock
+import Gamelib.Physics.Shuttle
+import Gamelib.Physics.UnitDynamics
 import Gamelib.Physics.Flight
 import Gamelib.Physics.Impact
 import Gamelib.Physics.JointImpact
@@ -119,7 +122,7 @@ Import `Gamelib.Physics.Flight`.
 namespace PlatformingExamples.CheckTheApproachToALedge
 open Gamelib.Motion Gamelib.Motion.Jump
 
-def flight : Flight := ⟨⟨6, 2⟩, steer 4 [], ⟨1, 1⟩⟩
+def flight : Gamelib.Motion.Jump.Flight := ⟨⟨6, 2⟩, steer 4 [], ⟨1, 1⟩⟩
 def ledge : Platform String := ⟨"ledge", 8, ⟨21, 23, by decide⟩⟩
 def support : Body := ⟨⟨1, 1⟩, (22, 7)⟩
 def wall : Body := ⟨⟨1, 20⟩, (4, 0)⟩
@@ -148,7 +151,7 @@ Import `Gamelib.Physics.Flight`.
 namespace PlatformingExamples.MoveObstaclesDuringAJump
 open Gamelib.Motion Gamelib.Motion.Jump
 
-def jump : Flight := ⟨⟨6, 2⟩, steer 4 [], ⟨1, 1⟩⟩
+def jump : Gamelib.Motion.Jump.Flight := ⟨⟨6, 2⟩, steer 4 [], ⟨1, 1⟩⟩
 def shelf : Platform Nat := ⟨1, 8, ⟨21, 23, by decide⟩⟩
 def gate : Body := ⟨⟨1, 20⟩, (10, 0)⟩
 def incoming := Trajectory.linear gate (-6, 0)
@@ -177,7 +180,7 @@ Import `Gamelib.Physics.MovingPlatform`.
 namespace PlatformingExamples.LandOnAMovingPlatform
 open Gamelib.Motion Gamelib.Motion.Jump
 
-def rider : Flight := ⟨⟨2, 0⟩, steer 4 [], ⟨1, 1⟩⟩
+def rider : Gamelib.Motion.Jump.Flight := ⟨⟨2, 0⟩, steer 4 [], ⟨1, 1⟩⟩
 def lift : MovingPlatform Nat :=
   ⟨⟨0, -1, ⟨1, 3, by decide⟩⟩, fun n => (n, 5 * (n : Int))⟩
 def support := Trajectory.linear ⟨⟨1, 1⟩, (2, -2)⟩ (1, 5)
@@ -211,7 +214,7 @@ Import `Gamelib.Physics.Ride`.
 namespace PlatformingExamples.RideAndWalkAfterTouchdown
 open Gamelib.Motion Gamelib.Motion.Jump
 
-def jumper : Flight := ⟨⟨2, 0⟩, steer 6 [], ⟨1, 1⟩⟩
+def jumper : Gamelib.Motion.Jump.Flight := ⟨⟨2, 0⟩, steer 6 [], ⟨1, 1⟩⟩
 def lift : MovingPlatform Nat :=
   ⟨⟨0, -1, ⟨1, 3, by decide⟩⟩, fun n => (steer (-1) [(1, 1)] n, steer (-2) [(1, 5)] n)⟩
 def solids : List (Nat × Trajectory) := []
@@ -243,7 +246,7 @@ Import `Gamelib.Physics.RideCollision`.
 namespace PlatformingExamples.CheckCollisionsAfterBoarding
 open Gamelib.Motion Gamelib.Motion.Jump
 
-def flight : Flight := ⟨⟨2, 0⟩, steer 6 [], ⟨1, 1⟩⟩
+def flight : Gamelib.Motion.Jump.Flight := ⟨⟨2, 0⟩, steer 6 [], ⟨1, 1⟩⟩
 def lift : MovingPlatform Nat :=
   ⟨⟨0, -1, ⟨1, 3, by decide⟩⟩, fun n => (n, 5 * (n : Int))⟩
 def scene := [(0, Trajectory.stationary ⟨⟨20, 1⟩, (0, 5)⟩)]
@@ -390,3 +393,61 @@ The actor moves right at 6 units per tick and the belt moves right at 3. Sliding
 The solver first resolves the normal speeds. If only one axis changes, it moves the other component toward the speed of the surface setting the normal limit. Other contacts still constrain that adjustment. When both axes change or equally binding surfaces disagree on tangential speed, the solver keeps the normal solution. `TickMotion.respondWith_no_reentry` covers all touching boxes under constant velocities.
 
 This coefficient controls the impulse at contact. It does not model continuing drag or static friction between impacts. Pass the same coefficient when resuming a limited run.
+
+# Release a jump on the platform clock
+%%%
+tag := "platforming-clocked-release"
+%%%
+
+A ferry moves two units per second. The jump lasts one second. Release at active time one and the foot lands at the center. A quarter-second delay leaves only edge contact.
+
+Import `Gamelib.Time.InputClock`, `Gamelib.Physics.Shuttle`.
+
+```lean
+namespace PlatformingExamples.Ferry
+open Gamelib Gamelib.Motion Gamelib.UnitClock
+
+def ferry : Shuttle :=
+  {x := -3, y := 0, toX := 5, toY := 0, halfWidth := 1/4, duration := ⟨4⟩}
+def hop : Flight := ⟨0,0,1,1,2,1/4⟩
+def jump : Gamelib.System Unit (Timed Seconds Unit) LandingTime where
+  initial := ()
+  step _ e := do
+    let hit ← ferry.landing? hop e.atTime ⟨1⟩
+    return ⟨(),[hit]⟩
+
+def play := (InputClock.system jump).replay
+#guard (play [⟨⟨1⟩,.input ()⟩]).isSome
+#guard (play [⟨⟨5/4⟩,.input ()⟩]).isNone
+#guard (play [⟨⟨1/2⟩,.pause⟩,⟨⟨3/4⟩,.resume⟩,⟨⟨5/4⟩,.input ()⟩]).isSome
+end PlatformingExamples.Ferry
+```
+
+{name Gamelib.InputClock.system}`InputClock.system` rejects backward times and gameplay input during a pause. It sends active timestamps to the game. Use {name Gamelib.InputClock.controls}`InputClock.controls` for device sample counts. {name Gamelib.Motion.Shuttle.legs?}`Shuttle.legs?` splits the flight window at turns. {name Gamelib.Motion.Shuttle.landing?}`Shuttle.landing?` returns the first crossing on this platform. For competing surfaces, pass all legs to {name Gamelib.Motion.Flight.first?}`Flight.first?`.
+
+# Bound rounding in a rigid body step
+%%%
+tag := "platforming-rounded-tensor"
+%%%
+
+Use a tagged force and a local anchor. A grid with 100 subdivisions per unit limits each scalar rounding error to 1/200.
+
+Import `Gamelib.Physics.UnitDynamics`.
+
+```lean
+namespace PlatformingExamples.Rounded
+open Gamelib Gamelib.Motion
+inductive Meter
+inductive Kilogram
+
+def grid : Precision := {divisions := 100}
+def body : UnitTensorBody Meter Kilogram := {}
+def push : Quantity (UnitBody.Force Meter Kilogram) Vector3 := ⟨⟨1,0,0⟩⟩
+
+#guard grid.round (1/3) == 33/100
+#guard (body.advanceRounded? grid ⟨1/3⟩ push ⟨⟨0,0,0⟩⟩).any fun out =>
+  out.velocity.x.value == 33/100
+end PlatformingExamples.Rounded
+```
+
+{name Gamelib.Precision.round}`Precision.round` breaks ties toward positive infinity. {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`UnitTensorBody.advanceRounded?_spec` compares one accepted step with an exact update from the same input. Repeated steps can accumulate error.

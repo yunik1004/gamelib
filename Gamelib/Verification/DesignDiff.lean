@@ -37,10 +37,10 @@ def issues (rows : List (Row K)) : List (Issue K) :=
 /-- Follow reverse references breadth first. Include seeds in the result.
 Each key occurs once, paired with its shortest distance from a seed. -/
 def impact (rows : List (Row K)) (seeds : List K) : List (K × Nat) := Id.run do
-  let mut reverse : Std.HashMap K (Array K) := ∅
+  let mut reverse : Std.HashMap K (List K) := ∅
   for r in rows do
     for k in r.uses do
-      reverse := reverse.insert k ((reverse.getD k #[]).push r.key)
+      reverse := reverse.insert k (r.key :: reverse.getD k [])
   let mut seen : Std.HashSet K := ∅
   let mut frontier := seeds.toArray
   let mut output := #[]
@@ -51,7 +51,7 @@ def impact (rows : List (Row K)) (seeds : List K) : List (K × Nat) := Id.run do
       unless seen.contains k do
         seen := seen.insert k
         output := output.push (k,depth)
-        for child in reverse.getD k #[] do next := next.push child
+        for child in (reverse.getD k []).reverse do next := next.push child
     frontier := next
   return output.toList
 
@@ -73,9 +73,15 @@ structure Comparison (K : Type) where
   affected : List (K × Nat)
   deriving Repr, DecidableEq
 
+/-- An unchanged summary cannot establish that the predicate, proof or cases
+are unchanged. Such rows and their dependents need a fresh check. -/
+def Row.needsReview (row : Row K) : Bool :=
+  row.revision.isEmpty && row.content.status?.isSome
+
 /-- Reject ambiguous IDs and unresolved links. Compare labels, values, evidence
 and ordered dependencies. Follow both old and new edges, including removed links.
-The result lists potential dependents. Rerun their checks to establish behavior. -/
+List definite edits in `edits`. In `affected`, measure distance from a known
+edit or an unversioned requirement. Rerun these checks to establish behavior. -/
 def diff (old new : List (Row K)) : Except (List (Issue K) × List (Issue K)) (Comparison K) := do
   let problems := (broken old,broken new)
   unless problems.1.isEmpty && problems.2.isEmpty do throw problems
@@ -85,6 +91,7 @@ def diff (old new : List (Row K)) : Except (List (Issue K) × List (Issue K)) (C
     if a.contains r.key then none else some r.key
   let edits := keys.filterMap fun k =>
     if a.get? k == b.get? k then none else some (Edit.mk k (a.get? k) (b.get? k))
-  return ⟨edits,impact (old ++ new) (edits.map (·.key))⟩
+  let unknown := new.filterMap fun r => if r.needsReview then some r.key else none
+  return ⟨edits,impact (old ++ new) (edits.map (·.key) ++ unknown)⟩
 
 end Gamelib.DesignDoc

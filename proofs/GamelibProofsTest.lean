@@ -32,7 +32,7 @@ run_cmd do
   -- Include the real-time and multi-link selectors.
   for decl in [``dragBounds_real, ``damp_error_real, ``dampAuto_error_real,
       ``RealContact.first?_spec, ``RealContact.first?_none,
-      ``OrbitContact.first?_real, ``OrbitContact.first?_none,
+      ``OrbitContact.clearThrough_frame, ``OrbitContact.first?_real, ``OrbitContact.first?_none,
       ``LandingTime.negative_real, ``LandingTime.before_real, ``Flight.crossing?_real,
       ``Flight.crossing?_conditions, ``Flight.first?_earliest,
       ``Gamelib.Animation.FreeIK.solve?_optimal, ``Gamelib.Animation.FreeIK.solve?_real,
@@ -222,6 +222,13 @@ example : ∃ t ∈ Set.Icc (181/128 : ℝ) (2897/2048), gap.valueReal t = 0 := 
   exact hit
 
 end RealGeometryTest
+
+-- A backwards link cannot reach a target one unit ahead by reversing its local axis.
+example : ¬ Gamelib.Animation.FreeIK.Realizes 1 0 [1] [⟨-1,0⟩] := by
+  rintro ⟨_,x,y,_,⟨r,hr,hx,_⟩,_,tail⟩
+  simp [Gamelib.Animation.FreeIK.Realizes,Gamelib.Animation.FreeIK.Step.dx,
+    Gamelib.Animation.FreeIK.Step.dy] at tail
+  nlinarith [tail.1]
 
 namespace RealMotionTest
 open Gamelib.RealGeometry Gamelib.Animation

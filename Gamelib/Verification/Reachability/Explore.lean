@@ -21,7 +21,9 @@ structure SearchResult (S A : Type) [BEq S] [Hashable S] where
   path : Option (List A)
   depth : Std.HashMap S Nat
 
-def search (recordDepth : Bool) (actions : S → List A) (limit : Nat) (goal : S → Bool) :
+/-- Prepare a lookup once per expanded state and reuse it for every action. -/
+def searchWith (prepare : S → List A × (A → Option (Change S E)))
+    (recordDepth : Bool) (limit : Nat) (goal : S → Bool) :
     SearchResult S A := Id.run do
   let mut paths : Std.HashMap S (List A) := ∅
   paths := paths.insert m.initial []
@@ -33,8 +35,9 @@ def search (recordDepth : Bool) (actions : S → List A) (limit : Nat) (goal : S
     let mut next := #[]
     for s in layer do
       let path := paths.getD s []
-      for a in actions s do
-        if let some change := m.step s a then
+      let row := prepare s
+      for a in row.1 do
+        if let some change := row.2 a then
           unless paths.contains change.state do
             if depth == limit then return ⟨⟨paths,false⟩,none,levels⟩
             if goal change.state then return ⟨⟨paths,false⟩,some (a::path).reverse,levels⟩
@@ -44,6 +47,10 @@ def search (recordDepth : Bool) (actions : S → List A) (limit : Nat) (goal : S
     if next.isEmpty then break
     layer := next
   return ⟨⟨paths,true⟩,none,levels⟩
+
+def search (recordDepth : Bool) (actions : S → List A) (limit : Nat) (goal : S → Bool) :
+    SearchResult S A :=
+  searchWith m (fun s => (actions s,m.step s)) recordDepth limit goal
 
 end Internal
 

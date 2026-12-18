@@ -37,4 +37,14 @@ example (n : Nat) (h : 256 ≤ n) :
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (Nat.le_trans (by decide +kernel) h)
 
+private def dense : LinearMarket Nat where
+  keys := List.range 128
+  distinct := List.nodup_range
+  intercept i := i
+  weight i j := if i == j then 1 else if i == 128 && j == 127 then -1 else 0
+
+#guard dense.advance (fun _ => 0) 100 127 == 12700
+#guard dense.advance (fun _ => 0) 2 128 == 1
+#guard dense.advance (fun _ => 3) 0 128 == 3
+
 end GamelibTest.MarketConvergence

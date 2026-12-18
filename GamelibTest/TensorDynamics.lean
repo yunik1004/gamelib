@@ -40,4 +40,29 @@ private def rotor (k : Nat) : TensorBody :=
 #guard (AxisJoint.solve? ({first with angular := true,axis := ⟨0,0,1⟩,target := 3} :: hinge)
   rotor).any fun out => (out 0).spin == ⟨0,0,3⟩
 
+private def free : TensorBody :=
+  {inertia := some {xx := 2,yy := 3,zz := 4},momentum := ⟨1,2,3⟩}
+private def zero : Vector3 := ⟨0,0,0⟩
+#guard (free.advanceRounded? 0 1 zero zero).isNone
+#guard (free.advanceRounded? 16 0 zero zero).isNone
+#guard (free.advanceRounded? 16 1 zero zero).any fun out =>
+  out.pose.rotation.q.z == 1 && out.pose.rotation.q.w == 3/16
+#guard ((rotor 1).advanceRounded? 64 1 zero ⟨1,2,3⟩) == some (rotor 1)
+#guard (TensorBody.advanceRounded? {velocity := ⟨1/4,-1/4,1/3⟩} 2 1 zero zero).any
+  fun out => out.velocity == ⟨1/2,0,1/2⟩ && out.pose.position == out.velocity
+
+-- Repeated free rotation of a body with three different principal moments.
+private def run (ticks : Nat) : Option TensorBody := do
+  let mut b := free
+  for _ in [:ticks] do
+    b ← b.advanceRounded? 65536 (1/60) zero zero
+  return b
+#guard (run 1200).any fun b =>
+  b.momentum == free.momentum && b.pose.rotation != .identity &&
+    b.pose.rotation.q.w.den ≤ 65536
+
+private def grid : Precision := {divisions := 6}
+#guard grid.roundVector ⟨1/12,-1/12,-3/12⟩ == ⟨1/6,0,-1/6⟩
+#guard !Precision.withinVector 6 ⟨1/12,-1/12,-3/12⟩ ⟨1/6,0,0⟩
+
 end GamelibTest.TensorDynamics

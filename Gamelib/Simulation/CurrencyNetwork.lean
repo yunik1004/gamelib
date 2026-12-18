@@ -1,5 +1,6 @@
 import Gamelib.Core.Foundation.Sum
 import Gamelib.Core.Memo
+import Gamelib.Simulation.RoundTable
 
 /-! Certify a bound on circulating value across any finite list of currencies. -/
 
@@ -114,9 +115,33 @@ theorem step_within {cap : Rat} {stock : K → Rat} (ok : e.stable cap)
 @[noinline] private def next [DecidableEq K] (s : Memoized K Rat) : Memoized K Rat :=
   memoList e.keys (e.step s.run)
 
-/-- Cache each listed balance once per round for use by the next conversion. -/
+/-- Cache each listed balance once per round. Compiled code reads the
+preceding rows in order for each output and keeps the last two tables. -/
 def advance [DecidableEq K] (stock : K → Rat) (rounds : Nat) : K → Rat :=
   (Nat.repeat e.next rounds ⟨stock⟩).run
+
+/-- Each round uses the preceding simultaneous update for every key. -/
+theorem advance_eq [DecidableEq K] (x : K → Rat) (rounds : Nat) :
+    e.advance x rounds = Nat.repeat e.step rounds x := by
+  induction rounds with
+  | zero => rfl
+  | succ n ih =>
+    rw [advance,Nat.repeat.eq_2,next,memoList_eq,Nat.repeat.eq_2,← ih]
+    rfl
+
+private def fromRows (xs : List (K × Rat)) (j : K) :=
+  e.mint j + sumBy (fun row => row.2 * e.rate row.1 j) xs
+
+private def fastAdvance [DecidableEq K] (x : K → Rat) (n : Nat) :=
+  (RoundTable.advance e.keys e.fromRows x n).run
+
+@[csimp] private theorem fastAdvance_eq : @advance = @fastAdvance := by
+  funext K e _ x n
+  rw [advance_eq,fastAdvance,RoundTable.advance_eq]
+  have eq : e.step = fun s => e.fromRows (RoundTable.rows e.keys s) := by
+    funext s j
+    simp [total,step,fromRows,RoundTable.rows,sumBy,Function.comp_def]
+  rw [eq]
 
 theorem advance_within [DecidableEq K] {cap : Rat} {stock : K → Rat}
     (ok : e.stable cap) (start : e.Within cap stock) (rounds : Nat) :

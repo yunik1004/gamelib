@@ -1,5 +1,6 @@
 import Gamelib.Core.Foundation.Sum
 import Gamelib.Core.Memo
+import Gamelib.Simulation.RoundTable
 
 /-! Joint price and balance convergence under signed affine market updates. -/
 
@@ -74,9 +75,33 @@ theorem close_step {t x : K → Rat} {r q : Rat}
 
 variable [DecidableEq K]
 
-/-- Cache each price and balance once per round. -/
+/-- Cache each price and balance once per round. Compiled code reads
+the preceding rows in order for each output and keeps the last two tables. -/
 def advance (x : K → Rat) (rounds : Nat) : K → Rat :=
   (Nat.repeat m.next rounds ⟨x⟩).run
+
+/-- Each round uses the preceding simultaneous update for every key. -/
+theorem advance_eq (x : K → Rat) (rounds : Nat) :
+    m.advance x rounds = Nat.repeat m.step rounds x := by
+  induction rounds with
+  | zero => rfl
+  | succ n ih =>
+    rw [advance,Nat.repeat.eq_2,next,memoList_eq,Nat.repeat.eq_2,← ih]
+    rfl
+
+private def fromRows (xs : List (K × Rat)) (j : K) :=
+  m.intercept j + sumBy (fun row => m.weight j row.1 * row.2) xs
+
+private def fastAdvance (x : K → Rat) (n : Nat) :=
+  (RoundTable.advance m.keys m.fromRows x n).run
+
+@[csimp] private theorem fastAdvance_eq : @advance = @fastAdvance := by
+  funext K m _ x n
+  rw [advance_eq,fastAdvance,RoundTable.advance_eq]
+  have eq : m.step = fun s => m.fromRows (RoundTable.rows m.keys s) := by
+    funext s j
+    simp [step,fromRows,RoundTable.rows,sumBy,Function.comp_def]
+  rw [eq]
 
 theorem decay {t x : K → Rat} {r q : Rat}
     (cert : m.contracts t q) (hr : 0 ≤ r) (hx : m.close x t r) (n : Nat) :

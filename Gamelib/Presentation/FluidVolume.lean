@@ -47,6 +47,11 @@ private def grid? (s : Settings) (a : Array Voxel) : Option Grid := do
       near := near.push (if !a[i]!.solid && k > 0 && !a[i-stride]!.solid then i-stride else n)
   return ⟨n,near⟩
 
+/-- Sum of squared face speeds in fixed-point units. For uniform density
+and cell size this is proportional to kinetic energy. -/
+def energy (a : Array Voxel) : Int :=
+  a.foldl (fun t c => t+c.u*c.u+c.v*c.v+c.w*c.w) 0
+
 namespace Grid
 @[inline] private def atDir (g : Grid) (i d : Nat) := g.near[6*i+d]!
 
@@ -138,8 +143,46 @@ private def balance (g : Grid) (input : Array Int) (limit : Nat) : Option (Array
       f := f.set! k v
   return f
 
-private def project (g : Grid) (s : Settings) (f : Array Int) :=
-  g.balance (g.relax f s.sweeps) s.correction
+private def openEnergy (g : Grid) (f : Array Int) : Int := Id.run do
+  let mut e := 0
+  for i in [:g.size] do
+    for k in [:3] do
+      if g.atDir i (2*k) != g.size then
+        let x := f[3*i+k]!
+        e := e+x*x
+  return e
+
+-- When the tree correction would add kinetic energy, fit integer
+-- circulations on elementary squares. Each update minimizes the squared
+-- residual along one divergence-free loop, up to integer rounding.
+private def fitLoops (g : Grid) (f : Array Int) : Array Int := Id.run do
+  let mut b := Array.replicate f.size (0 : Int)
+  for i in [:g.size] do
+    for (x,y) in [(0,1),(0,2),(1,2)] do
+      let j := g.atDir i (2*x)
+      let k := g.atDir i (2*y)
+      if j == g.size || k == g.size || g.atDir j (2*y) == g.size then continue
+      let a := 3*i+x
+      let c := 3*j+y
+      let d := 3*k+x
+      let e := 3*i+y
+      let residual := f[a]! + f[c]! - f[d]! - f[e]! - (b[a]! + b[c]! - b[d]! - b[e]!)
+      let change := residual.tdiv 4
+      if change == 0 then continue
+      let va := b[a]! + change
+      let vc := b[c]! + change
+      let vd := b[d]! - change
+      let ve := b[e]! - change
+      b := (((b.set! a va).set! c vc).set! d vd).set! e ve
+  return b
+
+private def project (g : Grid) (s : Settings) (f : Array Int) : Option (Array Int) := do
+  let result ← g.balance (g.relax f s.sweeps) s.correction
+  let budget := g.openEnergy f
+  if g.openEnergy result ≤ budget then return result
+  let fallback := g.fitLoops f
+  guard (g.openEnergy fallback ≤ budget)
+  return fallback
 
 -- Upwind velocity flux on staggered control volumes. Use zero velocity
 -- for a missing adjacent face in the viscous stencil.
@@ -186,13 +229,27 @@ end Grid
 def closed (s : Settings) (a : Array Voxel) : Bool :=
   (grid? s a).any fun g => g.clean (Grid.faces a)
 
-/-- Clamp walls, relax pressure and cancel the residual on a spanning forest.
-Fail if a correction exceeds the configured limit. -/
-def project? (s : Settings) (a : Array Voxel) : Option (Array Voxel) := do
+private def projectRaw (s : Settings) (a : Array Voxel) : Option (Array Voxel) := do
   let g ← grid? s a
   let f ← g.project s (Grid.faces a)
   guard (g.clean f)
   return Grid.pack a f
+
+/-- Clamp walls, relax pressure and cancel the residual on a spanning forest.
+Reject corrections above the configured limit. If tree correction would
+increase open-face energy, fit local circulations instead. This fallback can
+damp long loops. Reject any remaining energy increase. -/
+def project? (s : Settings) (a : Array Voxel) :=
+  (projectRaw s a).filter fun b => energy b ≤ energy a
+
+theorem project?_energy {s : Settings} {a b : Array Voxel} (hit : project? s a = some b) :
+    energy b ≤ energy a := by
+  unfold project? at hit
+  cases eq : projectRaw s a with
+  | none => simp [eq] at hit
+  | some result =>
+    simp [eq,Option.filter] at hit
+    exact hit.2 ▸ hit.1
 
 private def evolve (s : Settings) (a : Array Voxel) : Option (Array Voxel) := do
   let g ← grid? s a
@@ -203,7 +260,7 @@ private def evolve (s : Settings) (a : Array Voxel) : Option (Array Voxel) := do
 
 /-- Check the walls, zero divergence and total dye after one tick. -/
 def valid (s : Settings) (a b : Array Voxel) :=
-  closed s b && a.map (·.solid) == b.map (·.solid) && total a == total b
+  (grid? s a).isSome && closed s b && a.map (·.solid) == b.map (·.solid) && total a == total b
 
 /-- Advance one tick. Reject malformed volumes, dye inside solids, excessive
 pressure corrections and unstable transport steps. Work per sweep and storage

@@ -8,16 +8,30 @@ namespace Gamelib.System
 
 variable {S A E : Type} [BEq S] [Hashable S] (m : System S A E)
 
+/-- Use one transition lookup per state in both search and certificate checking. -/
+def Internal.findRouteWith [DecidableEq A] (prepare : S → List A × (A → Option (Change S E)))
+    (actions : S → List A) (limit : Nat) (goal : S → Bool) :
+    RouteResult A :=
+  let result := Internal.searchWith m prepare true limit goal
+  let candidate := match result.path with
+    | some path => RouteResult.found path
+    | none => if result.reached.complete then .unreachable else .cutoff
+  if Internal.checkRouteWith m prepare actions limit goal result.depth candidate then candidate
+  else .invalidCertificate
+
 /-- Check the returned path and exclude shorter paths. A cutoff rules out goals
 through the inclusive limit. Unreachable rules them out at every depth. -/
 def findRouteBy [DecidableEq A] (actions : S → List A) (limit : Nat) (goal : S → Bool) :
     RouteResult A :=
-  let result := Internal.search m true actions limit goal
-  let candidate := match result.path with
-    | some path => RouteResult.found path
-    | none => if result.reached.complete then .unreachable else .cutoff
-  if m.checkRouteBy actions limit goal result.depth candidate then candidate
-  else .invalidCertificate
+  Internal.findRouteWith m (fun s => (actions s,m.step s)) actions limit goal
+
+theorem Internal.findRouteWith_eq [DecidableEq A]
+    (prepare : S → List A × (A → Option (Change S E)))
+    (actions : S → List A) (limit : Nat) (goal : S → Bool)
+    (correct : ∀ s, prepare s = (actions s,m.step s)) :
+    Internal.findRouteWith m prepare actions limit goal = m.findRouteBy actions limit goal := by
+  rw [funext correct]
+  rfl
 
 theorem findRouteBy_sound [LawfulBEq S] [DecidableEq A] {actions : S → List A} {limit : Nat}
     {goal : S → Bool} {result : RouteResult A} (h : m.findRouteBy actions limit goal = result) :

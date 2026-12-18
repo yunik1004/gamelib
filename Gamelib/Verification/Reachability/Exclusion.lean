@@ -7,14 +7,22 @@ namespace Gamelib.System
 
 variable {S A E : Type} [BEq S] [Hashable S] (m : System S A E)
 
+/-- Share the transition lookup across each row of the certificate. -/
+def Internal.excludesWith (prepare : S → List A × (A → Option (Change S E)))
+    (goal : S → Bool) (bound : Option Nat)
+    (depth : Std.HashMap S Nat) : Bool :=
+  depth[m.initial]? == some 0 &&
+  depth.toList.all fun (s,d) =>
+    !bound.all (d < ·) || (!goal s && (!bound.all (d+1 < ·) ||
+      let row := prepare s
+      row.1.all fun a =>
+        (row.2 a).all fun out => depth[out.state]?.any (· ≤ d+1)))
+
 /-- Check distances on a goal-free region. A finite bound excludes paths strictly
 shorter than the bound. With no bound every successor must stay in the region. -/
 def excludesBy (actions : S → List A) (goal : S → Bool) (bound : Option Nat)
     (depth : Std.HashMap S Nat) : Bool :=
-  depth[m.initial]? == some 0 &&
-  depth.toList.all fun (s,d) =>
-    !bound.all (d < ·) || (!goal s && (!bound.all (d+1 < ·) || (actions s).all fun a =>
-      (m.step s a).all fun out => depth[out.state]?.any (· ≤ d+1)))
+  Internal.excludesWith m (fun s => (actions s,m.step s)) goal bound depth
 
 def excludes (actions : List A) (goal : S → Bool) (bound : Option Nat)
     (depth : Std.HashMap S Nat) : Bool :=

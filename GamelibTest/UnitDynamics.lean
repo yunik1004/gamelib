@@ -52,4 +52,23 @@ def fade := machine.trigger (machine.start.advance 5) ()
 #guard fade.advanceFrames? film sim ⟨2⟩ == some ⟨true,5,some (false,10,10)⟩
 #guard fade.advanceFrames? film sim ⟨4⟩ == some ⟨true,10,none⟩
 
+def rotor : UnitTensorBody Meter Kilogram :=
+  {inverseMass := ⟨1/2⟩,inertia := some ⟨{xx := 2,yy := 3,zz := 4}⟩}
+def grid : Precision := {divisions := 1024}
+def spinUp := rotor.advanceSamplesRounded? grid film ⟨12⟩ push side
+#guard spinUp.any fun out =>
+  out.position.value == ⟨1,0,0⟩ && out.momentum.value == ⟨0,0,-4⟩ &&
+    out.rotation.q.z == -1 && out.rotation.q.w == 1/4
+#guard spinUp.map UnitTensorBody.toBody ==
+  (rotor.advanceSamplesRounded? grid sim ⟨30⟩ push side).map UnitTensorBody.toBody
+#guard (rotor.advanceRounded? grid ⟨0⟩ push side).isNone
+
+example : True := by
+  fail_if_success let _ := rotor.advanceRounded? grid (⟨1⟩ : Milliseconds) push side
+  fail_if_success let _ := rotor.advanceRounded? grid ⟨1⟩ kick side
+  fail_if_success let _ := rotor.advanceRounded? grid ⟨1⟩ push kick
+  fail_if_success let _ := rotor.advanceSamplesRounded? grid film (⟨1⟩ : Quantity Tick) push side
+  fail_if_success let _ : UnitTensorBody Meter Kilogram := {momentum := kick}
+  trivial
+
 end UnitDynamicsTests

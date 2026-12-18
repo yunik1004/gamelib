@@ -37,7 +37,7 @@ tag := "tasks-rules-and-verification"
   * {name Gamelib.RuleSuite.on}`RuleSuite.on`, {name Gamelib.RuleSuite.combine}`RuleSuite.combine`, {name Gamelib.RuleSuite.audit}`RuleSuite.audit`, {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases`, {name Gamelib.RuleSuite.repairs}`RuleSuite.repairs`
 *
   * {ref "verification-trace-design"}[Find rules affected by changes to Lean declarations]
-  * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`
+  * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`
 *
   * {ref "modeling-design-review"}[Check a balance change and its dependent rules]
   * {name Gamelib.DesignDoc.requirement}`DesignDoc.requirement`, {name Gamelib.DesignDoc.checked}`DesignDoc.checked`, {name Gamelib.DesignDoc.coverage}`DesignDoc.coverage`, {name Gamelib.DesignDoc.issues}`DesignDoc.issues`, {name Gamelib.DesignDoc.repairs}`DesignDoc.repairs`, {name Gamelib.DesignDoc.impact}`DesignDoc.impact`, {name Gamelib.DesignDoc.diff}`DesignDoc.diff`
@@ -306,6 +306,12 @@ tag := "tasks-routes-and-ai"
   * Task
   * API
 *
+  * {ref "platforming-clocked-release"}[Release a jump on the platform clock]
+  * {name Gamelib.Motion.Shuttle.legs?}`Motion.Shuttle.legs?`, {name Gamelib.Motion.Shuttle.landing?}`Motion.Shuttle.landing?`, {name Gamelib.InputClock.controls}`InputClock.controls`, {name Gamelib.InputClock.system}`InputClock.system`
+*
+  * {ref "platforming-rounded-tensor"}[Bound rounding in a rigid body step]
+  * {name Gamelib.Precision.round}`Precision.round`, {name Gamelib.Precision.round_error}`Precision.round_error`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?}`Motion.UnitTensorBody.advanceRounded?`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`Motion.UnitTensorBody.advanceRounded?_spec`
+*
   * {ref "platforming-check-a-platform-jump"}[Find jump speeds that reach a platform under a ceiling]
   * {name Gamelib.Motion.Jump.speeds?}`Jump.speeds?`, {name Gamelib.Motion.Jump.clears}`Jump.clears`
 *
@@ -377,6 +383,9 @@ tag := "tasks-routes-and-ai"
 *
   * {ref "verification-ballistic-landing"}[Find the first moving platform under a jump]
   * {name Gamelib.Motion.Flight.first?}`Motion.Flight.first?`, {name Gamelib.Motion.Flight.crossing?}`Motion.Flight.crossing?`, {name Gamelib.Motion.LandingTime.before}`Motion.LandingTime.before`, {name Gamelib.Motion.LandingTime.bounds?}`Motion.LandingTime.bounds?`
+*
+  * {ref "verification-outcomes"}[Distinguish a cutoff from an exclusion]
+  * {name Gamelib.Verification.Outcome.route}`Verification.Outcome.route`, {name Gamelib.Verification.Outcome.contact}`Verification.Outcome.contact`, {name Gamelib.Verification.Outcome.conclusive}`Verification.Outcome.conclusive`
 *
   * {ref "verification-itinerary"}[Check every route through shared exits]
   * {name Gamelib.Network.itinerary?}`Network.itinerary?`, {name Gamelib.Network.itinerary?_spec}`Network.itinerary?_spec`
@@ -1590,6 +1599,9 @@ tag := "tasks-catalog-selection-and-budgets"
 *
   * {ref "assets-audit-loadouts"}[Check a visual rule across all allowed loadouts]
   * {name}`AssetPlan.auditRule`, {name}`AssetPlan.RuleAudit`, {name}`AssetPlan.Admitted`
+*
+  * {ref "assets-check-metadata"}[Check image and sound metadata before loading]
+  * {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit`, {name Gamelib.AssetMetadata.png}`AssetMetadata.png`, {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav`
 *
   * {ref "assets-select-compatible-assets-from-a-catalog"}[Select compatible assets and isolate conflicting slots]
   * {name}`AssetPlan.select`, {name}`AssetPlan.viableIds`, {name}`AssetPlan.assemble`
