@@ -608,8 +608,16 @@ example : ¬ Unlock.Obtainable gates [] "quest" :=
   Unlock.unreachable gates [] [] (by simp) (by decide) (by decide)
 
 #guard (Unlock.blocked gates ["badge"]).isEmpty
+#guard (Unlock.plan? gates [] "quest").isNone
+def routes := gates ++ [⟨["ticket"], "badge"⟩, ⟨[], "map"⟩]
+#guard (Unlock.plan? routes ["ticket"] "quest").map (·.map Unlock.grants) ==
+  some ["badge", "quest"]
 end SystemsExamples.DiagnoseCircularPrerequisites
 ```
+
+Use {name Gamelib.Unlock.plan?}`Unlock.plan?` to inspect one route. Each round uses facts from previous rounds.
+The first eligible producer for each fact wins. The plan omits unrelated facts such as the map.
+A shorter route can exist.
 
 Facts persist. Each producer requires all its prerequisites, and multiple producers for one fact offer alternatives. For consumable keys, model the inventory with a `System` instead. In the proof above, the empty set contains the starting facts and remains closed under every producer.
 

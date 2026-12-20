@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Time.Wave
 import Gamelib.Core.Frontier
 import Gamelib.Core.Budget
 import Gamelib.Simulation.Exchange.Batch
@@ -1116,3 +1117,32 @@ end EconomyExamples.FindTheFirstInventoryShortage
 Tick zero holds the opening stock. A balance of zero is valid. `firstShortage` checks the recorded balances and, for a losing cycle, calculates when each phase first falls below zero. Its work scales with the recorded states and integer sizes. It skips complete cycles even when the shortage is far in the future.
 
 `Orbit.firstShortage_spec` proves that `.atTick n` identifies the first negative balance. `.safe` covers all ticks. `.cutoff` guarantees enough stock through the scan limit only. These results assume the planned sequence of changes continues until the first shortage. Import `Gamelib.Verification.Orbit` for `Orbit.canFund_eq_firstShortage`, which proves that checking the reserve gives the same decision as finding the first shortage.
+
+# Schedule groups in a wave
+%%%
+tag := "economy-wave-groups"
+%%%
+
+Two scouts leave one tick apart. After the second scout leaves, the convoy waits five ticks.
+Both trucks then leave together.
+
+Import `Gamelib.Time.Wave`.
+
+```lean
+namespace EconomyExamples.Convoy
+open Gamelib
+
+def groups : List (Wave.Group String) :=
+  [⟨2,2,1,fun _ => "scout"⟩,⟨5,2,0,fun i => s!"truck {i}"⟩]
+#guard Wave.count groups == 4
+#guard Wave.schedule 100 groups ==
+  [⟨102,"scout"⟩,⟨103,"scout"⟩,⟨108,"truck 0"⟩,⟨108,"truck 1"⟩]
+#guard Wave.event? 100 groups 3 == some ⟨108,"truck 1"⟩
+#guard Wave.event? 100 groups 4 == none
+end EconomyExamples.Convoy
+```
+
+Supply a delay, count, spacing and event function for each group.
+An empty group adds no delay. The local index starts at zero in each group.
+Use {name Gamelib.Wave.event?}`Wave.event?` to read one event by its index in the full wave.
+The theorem {name Gamelib.Wave.event?_eq}`Wave.event?_eq` shows that the result agrees with {name Gamelib.Wave.schedule}`Wave.schedule`.

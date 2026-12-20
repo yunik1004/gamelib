@@ -81,6 +81,12 @@ example (time : Quantity Frame Rat) :
 #guard (Scale.mk (-3) 4 (by decide)).adjust 0 (-5) == -3
 #guard !(Tuning.mk "t" "s" 1 0 2).valid
 
+#guard recentMean? 0 [10] == none
+#guard recentMean? 2 [] == none
+#guard recentMean? 1 [3,5] == some 5
+#guard recentMean? 3 [11,0,0,5] == some (5/3)
+#guard recentMean? 4 [3,-1/2] == some (5/4)
+
 #guard nearestRank 0 [1] == none && nearestRank 101 [1] == none
 #guard nearestRank 90 [] == none && nearestRank 100 [5,1,3] == some 5
 #guard Crossing.reach.fires 2 1 2 && !Crossing.exceed.fires 2 1 2

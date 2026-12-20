@@ -2,6 +2,26 @@ import Gamelib.Physics.Sweep
 
 namespace GamelibTest.Sweep
 open Gamelib.Motion
+private def square : Box := ⟨1,1⟩
+#guard square.sweepClosed square (-3,2) (1,0) 0 1 == some (1,1)
+#guard square.sweepClosed square (-3,-2) (2,0) 0 1 == some (1/2,1)
+#guard square.sweepClosed square (-2,0) (-1,0) 0 1 == some (0,0)
+#guard square.sweepClosed square (-3,1) (2,2) 0 1 == some (1/2,1/2)
+#guard square.sweepClosed square (2,2) (0,0) 3 3 == some (3,3)
+#guard square.sweepClosed square (0,3) (0,0) 0 1 == none
+#guard square.sweepClosed square (0,0) (1,1) 1 0 == none
+#guard square.sweepClosed ⟨0,1⟩ (0,0) (0,0) 0 1 == none
+#guard square.sweepEntry square (-5,0) (10,0) 0 1 == some (3/10,.x)
+#guard square.sweepEntry square (0,5) (0,-10) 0 1 == some (3/10,.y)
+#guard square.sweepEntry square (5,-5) (-10,10) 0 1 == some (3/10,.corner)
+#guard square.sweepEntry square (5,-5) (-10,10) (2/5) 1 == some (2/5,.inside)
+#guard square.sweepEntry square (-2,0) (1,0) 0 1 == some (0,.x)
+#guard square.sweepEntry square (-2,0) (-1,0) 0 1 == none
+#guard square.sweepEntry square (0,2) (1,0) 0 1 == none
+#guard square.sweepEntry square (3,0) (-1,0) 0 1 == none
+#guard square.sweepEntry ⟨0,1⟩ (0,0) (0,0) 0 1 == none
+#guard EntryAxis.corner.reflect (3,-4) == (-3,4)
+#guard EntryAxis.inside.reflect (3,-4) == (3,-4)
 private def body (x y : Int) : Body := ⟨⟨1,1⟩,(x,y)⟩
 private def atZero := body 0 0
 #guard atZero.sweep (10,0) (body 5 0) (0,0) == some (3/10,7/10)

@@ -141,4 +141,59 @@ theorem Body.sweep_iff (a : Body) (da : Point) (b : Body) (db : Point) :
   · rintro ⟨_,hit,_⟩
     exact Option.isSome_iff_exists.mpr ⟨_,hit⟩
 
+/-- Identify the entry axes. Use `inside` when the boxes already overlap
+at the start of the interval. -/
+inductive EntryAxis where
+  | x | y | corner | inside
+  deriving Repr, DecidableEq
+
+/-- Reverse the relative velocity on each entry axis. Keep the velocity for
+an initial overlap. This rule assumes an elastic impact with a fixed surface
+in the chosen frame. -/
+def EntryAxis.reflect (axis : EntryAxis) (v : Rat × Rat) : Rat × Rat :=
+  match axis with
+  | .x => (-v.1,v.2)
+  | .y => (v.1,-v.2)
+  | .corner => (-v.1,-v.2)
+  | .inside => v
+
+theorem EntryAxis.reflect_twice (axis : EntryAxis) (v : Rat × Rat) :
+    axis.reflect (axis.reflect v) = v := by
+  cases axis <;> simp [reflect]
+
+/-- Return the start of positive overlap and the entry axes. Supply the
+relative center offset at time zero and the relative velocity. A touch
+at the last instant alone gives no result. A corner enters on both axes. -/
+def Box.sweepEntry (a b : Box) (dist speed : Rat × Rat) (first last : Rat) :
+    Option (Rat × EntryAxis) :=
+  (a.sweepRelative b dist speed first last).map fun (t,_) =>
+    let onEdge (d v : Rat) (extent : Nat) :=
+      d + t*v == extent || d + t*v == -(extent : Rat)
+    let x := onEdge dist.1 speed.1 (a.halfX+b.halfX)
+    let y := onEdge dist.2 speed.2 (a.halfY+b.halfY)
+    (t,if x then (if y then .corner else .x) else if y then .y else .inside)
+
+theorem Box.sweepEntry_time (a b : Box) (dist speed : Rat × Rat) (first last : Rat) :
+    (a.sweepEntry b dist speed first last).map Prod.fst =
+      (a.sweepRelative b dist speed first last).map Prod.fst := by
+  cases h : a.sweepRelative b dist speed first last <;> simp [sweepEntry,h]
+
+private def closedSlab (d v : Rat) (e : Nat) (first last : Rat) :=
+  if v == 0 && (d == e || d == -(e : Rat)) then some (first,last)
+  else slab d v e first last
+
+/-- Return the closed contact interval for two boxes with positive area.
+Supply the relative center offset at time zero and the relative velocity.
+Include a single touch, contact along an edge and both time limits.
+A reversed time interval gives no result. -/
+def Box.sweepClosed (a b : Box) (dist speed : Rat × Rat) (first last : Rat) :
+    Option (Rat × Rat) := do
+  guard (a.hasArea && b.hasArea)
+  let (x0,x1) ← closedSlab dist.1 speed.1 (a.halfX+b.halfX) first last
+  let (y0,y1) ← closedSlab dist.2 speed.2 (a.halfY+b.halfY) first last
+  let enter := max first (max x0 y0)
+  let leave := min last (min x1 y1)
+  guard (enter ≤ leave)
+  return (enter,leave)
+
 end Gamelib.Motion

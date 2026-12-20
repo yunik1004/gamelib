@@ -142,5 +142,68 @@ theorem step_covered (actions : List A) (s : N × S) (ok : d.problem? actions s 
     simp at eq
     simp [← eq,this.2]
 
+section Contextual
+omit [DecidableEq A]
+variable (start : N) (initial : S) (page : N → S → Page N S A P K R E)
+
+private def bindReply (s : S) (r : Reply N S A K E) : Reply (N × S) Unit A K E :=
+  match Effect.batch r.effects s with
+  | some c => ⟨r.action,r.label,(r.target,c.state),[fun _ => some ⟨(),c.signals⟩]⟩
+  | none => ⟨r.action,r.label,(r.target,s),[fun _ => none]⟩
+
+/-- Read the current state to select a speaker, line, menu or ending.
+Use the resulting script with the standard replay and audit functions.
+The node stores the state after the last accepted reply. The extra state
+is `Unit`. Hidden replies retain their label keys for translation. -/
+def contextual : Script (N × S) Unit A P K R E where
+  start := (start,initial)
+  initial := ()
+  page x := match page x.1 x.2 with
+    | .line p k n => .line p k (n,x.2)
+    | .menu p k rows => .menu p k (rows.map (bindReply x.2))
+    | .ending p k r => .ending p k r
+
+private def pack (c : Change (N × S) E) : Change ((N × S) × Unit) E :=
+  ⟨(c.state,()),c.signals⟩
+
+private def liftOffer (row : A × K × Change (N × S) E) :=
+  (row.1,row.2.1,pack row.2.2)
+
+private theorem bindReply_offer (s : S) (r : Reply N S A K E) :
+    (bindReply s r).offer () = (r.offer s).map liftOffer := by
+  unfold bindReply Reply.offer
+  cases h : Effect.batch r.effects s <;> simp [Effect.batch,liftOffer,pack]
+
+private theorem contextual_offers (n : N) (s : S) :
+    (contextual start initial page).offers ((n,s),()) =
+      (offers ⟨start,initial,fun t => page t s⟩ (n,s)).map liftOffer := by
+  cases h : page n s <;> simp [offers,contextual,h,List.filterMap_map,List.map_filterMap,
+    Function.comp_def,bindReply_offer]
+
+theorem contextual_choices (n : N) (s : S) :
+    (contextual start initial page).choices ((n,s),()) =
+      (choices ⟨start,initial,fun t => page t s⟩ (n,s)) := by
+  simp [choices,contextual_offers,Function.comp_def,liftOffer]
+
+/-- Each step uses the page for the current state. It has the same
+rejections, destination and signals as a static script for that state. -/
+theorem contextual_step [DecidableEq A] (n : N) (s : S) (i : Input A) :
+    (contextual start initial page).step ((n,s),()) i =
+      (step ⟨start,initial,fun t => page t s⟩ (n,s) i).map
+        (fun c => ⟨(c.state,()),c.signals⟩) := by
+  cases i with
+  | advance => cases h : page n s <;> simp [step,contextual,h]
+  | choose a =>
+    simp only [step,matchesFor,contextual_offers,List.filter_map]
+    generalize (offers ⟨start,initial,fun t => page t s⟩ (n,s)) = xs
+    have eq : ((fun r => decide (r.1 = a)) ∘ (liftOffer (K := K) (N := N) (S := S) (E := E))) =
+        fun x => decide (x.1 = a) := rfl
+    rw [eq]
+    cases xs.filter (fun r => decide (r.1 = a)) with
+    | nil => rfl
+    | cons x tail => cases tail <;> rfl
+
+end Contextual
+
 end Script
 end Gamelib.Dialogue

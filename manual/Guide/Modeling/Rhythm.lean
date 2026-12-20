@@ -333,3 +333,29 @@ Use the original zero-based indices for both functions. Return `false` from `edi
 `BeatCue.repairHeld_spec` proves that a successful result respects the locks and budget, admits a tap plan and minimizes total cost. The planner compiles a valid chart once. It first checks whether the original chart plays. If it fails, the planner tests the locked rows alone. A conflict there rules out every allowed repair.
 
 During the search, keeping a row makes it mandatory for that branch. The planner skips the branch if the mandatory rows alone conflict or if its cost cannot beat the best repair so far. The worst case still takes exponentially many checks. Use {ref "modeling-find-every-single-row-repair"}[single-row repairs] when one deletion is the limit.
+
+# Stop scoring after an audio failure
+%%%
+tag := "modeling-audio-loss"
+%%%
+
+The player completes one rest. The audio stops during the next rest.
+A silent recording through tick 8 would give the player two hits.
+
+Import `Gamelib.Interaction.Consumption`.
+
+```lean
+namespace ModelingExamples.AudioLoss
+open Gamelib
+
+def rests : List (InputCue Nat) := [.rest 0 ⟨0,3,by decide⟩,.rest 0 ⟨5,8,by decide⟩]
+def partialScore := InputCue.judge rests [] 6
+#guard partialScore.results == [(.hit,none),(.pending,none)]
+#guard partialScore.missPending.results == [(.hit,none),(.missed,none)]
+#guard (InputCue.judge rests [] 8).results == [(.hit,none),(.hit,none)]
+end ModelingExamples.AudioLoss
+```
+
+Judge the recording through the last audible tick.
+Use {name Gamelib.Judgments.missPending}`Judgments.missPending` to close the remaining cues.
+The result keeps the original press IDs and the number of hits.

@@ -1,4 +1,6 @@
 import VersoManual
+import Gamelib.Core.History
+import Gamelib.Logic.Ranking.Ties
 import Gamelib.Logic.Leaderboard.Basic
 import Gamelib.Logic.Leaderboard.Index
 import Gamelib.Logic.Leaderboard.Range
@@ -425,3 +427,56 @@ end SystemsExamples.MergeABatchOfNewScores
 The update sorts the personal bests in the incoming batch. If nobody joins or improves, it returns the existing index. Otherwise it merges the changes with the retained rows and recomputes ranks and offsets in display order. It does not read older submissions. `Direction.update_eq` proves that the entire index equals a rebuild from the concatenated submissions.
 
 The index keeps one value per player. If a score is revoked or the scoring direction changes, rebuild from the accepted history so earlier attempts can count again.
+
+# Rank players by results within a tie
+%%%
+tag := "systems-rank-by-ties"
+%%%
+
+Three players share the lead. Count only wins against other leaders.
+Player 1 beat player 4, but player 4 has a lower score.
+
+Import `Gamelib.Logic.Ranking.Ties`.
+
+```lean
+namespace RankingExamples.Ties
+open Gamelib
+
+def players := [1,4,3,2]
+def points (p : Nat) : Int := if p == 4 then 3 else 5
+def games := [(1,4),(2,1),(3,1),(2,3)]
+def withinGroup (group : List Nat) (p : Nat) : Int :=
+  -((group.countP fun q => games.contains (p,q)) : Int)
+
+#guard tieKeys (fun p => -points p) withinGroup players ==
+  [(1,-5,0),(4,-3,0),(3,-5,-1),(2,-5,-2)]
+#guard rankByTies (fun p => -points p) withinGroup players == [2,3,1,4]
+end RankingExamples.Ties
+```
+
+Use {name Gamelib.tieKeys}`tieKeys` to inspect the two keys for each player.
+Use primary keys with lawful equality. The secondary rule receives all players with the same primary key in input order.
+Use {name Gamelib.rankByTies}`rankByTies` for ascending order. Negate signed scores to put higher values first.
+If both keys match, the players keep their input order.
+
+# Average recent valid times
+%%%
+tag := "systems-recent-mean"
+%%%
+
+Keep attempts in time order. A false start has no time.
+Remove it before you select the last two results.
+
+Import `Gamelib.Core.History`.
+
+```lean
+open Gamelib
+namespace RankingExamples.Recent
+def attempts : List (Option Rat) := [some 190, some 145, none, some 150]
+#guard recentMean? 2 (attempts.filterMap id) == some (295/2)
+#guard recentMean? 2 [145] == some 145
+#guard recentMean? 2 [] == none
+end RankingExamples.Recent
+```
+
+Use {name Gamelib.recentMean?}`recentMean?` for an exact mean. A zero limit gives no result.

@@ -99,3 +99,22 @@ end ReviewShop
 #guard_msgs in
 example : Gamelib.DesignDoc.Tracked (List (String × Nat)) :=
   {ReviewShop.sample with value := [("mid",0)]}
+
+namespace GamelibTest.GuardSteps
+open Gamelib
+
+def use : Gamelib.System Nat Nat Unit :=
+  ⟨2,fun n cost => if cost ≤ n then some ⟨n-cost,[]⟩ else none⟩
+
+run_cmd use.guardSteps Change.state [⟨"over",3,none⟩,⟨"exact",2,some 0⟩]
+/-- error: step 1 'repeat' expected acceptance with 0, got rejection -/
+#guard_msgs in
+run_cmd use.guardSteps Change.state [⟨"exact",2,some 0⟩,⟨"repeat",1,some 0⟩]
+/-- error: step 0 'free' expected rejection, got acceptance with 2 -/
+#guard_msgs in
+run_cmd use.guardSteps Change.state [⟨"free",0,none⟩]
+/-- error: scenario has no steps -/
+#guard_msgs in
+run_cmd use.guardSteps Change.state ([] : List (StepCheck String Nat Nat))
+
+end GamelibTest.GuardSteps

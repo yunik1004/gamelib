@@ -209,4 +209,35 @@ theorem press_ids (cs : List (InputCue K)) (events : Timeline Nat (KeyChange K))
     (Prompt.judge_length (prompts cs) events now held)).2
 
 end InputCue
+
+namespace Judgments
+variable {K : Type}
+
+/-- End a performance at the last observed tick. Count each pending press
+or rest as a miss. Keep prior results, press IDs and unused presses. -/
+def missPending (j : Judgments K) : Judgments K where
+  results := j.results.map fun (r,id) => (if r == .pending then .missed else r,id)
+  unused := j.unused
+  unique := by
+    rw [List.filterMap_map]
+    exact j.unique
+
+theorem missPending_ids (j : Judgments K) :
+    j.missPending.results.filterMap Prod.snd = j.results.filterMap Prod.snd := by
+  simp only [missPending,List.filterMap_map]
+  rfl
+
+theorem missPending_complete (j : Judgments K) :
+    ∀ r ∈ j.missPending.results, r.1 ≠ .pending := by
+  simp [missPending]
+  grind
+
+theorem missPending_hits (j : Judgments K) :
+    j.missPending.results.countP (·.1 == .hit) = j.results.countP (·.1 == .hit) := by
+  simp only [missPending,List.countP_map]
+  congr 1
+  funext x
+  cases x with | mk r id => cases r <;> rfl
+
+end Judgments
 end Gamelib

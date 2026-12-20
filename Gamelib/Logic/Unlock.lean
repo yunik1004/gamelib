@@ -28,6 +28,35 @@ def blocked (seed : List F) : List (F × List F) :=
     if known.contains r.grants then none else
       some (r.grants,r.requires.filter (!known.contains ·))
 
+/-- Record the first producer for each new fact. Each round uses only
+facts from earlier rounds. Keep the newest producers first. -/
+private def producers (seed : List F) : List (Unlock F) := Id.run do
+  let mut known := seed
+  let mut used := []
+  for _ in [:rules.length] do
+    let prior := known
+    for r in rules do
+      if !known.contains r.grants && r.requires.all prior.contains then
+        known := r.grants :: known
+        used := r :: used
+    if known.length == prior.length then break
+  return used
+
+/-- Return one ordered list of producers for a permanent fact. Use the
+first eligible rule in input order within each round. Drop producers that
+the chosen route does not need. The route need not have the fewest rules.
+A starting fact needs no steps. A missing route gives `none`. -/
+def plan? (seed : List F) (goal : F) : Option (List (Unlock F)) := Id.run do
+  if seed.contains goal then return some []
+  let mut needed := [goal]
+  let mut plan := []
+  for r in producers rules seed do
+    if needed.contains r.grants then
+      plan := r :: plan
+      needed := r.requires ++ needed
+  if plan.isEmpty then return none
+  return some plan
+
 inductive Obtainable (seed : List F) : F → Prop where
   | given {x : F} : x ∈ seed → Obtainable seed x
   | apply {r : Unlock F} : r ∈ rules →

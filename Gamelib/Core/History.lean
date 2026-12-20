@@ -39,6 +39,17 @@ private def countTimeTR (samples : List (Nat × Nat)) : Nat :=
 
 @[csimp] private theorem countTime_fast : countTime = countTimeTR := rfl
 
+/-- Supply measurements from oldest to newest. Exclude invalid attempts first.
+Average the last `limit` values, or all values if fewer are available.
+Return `none` for a zero limit or an empty history. -/
+def recentMean? (limit : Nat) (values : List Rat) : Option Rat :=
+  let n := min limit values.length
+  if n == 0 then none else some ((values.drop (values.length - n)).sum / (n : Rat))
+
+theorem recentMean?_eq_none (limit : Nat) (values : List Rat) :
+    recentMean? limit values = none ↔ limit = 0 ∨ values = [] := by
+  cases values <;> cases limit <;> simp [recentMean?]
+
 /-- Nearest-rank percentile. An empty sample or an invalid percentile has no rank. -/
 def nearestRank (percent : Nat) (values : List Nat) : Option Nat :=
   if percent == 0 || percent > 100 then none

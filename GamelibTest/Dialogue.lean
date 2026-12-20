@@ -95,4 +95,29 @@ private def check : Bool := Id.run do
 
 #guard check
 
+-- Two choices reach one node. The node reads the resulting state.
+private def desk (n : Node) (s : Bool) : Page Node Bool Action Unit Key Bool Event :=
+  match n with
+  | .intro => .menu () .question [ask,leave,alternate]
+  | .desk => .line () (if s then .returnPass else .requestPass) .exit
+  | .exit => .ending () .goodbye s
+
+private def visit := Script.contextual Node.intro false desk
+#guard visit.keys (.intro,false) == [.question,.ask,.returnPass,.requestPass]
+#guard visit.choices visit.system.initial == [(.ask,.ask),(.leave,.requestPass)]
+#guard visit.line (.desk,true) == ((),Key.returnPass)
+#guard visit.line (.desk,false) == ((),Key.requestPass)
+#guard (visit.system.replay [.choose .ask,.advance]).any fun c =>
+  c.signals == [Event.issued] && visit.ending? c.state.1 == some true
+#guard (visit.system.replay [.choose .ask,.advance,.advance]).isNone
+
+private def blocked : Row :=
+  ⟨.leave,.returnPass,.exit,[Effect.emit .used,Effect.update (!·),Effect.require (!·)]⟩
+private def broken (r : Row) : Script (Node × Bool) Unit Action Unit Key Bool Event := Script.contextual Node.intro false
+  (fun _ _ => Page.menu () .question [r,r])
+#guard (broken blocked).choices ((.intro,false),()) == []
+#guard ((broken blocked).system.replay [.choose .leave]).isNone
+#guard ((broken ask).system.replay [.choose .ask]).isNone
+#guard (broken ask).problem? [.ask] ((.intro,false),()) == some (.duplicate .ask)
+
 end GamelibTest.Dialogue

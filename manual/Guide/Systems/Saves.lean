@@ -55,8 +55,16 @@ def retry := attempt failed.1 6 .persisted
 #guard retry.1.temporary == none
 #guard retry.1.read == some 6
 #guard retry.1.restart.read == some 6
+
+#guard fallback.1.checkWrite 6 some fun outcome live restored =>
+  live == some (if outcome == .failed then 5 else 6) &&
+  restored == some (if outcome == .persisted then 6 else 4)
 end SystemsExamples.SaveSlotRestart
 ```
+
+Use {name Gamelib.SaveSlot.checkWrite}`SaveSlot.checkWrite` to test all three outcomes from the same slot.
+Here the loader accepts each room number. A failed write keeps room 5 until restart.
+Only a durable write makes room 6 available after restart.
 
 {name Gamelib.SaveSlot.read}`SaveSlot.read` prefers the session copy. A successful retry replaces the durable save and clears that copy.
 With the `confirm` rule, {name Gamelib.respond}`respond` emits “Saved” only for `.persisted`.

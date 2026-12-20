@@ -1,3 +1,4 @@
+import Gamelib.Simulation.StepCheck
 import Gamelib.Logic.RuleSuite
 import Gamelib.Tactic.DesignTrace
 import Gamelib.Tactic.Logic
@@ -81,3 +82,21 @@ def guardChanges {D : Type} (review : Review D) (scopes : List Name)
   return current
 
 end Gamelib.DesignDoc.Review
+
+namespace Gamelib.System
+
+/-- Run a nonempty scenario during elaboration. Report the source key,
+zero-based row and observed input response at the first mismatch. -/
+def guardSteps {S A E K V : Type} [DecidableEq V] [ToString K] [Repr V]
+    (game : System S A E) (observe : Change S E → V) (rows : List (StepCheck K A V)) :
+    Lean.Elab.Command.CommandElabM Unit := do
+  if rows.isEmpty then throwError "scenario has no steps"
+  match game.checkSteps observe rows with
+  | .ok _ => pure ()
+  | .error f =>
+    let showResult := fun (v : Option V) => match v with
+      | none => "rejection"
+      | some x => "acceptance with " ++ reprStr x
+    throwError "step {f.index} '{toString f.row.key}' expected {showResult f.row.expected}, got {showResult f.actual}"
+
+end Gamelib.System

@@ -68,4 +68,22 @@ example {G : Type} [DecidableEq G] (s : TimeTrial.State G) (n : Nat)
     exact Int.toNat_le_toNat (Rat.floor_monotone (Rat.mul_le_mul_of_nonneg_left le Rat.natCast_nonneg))
   · simp [← Rat.intCast_natCast,Rat.floor_intCast]
 
+-- A millisecond clock cannot separate these finishes inside a 20 ms frame.
+private def lastLap : TimeTrial.State Nat := ⟨[.finish],0,[100]⟩
+private def line (n : Rat) : List (Crossing.Trigger (TimeTrial.Mark Nat)) :=
+  [⟨.finish,-n,100-n,0⟩]
+private def ms (t : Rat) := (20*t).floor.toNat
+
+#guard lastLap.sweep 20 ms .reach (line 51) == lastLap.sweep 20 ms .reach (line 52)
+#guard lastLap.sweepFinish? .reach (line 51) == some (51/100)
+#guard lastLap.sweepFinish? .reach (line 52) == some (13/25)
+#guard lastLap.sweepFinish? .reach (line 51) (some (51/100)) == none
+#guard lastLap.sweepFinish? .reach (line 100) == some 1
+#guard done.sweepFinish? .reach (line 51) == none
+#guard start.sweepFinish? .reach hits == none
+#guard start.finishAt? log == some 10
+#guard start.sweepFinish? .reach (hits ++ hits.map fun h =>
+  {h with before := -9,after := 1,priority := 0}) == none
+#guard lastLap.sweepFinish? .reach (line 52 ++ line 51) == some (51/100)
+
 end GamelibTest.TimeTrialStep

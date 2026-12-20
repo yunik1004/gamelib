@@ -17,10 +17,12 @@ import Gamelib.Simulation.Claims
 import Gamelib.Space.Navigation
 import Gamelib.Space.Network
 import Gamelib.Space.Passage.Dash
+import Gamelib.Space.Passage.Heading
 import Gamelib.Space.Reverse
 import Gamelib.Space.Route
 import Gamelib.Time.Agenda
 import Gamelib.Time.AgendaPlan
+import Gamelib.Time.DayGate
 import Gamelib.Verification.CostRoute
 import Gamelib.Verification.Flow
 import Gamelib.Verification.FlowRepair.Indexed
@@ -396,6 +398,26 @@ end PlanningExamples.GridDash
 Read the result as the final top-left cell and the distance traveled. Starting against the wall gives a distance of zero. Starting across the wall gives `none` because the actor already overlaps it. In row 0 the actor reaches the map edge.
 
 {name Gamelib.FloorPlan.dash_spec}`dash_spec` proves that every distance up to the returned length works and every longer distance through the request fails. {name Gamelib.FloorPlan.dash_full_iff}`dash_full_iff` relates a full dash to `advance`. The existing {ref "modeling-test-a-doorway-with-different-footprints"}[route search] still requires each move to cover its full distance.
+
+Use {name Gamelib.FloorPlan.dashHeading}`FloorPlan.dashHeading` for eight directions.
+North decreases the row number. A diagonal step changes both coordinates by one.
+The wall east of the actor blocks the first step unless you allow corner cuts.
+
+Import `Gamelib.Space.Passage.Heading`.
+
+```lean
+namespace PlanningExamples.Corner
+open Gamelib
+
+def room : FloorPlan := ⟨⟨0,0,5,5⟩,[⟨3,2,1,1⟩]⟩
+#guard room.dashHeading (1,1) (2,2) .northEast 2 false == some ((2,2),0)
+#guard room.dashHeading (1,1) (2,2) .northEast 2 true == some ((4,0),2)
+
+end PlanningExamples.Corner
+```
+
+Set `allowCornerCut` to `false` to check both adjacent cells on each diagonal step.
+With either setting, the full footprint must fit at each landing.
 
 # Time a push and a crossfade in clip frames
 %%%
@@ -2513,3 +2535,35 @@ end PlanningExamples.Orbit
 ```
 
 {name}`Gamelib.Motion.OrbitContact.clearThrough` checks the frame through the given time. A negative deadline gives an empty prefix. Deadlines past one cover only the unit frame. The upper endpoint returned by {name}`Gamelib.Motion.OrbitContact.first?` can lie after separation. For spheres with positive radii, use their sum as the contact distance. The second center stays fixed in the orbit frame.
+
+# Collect one item after a calendar change
+%%%
+tag := "planning-next-day"
+%%%
+
+A player sends a parcel on day 10. The next visit occurs on day 13.
+The player receives one parcel. A change to day 12 cannot release a second parcel.
+
+Import `Gamelib.Time.DayGate`.
+
+```lean
+namespace PlanningExamples.Parcel
+open Gamelib
+
+#guard DayGate.ordinal? 2000 2 29 == some 730179
+#guard DayGate.ordinal? 1900 2 29 == none
+
+def start : DayGate String := {latest := 10}
+def collect := do
+  let waiting ← start.close? 10 (some "apple")
+  let (next,item) := waiting.openDay 13
+  let again ← next.close? 12 (some "pear")
+  return (item,(again.openDay 13).2,(again.openDay 14).2)
+
+#guard collect == some (some "apple",none,some "pear")
+end PlanningExamples.Parcel
+```
+
+Use {name Gamelib.DayGate.ordinal?}`DayGate.ordinal?` for Gregorian dates. It rejects invalid dates. Supply day numbers from one calendar. Check saved data with {name Gamelib.DayGate.valid}`DayGate.valid` before use.
+Save the state from {name Gamelib.DayGate.openDay}`DayGate.openDay` with the delivery.
+The theorem {name Gamelib.DayGate.close_open_iff}`DayGate.close_open_iff` gives the first eligible date.

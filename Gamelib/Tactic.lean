@@ -1,4 +1,6 @@
 import Gamelib.Core.Scale
+import Gamelib.Tactic.Brief
+import Gamelib.Tactic.Brief.Trace
 import Gamelib.Tactic.Core
 import Gamelib.Tactic.Logic
 import Gamelib.Tactic.DesignTrace

@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Tactic.RuleSuite
 import Gamelib.Presentation.RGB
 import Gamelib.Presentation.Representation.ColorConflict
 import Gamelib.Presentation.SlotBatch
@@ -272,3 +273,72 @@ end ModelingExamples.BladePalettes
 from the first failing prefix. Removing any one of those three rules resolves that conflict.
 {name Gamelib.VisualRule.singleColorRepairs?}`VisualRule.singleColorRepairs?` checks the full list.
 Once the bronze requirement appears, no single deletion suffices. Recoloring leaves the blade's steel material intact.
+
+# Check an input sequence with an expected rejection
+%%%
+tag := "modeling-check-steps"
+%%%
+
+A player has five coins. The second purchase costs more than the balance.
+The last purchase uses the two remaining coins.
+
+Import `Gamelib.Tactic.RuleSuite`.
+
+```lean
+namespace ModelingExamples.Purchases
+open Gamelib
+
+def shop : Gamelib.System Nat Nat Nat :=
+  ⟨5,fun cash price => if price ≤ cash then some ⟨cash-price,[price]⟩ else none⟩
+
+def orders : List (StepCheck String Nat (Nat × List Nat)) :=
+  [⟨"first",3,some (2,[3])⟩,⟨"over",3,none⟩,⟨"last",2,some (0,[2])⟩]
+
+def receipt (c : Change Nat Nat) := (c.state,c.signals)
+run_cmd shop.guardSteps receipt orders
+#guard (shop.checkSteps receipt orders).toOption == some 0
+#guard StepCheck.accepted orders == [3,2]
+#guard shop.rejectsAt [3,3,2] 1
+#guard shop.rejectsLast [3,3]
+#guard !shop.rejectsLast [6,3]
+#guard shop.rejectsAtFrom 2 [3] 0
+def debit (cash price : Nat) : Option Nat :=
+  if price ≤ cash then some (cash-price) else none
+def wallet := Gamelib.System.ofPartial 5 debit
+#guard wallet.rejectsLast [3,3]
+#guard wallet.endpoint 5 [3,2] == some 0
+end ModelingExamples.Purchases
+```
+
+Use {name Gamelib.System.ofPartial}`System.ofPartial` if your update returns an optional state.
+It emits no signals. The theorem {name Gamelib.System.endpoint_ofPartial}`System.endpoint_ofPartial`
+shows that the endpoint agrees with the original fold.
+
+Use {name Gamelib.System.rejectsAt}`System.rejectsAt` to check the index of the first rejected purchase.
+Count from zero. Use {name Gamelib.System.rejectsLast}`System.rejectsLast` for the last purchase.
+The test with prices 6 and 3 returns false because the first purchase fails.
+Use {name Gamelib.System.rejectsAtFrom}`System.rejectsAtFrom` to start with a saved balance.
+
+Use {name Gamelib.System.guardSteps}`System.guardSteps` for a nonempty test.
+A failure shows the row index, key and both responses.
+Use {name Gamelib.System.checkSteps}`System.checkSteps` to get the result as data.
+The theorem {name Gamelib.System.checkSteps_ok}`System.checkSteps_ok` links the final state to the accepted inputs.
+
+Use {name Gamelib.System.checkStepsFrom}`System.checkStepsFrom` to resume from a saved balance.
+The first purchase leaves two coins. If you restore three coins by mistake,
+the shop accepts the next purchase. The failure index starts at zero in the remaining rows.
+
+Continue in the same file.
+
+```lean
+namespace ModelingExamples.Purchases
+
+def resume (cash : Nat) := shop.checkStepsFrom receipt cash (orders.drop 1)
+#guard ((shop.checkSteps receipt (orders.take 1)).bind resume).toOption == some 0
+def wrongBalanceDetected : Bool := match resume 3 with
+  | .error f => f.index == 0 && f.row.key == "over" && f.actual == some (0,[3])
+  | .ok _ => false
+#guard wrongBalanceDetected
+
+end ModelingExamples.Purchases
+```

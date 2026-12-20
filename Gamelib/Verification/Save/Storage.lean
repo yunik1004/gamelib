@@ -82,5 +82,27 @@ theorem read_restart_writes (history : List (D × Outcome)) :
   rw [restart_writes]
   rfl
 
+variable {S : Type}
+
+/-- Try one write from the same slot for each outcome. Check the decoded record
+before and after a restart, in that order. Both a missing record and a decode
+failure give `none`. This check does not perform storage I/O. -/
+def checkWrite (data : D) (load : D → Option S)
+    (check : Outcome → Option S → Option S → Bool) : Bool :=
+  [Outcome.persisted, .sessionOnly, .failed].all fun outcome =>
+    let next := slot.write data outcome
+    check outcome (next.read.bind load) (next.restart.read.bind load)
+
+theorem checkWrite_iff (data : D) (load : D → Option S)
+    (check : Outcome → Option S → Option S → Bool) :
+    slot.checkWrite data load check = true ↔
+      ∀ outcome, check outcome ((slot.write data outcome).read.bind load)
+        ((slot.write data outcome).restart.read.bind load) = true := by
+  rw [checkWrite, List.all_eq_true]
+  constructor
+  · intro h outcome
+    exact h outcome (by cases outcome <;> simp)
+  · exact fun h outcome _ => h outcome
+
 end SaveSlot
 end Gamelib

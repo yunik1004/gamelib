@@ -91,4 +91,104 @@ theorem closing_append (cash : Int) (xs ys : List Int) :
     simp only [List.cons_append, closing?]
     split <;> simp [ih]
 
+/-- One funding source. The limit applies to one bill. Use the same unit
+for the bill, the balance and the limit. Each row has a separate balance. -/
+structure Fund (K : Type) where
+  key : K
+  balance : Nat
+  limit : Nat
+  deriving Repr, DecidableEq
+
+variable {K : Type}
+
+def Fund.available (f : Fund K) := min f.balance f.limit
+
+structure Debit (K : Type) where
+  key : K
+  paid : Nat
+  remaining : Nat
+  deriving Repr, DecidableEq
+
+structure Coverage (K : Type) where
+  debits : List (Debit K)
+  shortfall : Nat
+  deriving Repr, DecidableEq
+
+private def draw (rev : List (Debit K)) (due : Nat) : List (Fund K) → Coverage K
+  | [] => ⟨rev.reverse,due⟩
+  | f :: rest =>
+    let paid := min due f.available
+    draw (⟨f.key,paid,f.balance-paid⟩ :: rev) (due-paid) rest
+
+/-- Quote a payment in priority order. Keep every row, including unused funds.
+Treat repeated keys as separate sources. The caller decides whether to
+apply the debits when a shortfall remains. -/
+def cover (due : Nat) (funds : List (Fund K)) : Coverage K :=
+  draw [] due funds
+
+private theorem draw_eq (rev : List (Debit K)) (due : Nat) (funds : List (Fund K)) :
+    draw rev due funds =
+      ⟨rev.reverse ++ (cover due funds).debits,(cover due funds).shortfall⟩ := by
+  induction funds generalizing rev due with
+  | nil => simp [draw,cover]
+  | cons f rest ih =>
+    simp only [cover,draw]
+    rw [ih _ _,ih [_] _]
+    simp
+
+theorem cover_cons (due : Nat) (f : Fund K) (rest : List (Fund K)) :
+    cover due (f :: rest) =
+      let paid := min due f.available
+      let tail := cover (due-paid) rest
+      ⟨⟨f.key,paid,f.balance-paid⟩ :: tail.debits,tail.shortfall⟩ := by
+  unfold cover
+  rw [draw, draw_eq]
+  rfl
+
+/-- Each debit preserves its source key and accounts for its full balance. -/
+theorem cover_rows (due : Nat) (funds : List (Fund K)) :
+    (cover due funds).debits.map Debit.key = funds.map Fund.key ∧
+    ∀ pair ∈ funds.zip (cover due funds).debits,
+      pair.2.paid ≤ pair.1.limit ∧ pair.2.paid + pair.2.remaining = pair.1.balance := by
+  induction funds generalizing due with
+  | nil => simp [cover,draw]
+  | cons f rest ih =>
+    simp only [cover_cons,List.map_cons,List.zip_cons_cons,List.mem_cons]
+    refine ⟨congrArg _ (ih _).1,?_⟩
+    rintro pair (rfl | mem)
+    · simp only [Fund.available]
+      constructor <;> omega
+    · exact (ih _).2 pair mem
+
+/-- There is one debit for each input row, even if the payment is zero. -/
+@[simp] theorem cover_length (due : Nat) (funds : List (Fund K)) :
+    (cover due funds).debits.length = funds.length := by
+  simpa using congrArg List.length (cover_rows due funds).1
+
+theorem cover_shortfall (due : Nat) (funds : List (Fund K)) :
+    (cover due funds).shortfall = due - (funds.map Fund.available).sum := by
+  induction funds generalizing due with
+  | nil => simp [cover,draw]
+  | cons f rest ih =>
+    simp only [cover_cons,List.map_cons,List.sum_cons,ih]
+    omega
+
+theorem cover_conservation (due : Nat) (funds : List (Fund K)) :
+    ((cover due funds).debits.map Debit.paid).sum + (cover due funds).shortfall = due := by
+  induction funds generalizing due with
+  | nil => simp [cover,draw]
+  | cons f rest ih =>
+    simp only [cover_cons,List.map_cons,List.sum_cons,Nat.add_assoc,ih]
+    omega
+
+/-- Use the first group's shortfall as the bill for the next group. -/
+theorem cover_append (due : Nat) (first second : List (Fund K)) :
+    cover due (first ++ second) =
+      let a := cover due first
+      let b := cover a.shortfall second
+      ⟨a.debits ++ b.debits,b.shortfall⟩ := by
+  induction first generalizing due with
+  | nil => simp [cover,draw]
+  | cons f rest ih => simp only [List.cons_append,cover_cons,ih,List.cons_append]
+
 end Gamelib.Budget

@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Core.Budget
 import Gamelib.AI.Belief
 import Gamelib.AI.TeamLearning
 import Gamelib.Simulation.CurrencyNetwork
@@ -548,3 +549,36 @@ For the first rule, {name}`Gamelib.MarketDynamics.cross_progress` supplies a min
 Remove damping and the swap can repeat. Use {name}`Gamelib.MarketDynamics.classify` to find the first repeated state. Consecutive equal states persist by {name}`Gamelib.MarketDynamics.stationary`. A longer cycle rules out eventual constancy by {name}`Gamelib.MarketDynamics.oscillates`. A cutoff leaves the outcome open.
 
 In the last rule the price rises by at least one per round. Apply {name}`Gamelib.MarketDynamics.diverge` with {name}`Gamelib.MarketDynamics.horizon` to find a deadline after which the price stays at or above any chosen threshold.
+
+# Pay a bill from several balances
+%%%
+tag := "systems-cover-a-bill"
+%%%
+
+A workshop charges 90 coins. A grant can pay up to one third of the bill.
+The player must pay the rest from savings.
+
+Import `Gamelib.Core.Budget`.
+
+```lean
+namespace SystemsExamples.Cover
+open Gamelib.Budget
+
+def quote (due savings : Nat) :=
+  cover due [⟨"grant",100,due/3⟩,⟨"player",savings,savings⟩]
+
+#guard quote 90 61 == ⟨[⟨"grant",30,70⟩,⟨"player",60,1⟩],0⟩
+#guard (quote 91 60).shortfall == 1
+def playerDebit (due savings : Nat) :=
+  (quote due savings).debits[1]'(by simp [quote])
+#guard (playerDebit 90 61).remaining == 1
+end SystemsExamples.Cover
+```
+
+Give {name Gamelib.Budget.cover}`Budget.cover` one row per balance in payment order.
+The theorem {name Gamelib.Budget.cover_length}`Budget.cover_length` lets `simp` check the index of the second debit.
+Each row has its own limit. Repeated labels identify separate balances.
+For an order that requires full payment, apply the debits only if the shortfall is zero.
+
+{name Gamelib.Budget.cover_shortfall}`Budget.cover_shortfall` gives the unpaid amount.
+{name Gamelib.Budget.cover_conservation}`Budget.cover_conservation` proves that the debits and the unpaid amount sum to the bill.

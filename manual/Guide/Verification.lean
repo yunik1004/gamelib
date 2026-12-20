@@ -1,8 +1,11 @@
+import Gamelib.Simulation.Dialogue
 import VersoManual
 import Gamelib.Verification.Outcome
 import Gamelib.Verification.Reachability.Search
 import Gamelib.Physics.BallisticLanding
 import Gamelib.Space.Itinerary
+import Gamelib.Tactic.Brief.Trace
+import Gamelib.Logic.CheckRevision
 import Gamelib.Tactic.DesignTrace
 import Gamelib.Tactic.RuleSuite
 import Gamelib.Verification.DialogueKnowledge
@@ -2010,6 +2013,108 @@ end VerificationExamples.Shop
 
 {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases` rejects an empty suite or sample and reports the first failed case during elaboration. {name Gamelib.RuleSuite.audit}`RuleSuite.audit` lists every failure. The proof above covers every natural price of the form `n+1` with `n < 5` and stock one.
 
+# Check a source brief
+%%%
+tag := "verification-brief"
+%%%
+
+The brief specifies a delay and a sound. Check the delay in milliseconds.
+Keep the listening test open after the timing check passes.
+
+Import `Gamelib.Tactic.Brief`.
+
+```lean
+open Gamelib.DesignDoc
+namespace VerificationExamples.SourceBrief
+def cueDelay := 80
+def chime := "bell"
+def rows : List (Brief Nat) :=
+  [⟨1,"Cue delay",[``cueDelay],[.sample "100 ms limit" (cueDelay ≤ 100)]⟩,
+   ⟨2,"Sound",[``chime,``cueDelay],[.sample "ID" (chime == "bell"),
+     .review "Listen for the bell during speech"]⟩]
+run_cmd guardBrief [1,2] rows
+#guard Brief.unsampled rows == []
+def previous : List (Brief.Baseline Nat) :=
+  [⟨1,"Cue delay",["100 ms limit"]⟩, ⟨2,"Sound",[]⟩]
+run_cmd guardBriefRevision previous rows
+#guard Brief.outstanding rows == [(2,.review "Listen for the bell during speech")]
+#guard (Lean.toJson rows).getArr?.toOption.any (·.size == 2)
+end VerificationExamples.SourceBrief
+```
+
+Give {name Gamelib.DesignDoc.guardBrief}`guardBrief` the keys from the source in order.
+Use double backticks to link a declaration. A link checks the name only.
+Use {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding` to list failed samples and other findings.
+Use {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled` to find keys without a sample.
+A failed sample still counts as a test.
+
+Save each {name Gamelib.DesignDoc.Brief.baseline}`Brief.baseline` after review. Keep that copy separate.
+In this example, the previous sound row had no sample.
+{name Gamelib.DesignDoc.guardBriefRevision}`guardBriefRevision` accepts the new sound check.
+It rejects a missing delay check, a changed title or a repeated label in one row.
+Compare the Lean expressions separately. Two tests can have the same label and different limits.
+
+Keep alternatives under `.option` and incompatible conditions under `.conflict`.
+Use {name Lean.toJson}`Lean.toJson` to export the rows for review. Keep the Lean file to rerun the checks.
+Set `requireSamplesOnly` to true if each finding must be a passing sample.
+
+# Detect a weaker timing check
+%%%
+tag := "verification-check-revision"
+%%%
+
+Both versions accept an 80 ms delay. The new limit also accepts 101 ms.
+Use {name Gamelib.Check.newlyAccepted}`Check.newlyAccepted` to find that change.
+
+Import `Gamelib.Logic.CheckRevision`.
+
+```lean
+namespace VerificationExamples.DelayRevision
+open Gamelib
+def limit (ms : Nat) : Check Nat := ⟨"cue delay", (· ≤ ms)⟩
+#guard (limit 120).newlyAccepted (limit 100) [80] == []
+#guard (limit 120).newlyAccepted (limit 100) [80,100,101,120,121] == [101,120]
+example : (limit 90).Refines (limit 100) := by
+  simp [Check.Refines, limit]
+  omega
+end VerificationExamples.DelayRevision
+```
+
+{name Gamelib.Check.Refines}`Check.Refines` requires every input that passes the new rule to pass the old rule.
+The proof covers all natural numbers. For a finite domain, use
+{name Gamelib.Check.refines_iff}`Check.refines_iff` with a proof that the list contains every input.
+
+Keep a record of the brief definition and local helpers. Include the display label
+even when the check uses only the delay.
+
+Import `Gamelib.Tactic.Brief.Trace`.
+
+```lean
+namespace VerificationExamples.CueTrace
+open Gamelib.DesignDoc
+def delay := 80
+def display := "Bell"
+def rows : List (Brief Nat) :=
+  [⟨1,"Cue",[``display],[.sample "timing" (delay ≤ 100)]⟩]
+#guard (Brief.auditCitations rows [20,35,42] [(1,[20,42])]).toOption == some [35]
+run_cmd do
+  let scopes := [`VerificationExamples.CueTrace]
+  let .ok saved := Brief.snapshot rows (← Lean.getEnv) scopes ``rows |
+    throwError "Cannot capture the cue checks"
+  unless saved.any (·.key == "VerificationExamples.CueTrace.delay") do
+    throwError "Missing delay"
+end VerificationExamples.CueTrace
+```
+
+Give {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations` an independent list of source IDs.
+The cue cites sections 20 and 42. Section 35 still needs review.
+The check reports an unknown ID or a missing citation list. It cannot verify the meaning of the text.
+
+Pass the name of the row definition to {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`.
+Save the result with {name Lean.toJson}`Lean.toJson`. Compare it after each edit.
+Use the same namespaces and Lean version. A changed hash tells you where to review the code.
+It cannot tell you which inputs changed. The snapshot excludes helpers outside the selected namespaces.
+
 # Trace the impact of an implementation change
 %%%
 tag := "verification-trace-design"
@@ -2072,6 +2177,40 @@ For runtime inputs, use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checke
 Use {name Gamelib.DesignDoc.attach}`DesignDoc.attach` to add the dependencies.
 {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected` returns zero if no rule key matches.
 It rejects an empty suite or sample list.
+
+# Select an ending from the current state
+%%%
+tag := "verification-contextual-dialogue"
+%%%
+
+Both replies lead to the gate. Only one reply gives the player a pass.
+Use {name Gamelib.Dialogue.Script.contextual}`Script.contextual` to read the pass at the gate.
+The script stores the node and the current state together.
+
+Import `Gamelib.Simulation.Dialogue`.
+
+```lean
+namespace VerificationExamples.GatePass
+open Gamelib Gamelib.Dialogue
+
+def page (n : Nat) (pass : Bool) : Page Nat Bool Bool String String Bool String :=
+  match n with
+  | 0 => .menu "Clerk" "Pass?" [
+      ⟨true,"Take",1,[Effect.update fun _ => true,Effect.emit "issued"]⟩,
+      ⟨false,"Skip",1,[]⟩]
+  | _ => .ending "Guard" (if pass then "Enter" else "Wait") pass
+
+def gate := Script.contextual 0 false page
+#guard (gate.system.replay [.choose true]).any fun c =>
+  gate.ending? c.state.1 == some true && c.signals == ["issued"]
+#guard (gate.system.replay [.choose false]).any fun c =>
+  gate.line c.state.1 == ("Guard","Wait") && c.signals.isEmpty
+end VerificationExamples.GatePass
+```
+
+{name Gamelib.Dialogue.Script.contextual_step}`Script.contextual_step` proves that each step uses the page for the current state.
+A failed effect hides the reply. A repeated visible action blocks the selection.
+To check facts in a line, see {ref "verification-dialogue-knowledge"}[the scout example].
 
 # Catch a character revealing an unknown fact
 %%%

@@ -1,6 +1,7 @@
 import VersoManual
 import Gamelib.Physics.Capsule
 import Gamelib.Physics.Contact
+import Gamelib.Physics.Sweep.Basic
 import Gamelib.Physics.Drag.Auto
 import Gamelib.Space.CameraRoute
 import Gamelib.Space.Crossing
@@ -8,6 +9,7 @@ import Gamelib.Space.Crossing.Gate
 import Gamelib.Space.Crossing.Path
 import Gamelib.Space.Passage
 import Gamelib.Space.PhasePlan
+import Gamelib.Space.Rows
 import Gamelib.Space.Traffic
 import Gamelib.Time.TickGrid
 import Gamelib.Time.TimeTrial.Step
@@ -270,8 +272,17 @@ def interrupted := race.start.sweep 12 toTick .reach marks (some (1/2))
 #guard (race.start.advance 12 [⟨6, .gate "B"⟩, ⟨3, .gate "A"⟩]).isNone
 #guard (race.start.advance 12 [⟨13, .gate "A"⟩]).isNone
 
+#guard race.start.sweepFinish? .reach marks == some (3/4)
+#guard race.start.sweepFinish? .reach marks (some (3/4)) == none
+#guard race.start.finishAt? (Crossing.reach.sweep marks) == some (3/4)
+
 end ModelingExamples.TrialStep
 ```
+
+If two racers finish in the same tick, compare their exact fractions of the frame.
+Use {name Gamelib.TimeTrial.State.sweepFinish?}`TimeTrial.State.sweepFinish?` before rounding.
+For events in travel order, use {name Gamelib.TimeTrial.State.finishAt?}`TimeTrial.State.finishAt?`.
+A racer who finished in an earlier frame has no new finish.
 
 The collision cutoff filters crossings. The clock still charges all 12 active ticks when the car misses gate B, then four more in the empty frame. Supply the active duration separately if a crash pauses the clock. `advance` rejects decreasing offsets and offsets past the frame duration. It processes ties in list order.
 
@@ -386,3 +397,60 @@ Use {name Gamelib.Motion.dampAuto}`dampAuto` to find the first order that passes
 {name Gamelib.Motion.dragBounds_spec}`dragBounds_spec` proves that every returned pair satisfies `0 < lo ≤ hi ≤ 1`. By {name Gamelib.Motion.damp_contraction}`damp_contraction`, every accepted step multiplies the velocity by a positive factor at most one. This preserves direction and never increases speed.
 
 With nonzero rate and duration, `Motion.damp_iff` gives the exact acceptance test for a computed interval. {name Gamelib.Motion.damp_error_bound}`damp_error_bound` proves that for any multiplier in that interval the velocity error is at most the magnitude of the input velocity times the tolerance. The optional mathlib project in `proofs/` establishes interval membership for the real exponential. Import `GamelibProofs.Drag` there to use `Gamelib.Motion.dragBounds_real`, `Gamelib.Motion.damp_error_real` and `Gamelib.Motion.dampAuto_error_real`. For the example above, the absolute difference between `-19` and `-44 × exp(-1)` is at most `44 × (3/44) = 3`.
+
+# Clear full rows on a sparse board
+%%%
+tag := "modeling-clear-full-rows"
+%%%
+
+Give each occupied cell a column, a row and a value.
+Count from zero at the bottom left.
+In this example, rows 0 and 2 fill both columns.
+The top cell drops two rows. The cell between them drops one row.
+
+Import `Gamelib.Space.Rows`.
+
+```lean
+namespace ModelingExamples.ClearRows
+open Gamelib.Rows
+
+def board : List (Cell String) :=
+  [⟨1,3,"top"⟩,⟨0,2,"a"⟩,⟨0,0,"b"⟩,⟨0,1,"middle"⟩,⟨1,0,"c"⟩,⟨1,2,"d"⟩]
+
+#guard clear? 2 4 board == some ⟨[0,2],[⟨1,1,"top"⟩,⟨0,0,"middle"⟩]⟩
+#guard clear? 2 4 (⟨1,3,"extra"⟩ :: board) == none
+
+end ModelingExamples.ClearRows
+```
+
+Supply the width, height and occupied cells to {name Gamelib.Rows.clear?}`clear?`.
+A zero dimension, a repeated position or a cell outside the board gives `none`.
+Read the original row numbers in ascending order. The remaining cells keep their input order.
+Empty rows keep their space.
+Use {name Gamelib.Rows.mem_cleared}`mem_cleared` to relate each removed row to the number of cells it contained.
+
+# Reflect a moving box
+%%%
+tag := "modeling-reflect-box"
+%%%
+
+Both boxes have a half width and a half height of one unit.
+The first box starts five units to the left and five units above the second box.
+
+Import `Gamelib.Physics.Sweep.Basic`.
+
+```lean
+open Gamelib.Motion
+namespace ModelingExamples.Reflect
+def square : Box := ⟨1,1⟩
+#guard square.sweepEntry square (-5,5) (10,-10) 0 1 == some (3/10,.corner)
+#guard EntryAxis.corner.reflect (10,-10) == (-10,10)
+#guard square.sweepEntry square (-5,5) (10,-10) 0 (3/10) == none
+#guard square.sweepClosed square (-5,5) (10,-10) 0 (3/10) == some (3/10,3/10)
+end ModelingExamples.Reflect
+```
+
+{name Gamelib.Motion.Box.sweepEntry}`Box.sweepEntry` needs a positive interval of overlap.
+Use {name Gamelib.Motion.Box.sweepClosed}`Box.sweepClosed` to count a touch at the last instant.
+A corner reverses both components.
+{name Gamelib.Motion.EntryAxis.reflect}`EntryAxis.reflect` leaves the velocity unchanged for an initial overlap.

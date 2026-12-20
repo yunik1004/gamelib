@@ -33,8 +33,17 @@ tag := "tasks-rules-and-verification"
   * {ref "modeling-bind-runtime-slots"}[Bind runtime asset IDs to their channels and locate the first rejected request]
   * {name}`Catalog.bindSlot`, {name}`Catalog.bindSlots`, {name}`Catalog.bindSlots_ok_iff`, {name}`Catalog.bindSlots_error_iff`, {name}`Catalog.bindSlots_error_at`
 *
+  * {ref "modeling-check-steps"}[Check a rejected input and continue the same session]
+  * {name Gamelib.System.checkSteps}`System.checkSteps`, {name}`System.rejectsAt`, {name}`System.rejectsAtFrom`, {name}`System.rejectsLast`, {name}`System.ofPartial`, {name Gamelib.System.guardSteps}`System.guardSteps`, {name Gamelib.System.checkSteps_error}`System.checkSteps_error`, {name Gamelib.StepCheck.accepted}`StepCheck.accepted`
+*
   * {ref "verification-rule-suite"}[Check a shared model with reusable rules and named failures]
   * {name Gamelib.RuleSuite.on}`RuleSuite.on`, {name Gamelib.RuleSuite.combine}`RuleSuite.combine`, {name Gamelib.RuleSuite.audit}`RuleSuite.audit`, {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases`, {name Gamelib.RuleSuite.repairs}`RuleSuite.repairs`
+*
+  * {ref "verification-brief"}[Check a source brief and list manual checks]
+  * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`
+*
+  * {ref "verification-check-revision"}[Detect a weaker timing check and track its dependencies]
+  * {name}`Check.newlyAccepted`, {name}`Check.Refines`, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`, {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations`
 *
   * {ref "verification-trace-design"}[Find rules affected by changes to Lean declarations]
   * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`, {name Gamelib.DesignDoc.Review.guardChanges}`DesignDoc.Review.guardChanges`, {name Gamelib.DesignDoc.findSignatures}`DesignDoc.findSignatures`
@@ -342,6 +351,9 @@ tag := "tasks-routes-and-ai"
   * {ref "platforming-check-collisions-after-boarding"}[Check clearance while riding or walking]
   * {name Gamelib.Motion.Jump.Ride.blockers}`Ride.blockers`, {name Gamelib.Motion.Jump.Ride.sweep}`Ride.sweep`
 *
+  * {ref "modeling-reflect-box"}[Reflect a box at the first contact]
+  * {name Gamelib.Motion.Box.sweepClosed}`Box.sweepClosed`, {name Gamelib.Motion.Box.sweepEntry}`Box.sweepEntry`, {name Gamelib.Motion.EntryAxis.reflect}`EntryAxis.reflect`
+*
   * {ref "modeling-resolve-contact-and-bound-damping"}[Separate overlapping bodies, sweep a capsule and bound damping error]
   * {name}`Motion.Body.separate`, {name}`Motion.Capsule.sweep`, {name}`Motion.damp`, {name}`Motion.dampAuto`, {name}`Motion.damp_error_bound`
 *
@@ -485,6 +497,9 @@ tag := "tasks-routes-and-ai"
 *
   * {ref "systems-team-learning"}[Update a noisy observation and optimize team decisions]
   * {name Gamelib.TeamLearning.posterior}`TeamLearning.posterior`, {name Gamelib.TeamLearning.bestPlan?}`TeamLearning.bestPlan?`, {name Gamelib.TeamLearning.Bandit.choose?}`TeamLearning.Bandit.choose?`
+*
+  * {ref "systems-turn-initiative"}[Resolve a turn with committed and cancelable actions]
+  * {name Gamelib.Initiative.schedule}`Initiative.schedule`, {name Gamelib.Initiative.resolve}`Initiative.resolve`
 *
   * {ref "systems-team-belief"}[Choose a team plan under partial observation]
   * {name Gamelib.Belief.observe}`Belief.observe`, {name Gamelib.Belief.share}`Belief.share`, {name Gamelib.Belief.predict}`Belief.predict`, {name Gamelib.Belief.secure?}`Belief.secure?`, {name Gamelib.Belief.shareIndexed}`Belief.shareIndexed`, {name Gamelib.Belief.predictIndexed}`Belief.predictIndexed`
@@ -687,7 +702,10 @@ tag := "tasks-routes-and-ai"
   * {name}`Cover.pack?`, {name}`Cover.pack_iff`
 *
   * {ref "planning-grid-dash"}[Stop a grid dash before a wall or map edge]
-  * {name}`FloorPlan.dash`, {name}`FloorPlan.dash_spec`, {name}`FloorPlan.dash_full_iff`
+  * {name}`FloorPlan.dash`, {name Gamelib.FloorPlan.dashHeading}`FloorPlan.dashHeading`, {name}`FloorPlan.dash_spec`, {name}`FloorPlan.dash_full_iff`
+*
+  * {ref "modeling-clear-full-rows"}[Clear full rows and lower the remaining cells]
+  * {name Gamelib.Rows.clear?}`Rows.clear?`
 *
   * {ref "modeling-test-a-doorway-with-different-footprints"}[Check whether an actor fits through a doorway]
   * {name}`FloorPlan.route`, {name}`FloorPlan.follow`
@@ -704,7 +722,7 @@ tag := "tasks-routes-and-ai"
     {name}`Crossing.sweepPath_append`, {name}`Crossing.sweepPath_cutoff`, {name}`Crossing.sweepPath_ordered`, {name}`Crossing.sweepPath_bounds`
 *
   * {ref "modeling-time-trial-step"}[Stop a time trial at the finish tick within a frame]
-  * {name}`TimeTrial.State.sweep`, {name}`TimeTrial.State.advance`
+  * {name}`TimeTrial.State.sweep`, {name}`TimeTrial.State.advance`, {name}`TimeTrial.State.finishAt?`, {name}`TimeTrial.State.sweepFinish?`
 *
   * {ref "modeling-wait-for-a-timed-door"}[Plan around timed doors and pressure plates]
   * {name}`PhasePlan.route`, {name}`PhasePlan.follow`
@@ -963,6 +981,12 @@ tag := "tasks-economy-and-strategy"
   * {ref "economy-reward-increase"}[Find the first reward decrease or increase above a cap]
   * {name}`Growth.value`, {name}`Growth.firstJump`, {name}`Growth.firstJump_eq_some_iff`
 *
+  * {ref "economy-wave-groups"}[Schedule groups and look up a single event]
+  * {name Gamelib.Wave.count}`Wave.count`, {name Gamelib.Wave.schedule}`Wave.schedule`, {name Gamelib.Wave.event?}`Wave.event?`, {name Gamelib.Wave.event?_eq}`Wave.event?_eq`
+*
+  * {ref "systems-cover-a-bill"}[Pay a bill from several funds in order]
+  * {name Gamelib.Budget.cover}`Budget.cover`, {name Gamelib.Budget.cover_shortfall}`Budget.cover_shortfall`, {name Gamelib.Budget.cover_conservation}`Budget.cover_conservation`, {name Gamelib.Budget.cover_length}`Budget.cover_length`
+*
   * {ref "economy-fund-a-sequence-of-payments"}[Compute the starting reserve for a plan]
   * {name}`Budget.required`, {name}`Budget.required_append`, {name}`Budget.closing?`, {name}`Budget.closing_append`, {name}`Budget.solvent_iff`
 *
@@ -1080,7 +1104,7 @@ tag := "tasks-saves-and-sessions"
   * {name}`Standing.settle`, {name}`Standing.system`, {name}`Standing.signal_keys`
 *
   * {ref "systems-diagnose-circular-prerequisites"}[Identify unlocks blocked by circular prerequisites]
-  * {name}`Unlock.blocked`, {name}`Unlock.unreachable`
+  * {name Gamelib.Unlock.plan?}`Unlock.plan?`, {name}`Unlock.blocked`, {name}`Unlock.unreachable`
 *
   * {ref "systems-grant-a-reward-once-and-track-re-entry"}[Distinguish first rewards, lost access and re-entry]
   * {name}`Milestone.system`, {name}`Milestone.activeKeys`, {name}`Milestone.replay_rewards`
@@ -1093,6 +1117,9 @@ tag := "tasks-saves-and-sessions"
 *
   * {ref "systems-quest-parcel-proof"}[Prove delivery and cue behavior for every starting quantity]
   * {name}`StackBag.occupancy_ok_iff`, {name}`StackBag.stacks_le_iff`, {name}`Animation.Layer.eventSlice_eq`
+*
+  * {ref "planning-next-day"}[Deliver one item after a calendar change]
+  * {name Gamelib.DayGate.valid}`DayGate.valid`, {name Gamelib.DayGate.close?}`DayGate.close?`, {name Gamelib.DayGate.openDay}`DayGate.openDay`, {name Gamelib.DayGate.close_open_iff}`DayGate.close_open_iff`, {name Gamelib.DayGate.ordinal?}`DayGate.ordinal?`
 *
   * {ref "systems-retry-a-reward-when-inventory-is-full"}[Retry blocked rewards and prevent duplicate claims]
   * {name}`Claims.system`, {name}`Claims.request`, {name}`System.run_receipts`
@@ -1145,6 +1172,12 @@ tag := "tasks-saves-and-sessions"
   * {ref "systems-reuse-a-leaderboard-across-player-queries"}[Page through standings and center the display on a player]
   * {name Gamelib.Leaderboard.Direction.higher}`Leaderboard.higher`, {name}`Leaderboard.index`, {name Gamelib.Leaderboard.Index.page}`Index.page`, {name Gamelib.Leaderboard.Index.around}`Index.around`
 *
+  * {ref "systems-recent-mean"}[Average recent times after you remove false starts]
+  * {name Gamelib.recentMean?}`recentMean?`
+*
+  * {ref "systems-rank-by-ties"}[Rank a tied group by its head-to-head results]
+  * {name Gamelib.tieKeys}`tieKeys`, {name Gamelib.rankByTies}`rankByTies`
+*
   * {ref "systems-rank-lower-times-first"}[Rank lower times or penalties in their original units]
   * {name Gamelib.Leaderboard.Direction.lower}`Leaderboard.lower`, {name}`Leaderboard.rows`, {name}`Leaderboard.view`
 *
@@ -1161,7 +1194,7 @@ tag := "tasks-saves-and-sessions"
   * {name Gamelib.TableAudit.diagnose}`TableAudit.diagnose`, {name Gamelib.TableAudit.diagnoseOrdered}`TableAudit.diagnoseOrdered`, {name Gamelib.Standing.Index.rebuild}`Standing.Index.rebuild`, {name Gamelib.Standing.Index.saveSorted}`Standing.Index.saveSorted`, {name Gamelib.Standing.Index.saveSorted_perm}`Standing.Index.saveSorted_perm`, {name Gamelib.Standing.Index.load_saveSorted}`Standing.Index.load_saveSorted`, {name Gamelib.Standing.Index.resume_sorted_eq}`Standing.Index.resume_sorted_eq`
 *
   * {ref "systems-save-slot-restart"}[Check which save survives a failed write and a restart]
-  * {name}`SaveSlot.write`, {name}`SaveSlot.Outcome`, {name}`SaveSlot.read`, {name}`SaveSlot.restart`, {name}`respond`
+  * {name}`SaveSlot.write`, {name}`SaveSlot.checkWrite`, {name}`SaveSlot.Outcome`, {name}`SaveSlot.read`, {name}`SaveSlot.restart`, {name}`respond`
 *
   * {ref "systems-recover-prebattle-save"}[Recover a damaged prebattle save without changing the regular save]
   * {name}`SaveSlots.write`, {name}`SaveSlots.index`, {name}`SaveSlots.get`, {name}`SaveSlots.restart`, {name}`SaveSlot.recover`, {name}`SaveSlot.Recovery`, {name}`SaveCodec.readChecked`
@@ -1813,6 +1846,9 @@ tag := "tasks-controls-and-focus"
   * {ref "controls-fit-a-shared-delay-and-period-together"}[Fit a shared delay and period together]
   * {name}`Hold.tuneRepeating`, {name}`Hold.schedule`
 *
+  * {ref "controls-event-gaps"}[Check the time between events]
+  * {name}`Cadence.checkGaps`, {name}`Cadence.firstGapViolation`
+*
   * {ref "controls-constrain-a-repeating-event-by-its-deadlines"}[Constrain a repeating event by its deadlines]
   * {name}`Cadence.Schedule.fit`, {name Gamelib.Cadence.Schedule.periods}`Schedule.periods`, {name Gamelib.Cadence.Schedule.delays}`Schedule.delays`
 *
@@ -2190,6 +2226,9 @@ tag := "tasks-text-and-accessibility"
   * {ref "verification-dialogue-knowledge"}[Find a line that reveals an unknown fact]
   * {name Gamelib.Dialogue.Script.auditKnowledge}`Dialogue.Script.auditKnowledge`, {name Gamelib.Dialogue.Script.auditKnowledgeIndexed}`Dialogue.Script.auditKnowledgeIndexed`, {name Gamelib.Dialogue.Script.conflict?}`Dialogue.Script.conflict?`, {name Gamelib.Dialogue.Script.auditKnowledge_spec}`Dialogue.Script.auditKnowledge_spec`
 *
+  * {ref "verification-contextual-dialogue"}[Change a dialogue page or ending with the current state]
+  * {name Gamelib.Dialogue.Script.contextual}`Dialogue.Script.contextual`, {name Gamelib.Dialogue.Script.contextual_step}`Dialogue.Script.contextual_step`
+*
   * {ref "text-check-branching-dialogue"}[Write conditional dialogue and find a shortest path to a broken menu]
   * {name}`Dialogue.Script.choices`, {name}`Dialogue.Script.audit`
 *
@@ -2460,6 +2499,9 @@ tag := "tasks-audio-timing-and-rhythm"
 *
   * {ref "modeling-judge-presses-and-rests-in-one-chart"}[Judge presses and rests in one chart]
   * {name}`BeatCue.compile`, {name}`InputCue.judge`
+*
+  * {ref "modeling-audio-loss"}[Count pending cues as misses after audio loss]
+  * {name Gamelib.Judgments.missPending}`Judgments.missPending`, {name Gamelib.Judgments.missPending_hits}`Judgments.missPending_hits`
 *
   * {ref "modeling-judge-inputs-in-beats"}[Judge inputs and rests in beats]
   * {name}`Tempo.due`, {name}`Tempo.window?`, {name}`Tempo.prompt?`

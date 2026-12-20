@@ -131,4 +131,73 @@ theorem sweep_done_iff (ok : s.sweep duration toTick mode triggers cutoff = some
   unfold sweep at ok
   simpa [List.map_map,Function.comp_def] using s.advance_done_iff ok
 
+private def completion {T : Type} : List (Mark G) → Timeline T (Mark G) → Option T
+  | [], _ | _, [] => none
+  | expected :: rest, x :: xs =>
+    if x.event = expected then
+      if rest.isEmpty then some x.atTime else completion rest xs
+    else completion (expected :: rest) xs
+
+/-- Find the timestamp of the first event that completes the remaining route.
+Supply events in travel order. Use the input order to break ties.
+An empty route gives no new finish. This function does not check the clock. -/
+def finishAt? {T : Type} (events : Timeline T (Mark G)) : Option T :=
+  completion s.pending events
+
+private theorem completion_iff {T : Type} (marks : List (Mark G))
+    (events : Timeline T (Mark G)) :
+    (completion marks events).isSome ↔
+      marks ≠ [] ∧ marks.Sublist (events.map Timed.event) := by
+  induction events generalizing marks with
+  | nil => cases marks <;> simp [completion]
+  | cons x xs ih =>
+    cases marks with
+    | nil => simp [completion]
+    | cons m ms =>
+      by_cases eq : x.event = m
+      · cases ms <;> simp [completion,eq,List.cons_sublist_cons,ih]
+      · simp [completion,eq,ih,List.sublist_cons_iff,Ne.symm eq]
+
+theorem finishAt?_isSome_iff {T : Type} (events : Timeline T (Mark G)) :
+    (s.finishAt? events).isSome ↔
+      s.pending ≠ [] ∧ s.pending.Sublist (events.map Timed.event) :=
+  completion_iff _ _
+
+private theorem completion_append {T : Type} (marks : List (Mark G))
+    (front rest : Timeline T (Mark G)) (t : T)
+    (hit : completion marks front = some t) :
+    completion marks (front ++ rest) = some t := by
+  induction front generalizing marks with
+  | nil => cases marks <;> simp [completion] at hit
+  | cons x xs ih =>
+    cases marks with
+    | nil => contradiction
+    | cons m ms =>
+      simp only [List.cons_append,completion] at hit ⊢
+      by_cases eq : x.event = m
+      · rw [ite_eq_left eq] at hit ⊢
+        split at hit
+        · rwa [ite_eq_left ‹ms.isEmpty = true›]
+        · rw [ite_eq_right ‹¬ms.isEmpty = true›]
+          exact ih _ hit
+      · rw [ite_eq_right eq] at hit ⊢
+        exact ih _ hit
+
+/-- Later events cannot replace the first finish. -/
+theorem finishAt?_append {T : Type} (front rest : Timeline T (Mark G)) (t : T)
+    (hit : s.finishAt? front = some t) : s.finishAt? (front ++ rest) = some t :=
+  completion_append s.pending front rest t hit
+
+/-- Keep the exact fraction of the step for a new finish. Compare these
+fractions before you round lap times to ticks. A cutoff excludes its endpoint. -/
+def sweepFinish? (mode : Gamelib.Crossing)
+    (triggers : List (Gamelib.Crossing.Trigger (Mark G))) (cutoff : Option Rat := none) :=
+  s.finishAt? (mode.sweep triggers cutoff)
+
+/-- Every successful clock conversion reports the same completion status. -/
+theorem sweepFinish?_iff (ok : s.sweep duration toTick mode triggers cutoff = some next) :
+    (s.sweepFinish? mode triggers cutoff).isSome ↔
+      s.pending ≠ [] ∧ next.pending = [] := by
+  rw [sweepFinish?,finishAt?_isSome_iff,s.sweep_done_iff ok]
+
 end Gamelib.TimeTrial.State

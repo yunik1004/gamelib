@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Simulation.Initiative
 import Gamelib.Simulation.Checkpoint
 import Gamelib.Simulation.Combat
 import Gamelib.Simulation.Combat.Feedback
@@ -406,3 +407,53 @@ end SystemsExamples.RetryTimer
 {name Gamelib.RouteResult.ExcludesThrough}`RouteResult.ExcludesThrough` gives the usable length bound. An unreachable result covers all lengths. A shortest failure at length four covers lengths zero through three. A cutoff at three covers those same lengths. An invalid certificate supplies no bound.
 
 For a system without checkpoints, {name Gamelib.System.run_record}`System.run_record` lets you prove the update rule at each step using the preceding inputs and their endpoint.
+
+# Choose when to cancel an attack
+%%%
+tag := "systems-turn-initiative"
+%%%
+
+Two units have one hit point each. Both choose an attack.
+Use {name Gamelib.Initiative.schedule}`Initiative.schedule` to put the faster unit first.
+For a tie, submit the player action first.
+Use {name Gamelib.Initiative.resolve}`Initiative.resolve` to check each attacker before the strike.
+
+Import `Gamelib.Simulation.Initiative`.
+
+```lean
+namespace ReplayExamples.Duel
+open Gamelib
+
+inductive Side | player | rival deriving DecidableEq
+structure Health where
+  player : Nat := 1
+  rival : Nat := 1
+  deriving DecidableEq
+
+def key (_ : Health) (a : Side) : Initiative :=
+  ⟨1,if a == .player then 3 else 5⟩
+
+def attack (commit : Bool) (opening current : Health) (a : Side) :
+    Except Side (Change Health Side) := do
+  let available := if commit then opening else current
+  match a with
+  | .player =>
+    if available.player == 0 then throw a
+    return ⟨{current with rival := current.rival - 1},[.rival]⟩
+  | .rival =>
+    if available.rival == 0 then throw a
+    return ⟨{current with player := current.player - 1},[.player]⟩
+
+def duel (commit : Bool) :=
+  Initiative.resolve key (fun _ => false) (attack commit) {} [.player,.rival]
+
+#guard (duel false).state == ⟨0,1⟩
+#guard (duel false).signals == [(.rival,.applied [.player]),(.player,.canceled .player)]
+#guard (duel true).state == ⟨0,0⟩
+end ReplayExamples.Duel
+```
+
+The first rule checks the current health. The second rule checks the opening health.
+Both rules apply damage to the current state.
+The log keeps each action in order, including a canceled attack.
+Use a stop condition to skip the remaining actions after a terminal event.

@@ -123,10 +123,12 @@ import Gamelib.Logic.DesignDoc
 import Gamelib.Logic.Bands
 import Gamelib.Logic.BandImpact
 import Gamelib.Logic.Basic
+import Gamelib.Logic.CheckRevision
 import Gamelib.Logic.Contract
 import Gamelib.Logic.Decision
 import Gamelib.Logic.Leaderboard
 import Gamelib.Logic.Ranking
+import Gamelib.Logic.Ranking.Ties
 import Gamelib.Logic.RankRewards
 import Gamelib.Logic.Specification
 import Gamelib.Logic.Unlock
@@ -274,6 +276,7 @@ import Gamelib.Simulation.Season
 import Gamelib.Simulation.Standing
 import Gamelib.Simulation.StandingIndex
 import Gamelib.Simulation.Session
+import Gamelib.Simulation.Initiative
 import Gamelib.Simulation.AttemptMenu
 import Gamelib.Simulation.AttemptEfficiency
 import Gamelib.Simulation.AttemptPlan
@@ -283,12 +286,14 @@ import Gamelib.Simulation.SlotCraft
 import Gamelib.Simulation.StackBag.Batch
 import Gamelib.Simulation.StackBag.Pickup
 import Gamelib.Simulation.StateAudit
+import Gamelib.Simulation.StepCheck
 import Gamelib.Simulation.StockAttempt
 import Gamelib.Simulation.Strategy
 import Gamelib.Simulation.Workflow
 import Gamelib.Space.Basic
 import Gamelib.Space.Itinerary
 import Gamelib.Space.Rect
+import Gamelib.Space.Rows
 import Gamelib.Space.Region
 import Gamelib.Space.Reverse
 import Gamelib.Space.Framing
@@ -305,6 +310,7 @@ import Gamelib.Space.Crossing.Path
 import Gamelib.Space.Clearance
 import Gamelib.Space.Navigation
 import Gamelib.Space.Passage.Dash
+import Gamelib.Space.Passage.Heading
 import Gamelib.Space.PhasePlan
 import Gamelib.Space.Space3
 import Gamelib.Space.Rotation
@@ -321,6 +327,7 @@ import Gamelib.Time.Acquisition
 import Gamelib.Time.Allocation
 import Gamelib.Time.BookingIndex
 import Gamelib.Time.Admission
+import Gamelib.Time.Cadence.Trace
 import Gamelib.Time.Capacity
 import Gamelib.Time.RateTarget
 import Gamelib.Time.TimedModifier
@@ -330,6 +337,7 @@ import Gamelib.Time.BoundedRate
 import Gamelib.Time.Channels
 import Gamelib.Time.WeightedAdmission
 import Gamelib.Time.Clock
+import Gamelib.Time.DayGate
 import Gamelib.Time.PlaybackRate
 import Gamelib.Time.PausePlan
 import Gamelib.Time.EventGrid
@@ -372,6 +380,7 @@ import Gamelib.Time.Voices
 import Gamelib.Time.VoiceLimits
 import Gamelib.Time.VoiceStealing
 import Gamelib.Time.VoiceStealing.GroupedLimits
+import Gamelib.Time.Wave
 import Gamelib.Time.WindowPeak
 import Gamelib.Verification.Reachability.Resume
 import Gamelib.Verification.DialogueKnowledge

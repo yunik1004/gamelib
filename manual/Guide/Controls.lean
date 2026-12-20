@@ -43,6 +43,7 @@ import Gamelib.Interaction.SpatialFocus
 import Gamelib.Interaction.Stick
 import Gamelib.Interaction.StickTuning
 import Gamelib.Time.Cadence
+import Gamelib.Time.Cadence.Trace
 import Gamelib.Verification.Activation
 import Gamelib.Verification.Activation.Budget
 import Gamelib.Verification.InputParity
@@ -581,6 +582,28 @@ end ControlsExamples.FitASharedDelayAndPeriodTogether
 ```
 
 `Hold.tuneRepeating` returns one repeating rule shared by every key in the list. It chooses the feasible period closest to the requested period, then the closest delay for that period. Use separate calls for groups that need different settings. Use `Hold.tune` to preserve disabled repeats.
+
+## Check the time between events
+%%%
+tag := "controls-event-gaps"
+%%%
+
+Check a series of returns in milliseconds. Each return must follow the previous one
+by 200 to 1000 ms. Both limits are valid.
+
+Import `Gamelib.Time.Cadence.Trace`.
+
+```lean
+open Gamelib
+#guard Cadence.checkGaps ⟨200,1000,by decide⟩ [0,200,1200]
+#guard Cadence.firstGapViolation ⟨200,1000,by decide⟩ [0,200,399] == some (200,399)
+#guard !Cadence.checkGaps ⟨0,1000,by decide⟩ [200,200]
+#guard !Cadence.checkGaps ⟨0,1000,by decide⟩ [200]
+```
+
+{name Gamelib.Cadence.checkGaps}`Cadence.checkGaps` needs at least two times in strictly increasing order.
+{name Gamelib.Cadence.firstGapViolation}`Cadence.firstGapViolation` returns the first invalid pair in input order.
+It returns `none` if no pair exists or all pairs pass.
 
 ## Constrain a repeating event by its deadlines
 %%%

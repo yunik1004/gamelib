@@ -14,6 +14,29 @@ private def circle : List (Unlock Nat) := [⟨[1],2⟩,⟨[2],1⟩,⟨[2],3⟩]
 example : ¬Unlock.Obtainable circle [] 3 :=
   Unlock.unreachable circle [] [] (by simp) (by decide) (by decide)
 
+#guard (Unlock.plan? circle [] 3).isNone
+#guard (Unlock.plan? circle [3] 3).any List.isEmpty
+#guard (Unlock.plan? circle [1,1] 3).map (·.map Unlock.grants) == some [2,3]
+#guard (Unlock.plan? [⟨[1],3⟩,⟨[2],3⟩] [1,2] 3).map (·.map Unlock.requires) == some [[1]]
+#guard (Unlock.plan? [⟨[],1⟩,⟨[1],3⟩,⟨[],3⟩] [] 3).map (·.map Unlock.requires) == some [[]]
+
+private def checkRoute (rules : List (Unlock Nat)) (seed : List Nat) (goal : Nat) : Bool := Id.run do
+  let reached := (Unlock.closure rules seed).contains goal
+  let some route := Unlock.plan? rules seed goal | return !reached
+  let mut known := seed
+  for r in route do
+    if known.contains r.grants || !r.requires.all known.contains then return false
+    if !rules.any (fun a => a.grants == r.grants && a.requires == r.requires) then return false
+    known := r.grants :: known
+  return reached && known.contains goal
+
+private def selections (xs : List α) :=
+  (List.range (2^xs.length)).map fun bits =>
+    xs.zipIdx.filterMap fun (x,i) => if bits.testBit i then some x else none
+
+#guard (selections (circle ++ [⟨[],2⟩,⟨[1,3],4⟩,⟨[4],1⟩,⟨[3,3],4⟩])).all fun rules =>
+  (selections [1,2,3,4]).all fun seed => [1,2,3,4].all (checkRoute rules seed)
+
 private def rules : List (Check Nat) :=
   [⟨"not zero",(· != 0)⟩,⟨"not one",(· != 1)⟩,⟨"not two",(· != 2)⟩]
 #guard Check.solution rules [0,1,2,3] == some 3

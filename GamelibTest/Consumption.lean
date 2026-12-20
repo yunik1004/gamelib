@@ -110,4 +110,13 @@ private def longChart : Bool := Id.run do
   result.unused.isEmpty && result.results ==
     List.replicate 50000 (.hit,none) ++ (.hit,some 0) :: List.replicate 49999 (.missed,none)
 
+-- A silent recording would award the final rest. A stopped performance cannot.
+#guard (InputCue.judge mixed [press 4,up 5,press 6] 5).missPending.results ==
+  [(.hit,some 0),(.missed,none),(.missed,none),(.missed,none)]
+#guard (InputCue.judge mixed [press 4,up 5,press 6] 6).missPending.results ==
+  [(.hit,some 0),(.missed,none),(.hit,some 2),(.hit,none)]
+#guard (pair [press 2,up 3,press 7] 7).missPending.results ==
+  [(.early,some 0),(.late,some 2)]
+#guard (pair [press 4] 3).missPending.results == List.replicate 2 (.missed,none)
+
 end GamelibTest.Consumption
