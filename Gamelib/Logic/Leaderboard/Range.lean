@@ -12,8 +12,7 @@ namespace Index
 
 /-- Offset of the first row with rank at least n, or the board size. -/
 def rankOffset (idx : Index J W) (n : Nat) :=
-  Threshold.least (fun i => if h : i < idx.board.size then decide (n ≤ idx.board[i].rank)
-    else true) idx.board.size
+  Threshold.firstIndex (fun row => decide (n ≤ row.rank)) idx.board
 
 /-- Count players in an inclusive rank interval without copying the rows.
 Reversed intervals and intervals containing only skipped ranks return zero. -/
@@ -30,27 +29,11 @@ private theorem offset_spec (idx : Index J W)
     idx.rankOffset n ≤ idx.board.toList.length ∧
     ∀ i (hi : i < idx.board.toList.length),
       idx.rankOffset n ≤ i ↔ n ≤ idx.board.toList[i].rank := by
-  let P := fun j => ∀ h : j < idx.board.toList.length, n ≤ idx.board.toList[j].rank
-  have mono : ∀ {a b}, P a → a ≤ b → P b := by
-    intro a b ha ab hb
-    rcases Nat.eq_or_lt_of_le ab with rfl | lt
-    · exact ha hb
-    · exact Nat.le_trans (ha (by omega))
-        (List.pairwise_iff_getElem.mp sorted a b (by omega) hb lt)
-  unfold rankOffset
-  have spec := Threshold.least_spec
-    (fun i => if h : i < idx.board.size then decide (n ≤ idx.board[i].rank) else true)
-    P (by
-      intro j
-      simp only [P,Array.length_toList,Array.getElem_toList]
-      split
-      · rename_i h
-        exact ⟨fun pass _ => of_decide_eq_true pass,fun pass => decide_eq_true (pass h)⟩
-      · rename_i h
-        exact ⟨fun _ lt => (h lt).elim,fun _ => rfl⟩) mono idx.board.size
-    (by simp [P])
-  refine ⟨spec.2 _ (by simp [P]),fun i hi => ?_⟩
-  exact ⟨fun h => mono spec.1 h hi, fun h => spec.2 i (fun _ => h)⟩
+  have cut := Threshold.firstIndex_le_iff (fun r : Row J W => decide (n ≤ r.rank)) idx.board.toList
+    (sorted.imp fun le h => decide_eq_true (Nat.le_trans (of_decide_eq_true h) le))
+  refine ⟨?_,fun i hi => ?_⟩
+  · simpa [rankOffset] using (cut idx.board.toList.length).mpr (by simp)
+  · simpa [rankOffset,List.getElem?_eq_getElem hi] using cut i
 
 private theorem filter_cut {α : Type} (l : List α) (p : α → Bool) (n : Nat)
     (cut : ∀ i (h : i < l.length), p l[i] ↔ i < n) :

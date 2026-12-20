@@ -3,8 +3,10 @@ import Gamelib.Presentation.Hierarchy.Repair
 namespace HierarchyRepairTest
 open Gamelib
 
-private def catalog : List (Asset Nat Bool) :=
-  [⟨0,"frame",false⟩,⟨1,"shade",false⟩,⟨2,"shade",true⟩]
+private def frame : Asset Nat Bool := ⟨0,"frame",false⟩
+private def dark : Asset Nat Bool := ⟨1,"shade",false⟩
+private def light : Asset Nat Bool := ⟨2,"shade",true⟩
+private def catalog := [frame,dark,light]
 
 -- Both hands reuse the frame. Their shades must differ.
 private def plan : AssetPlan Nat (List Nat) Bool where
@@ -18,9 +20,6 @@ private def instanceAt (path : List Nat) (a : Asset Nat Bool)
     (links : List (Mount Nat (List Nat)) := []) : Part (List Nat) Nat (Asset Nat Bool) :=
   ⟨⟨path,"",a⟩,links⟩
 
-private def frame : Asset Nat Bool := ⟨0,"frame",false⟩
-private def dark : Asset Nat Bool := ⟨1,"shade",false⟩
-private def light : Asset Nat Bool := ⟨2,"shade",true⟩
 private def imported (left right : Asset Nat Bool) : AssetPlan.Hierarchy Nat Nat Bool :=
   [instanceAt [] frame [⟨0,[0]⟩,⟨1,[1]⟩],
    instanceAt [0] frame [⟨2,[0,2]⟩],instanceAt [1] frame [⟨2,[1,2]⟩],
@@ -49,16 +48,16 @@ private def frames : MountGroup (List Nat) Nat Nat where
 private def bright := AssetPlan.Hierarchy.acceptsGroups sourceRule [frames]
 private def flexible := {plan with relates := fun _ _ _ _ => true}
 
-private def aliases (unit : MountUnit) (n : Nat) : MountGroup (List Nat) Nat Nat where
+private def aliases : MountGroup (List Nat) Nat Nat where
   quota := {
     paths := [⟨[],[0,2]⟩,⟨[0],[2]⟩,⟨[0],[2]⟩,⟨[],[9]⟩]
     rules := [2]
-    unit := unit
-    count := ⟨n,n,Nat.le_refl n⟩ }
+    unit := .asset
+    count := ⟨1,1,by decide⟩ }
   each := []
 
 private def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
-  | 0 => {groups := [aliases .asset 1]}
+  | 0 => {groups := [aliases]}
   | 1 => {counts := [⟨fun b => b.2.id == 1,⟨1,2,by decide⟩⟩]}
   | 2 => {limits := [⟨memory,4⟩]}
   | 3 => {groups := [frames], limits := [⟨memory,6⟩]}
@@ -133,27 +132,29 @@ private def weight (l : Nat) := if l == 0 then 5 else 1
 #guard (flexible.repairTree sourceRule paths requests weight [] []).any
   fun (parts,unmet,total) => parts.bindings.map Prod.fst == paths && unmet.isEmpty && total == 0
 
-private def checkRepair (cost : Nat → Nat) (code : Nat) :=
-  let labels := List.range 5
-  let required := labels.filter fun i => code / 3^i % 3 == 1
-  let prefs := labels.filter fun i => code / 3^i % 3 == 2
-  let missed := fun a b => prefs.filter fun i => !permits [i] a b
+-- A ternary digit makes each label absent, required or preferred.
+private def casesByPriority := (List.range 243).map fun code =>
+  let select := fun digit => (List.range 5).filter fun i => code / 3^i % 3 == digit
+  (select 1, select 2)
+
+private def missed (prefs : List Nat) (a b : Bool) := prefs.filter fun i => !permits [i] a b
+
+private def checkRepair (required prefs : List Nat) (cost : Nat → Nat) :=
   match flexible.repairTree sourceRule paths requests cost required prefs with
   | none => !possiblePair required
   | some (parts,unmet,total) =>
     match parts.source [0,2], parts.source [1,2] with
     | some l, some r =>
       (flexible.auditTree paths parts).isEmpty && permits required l.content r.content &&
-      unmet == missed l.content r.content && total == (unmet.map cost).sum &&
+      unmet == missed prefs l.content r.content && total == (unmet.map cost).sum &&
       unmet == AssetPlan.TreeRules.missed sourceRule requests prefs parts &&
       (AssetPlan.TreeRules.missed sourceRule requests required parts).isEmpty &&
       [false,true].all fun a => [false,true].all fun b =>
-        !permits required a b || total ≤ ((missed a b).map cost).sum
+        !permits required a b || total ≤ ((missed prefs a b).map cost).sum
     | _, _ => false
 
-example : ((List.range 243).all fun code =>
-    checkRepair weight code && checkRepair id code &&
-    checkRepair (fun _ => 1) code) = true := by native_decide
+example : (casesByPriority.all fun (required,prefs) =>
+    [weight,id,fun _ => 1].all (checkRepair required prefs)) = true := by native_decide
 
 -- Equal penalties can correspond to different missed labels.
 #guard (flexible.repairRebuild sourceRule [paths] requests (fun _ => 1) [2] [0,1]
@@ -179,11 +180,7 @@ example : ((List.range 243).all fun code =>
 #guard (flexible.repairLayouts sourceRule [otherSide,single] requests weight [0] [] memory).any
   fun r => r.paths == single && r.score == 4
 
-private def checkRebuild (code : Nat) (left right : Bool) :=
-  let labels := List.range 5
-  let required := labels.filter fun i => code / 3^i % 3 == 1
-  let prefs := labels.filter fun i => code / 3^i % 3 == 2
-  let missed := fun a b => prefs.filter fun i => !permits [i] a b
+private def checkRebuild (required prefs : List Nat) (left right : Bool) :=
   let edits := fun a b => (if left == a then 0 else 2) + (if right == b then 0 else 8)
   let old := imported (if left then light else dark) (if right then light else dark)
   match flexible.repairRebuild sourceRule [paths] requests weight required prefs old
@@ -192,14 +189,14 @@ private def checkRebuild (code : Nat) (left right : Bool) :=
   | some (r,unmet,total) =>
     match r.parts.source [0,2], r.parts.source [1,2] with
     | some l, some h =>
-      permits required l.content h.content && unmet == missed l.content h.content &&
+      permits required l.content h.content && unmet == missed prefs l.content h.content &&
       total == (unmet.map weight).sum && r.total == edits l.content h.content &&
       [false,true].all fun a => [false,true].all fun b =>
-        let price := ((missed a b).map weight).sum
+        let price := ((missed prefs a b).map weight).sum
         !permits required a b || total < price || (total == price && r.total ≤ edits a b)
     | _, _ => false
 
-example : ((List.range 243).all fun code =>
-    [false,true].all fun l => [false,true].all (checkRebuild code l)) = true := by native_decide
+example : (casesByPriority.all fun (required,prefs) =>
+    [false,true].all fun l => [false,true].all (checkRebuild required prefs l)) = true := by native_decide
 
 end HierarchyRepairTest

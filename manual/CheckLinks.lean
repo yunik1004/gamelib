@@ -98,19 +98,28 @@ private def target (source : String) (url : String) :
 #guard target "docs/Modules.md" "/%2E%2E/outside" matches .error _
 #guard target "README.md" "..%5Coutside" matches .error _
 
+private def loadPage (pages : Std.HashMap System.FilePath Page) (file : System.FilePath) : IO Page :=
+  match pages[file]? with
+  | some page => pure page
+  | none => readPage file
+
 def check : IO Unit := do
   let files : Array String :=
-    #["README.md", "AGENTS.md", "GamelibTest/README.md", "docs/Modules.md"]
+    #["README.md", "AGENTS.md", "GamelibTest/README.md", "docs/Modules.md",
+      "tools/evaluation/README.md"]
+  let mut pages : Std.HashMap System.FilePath Page := ∅
   let mut count := 0
   for source in files do
     let file := System.mkFilePath (".." :: source.splitOn "/")
-    let page ← readPage file
+    let page ← loadPage pages file
+    pages := pages.insert file page
     for url in page.links do
       let result ← IO.ofExcept <| (target source url).mapError fun msg => s!"{file}: {msg} '{url}'"
       let some (dest,anchor) := result | continue
       unless ← dest.pathExists do throw <| IO.userError s!"{file}: missing link target '{url}'"
       if !anchor.isEmpty && dest.extension == some "md" then
-        let other ← if dest == file then pure page else readPage dest
+        let other ← loadPage pages dest
+        pages := pages.insert dest other
         unless other.anchors.contains anchor do
           throw <| IO.userError s!"{file}: missing heading for '{url}'"
       count := count + 1

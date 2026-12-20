@@ -4,8 +4,10 @@ import Gamelib.Verification.Assignment.Shared
 namespace HierarchyLayoutsTest
 open Gamelib
 
-private def catalog : List (Asset Nat Bool) :=
-  [⟨0,"frame",false⟩,⟨1,"shade",false⟩,⟨2,"shade",true⟩]
+private def frame : Asset Nat Bool := ⟨0,"frame",false⟩
+private def dark : Asset Nat Bool := ⟨1,"shade",false⟩
+private def light : Asset Nat Bool := ⟨2,"shade",true⟩
+private def catalog := [frame,dark,light]
 
 -- Both hands reuse the frame. Their shades must differ.
 private def plan : AssetPlan Nat (List Nat) Bool where
@@ -19,9 +21,6 @@ private def instanceAt (path : List Nat) (a : Asset Nat Bool)
     (links : List (Mount Nat (List Nat)) := []) : Part (List Nat) Nat (Asset Nat Bool) :=
   ⟨⟨path,"",a⟩,links⟩
 
-private def frame : Asset Nat Bool := ⟨0,"frame",false⟩
-private def dark : Asset Nat Bool := ⟨1,"shade",false⟩
-private def light : Asset Nat Bool := ⟨2,"shade",true⟩
 private def imported (left right : Asset Nat Bool) : AssetPlan.Hierarchy Nat Nat Bool :=
   [instanceAt [] frame [⟨0,[0]⟩,⟨1,[1]⟩],
    instanceAt [0] frame [⟨2,[0,2]⟩],instanceAt [1] frame [⟨2,[1,2]⟩],

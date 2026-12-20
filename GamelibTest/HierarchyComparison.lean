@@ -31,16 +31,16 @@ private def frames : MountGroup (List Nat) Nat Nat where
 
 private def flexible := {plan with relates := fun _ _ _ _ => true}
 
-private def aliases (unit : MountUnit) (n : Nat) : MountGroup (List Nat) Nat Nat where
+private def aliases : MountGroup (List Nat) Nat Nat where
   quota := {
     paths := [⟨[],[0,2]⟩,⟨[0],[2]⟩,⟨[0],[2]⟩,⟨[],[9]⟩]
     rules := [2]
-    unit := unit
-    count := ⟨n,n,Nat.le_refl n⟩ }
+    unit := .asset
+    count := ⟨1,1,by decide⟩ }
   each := []
 
 private def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
-  | 0 => {groups := [aliases .asset 1]}
+  | 0 => {groups := [aliases]}
   | 1 => {counts := [⟨fun b => b.2.id == 1,⟨1,2,by decide⟩⟩]}
   | 2 => {limits := [⟨memory,4⟩]}
   | 3 => {groups := [frames], limits := [⟨memory,6⟩]}
@@ -55,6 +55,9 @@ private def permits (ls : List Nat) (left right : Bool) :=
     | 3 => left && right
     | 4 => left != right
     | _ => true
+
+private def pairs := [(false,false),(false,true),(true,false),(true,true)]
+private def labelSets := (List.range 32).map fun code => (List.range 5).filter code.testBit
 
 private def pairIndex (left right : Bool) : Nat :=
   (if left then 2 else 0) + (if right then 1 else 0)
@@ -76,7 +79,6 @@ private def protectShade (k : Nat) (h : AssetPlan.Hierarchy Nat Nat Bool) :=
 private def previewPairs (labels : List Nat) (mask : Nat) :=
   let index := fun h => pairIndex (leftBright h) (rightBright h)
   let keys := [2,0,3,2,1]
-  let pairs := [false,true].flatMap fun l => [false,true].map fun r => (l,r)
   let live := pairs.filter fun (l,r) => permits labels l r && mask.testBit (pairIndex l r)
   let preview := fun layouts => flexible.treeCaseExamples sourceRule requests labels layouts
     (fun k h => k == index h) keys (fun h => mask.testBit (index h))
@@ -88,8 +90,8 @@ private def previewPairs (labels : List Nat) (mask : Nat) :=
         | none => !expected
         | some y => expected && y.paths == first && index y.parts == k
 
-example : ((List.range 32).all fun code =>
-    (List.range 16).all (previewPairs ((List.range 5).filter code.testBit))) = true := by
+example : (labelSets.all fun labels =>
+    (List.range 16).all (previewPairs labels)) = true := by
   native_decide
 
 #guard (flexible.treeCaseExamples sourceRule requests [] [paths,[[0]]] protectShade []).isNone
@@ -103,7 +105,6 @@ example : ((List.range 32).all fun code =>
 -- Check both differences against the complete set of shade pairs, including
 -- changes hidden by the admission predicate and equivalent infeasible rules.
 private def compareRules (old new : List Nat) (mask : Nat) :=
-  let pairs := [false,true].flatMap fun l => [false,true].map fun r => (l,r)
   let admitted := fun l r => mask.testBit (pairIndex l r)
   let check := fun (xs ys : List Nat)
       (result : Option (AssetPlan.TreeExample Nat Nat Bool × List Nat)) =>
@@ -118,9 +119,7 @@ private def compareRules (old new : List Nat) (mask : Nat) :=
     (fun h => admitted (leftBright h) (rightBright h))).any fun change =>
       check old new change.lost && check new old change.gained
 
-example : ((List.range 32).all fun a => (List.range 32).all fun b =>
-    let old := (List.range 5).filter a.testBit
-    let new := (List.range 5).filter b.testBit
+example : (labelSets.all fun old => labelSets.all fun new =>
     compareRules old new 15 && compareRules old.reverse new.reverse 6) = true := by
   native_decide
 

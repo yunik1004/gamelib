@@ -1,10 +1,10 @@
 # Module guide
 
-Use the [task index](../manual/Guide/Tasks.lean) to find an example or the [module index](#module-index) to find an import.
+Find a [checked example](#choose-an-api-by-task), look up an [import](#module-index) or check [API limits by task](#api-behavior-and-limits).
 
 - [Install or upgrade](#install-or-upgrade) · [Find a missing import](#find-a-missing-import)
 - [Build the documentation](#build-the-documentation) · [Verify real bounds](#verify-real-bounds)
-- [Manual chapters](#manual-chapters) · [API behavior and limits](#api-behavior-and-limits)
+- [Manual chapters](#manual-chapters) · [Import changes](#other-import-changes) · [Source briefs](#source-briefs) · [Evaluation](#external-observations)
 
 ## Install or upgrade
 
@@ -524,7 +524,14 @@ For example, if a shortcut points to a disabled button, the next shortcut for th
 
 `Gamelib.Interaction.Pointer.Bindings` uses the pointer coverage definitions. Import `Gamelib.Interaction.Pointer.Sampling` for sampling or `Gamelib.Interaction.Pointer` for both.
 
-Import `Gamelib.Interaction.SpatialFocus.Basic` for heading projections, opposite directions, center distances and `Panel.focusFrames`. Use `Panel.directionalMoves` and `Panel.directionalPlan` with your own target selection rule. Add `Gamelib.Interaction.Focus.Navigation` to reserve direction keys or `Gamelib.Interaction.Focus.Restore` to keep the position of a deleted row. Use `Gamelib.Interaction.Focus` for all controller operations.
+Import `Gamelib.Interaction.SpatialFocus.Basic` for heading projections, opposite directions, center distances and `Panel.focusFrames`.
+Supply a target selector to `Panel.directionalMoves` or `Panel.directionalPlan`.
+For a successful move, `Panel.directionalMoves_step` gives the binding, source frame and selected destination.
+The selector determines whether the destination stays in scope.
+
+Add `Gamelib.Interaction.Focus.Navigation` to reserve direction keys.
+Add `Gamelib.Interaction.Focus.Restore` to keep the position of a deleted row.
+Use `Gamelib.Interaction.Focus` for all controller operations.
 
 Import `Gamelib.Interaction.SpatialFocus.Beam` to test two rectangles with `heading.inBeam src dst`. Both need positive area. Along the heading, the destination must start at or beyond the far edge of the source. Across the heading, their projected spans must overlap by a positive length. For a move east, the widgets can share a vertical edge. A single shared corner falls outside the beam.
 
@@ -1842,36 +1849,29 @@ Modules that isolate failing requests, such as `Gamelib.Verification.Cover`, imp
 
 ## API behavior and limits
 
-[Import changes](#other-import-changes) · [Units](#units-and-identifiers) · [Time, space and input](#time-space-and-input) · [Search](#search-and-transitions) · [Economy](#economy-and-timing) · [Presentation](#feedback-and-presentation) · [Assets](#asset-checks)
+| Task | Limits and checks |
+|---|---|
+| Update a dependency | [Import changes](#other-import-changes) · [Units and identifiers](#units-and-identifiers) · [Rounding and motion](#rounding-and-motion) |
+| Handle input | [Time and space boundaries](#time-space-and-input) · [Clocks and sessions](#clocks-and-sessions) · [Pointer and keyboard checks](#pointer-and-keyboard-checks) |
+| Check a design | [Source briefs](#source-briefs) · [Revisions and dependencies](#revisions-and-dependencies) · [External observations](#external-observations) |
+| Verify a game | [Input rejection](#search-and-transitions) · [Search results](#search-results) · [Assignments](#assignments-and-repairs) · [Replay](#replay-diagnostics) |
+| Check routes | [Paths and distances](#paths-and-distances) · [Traps and repairs](#transition-tables-and-traps) · [Button changes](#button-changes) |
+| Plan resources | [Payments and inventory](#economy-and-timing) · [Probability and deadlines](#probability-and-deadlines) · [Bookings](#bookings-and-routing) · [Capacity](#timestamps-and-capacity) |
+| Plan feedback | [Cue timing](#feedback-and-presentation) · [Animation](#animation-and-playback) · [Audio channels](#voice-scheduling) · [Voice limits](#voice-limits-and-repairs) · [Spatial audio](#spatial-audio) |
+| Inspect assets | [File metadata](#asset-checks) · [Evidence](#measurement-evidence) · [Assembly](#assembly-and-slots) · [Contact](#contact-and-sliding) · [Markers](#marker-alignment) |
 
 ### Other import changes
 
-`Gamelib.Physics.UnitDynamics` now imports `Gamelib.Physics.TensorDynamics`. `Gamelib.Tactic.RuleSuite` imports `Gamelib.Tactic.DesignTrace` for incremental checks.
-
-`Gamelib.Time.TrackPeak.Copies`, `Mix` and `Phases` use `Gamelib.Time.Pulse.Basic`. When importing these modules individually, add `Gamelib.Time.Pulse.Search` for `firstCommon` or `nextOverlap`, or `Gamelib.Time.Pulse` for all window operations. `TrackPeak.Overlap` includes `Pulse.Overlap` and needs a separate `Pulse.Search` import for common ticks. The full `Gamelib.Time.TrackPeak` import retains both.
-
-If you import individual modules, add the import in the second column when you use its declarations. The full `import Gamelib` still includes all five.
-
-| Module with fewer dependencies | Add this import for the previous API |
-|---|---|
-| `Gamelib.Interaction.Input` | `Gamelib.Interaction.Controls` |
-| `Gamelib.Space.PixelSlide` | `Gamelib.Space.Basic` |
-| `Gamelib.Time.TimedModifier.Limits` | `Gamelib.Time.TimedModifier.Compilation` |
-| `Gamelib.Verification.Assignment.Path` | `Gamelib.Verification.Assignment.Basic` |
-| `Gamelib.Verification.Rig` | `Gamelib.Verification.Inspection` |
-
-Use `recentMean?` in `Gamelib.Core.History` with valid measurements in chronological order. A zero limit or an empty list gives `none`. A short list uses all available values.
-
-Import `Gamelib.Core.Foundation.Sum` for `sumBy value xs`. It computes `(xs.map value).sum` with a left fold in compiled code. Addition must be associative with zero as its identity. Each duplicate contributes separately. Use `sumBy_eq` in proofs about the list sum. `countTime` in `Gamelib.Core.History` uses this fold to sum duration times count without allocating a list of products.
-
-Use `Gamelib.Core.Minimum` for score comparisons. `minOn?_spec` proves membership and minimality. `minOn?_filter_spec` restricts the comparison to eligible items. `minOn?_first` identifies the first item with the winning score. For a linear order, `minOn?_eq_some_iff` proves that minimality and first occurrence suffice to identify the winner. A preorder can give distinct scores equal priority, so the converse can fail.
-
-For a single recording, use `Gamelib.Verification.Cues.Recording`. The full `Gamelib.Verification.Cues` import adds replay search. For infinite goal avoidance, use `Gamelib.Verification.Witness.Search`. Import `Gamelib.Verification.Witness` to include softlock detection and input reconstruction.
-
-The following narrower imports affect callers that relied on indirect dependencies. All paths in the table start with `Gamelib.`.
+If a declaration disappears after an update, add the import in the second column. Prefix both paths with `Gamelib.`
+The full `import Gamelib` still includes these modules.
 
 | Current import | Add for the indicated API |
 |---|---|
+| `Interaction.Input` | `Interaction.Controls` |
+| `Space.PixelSlide` | `Space.Basic` |
+| `Time.TimedModifier.Limits` | `Time.TimedModifier.Compilation` |
+| `Verification.Assignment.Path` | `Verification.Assignment.Basic` |
+| `Verification.Rig` | `Verification.Inspection` |
 | `Core.ModifierFrontier` | `Core.Modifier` for modifier tuning |
 | `Logic.BandImpact` | `Core.Tickets.Count` for ticket counts and `Core.Variation` for variation bounds |
 | `Time.Playback`, `Time.Settings.Bookings`, `Time.Preparation.Bookings` | `Time.Capacity.Calendar` for calendar admission |
@@ -1879,25 +1879,32 @@ The following narrower imports affect callers that relied on indirect dependenci
 | `Verification.CueWindow.Timing`, `Verification.ReplayAudit.Stops` | `Verification.ReplayAudit.Basic` for `ReplayAudit.findIssue` |
 | `Verification.Save.Repair` | `Verification.Save.Reload` for reload checks |
 
+Import `Gamelib.Core.Foundation` for all shared declarations. For a smaller import, choose a module below.
+Both `Time.Spacetime` and `Verification.Search` expose intervals and checks.
+
+| Import | Declarations |
+|---|---|
+| `Gamelib.Core.Foundation.Types` | `Key`, `Quantity`, `Interval` |
+| `Gamelib.Core.Foundation.Checks` | `Property`, `Requirement`, `Check` |
+| `Gamelib.Core.Foundation.Lists` | List lemmas |
+
+`Gamelib.Physics.UnitDynamics` now imports `Gamelib.Physics.TensorDynamics`. `Gamelib.Tactic.RuleSuite` imports `Gamelib.Tactic.DesignTrace` for incremental checks.
+
+`Gamelib.Time.TrackPeak.Copies`, `Mix` and `Phases` use `Gamelib.Time.Pulse.Basic`. When importing these modules individually, add `Gamelib.Time.Pulse.Search` for `firstCommon` or `nextOverlap`, or `Gamelib.Time.Pulse` for all window operations. `TrackPeak.Overlap` includes `Pulse.Overlap` and needs a separate `Pulse.Search` import for common ticks. The full `Gamelib.Time.TrackPeak` import retains both.
+
+For a single recording, use `Gamelib.Verification.Cues.Recording`. The full `Gamelib.Verification.Cues` import adds replay search. For infinite goal avoidance, use `Gamelib.Verification.Witness.Search`. Import `Gamelib.Verification.Witness` to include softlock detection and input reconstruction.
+
 Import `Gamelib.Interaction.FocusScroll` explicitly for `diagnose`, `findIssue` and `findIssueReport`. The narrower `Gamelib.Interaction.ScrollMotion` now imports only `FocusScroll.Basic` for layout. The report includes the final state and the reason a shortest route fails. Its route projection agrees with `findIssue`.
-
-`GainMix.firstExcessWithValue` and `Duck.firstExcessWithValue` return the first tick strictly above the limit and the exact value there. Equality passes. The original `firstExcess` functions return just the tick.
-
-`Gamelib.Space.Network` defines `PathTo` and `PathTo.stays`. Both remain available through `Gamelib.Verification.Progress`. Import `Gamelib.Space.Navigation` directly for `perceive`, `Memory` and `Gate`. For a network closed over a finite list of nodes containing the start, `Network.mem_unreachable` characterizes missing targets at a search limit equal to the list length. For a first-match transition table, `Transitions.stranded_eq_nil_iff` proves that every reachable state has a path to some goal exactly when the audit reports no stranded states. See the [cave example](../manual/Guide/Planning.lean).
 
 `Gamelib.Space.Region` defines `Camera` and `Layout` alongside `Region` and `Transform`. Both `Space.Basic` and `Presentation.Representation` expose these types. If you used `Space.Basic` for assets, visuals, colors, audio or animation, import `Gamelib.Presentation.Representation` directly. `Verification.Inspection` imports `Space.Rect` for image bounds. Add `Gamelib.Space.Basic` for grids and zones.
 
 Import `Gamelib.Time.Spacetime` for the full timeline API and coordinate transforms. `Time.Schedule` imports `Time.Spacetime.Basic` for timed events. If you used an indirect import, add `Gamelib.Time.Spacetime.Order` for sorting proofs, `Gamelib.Time.Spacetime.Delivery` for queues or `Gamelib.Space.Region` for transforms. `Physics.Drag` and `Space.Space3` no longer import timeline definitions.
 
-Import `Gamelib.Core.Foundation` for the full set of shared declarations. For narrower imports, use `Gamelib.Core.Foundation.Types` for `Key`, `Quantity` and `Interval`, `Gamelib.Core.Foundation.Checks` for `Property`, `Requirement` and `Check`, or `Gamelib.Core.Foundation.Lists` for list lemmas. If a previously indirect import no longer provides a declaration, add the corresponding module. `Time.Spacetime` and `Verification.Search` still expose intervals and checks.
+Import `Gamelib.Logic.Bands` for all range operations. If you used indirect imports through tuning, cadence, framing, rewards, cue pricing or band impact, import the range module you use directly. For example, `Time.Cadence` imports `Bands.Basic`. Add `Gamelib.Logic.Bands.Table` for `Band.partitioned` or `Gamelib.Logic.Bands.Diff` for `Band.diff`.
+
+Import `Gamelib.Verification.Repair` for all preference solvers. Repair, routing, attribution, remapping and residency no longer import the full `Gamelib.Verification.Assignment` module. Import the assignment modules you use directly. For example, add `Gamelib.Verification.Assignment.Limits` for `Assignment.diagnoseLimits` alongside residency checks.
 
 ### Units and identifiers
-
-Use `TensorBody.audit?` to measure translation drift across a fixed sequence of world forces. It compares each rounded step with the exact linear schedule. Use `TensorBody.auditRotations?` with a reference orientation for each step. The squared axis error is independent of the quaternion sign. For short runs, `referenceRotations` computes an exact reference. These checks cover the supplied steps. They do not bound continuous motion between steps.
-
-Use `MovingPart.earliest` for two groups of boxes. Supply a displacement for each box. The result includes all pairs at the earliest contact time in declaration order. For an animation transition, use `BlendMachine.checkTransition`. Supply a bone inventory and local anchor limits. The check samples integer ticks during the fade.
-
-Use `Precision.quantity` to round without dropping the unit tag. Ties go toward positive infinity. `UnitTensorBody.advanceSamplesRounded?` converts elapsed sample counts to seconds. Supply the force in world axes and the anchor in body-local units. The error bound covers one step from the same starting state. Use `TensorBody.advance` for exact updates when rational growth is acceptable.
 
 Use type parameters on `Key`, `Quantity` and `Rate` to distinguish values with different meanings. You can use unit types without defining `DecidableEq` or `Repr` for them. For the numeric type in `Quantity`, supply the instances your operations require.
 
@@ -1915,27 +1922,29 @@ def distance : Quantity Meter Rat := speed.apply elapsed
 #guard distance == ⟨9/2⟩
 ```
 
-### Time, space and input
+#### Rounding and motion
 
-Use [one active clock](../manual/Guide/Platforming.lean) for player inputs and platform phases. `InputClock.system` rejects backward times, unmatched pause controls and gameplay inputs during pauses. `Shuttle.legs?` splits a flight at each reversal. Adjacent legs include the turn. Input order breaks ties. Qualify `Motion.Jump.Flight` for discrete jumps and `Motion.Flight` for ballistic crossings.
+Use `Precision.quantity` to round without dropping the unit tag. Ties go toward positive infinity. `UnitTensorBody.advanceSamplesRounded?` converts elapsed sample counts to seconds. Supply the force in world axes and the anchor in body-local units. The error bound covers one step from the same starting state. Use `TensorBody.advance` for exact updates when rational growth is acceptable.
+
+Use `TensorBody.audit?` to measure translation drift across a fixed sequence of world forces. It compares each rounded step with the exact linear schedule. Use `TensorBody.auditRotations?` with a reference orientation for each step. The squared axis error is independent of the quaternion sign. For short runs, `referenceRotations` computes an exact reference. These checks cover the supplied steps. They do not bound continuous motion between steps.
+
+Use `MovingPart.earliest` for two groups of boxes. Supply a displacement for each box. The result includes all pairs at the earliest contact time in declaration order. For an animation transition, use `BlendMachine.checkTransition`. Supply a bone inventory and local anchor limits. The check samples integer ticks during the fade.
 
 `OrbitContact.clearThrough` treats negative times as an empty prefix and clamps times above one to the end of the frame. `FluidGrid.valid` and `FluidVolume.valid` now reject malformed source grids and invalid dye. Volume projection bounds the sum of squared open-face speeds. The integer correction can damp circulation.
 
-`InputBuffer.dispatch` classifies each request once per dispatch. It reports expired requests first, executes the first eligible live action and reports overflow last. The compiled `InputBuffer.select` and `InputBuffer.recordFrom` traverse long queues and recordings with constant call stack. Each recorded step still retains a queue snapshot. Repeatedly scanning a growing queue can take quadratic time.
+`Gamelib.Motion.RotationSearch.Internal.Range.reciprocal?` accepts an interval only when its lower bound is positive and does not exceed its upper bound.
 
-`Booking.Segment.compile` validates segments in order and reports the first late start. A segment with no bookings still advances the start time and segment index. The compiled traversal keeps one pending placement per nonempty segment until validation finishes.
+#### History and score comparisons
 
-`Booking.Compatible` lives in `Gamelib.Time.Schedule.Booking`. The existing playback import still exposes it. Import `Gamelib.Time.Routing.Audit` for direct checks or `Gamelib.Time.Routing.Indexed` for hashable keys. Neither import loads assignment search. Import `Gamelib.Time.Routing` for all routing operations.
+Use `recentMean?` in `Gamelib.Core.History` with valid measurements in chronological order. A zero limit or an empty list gives `none`. A short list uses all available values.
 
-`Gamelib.Time.Routing.Minimum` imports `Routing.Search.Basic` for ordinary and stable channel assignments. Add `Gamelib.Time.Routing.Search` for fixed pins, supported alternatives or preference costs. `Booking.channelChoices` keeps the first occurrence of each eligible channel. `Booking.coexistStable` requires one channel per key and rejects overlapping uses of the same channel.
+Import `Gamelib.Core.Foundation.Sum` for `sumBy value xs`. It computes `(xs.map value).sum` with a left fold in compiled code. Addition must be associative with zero as its identity. Each duplicate contributes separately. Use `sumBy_eq` in proofs about the list sum. `countTime` in `Gamelib.Core.History` uses this fold to sum duration times count without allocating a list of products.
 
-Use `Assignment.solve_isSome_iff` to turn a successful search into a feasibility claim or prove that a feasible request list yields a solution. When proving a property of `Assignment.solveOrConflict`, use `Assignment.solveOrConflict_elim`. Each branch gives the exact results of both `solve` and `conflict`, including the order of choices or failing requests.
+Use `Gamelib.Core.Minimum` for score comparisons. `minOn?_spec` proves membership and minimality. `minOn?_filter_spec` restricts the comparison to eligible items. `minOn?_first` identifies the first item with the winning score. For a linear order, `minOn?_eq_some_iff` proves that minimality and first occurrence suffice to identify the winner. A preorder can give distinct scores equal priority, so the converse can fail.
 
-`Assignment.solveOrConflict` and `Assignment.conflict` reuse the initial candidate rows when testing smaller queues. `Assignment.isolate_map` proves that preparing the rows first preserves the exact conflict, including the order of repeated requests. The search can still explore exponentially many assignments.
+Use `rankByTies` to compute secondary scores in a fixed group. With `LawfulBEq` on primary keys, each row sees all rows with the same primary key. Include a final key if the design requires a unique order. For example, use a player ID after the win count. Both keys sort in ascending order.
 
-Use `Assignment.isolate_cons` to reason about the first request. If the tail passes, keep the head and include it in each subsequent test. If the tail fails, discard the head and continue with the tail. For a failing input where removing requests preserves success, `Assignment.isolate_spec` proves that every proper sublist of the returned conflict passes. A shorter conflict may exist elsewhere in the input.
-
-`Booking.channelOptionsWith allowed items fixed i` and `Booking.stableOptions allowed key items fixed i` return `none` for a missing booking. At an existing booking they return `some []` if no assignment honors all pins, including when a pin refers to a missing booking. With no pins, `channelOptionsWith` agrees with `channelOptions`.
+### Time, space and input
 
 For consecutive turns, use adjacent windows such as `[0, 10)` and `[10, 20)`. At tick 10, only the second turn is active. Use `Interval` when both endpoints should count.
 
@@ -1953,15 +1962,49 @@ For consecutive turns, use adjacent windows such as `[0, 10)` and `[10, 20)`. At
 | `Panel.exposed` | Requires a valid panel. Returns a visible enabled hit area of the requested size after accounting for overlays. |
 | `Panel.binding` | A disabled widget blocks input to the widgets below it when it is the topmost visible widget at the input position. |
 
+#### Clocks and sessions
+
+Use [one active clock](../manual/Guide/Platforming.lean) for player inputs and platform phases. `InputClock.system` rejects backward times, unmatched pause controls and gameplay inputs during pauses. `Shuttle.legs?` splits a flight at each reversal. Adjacent legs include the turn. Input order breaks ties. Qualify `Motion.Jump.Flight` for discrete jumps and `Motion.Flight` for ballistic crossings.
+
+Use `ScreenFlow.session` to keep the screen and viewport when the input device changes. Use one clock for all devices. Submit simultaneous actions in the order of execution. Use `firstSessionIssue?` to find the first rejection or layout error.
+
+`InputBuffer.dispatch` classifies each request once per dispatch. It reports expired requests first, executes the first eligible live action and reports overflow last. The compiled `InputBuffer.select` and `InputBuffer.recordFrom` traverse long queues and recordings with constant call stack. Each recorded step still retains a queue snapshot. Repeatedly scanning a growing queue can take quadratic time.
+
 Use `DayGate.ordinal?` for local Gregorian dates. Day 1 is January 1 of year 1. Year zero and invalid dates return `none`.
 
-Use `Wave.schedule` to expand a sequence of groups. Each delay starts at the last event of the previous nonempty group. The first delay starts at the supplied tick. An empty group adds no delay. Use `Wave.event?` for a zero-based lookup.
-
 Use `DayGate.close?` to store one pending item at the end of a session. Use local calendar day numbers. Pass a payload check to `DayGate.valid` when you load the save. Commit the new state and the result of `openDay` together. The gate does not manage file writes.
+
+Use `Wave.schedule` to expand a sequence of groups. Each delay starts at the last event of the previous nonempty group. The first delay starts at the supplied tick. An empty group adds no delay. Use `Wave.event?` for a zero-based lookup.
 
 Use `TimeTrial.State.finishAt?` with marks in travel order. It returns the time of the first new finish. Use `sweepFinish?` for the exact fraction of a frame before you convert the time to ticks. Compare times on a common clock.
 
 If the audio stops, call `InputCue.judge` through the last audible tick. Apply `Judgments.missPending` to count each open cue as a miss. Extending the recording with silence can award an incomplete rest.
+
+#### Pointer and keyboard checks
+
+Use `Panel.diagnoseMixedMismatch` with `Panel.pointerInputs` or `RegionPanel.pointerInputs` to search all viewport clicks and the listed keys. The setup can alternate devices. The destination checks use only the specified key and click pairs. See the [mixed dialog example](../manual/Guide/Controls.lean).
+
+Use `Panel.firstHitIssue` with `System.findStateIssue` to check every exposed pixel of the focused widget. Supply a hit cover for the destination controls and another for setup. A required key with no exposed click produces `.noHit`. An exposed but unbound pixel produces `.mismatch`. See the [button edge example](../manual/Guide/Controls.lean).
+
+For other state diagnostics, combine `PanelInput.choices` with `System.findStateIssue`. Apply `Panel.HitCover.mixed` to obtain a `System.InputCover` for the mixed controller. Its `replay` theorem preserves length, rejection, final state and signals. Its `findStateIssue_sound` theorem extends shortest routes and exclusion bounds to the covered inputs. A `Panel.PointerCover` alone need only preserve action bindings. Mixed replay also depends on which widget receives the click.
+
+Use `Panel.diagnoseKeyMismatchBy` to compare a controller activation with the expected game response. The callback receives the action and the change for that press. Include the action to catch swapped bindings and the ordered signal list to catch missing or reordered cues. The search depth counts setup keys. See the [sound preview example](../manual/Guide/Controls.lean).
+
+Use `Panel.diagnoseClickMismatch` for expectations at specific pointer coordinates. It compares widget IDs and actions even when they produce identical game changes. A pointer cover extends the shortest setup guarantee to all viewport coordinates for the chosen controls. Destination checks cover only the listed inputs. See the [chest example](../manual/Guide/Controls.lean).
+
+- `Panel.prepareExposures state` returns `none` for an invalid panel. On a valid panel, reuse the index for several sizes in the same state. `idx.exposed size` and `idx.largestExposed base` keep a row for every focus candidate, including `none` for failures. `idx.pointerGaps size` rejects zero dimensions. Use `Access.LargestExposure` for the maximum-scale query.
+- `Panel.prepareExposure state id` returns a size query exactly when the panel is valid and the ID appears in the focus order. A covered target still has a query, but every size fails. Rebuild it after changing the panel, state or target. `Panel.largestExposed state id base` reuses the visible blockers across scales. It returns the same rectangle as `exposed` at the winning size. A missing target, invalid panel, zero dimension or no fit at the base size yields `none`.
+- `Rect.largestSpace blockers base` returns the largest positive integer scale and a rectangle at that scale. Zero base dimensions and failure to fit one copy give `none`. Ties follow `findSpace` order. For `largestPatchWith`, supply a finder that succeeds exactly when the given size fits the same pixel test. The theorem `largestPatchWith_spec` requires this guarantee at every size.
+
+#### Bookings and routing
+
+`Booking.Segment.compile` validates segments in order and reports the first late start. A segment with no bookings still advances the start time and segment index. The compiled traversal keeps one pending placement per nonempty segment until validation finishes.
+
+`Booking.Compatible` lives in `Gamelib.Time.Schedule.Booking`. The existing playback import still exposes it. Import `Gamelib.Time.Routing.Audit` for direct checks or `Gamelib.Time.Routing.Indexed` for hashable keys. Neither import loads assignment search. Import `Gamelib.Time.Routing` for all routing operations.
+
+`Gamelib.Time.Routing.Minimum` imports `Routing.Search.Basic` for ordinary and stable channel assignments. Add `Gamelib.Time.Routing.Search` for fixed pins, supported alternatives or preference costs. `Booking.channelChoices` keeps the first occurrence of each eligible channel. `Booking.coexistStable` requires one channel per key and rejects overlapping uses of the same channel.
+
+`Booking.channelOptionsWith allowed items fixed i` and `Booking.stableOptions allowed key items fixed i` return `none` for a missing booking. At an existing booking they return `some []` if no assignment honors all pins, including when a pin refers to a missing booking. With no pins, `channelOptionsWith` agrees with `channelOptions`.
 
 ### Search and transitions
 
@@ -1969,61 +2012,170 @@ Use `System.ofPartial initial update` for an update of type `S → A → Option 
 
 Use `System.checkSteps` with a list of source keys, inputs and expected observations. A row with `none` requires rejection. The next row starts from the same state. The first mismatch includes the zero-based index and actual response. An empty table returns the starting state. Use `System.checkStepsFrom` to test several branches from one saved state. Each branch starts at index zero. Import `Gamelib.Tactic.RuleSuite` for `System.guardSteps`. This command rejects empty tables.
 
-Use `Initiative.resolve` to schedule a turn once from the opening state. Lower phases go first. Within a phase, higher speeds go first. Exact ties keep the input order. Check the opening state for a committed attack or the current state for a cancelable attack.
+#### Turn order and dialogue
 
-Use `rankByTies` to compute secondary scores in a fixed group. With `LawfulBEq` on primary keys, each row sees all rows with the same primary key. Include a final key if the design requires a unique order. For example, use a player ID after the win count. Both keys sort in ascending order.
+Use `Initiative.resolve` to schedule a turn once from the opening state. Lower phases go first. Within a phase, higher speeds go first. Exact ties keep the input order. Check the opening state for a committed attack or the current state for a cancelable attack.
 
 Use `Dialogue.Script.contextual` when the current state changes a page or an ending. The script stores the state in the node. The existing dialogue checks can then distinguish visits to the same page with different state.
 
-Use `Budget.cover` to pay from several funds. Put the funds in debit order. Each row has its own balance and limit. Use `Budget.cover_length` to check a debit index against the list of funds. Repeated keys represent separate balances. Check the shortfall before you commit a payment that requires full coverage.
+`Unlock.blocked` reports each producer with missing prerequisites. It includes a blocked producer even if another producer grants the same fact. Use `Unlock.plan?` to check whether a fact has a route.
 
-Use `ScreenFlow.session` to keep the screen and viewport when the input device changes. Use one clock for all devices. Submit simultaneous actions in the order of execution. Use `firstSessionIssue?` to find the first rejection or layout error.
+- `Dialogue.Script.auditReward` explores visible replies in menu order. The supplied action list checks coverage. `Script.audit` uses the supplied order, so tied shortest paths can differ. Check that `system.replay` succeeds before calling `rewardIssue?` on its result.
+- If any operation in `Effect.batch` fails, the batch discards all changes and events. If the selected route's effect fails, `Workflow.dispatch` stops without trying the next route.
 
-After a reconnect, call `System.Prediction.reconcile` with the trusted server cursor. Supply one action per serial from the confirmed boundary to the cursor, excluding the cursor. Include the game’s idle action for a timeout. If the batch invalidates a later prediction, the call reports the rejected tick. It returns no partial update. On success, deliver only the returned signals.
+#### Search results
 
 Use `Verification.Outcome` to compare search results. Only witnesses and exclusions settle the query. Keep the underlying result for the path, interval or error. For example, `Outcome.trap` asks if a trap exists. An inactive trigger excludes a triggered trap. It gives no example of a successful recovery.
 
 Use `Population.auditSettlement` to set separate limits on rounds and openings. A cutoff leaves the question open. `Outcome.unsettled` treats a missed deadline as a witness. `Population.allSettleBy` stops at the first failing allocation. A passing result still requires every opening. `RoundTable.advance` computes each output from ordered input rows, keeping the last two rounds for fallback queries.
 
-Use `DesignDoc.guardBrief` with an independent, ordered list of source keys. Use nonblank keys and distinct sample labels within each row. Each key needs one row with a title, at least one declaration and at least one finding. The command checks declaration names and Boolean samples. It cannot check whether a declaration captures the intent of the source. Use `Brief.outstanding` to list failed samples, manual checks, alternatives and conflicts in source order. Set `requireSamplesOnly` to reject any of these entries. Use `Lean.toJson` to export the rows. The output contains declaration names and results. It does not contain the test code.
-
-Use `Brief.unsampled` to list keys with no executable sample. Save `rows.map Brief.baseline` after review. Use `guardBriefRevision` with that copy to check the same ordered keys and titles. Each row must keep its sample labels. It can add labels or change their order. Duplicate sample labels within one row fail the check. Review changes to test expressions, links and manual instructions separately.
-
-Use `Brief.auditCitations` with a list of source IDs and one list of references per brief row. Keep rows in brief order. Each row needs at least one known ID. Two rows can cite the same section. Duplicate catalog IDs, row keys or references within a row fail the check. The result lists uncited IDs in source order.
-
-Use `Gamelib.Verification.Evaluation` for questions that require observation. Give each criterion a key, a question, a list of choices and the choices that meet the requirement. Set the evaluator IDs and the minimum vote count. Use a new revision when the artifact or request changes.
-
-`Request.evaluate` checks the responses and returns one result per criterion. A pass requires a quorum of accepted observations and no rejected observation for each criterion. A pass cannot establish that an evaluator saw the artifact correctly.
-
-Use `Text.isBlank` from `Gamelib.Core.Blank` for authored text. Brief titles, finding labels, focus names, control labels and translations now reject fields that contain only spaces, controls or selected invisible marks. This check preserves joiners in visible text. Control labels still use ASCII trimming for comparison by default.
-
-Use `evaluate gate` to combine two full text rounds and independent reviews of both rounds. A key must pass both rounds with the same unanimous answer. Provide the first round’s reviews, then the second round’s reviews in the same evaluator order. See the [evaluation commands](../tools/evaluation/README.md#check-two-rounds-and-their-evidence).
-
-Use `Review.route` from `Gamelib.Verification.Evaluation.Brief` to assign permanent keys. Supply earlier keys to detect a deletion. Send predictions and facts to evaluators. Check executable results and missing fields locally. `MusicDirection.missingFields` checks the scene, mood, transition and cue or reason for silence.
-
-`Request.indexResponses` validates and indexes votes by evaluator and key. `Report.agreementDistribution` counts exact matches, splits and incomplete votes separately from acceptance. For text, use `--strict` for single-line citations and `cross-check` for an independent review. Start with `--resume` to save each validated answer. Keep the same inputs and CLI versions when you resume.
-
-Use `Criterion.designReview` to predict an experience from a written design. Ask one question about a specific decision, reward or cue. Only `favorable` meets the criterion. Inspect the reasons for `mixed` and `unfavorable` ratings. Use `missing` when the text gives no basis for a prediction. A prediction cannot establish how players responded.
-
-Build the [optional Lean runner](../tools/evaluation/README.md) with `(cd tools/evaluation && lake build)`. It sends text, still images or local clip measurements and frame samples to Codex or Claude Code. Each run saves a `round-0` directory. Replay a saved round to check its report. Compare independent runs with known answers to check evaluator accuracy. The library, replay and comparison run offline.
-
-Use `Brief.snapshotOf` with a quoted declaration name to take the rows and links from one definition. Declare its type as `List (Brief K)` without a type alias. If you supply rows and a name separately, `Brief.snapshot` now requires `Lean.ToExpr K`. It checks the exact key type but cannot detect the wrong definition of the same type. Include the namespaces of all local helpers. The snapshot follows the definition and local links in the rows. It sorts entries by name. A change to constructor order changes the snapshot. Review and save a new baseline after you update the capture code. A missing declaration or an exhausted budget stops the capture. External definitions and separate commands such as `#guard` stay outside the snapshot. Keep the toolchain and scopes fixed. The hash can collide.
-
-Use `next.newlyAccepted old cases` to find inputs that now pass a check. It preserves case order and duplicates. An empty result proves `next.Refines old` only if the cases cover the domain. Use the reverse comparison to detect new rejections.
-
-Use `DesignDoc.findSignatures` to find definitions and theorems that mention specific names in their types. Use `DesignDoc.impactPaths` for one shortest path from each affected row to a change.
-
-`Unlock.blocked` reports each producer with missing prerequisites. It includes a blocked producer even if another producer grants the same fact. Use `Unlock.plan?` to check whether a fact has a route.
-
-`Gamelib.Motion.RotationSearch.Internal.Range.reciprocal?` accepts an interval only when its lower bound is positive and does not exceed its upper bound.
-
-`Review.snapshot` and `Review.guardChanges` check that named rules and labeled samples use the declared domain. Use a closed type name or supply `[Lean.ToExpr D]` for a generic helper. These checks compare types and cannot establish equality of runtime values.
-
-For a group of rules, define each rule and its shared sample list in separate closed declarations. Use `DesignDoc.Tracked.of` with its default name. A different name fails the check. Keep the declaration context that Lean supplies. If you override it, run all checks without a saved snapshot. Run `DesignDoc.Review.guardChanges` with all relevant namespaces. Save the snapshot only after a successful check. If the toolchain, external inputs or namespace selection change, run a full check. Different declarations can have the same hash.
-
-`DesignDoc.diff` includes unversioned requirements in `affected` at distance zero. `edits` lists observable row changes only. A revision that contains only spaces or invisible formatting marks triggers review. Supply a new implementation revision and a distinct encoding for each input with `versionedCheck`. For captured declarations, use `Source.checkedRow` and include the dependent sources with `attach`. It keeps duplicate source keys so that `diff` can reject them. `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
-
 Use `Gamelib.Core.SublistCost` to select a minimum-cost subsequence. Compiled searches on more than 32 entries store pending choices on the heap and keep the selected prefix in reverse order. Predicates still receive entries in their original order. Search depth uses linear working space, and the number of subsequences can grow exponentially. The stack and running time of a caller's predicates depend on their implementations.
+
+For `Threshold.firstIndex test xs`, every element after a passing element must also pass.
+The binary search returns the first passing index or the array size if no element passes.
+Under this condition, `Threshold.firstIndex_eq_findIdx` proves agreement with a linear scan.
+
+The following searches use `[start, start + count)`. They stop early without building a list.
+
+| Search | Result | Empty range |
+|---|---|---|
+| `NatRange.find? test start count` | First match | `none` |
+| `NatRange.findRev? test start count` | Last match | `none` |
+| `NatRange.findSome?` | First computed result | `none` |
+| `NatRange.all` | False at the first failure | `true` |
+| `NatRange.minCost? cost start count` | Smallest index with minimum cost | `none` |
+
+If the test stays constant from a known bound, scan from zero through that bound.
+`find_stable` proves that this scan finds the first success or rules out every success.
+The cost search skips `none`, stops at the first zero and returns `none` if no index qualifies.
+See `NatRange.minCost_spec` for the tie rule.
+
+`indicesWhere test xs` stores only matching zero-based positions in input order.
+Repeated values keep separate positions.
+
+| Theorem | Guarantee |
+|---|---|
+| `indicesWhere_eq` | Filtering `xs.zipIdx` and taking the indices gives the same result. |
+| `mem_indicesWhere` | A reported position corresponds to a passing row at `xs[i]?`. |
+| `indicesWhere_length` | The result has length `xs.countP test`. |
+| `indicesWhere_sublist` | The result is a sublist of `List.range xs.length`. |
+
+`Matching.itemsWhere` tests each item's list of eligible bins in `choices`.
+`TimedEffect.peakSources` returns original request positions for the given key at its earliest peak.
+`Booking.auditRouting` reports ineligible assignments by position in `items.zip slots`.
+Only paired entries can appear in `ineligible`. Compare `expected` and `supplied` to detect missing or extra slots.
+
+#### Source briefs
+
+Pass an independent, ordered list of source keys to `DesignDoc.guardBrief`.
+Each nonblank key needs one row with a title, at least one declaration and at least one finding.
+Give each sample a distinct label within its row.
+The command checks declaration names and Boolean samples. A reviewer must check the source intent.
+
+| Task | API | Limit |
+|---|---|---|
+| List rows without executable samples | `Brief.unsampled` | A sample can still omit cases. |
+| List failed samples, manual checks, alternatives and conflicts | `Brief.outstanding` | Results follow source order. Set `requireSamplesOnly` on the guard to reject all these entries. |
+| Export rows | `Lean.toJson` | The output includes declaration names and results. It excludes test code. |
+| Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. Keep the same ordered keys and titles. Preserve all sample labels. |
+| Find uncited sections | `Brief.auditCitations` | Supply source IDs and one list of references per row in brief order. The result lists uncited IDs in source order. |
+
+A revision can add or reorder labels. Duplicate labels within a row fail the check.
+Review changes to test expressions, links and manual instructions separately.
+
+Each citation list needs at least one known ID. Two rows can cite the same section.
+The audit rejects duplicate catalog IDs, duplicate row keys and repeated references within a row.
+
+`Text.isBlank` from `Gamelib.Core.Blank` detects fields with only spaces, controls or selected invisible marks.
+Brief titles, finding labels, focus names, control labels and translations reject these fields.
+The check preserves joiners in visible text. Control labels use ASCII trimming for comparison by default.
+
+#### Revisions and dependencies
+
+`next.newlyAccepted old cases` reports inputs that now pass, in case order with duplicates.
+An empty result proves `next.Refines old` only if the cases cover the domain.
+Reverse the comparison to detect new rejections.
+
+`DesignDoc.findSignatures` searches for names in the types of definitions and theorems.
+`DesignDoc.impactPaths` gives one shortest path from each affected row to a change.
+
+| Snapshot | Input | What Lean checks |
+|---|---|---|
+| `Brief.snapshotOf` | Quoted definition name with explicit type `List (Brief K)` and no type alias | Lean reads the rows and links from the same definition. |
+| `Brief.snapshot` | Separate rows and name, with `Lean.ToExpr K` | Lean checks the exact key type. Another definition with that type can pass. |
+| `Review.snapshot` and `Review.guardChanges` | Closed domain type or `[Lean.ToExpr D]` for a generic helper | Named rules and labeled samples must use the declared domain. Lean cannot establish equality of runtime values. |
+
+Include all local helper namespaces. The brief snapshot follows the definition and local links.
+It sorts entries by name. A missing declaration or an exhausted budget stops capture.
+External definitions and separate commands such as `#guard` stay outside the snapshot.
+
+For a group of rules, define each rule and its shared sample list in separate closed declarations.
+Keep the name and declaration context that Lean supplies for `DesignDoc.Tracked.of`.
+A different name fails the check. If you override the context, run all checks without a saved snapshot.
+
+Run `DesignDoc.Review.guardChanges` with all relevant namespaces.
+Constructor order affects the snapshot. Different declarations can have the same hash.
+If the capture code, toolchain, external inputs or namespaces change, run all checks.
+Review and save a new baseline only after all checks pass.
+
+`DesignDoc.diff` includes unversioned requirements in `affected` at distance zero.
+`edits` lists only observable row changes. A revision with only spaces or invisible formatting marks triggers review.
+
+- For `versionedCheck`, supply a new implementation revision and a distinct encoding for each input.
+- For captured declarations, use `Source.checkedRow`. Add dependent sources with `attach`. It preserves duplicate source keys for `diff` to reject.
+- `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
+
+#### External observations
+
+Use `Review.route` from `Gamelib.Verification.Evaluation.Brief` to assign permanent keys.
+Supply earlier keys to detect deletions. Send predictions and facts to evaluators.
+Check executable results and missing fields locally.
+`MusicDirection.missingFields` checks the scene, mood, transition and cue or reason for silence.
+
+For a written design, use `Criterion.designReview` to ask about one decision, reward or cue.
+Only `favorable` meets the criterion. Inspect the reasons for `mixed` and `unfavorable` ratings.
+Use `missing` when the text gives no basis for a prediction. A prediction cannot establish how players responded.
+
+In `Gamelib.Verification.Evaluation`, give each criterion a key, question, choices and accepted choices.
+Set the evaluator IDs and the minimum vote count. Change the revision when the artifact or request changes.
+
+| API | Result |
+|---|---|
+| `Request.indexResponses` | Validates votes and indexes them by evaluator and key. |
+| `Request.evaluate` | Returns one result per criterion. Each criterion needs a quorum of accepted observations and no rejected observation to pass. |
+| `Report.agreementDistribution` | Counts unanimous choices, splits and incomplete votes independently of acceptance. |
+
+A pass cannot establish that an evaluator saw the artifact correctly.
+
+Build the [optional Lean runner](../tools/evaluation/README.md) with `(cd tools/evaluation && lake build)`.
+It sends text, still images or local clip measurements and frame samples to Codex or Claude Code.
+Each run saves a `round-0` directory. The library, replay and comparison run offline.
+
+- Start with `--resume` to save each validated answer. Keep the inputs and CLI versions fixed when you resume.
+- For text, use `--strict` for single-line citations. Add `--quote-words` to set inclusive word limits.
+- Use `cross-check` for independent review. Replay a saved round to check its report.
+- Compare independent runs with known answers to check evaluator accuracy.
+
+`evaluate gate` checks two full text rounds. Each key needs the same unanimous passing choice in both rounds.
+Every observed claim needs a strict citation and support from a different provider.
+Supply reviews for the first round, then the second, in evaluator order. Skip evaluators with no observed claims.
+See the [evaluation commands](../tools/evaluation/README.md#check-two-rounds-and-their-evidence).
+
+#### Assignments and repairs
+
+Use `Assignment.solve_isSome_iff` to turn a successful search into a feasibility claim or prove that a feasible request list yields a solution. When proving a property of `Assignment.solveOrConflict`, use `Assignment.solveOrConflict_elim`. Each branch gives the exact results of both `solve` and `conflict`, including the order of choices or failing requests.
+
+`Assignment.solveOrConflict` and `Assignment.conflict` reuse the initial candidate rows when testing smaller queues. `Assignment.isolate_map` proves that preparing the rows first preserves the exact conflict, including the order of repeated requests. The search can still explore exponentially many assignments.
+
+Use `Assignment.isolate_cons` to reason about the first request. If the tail passes, keep the head and include it in each subsequent test. If the tail fails, discard the head and continue with the tail. For a failing input where removing requests preserves success, `Assignment.isolate_spec` proves that every proper sublist of the returned conflict passes. A shorter conflict may exist elsewhere in the input.
+
+Import `Gamelib.Verification.Assignment.Constraints` for row requests. `Assignment.restrictRows` takes a rule, rows and requests. An invalid request index returns `none`. A valid request can leave an empty row. Both `solveWith` and `requestCost` apply the same filters in request order.
+
+Use `Assignment.supportWith` to list distinct keys that extend to a complete solution. Pass the compatibility test, key, rule, rows, requests and zero-based row index. Keys follow their first occurrence after filtering. An invalid index or an unsatisfiable problem gives an empty list. Use `Assignment.diagnose` to identify invalid or conflicting requests.
+
+`Assignment.repair` and `Assignment.repairWithin` keep pending alternatives on an explicit work list in compiled code. They try satisfying each preference first and keep that branch on a tie. The budget is inclusive. Search can still visit exponentially many branches. `Preference.minimize` sums the cost of requests that already conflict with the requirements in one pass.
+
+#### Matching and capacity certificates
 
 Use `decide` on `Assignment.Picks` for one choice per row or `Assignment.Valid` for pairwise compatibility as well. Both require decidable equality on choices. Import `Gamelib.Verification.Matching.Basic` to check a fixed list of owners. Add `Matching.Solve` for count bounds, `Matching.Pairs` for pair constraints or `Matching.Minimum` for costs. The full `Gamelib.Verification.Matching` import includes all three. `Verification.Cover.Overload` now imports only the count solver.
 
@@ -2035,87 +2187,142 @@ Use `Matching.solve` for shortage and overload certificates. The solver fills lo
 
 Use `Matching.solveCounts?` from `Gamelib.Verification.Matching.Pairs` when you need only the owners. It returns `none` for invalid indices or infeasible counts. If the solver cannot certify its answer, the function searches the remaining possibilities exhaustively. `solveCounts_eq` proves that the result, including owner order, equals `solvePairs` with every pair allowed.
 
-Import `Gamelib.Verification.Assignment.Constraints` for row requests. `Assignment.restrictRows` takes a rule, rows and requests. An invalid request index returns `none`. A valid request can leave an empty row. Both `solveWith` and `requestCost` apply the same filters in request order.
+#### Replay diagnostics
 
-Use `Assignment.supportWith` to list distinct keys that extend to a complete solution. Pass the compatibility test, key, rule, rows, requests and zero-based row index. Keys follow their first occurrence after filtering. An invalid index or an unsatisfiable problem gives an empty list. Use `Assignment.diagnose` to identify invalid or conflicting requests.
+After a reconnect, call `System.Prediction.reconcile` with the trusted server cursor. Supply one action per serial from the confirmed boundary to the cursor, excluding the cursor. Include the game’s idle action for a timeout. If the batch invalidates a later prediction, the call reports the rejected tick. It returns no partial update. On success, deliver only the returned signals.
 
-Import `Gamelib.Verification.Repair` for all preference solvers. Repair, routing, attribution, remapping and residency no longer import the full `Gamelib.Verification.Assignment` module. Import the assignment modules you use directly. For example, add `Gamelib.Verification.Assignment.Limits` for `Assignment.diagnoseLimits` alongside residency checks.
-
-`Assignment.repair` and `Assignment.repairWithin` keep pending alternatives on an explicit work list in compiled code. They try satisfying each preference first and keep that branch on a tie. The budget is inclusive. Search can still visit exponentially many branches. `Preference.minimize` sums the cost of requests that already conflict with the requirements in one pass.
+Use `Gamelib.Simulation.StateAudit` to check the starting state and each accepted input. `game.firstStateIssue? check actions` distinguishes a failed initial check, a rejected input and an invalid resulting state. Action indices start at zero. A result of `none` means every prefix of this action list reaches a state that passes the check.
 
 Import `Gamelib.Verification.ReplayAudit` for all replay checks. Cue and ledger modules import `ReplayAudit.Basic`. Mount checks import `ReplayAudit.Timeline`. Add `ReplayAudit.Stops` to search by stop type or `ReplayAudit.Changes` to track warning counts.
 
 For two snapshots, import `Gamelib.Verification.ReplayAudit.Delta`. Pass the key, earlier list and later list to `IssueDelta.betweenBy` or `indexedBy` for both additions and removals. Use `addedBy` or `indexedAddedBy` for additions alone. Each call cancels the earliest matching occurrences and returns original records in input order. Only the indexed versions require hashable keys.
 
-Use `Panel.diagnoseMixedMismatch` with `Panel.pointerInputs` or `RegionPanel.pointerInputs` to search all viewport clicks and the listed keys. The setup can alternate devices. The destination checks use only the specified key and click pairs. See the [mixed dialog example](../manual/Guide/Controls.lean).
+#### Paths and distances
 
-Use `Panel.firstHitIssue` with `System.findStateIssue` to check every exposed pixel of the focused widget. Supply a hit cover for the destination controls and another for setup. A required key with no exposed click produces `.noHit`. An exposed but unbound pixel produces `.mismatch`. See the [button edge example](../manual/Guide/Controls.lean).
+`Gamelib.Space.Network` defines `PathTo` and `PathTo.stays`. Both are available through `Gamelib.Verification.Progress`.
+Import `Gamelib.Space.Navigation` directly for `perceive`, `Memory` and `Gate`.
 
-For other state diagnostics, combine `PanelInput.choices` with `System.findStateIssue`. Apply `Panel.HitCover.mixed` to obtain a `System.InputCover` for the mixed controller. Its `replay` theorem preserves length, rejection, final state and signals. Its `findStateIssue_sound` theorem extends shortest routes and exclusion bounds to the covered inputs. A `Panel.PointerCover` alone need only preserve action bindings. Mixed replay also depends on which widget receives the click.
+If the network is closed over a finite list that includes the start, use its length as the search limit.
+Then `Network.mem_unreachable` identifies all unreachable targets.
+For first-match tables, `Transitions.stranded_eq_nil_iff` relates the audit to reachability.
+The audit reports no stranded states exactly when every reachable state has a path to a goal.
+See the [cave example](../manual/Guide/Planning.lean).
 
 - `Network.distance` includes paths whose length equals the limit. Use `Network.distance_eq_some_iff` to obtain a `Network.Walk` of the returned length and a lower bound on every walk to the same destination. `Network.Walk.pathTo` forgets the length. By `Network.distance_eq_none_iff`, a result of `none` rules out exactly the walks within the limit. These results require no finite list of nodes.
 - Import `Gamelib.Space.Route` to get the actual steps. `Network.route` accepts a goal predicate and an inclusive edge limit. It breaks ties by neighbor order and omits the start. The search scans each neighbor list in turn and stores a path only when it first discovers a node. Use `Network.follow` to replay the result. For one destination, `Network.route_length_eq_distance` relates the step count to `Network.distance`, including failure. `Model.shortest` uses the same search after checking the model and start.
 - To check a saved route against a changed map, call `Network.followChecked`. A `Network.BlockedEdge` records the first missing edge and its zero-based index. `Network.followChecked_error_iff` shows that the preceding moves reach its source. Keep those moves and use `Network.follow_replace` to check a detour from that source. The guarantee applies to a single map. If earlier doors have also closed, start from the current room and check only the remaining moves.
 - For multiple destinations, `Network.unreachable` runs one breadth-first search and returns the destinations it missed in input order, including duplicates. For hashable nodes, `Network.distanceIndexed` and `Network.unreachableIndexed` use hash sets. The theorems `distanceIndexed_eq` and `unreachableIndexed_eq` prove that both searches agree with their list versions.
+
+#### Transition tables and traps
+
+- `Transitions.auditNodes` lists states from the start, goals, edge endpoints and declarations in first occurrence order. `closed_auditNodes` proves that every effective move stays in this list. For other networks, `Network.cannotReach` searches only through listed nodes and keeps duplicate results. If every outgoing edge stays in the list, `mem_cannotReach` rules out all finite paths to a goal.
+- `Transitions.network` includes every declared edge. If several rows match the same state and action, `Transitions.step` executes the first. Use `Transitions.effective` to follow the first matching row for each action. The theorem `mem_effective` connects each edge to a successful `step`. In `Transitions.audit`, undeclared nodes still participate in the search. A stranded node must be reachable from the start and have no path to any goal.
+
 - Import `Gamelib.Verification.FlowRoute.Indexed` to reuse `edges.index` across queries. The index needs hashable states and actions. Building it scans the table, so a single lookup on a small table can cost less with `edges.step`. Rebuild after editing the table. The index preserves the first binding, action order and exact route result. Use `Transitions.index_system` to transfer proofs about the original system.
 - For large tables with hashable states and inputs, import `Gamelib.Verification.FlowRoute.Audit` and use `Transitions.auditIndexed`. It searches forward from the start and backward from all goals. `auditIndexed_eq` proves equality with `audit`, including list order. For small tables, building the index can take longer than scanning the rows.
+
+- Use `Transitions.findStrandedIndexed` for the shortest input sequence into a trap. `diagnoseStrandedIndexed` also reports the endpoint and reuses the same index to list every state reachable from it. The input limit applies only to entry. A cutoff means no trace within the limit reached a trap. An unreachable result rules out every entry trace. `reachableStatesIndexed` lists the starting state first, then reachable states in order of first mention in the table.
+
+Import `Gamelib.Verification.FlowRepair.Indexed` for `Transitions.repairEscapesIndexed?`.
+The search checks the unchanged table first. It skips proposals over budget or with an existing binding.
+The remaining proposals can still yield exponentially many subsequences.
+`repairEscapesIndexed_eq` proves agreement with `repairEscapes?`, including ties.
+On small tables the original search can cost less.
+
+`blockedEscapes` combines all individually affordable proposals for unbound inputs.
+It lists originally reachable states that still cannot reach any goal.
+One such state rules out a repair. An empty list leaves two risks.
+A route can exceed the combined budget or require conflicting choices.
+
+#### Button changes
+
 - Import `Gamelib.Verification.FlowRoute` for button checks. `Transitions.diagnoseAvailabilityIndexed` counts the final attempted input toward the limit. It caches menus on demand for the start and table destinations. For short menus the cache can cost more than scanning buttons directly. `buttonChangesIndexed` checks every reachable screen, including screens behind missing buttons. For repeated queries on one table, reuse `edges.index` with `Index.buttonChangesAt`.
 - Import `Gamelib.Verification.FlowRoute.Buttons` to apply saved or hand-written edits without importing route search. `Gamelib.Verification.FlowRoute` still exposes these declarations under `Gamelib.Transitions`.
 - Bind `let layout := Transitions.prepareButtonChanges buttons changes` once, then call `layout.lookup` for each screen. The first edit wins. Every occurrence of a disabled action disappears. Other buttons retain their order and duplicates, and newly enabled actions come last. Applying a complete report to the original layout clears all reachable mismatches by `apply_buttonChangesIndexed`.
 - To reuse a saved report, convert it once with `Transitions.repeatableButtonChanges`. Applying the converted report twice gives the same lists as applying it once. On the original layout, the first application matches the generated report exactly. For hand-written edits, `ButtonChanges.repeatable` moves already enabled actions to the end and preserves duplicates in the requested list.
 - For a sequence of edits, use `Transitions.prepareButtonBatches buttons batches`. Each batch uses its first edit per screen. Later batches see the earlier results. The layout stores the final lists for edited screens and reads other screens from `buttons`. This avoids nesting a lookup function for each batch. The theorem `prepareButtonBatches_eq` gives the same result as `batches.foldl Transitions.applyButtonChanges buttons`.
-- Use `Transitions.findStrandedIndexed` for the shortest input sequence into a trap. `diagnoseStrandedIndexed` also reports the endpoint and reuses the same index to list every state reachable from it. The input limit applies only to entry. A cutoff means no trace within the limit reached a trap. An unreachable result rules out every entry trace. `reachableStatesIndexed` lists the starting state first, then reachable states in order of first mention in the table.
-- Import `Gamelib.Verification.FlowRepair.Indexed` for `Transitions.repairEscapesIndexed?`. It checks the unchanged table first. If a repair is needed, `blockedEscapes` lists originally reachable states that cannot reach any goal even when all individually affordable proposals for unbound inputs coexist. One such state rules out a repair. The list can be empty when a route exceeds the combined budget or needs conflicting choices. The search skips proposals that exceed the budget or repeat an existing binding. It can still visit exponentially many subsequences of the remaining proposals. `repairEscapesIndexed_eq` proves the same result as `repairEscapes?`, including ties. On small tables the original search can cost less.
-- `Transitions.auditNodes` lists states from the start, goals, edge endpoints and declarations in first occurrence order. `closed_auditNodes` proves that every effective move stays in this list. For other networks, `Network.cannotReach` searches only through listed nodes and keeps duplicate results. If every outgoing edge stays in the list, `mem_cannotReach` rules out all finite paths to a goal.
-- `Transitions.network` includes every declared edge. If several rows match the same state and action, `Transitions.step` executes the first. Use `Transitions.effective` to follow the first matching row for each action. The theorem `mem_effective` connects each edge to a successful `step`. In `Transitions.audit`, undeclared nodes still participate in the search. A stranded node must be reachable from the start and have no path to any goal.
-- `Dialogue.Script.auditReward` explores visible replies in menu order. The supplied action list checks coverage. `Script.audit` uses the supplied order, so tied shortest paths can differ. Check that `system.replay` succeeds before calling `rewardIssue?` on its result.
-- If any operation in `Effect.batch` fails, the batch discards all changes and events. If the selected route's effect fails, `Workflow.dispatch` stops without trying the next route.
 
 ### Economy and timing
+
+Use `Budget.cover` to pay from several funds. Put the funds in debit order. Each row has its own balance and limit. Use `Budget.cover_length` to check a debit index against the list of funds. Repeated keys represent separate balances. Check the shortfall before you commit a payment that requires full coverage.
+
+- Pass signed changes to `Budget.required` in settlement order. The opening balance and every intermediate balance must stay nonnegative. The model assumes no overdraft, interest or storage cap. The compiled scan tracks the largest deficit so far. Use `Budget.required_append` to combine reserves and `Budget.closing_append` to chain final balances. Both are available from `Gamelib.Core.Resources` along with `Budget.solvent_append`.
 
 Import `Gamelib.Simulation.StackBag.Batch` for `bag.applyPickups items offers` or `bag.applyPickupsIndexed items offers`. The first offer checks the opening bag and drops rows with zero remaining units. Each later offer uses the preceding inventory. An empty batch returns the original rows and no reports, even for an invalid bag. The indexed version updates only the offered kind’s balance and stack contribution between offers. It packs all accepted additions together at the end.
 
 `StackBag.occupancy` rounds stacks up separately for each kind before summing the slots. The compiled sum uses a left fold. Ordinary packing scans the inventory for each distinct kind.
 
+Import `Gamelib.Simulation.StackBag.Pickup` for `roomForIndexed`, `pickupIndexed` and `applyPickupIndexed`. The last function checks the opening bag and packs the updated rows, even when the accepted count is zero.
+
 For hashable kinds, `StackBag.packIndexed`, `occupancyIndexed` and `settleIndexed` build a balance map and keep first-occurrence order separately. A zero row reserves the position of a kind that later gains units. Settlement debits all costs before crediting outputs and checks capacity last. The indexed functions return the same ordered rows and the same first fault as their list counterparts. Each scan performs a bounded number of hash operations per row. Hash collisions can increase lookup time.
 
 For repeated quantity queries, bind `balances := Exchange.indexAmounts items` once. Read a kind with `Exchange.readStock (fun _ => 0) balances kind`. The theorem `Exchange.readStock_indexAmounts` identifies this stock with `Exchange.amount items`.
 
-Import `Gamelib.Simulation.StackBag.Pickup` for `roomForIndexed`, `pickupIndexed` and `applyPickupIndexed`. The last function checks the opening bag and packs the updated rows, even when the accepted count is zero.
-
-`VoicePool.bestAcross` accumulates scene scores in input order and stops scoring a policy at the first rejected scene. Both direct and prepared scoring sum missed bookings with a left fold.
+#### Probability and deadlines
 
 Import `Gamelib.Core.Threshold` for all searches. Modules that use a single search import its submodule. If you relied on an indirect import, add the submodule listed above. For an upward-closed test, `Threshold.leastFrom test lo hi` requires a passing upper bound and no hits below the lower bound. `Threshold.probeUpper test cap` tries zero and powers of two below the cap. It returns the cap if every probe fails, even when the cap fails too.
 
-`Gamelib.Core.FirstHit` imports `Gamelib.Core.Threshold.Basic` for minimum draw counts. Use `FirstHit.Streak` for a schedule that resets after each reward and forces a hit on the draw after the last miss. `FirstHit.Streak` imports `Probability.Indexed` for merging counters and uses `FirstHit.Reach` and `FirstHit.Schedule` for the first-reward probability. The comparison theorems for expected steps remain in `FirstHit.Comparison`. See the [repeated reward example](../manual/Guide/Finite.lean). `FirstHit.draw` stops at the first hit or exhaustion. Use `FirstHit.Streak.rewards` to record each item, including misses, and `Guaranteed.check` to validate the weighted table used after the miss limit. The [inventory example](../manual/Guide/Finite.lean) distinguishes a guaranteed reward class from a specific item.
+`FirstHit.draw` stops at the first hit or exhaustion.
+`Gamelib.Core.FirstHit` imports `Gamelib.Core.Threshold.Basic` for minimum draw counts.
+Use `FirstHit.Streak` to reset a schedule after each reward and force a hit after the last allowed miss.
+See the [repeated reward example](../manual/Guide/Finite.lean).
 
-Use `FirstHit.runUntil` to retain elapsed steps and the state at first success or timeout. The goal test includes step zero and the deadline. `FirstHit.minimumDeadline` searches through a supplied cap for the earliest step meeting a probability threshold. Compiled `FirstHit.reached` and `FirstHit.minimumDeadline` merge completed runs into one outcome. The deadline search reuses the remaining states at each step. Lean checks both implementations against the definitions based on `runUntil`. Use `Gamelib.Verification.Markov.Deadline` for `Chain.within_eq_reached`, which relates the two deadline calculations.
+- `FirstHit.Streak.rewards` records every draw, including misses.
+- `Guaranteed.check` validates the weighted table after the miss limit.
+  The [inventory example](../manual/Guide/Finite.lean) distinguishes a guaranteed reward class from a specific item.
+- `FirstHit.Streak` imports `Probability.Indexed` to merge counters.
+  It uses `FirstHit.Reach` and `FirstHit.Schedule` for the first-reward probability.
+  See `FirstHit.Comparison` for expected step comparisons.
+
+`FirstHit.runUntil` retains elapsed steps and the state at first success or timeout.
+It checks step zero through the deadline, inclusive.
+`FirstHit.minimumDeadline` finds the earliest step through a supplied cap that meets a probability threshold.
+
+Compiled `FirstHit.reached` and `FirstHit.minimumDeadline` merge completed runs into one outcome.
+The deadline search reuses the remaining states at each step.
+Lean checks both implementations against the definitions based on `runUntil`.
+Import `Gamelib.Verification.Markov.Deadline` for `Chain.within_eq_reached` to relate the two deadline calculations.
 
 For a goal that can disappear, use `FirstHit.reached_project` to compare a full state with a summary. Both states must identify success. Their transitions need to agree on the summary only before success. See the [first key example](../manual/Guide/Finite.lean). Compiled `expectedSteps` and `minimumDeadline` stop scanning when the ordered distribution of pending states and success weight repeats. A constant visit rate alone cannot rule out a later success.
 
-Import `Gamelib.Verification.Markov` for all five chain modules. Use `Markov.Power` to compute transition distributions and inclusive first-hit probabilities by repeated squaring. Exact denominators can grow with the horizon. The full `Markov` module imports `Model.CTL` through `Markov.Passage`. Add `Gamelib.Verification.Model` if you also use system certificates or repeating traces. `Gamelib.Tactic.Verification` imports `Markov.Basic` for the invariant law and `Model.Basic`, `Model.CTL` and `Model.Lasso` for the model rules. Import the chain solvers or `Model.System` separately when using them with `game_simps`.
+Import `Gamelib.Verification.Markov` for all five chain modules.
+`Markov.Power` computes transition distributions and inclusive first-hit probabilities by repeated squaring.
+Exact denominators can grow with the horizon.
+
+The full `Markov` module imports `Model.CTL` through `Markov.Passage`.
+Add `Gamelib.Verification.Model` for system certificates or repeating traces.
+`Gamelib.Tactic.Verification` imports `Markov.Basic` for the invariant law.
+It imports `Model.Basic`, `Model.CTL` and `Model.Lasso` for the model rules.
+For `game_simps`, import the chain solvers or `Model.System` separately as needed.
 
 Use `FirstHit.Streak.RewardPolicy` when inventory changes the ordinary or guaranteed table. The miss limit stays fixed. `RewardPolicy.chance_one` bounds the draws needed for a hit count. Use `RewardPolicy.preserves` for collection rules such as receiving a particular item at most once.
 
-- Pass signed changes to `Budget.required` in settlement order. The opening balance and every intermediate balance must stay nonnegative. The model assumes no overdraft, interest or storage cap. The compiled scan tracks the largest deficit so far. Use `Budget.required_append` to combine reserves and `Budget.closing_append` to chain final balances. Both are available from `Gamelib.Core.Resources` along with `Budget.solvent_append`.
+#### Recorded input and rhythm
+
 - `KeyChange.prepare` requires `DecidableEq` and `Hashable` on keys. It records keys in first appearance order and sorts each key’s reports by tick, preserving input order at ties. A missing key has an empty history. `RecordingIndex.audit` starts with all keys released and returns the first issue on each failing key. `RecordingIndex.quiet` checks both endpoints of a closed interval and accepts an initial held state. For one key, `KeyChange.index` needs only decidable equality.
 - `RecordingIndex.judge chart now` and `RecordingIndex.review rules chart` assume released keys at the start. The index caches fresh presses on first use. A partial judgment reads through `now` and keeps the original input positions as IDs. A full review includes every input, even after the final prompt. `KeyChange.prepare_judge` and `KeyChange.prepare_review` prove equality with the direct APIs.
 - Compiled `Prompt.judge` and `InputCue.judge` accumulate judgments in reverse and restore chart order at the end. This keeps the result list from consuming one stack frame per chart row.
 - For a recording that starts with keys held, pass them to `InputCue.judge` or build `KeyChange.prepareChart events held` once and reuse `ChartIndex.judge chart now`. Both treat a repeated down report as a continuation. A held key with no reports breaks any rest on that key once the rest starts. `KeyChange.prepareChart_judge` proves agreement for every initial state. If supplying presses to `InputCue.judgeWith`, keep them in chronological order and use the same initial state for extraction and rest checks. The first future press ends the observed prefix.
-- `NatRange.find? test start count` and `NatRange.findRev? test start count` return the first and last matches in `[start, start + count)`. Both stop at the first hit in their search direction without building a list. Use `findSome?` to return a computed result or `all` to stop at the first failure. Empty ranges give `none` for searches and `true` for `all`. When the test stays constant from a known bound onward, `find_stable` proves that scanning from zero through that bound finds the global minimum success or rules out every success.
-- `NatRange.minCost? cost start count` scans `[start, start + count)` in ascending order. It skips `none` costs and returns the smallest index with the lowest cost. The first zero ends the scan. An empty range or a range with no eligible index gives `none`. See `NatRange.minCost_spec` for the tie rule.
-- `indicesWhere test xs` returns all matching zero-based positions in input order. Repeated values keep separate positions. The scan stores only matching indices. `indicesWhere_eq` proves agreement with filtering `xs.zipIdx` and taking the indices. Use `mem_indicesWhere` to relate a reported position to a passing row at `xs[i]?`. By `indicesWhere_length`, the result has length `xs.countP test`. By `indicesWhere_sublist`, it is a sublist of `List.range xs.length`.
-- Three queries now share this scan with unchanged inputs and results. `Matching.itemsWhere` tests each item's list of eligible bins in `choices`. `TimedEffect.peakSources` reports positions in the original request list for the given key at its earliest peak. `Booking.auditRouting` reports ineligible assignments at positions in `items.zip slots`. Only paired entries can appear in `ineligible`. Compare `expected` and `supplied` to detect missing or extra slots.
-- `Panel.prepareExposures state` returns `none` for an invalid panel. On a valid panel, reuse the index for several sizes in the same state. `idx.exposed size` and `idx.largestExposed base` keep a row for every focus candidate, including `none` for failures. `idx.pointerGaps size` rejects zero dimensions. Use `Access.LargestExposure` for the maximum-scale query.
-- `Panel.prepareExposure state id` returns a size query exactly when the panel is valid and the ID appears in the focus order. A covered target still has a query, but every size fails. Rebuild it after changing the panel, state or target. `Panel.largestExposed state id base` reuses the visible blockers across scales. It returns the same rectangle as `exposed` at the winning size. A missing target, invalid panel, zero dimension or no fit at the base size yields `none`.
-- `Rect.largestSpace blockers base` returns the largest positive integer scale and a rectangle at that scale. Zero base dimensions and failure to fit one copy give `none`. Ties follow `findSpace` order. For `largestPatchWith`, supply a finder that succeeds exactly when the given size fits the same pixel test. The theorem `largestPatchWith_spec` requires this guarantee at every size.
-- `TimeOrder.check tick xs` accepts nondecreasing timestamps. `TimeOrder.checkFrom tick low xs` also requires the first timestamp to be at least `low`. Both accept empty input. `TimeOrder.firstViolation? tick low xs` reports the first failing row by zero-based source index, its lower bound and its actual tick. The bound starts at `low` and advances to each accepted tick. `System.runFrom_isSome_iff_checkFrom` applies when a system accepts exactly the inputs at or after its clock and advances the clock to each input tick. `TimeOrder.sort` preserves input order at equal ticks. The compiled function checks adjacent timestamps first and reuses ordered input.
+
+#### Timestamps and capacity
+
+- `TimeOrder.check tick xs` accepts nondecreasing timestamps.
+  `TimeOrder.checkFrom tick low xs` also requires the first tick to be at least `low`.
+  Both accept empty input.
+- `TimeOrder.firstViolation? tick low xs` reports the first failure by zero-based source index, lower bound and actual tick.
+  The bound starts at `low` and advances to each accepted tick.
+- Use `System.runFrom_isSome_iff_checkFrom` if the system accepts exactly the inputs at or after its clock.
+  It must set the clock to each accepted tick.
+- `TimeOrder.sort` keeps input order at equal ticks.
+  The compiled function checks adjacent timestamps first and reuses ordered input.
 - `Timed.compact initial xs` keeps the last write at each tick only if the value changes. The compiled function runs in linear time on chronological histories and sorts unordered input once. `Timed.mem_compact` characterizes each retained assignment. `Timed.compact_sublist` proves that ordered input only loses writes. `Timed.compact_sublist_sort` gives the same guarantee after a stable sort for arbitrary input.
 - `Timed.latest? changes t` returns the last input assignment at the greatest timestamp at or before `t`. It returns `none` only if all writes are in the future or the input is empty. An explicit write of the initial value still has a timestamp. `Timed.valueAt initial changes t` uses the initial value when no assignment qualifies. Both compiled queries scan once without sorting. For repeated queries, `Timed.prepare` sorts and indexes once.
 - `Capacity.overloadRuns` merges adjacent overload spans and clips them to a half-open window. A change of tasks does not interrupt an overload. One tick at or below the limit separates two runs. `overloadTicks` sums their lengths without collecting the active task lists. `overloadTicks_eq_zero` relates a zero count to a passing window peak. Removing bookings cannot increase the count (`overloadTicks_sublist`).
 - `Capacity.firstOverload?` returns the first tick above the configured limit. `Capacity.firstExcess` and `Capacity.firstExcessAfter` take an explicit limit and return the tick and load together. Equality passes. The window includes its start and excludes its stop. A cut includes all later ticks and the cut itself. Both queries sample the initial load and search the sorted changes if needed. `LoadIndex.Represents.firstExcess_eq` proves agreement for fully indexed windows. For a shorter index, `firstExcess_filter` drops a hit at or beyond its stop.
 - `Capacity.peak_le_iff_forall`, `peakDuring_le_iff` and `peakAfter_le_iff` compare peak demand with any bound over the whole schedule, a half-open window or all ticks starting at the cut. For a fixed owner, removing bookings cannot increase demand at any tick or the peak over any of these ranges. The earliest peak can move. Each occurrence contributes its own cost.
-- `CuePlan.canChooseCuesWithPools` checks whether a subsequence of the offers satisfies the plan and all listed pools when appended to the fixed cues. An empty label list removes pool limits only. Repeating a label repeats the same check. The search can take exponential time.
+
+#### Growth and timed modifiers
+
 - `Growth.value` starts at index zero. After the opening list, the first value is the base, followed by the base times successive powers of the factor. `Ramp.sample` uses exact rational time and holds the endpoints outside the interpolation interval. For whole-tick durations, `Ramp.sample_ticks` and `Cursor.sample_ticks` express interpolation in terms of `Ramp.fraction`.
 - `Gamelib.Core.Modifier.Basic` provides ordered stat changes without choice tables or policies. `Modifier.runGroups base changes sources` applies the changes in source order without flattening the lists. Both `Modifier.round` and `Rounding.scale` use `Rounding.apply`.
 - `Gamelib.Time.TimedModifier.Admission` provides `admit` and `compile`. `clipAt?` cuts one booking at a replacement tick. `TimedModifier.Audit` adds `audit` and `decisionsFrom`. The latter processes an indexed list in the supplied order from an existing plan. `TimedModifier.Counts` adds proofs about limits. For large inputs, import `Gamelib.Time.TimedModifier.Sweep` to enable the compiler rewrites for `compile` and `audit`. The existing `Gamelib.Time.TimedModifier.Compilation` import includes all four modules.
@@ -2127,37 +2334,106 @@ Use `FirstHit.Streak.RewardPolicy` when inventory changes the ordinary or guaran
 
 ### Feedback and presentation
 
-`Localization.issues` reports each repeated locale and key after its first occurrence. It lists duplicate locales before duplicate keys and preserves declaration order within each group. Compiled code collects duplicates with a tail-recursive scan.
+`Gamelib.Presentation.Feedback` includes text, animation, audio loop and cue checks.
+If you relied on indirect imports through `Animation`, `Template`, `Lifecycle`, cue analysis, verification or tactics, add this import.
+For repeated asset lookups, use `Feedback.CatalogIndex` or `CueIndex`.
 
-Import `Gamelib.Presentation.Feedback.Rules` for a single response rule or `Gamelib.Presentation.Feedback.Plan` to check a recording. Add `Gamelib.Presentation.Feedback.Timing` to explain a failed count. `rule.timings trace` lists each matching cause, channel and asset in recording order. Each entry gives the original zero-based index and the distance in ticks from the inclusive delay range. An empty list means no matching response appears in the trace. A response can arrive before the trigger. `CueRule.count_timings_onTime` proves that the number of on-time entries equals the count used by `rule.satisfied`.
+| Task | Import |
+|---|---|
+| Check a single response rule | `Gamelib.Presentation.Feedback.Rules` |
+| Check a recording | `Gamelib.Presentation.Feedback.Plan` |
+| Explain a failed count | `Gamelib.Presentation.Feedback.Timing` |
+
+`rule.timings trace` lists responses with matching cause, channel and asset in recording order.
+Each entry gives the original zero-based index and the distance in ticks from the inclusive delay range.
+An empty list means no matching response appears. A response can arrive before the trigger.
+`CueRule.count_timings_onTime` equates the on-time count with the count in `rule.satisfied`.
+
+For a closed recording, `CuePlan.issues` reports unfinished observation windows, invalid variants, count errors and unexpected outputs. See [presentation checks](../manual/Guide/Systems/Feedback.lean).
+
+Use a distinct trigger ID for each occurrence. `CueRule.satisfied` counts events that match the trigger, channel, asset list and inclusive delay range. Check the full response window before interpreting a missing cue. Other events do not affect the count. Use `Catalog.issue` to catch missing IDs, duplicate IDs and unsupported channels.
+
+`CueRule.conflicts` detects a minimum count above the cap of a rule covering the same trigger and channel, a superset of the variants and a containing delay range. The theorem `incompatible` proves that such a pair cannot share a satisfying trace. A negative result leaves other causes of inconsistency open.
+
+- `CuePlan.canChooseCuesWithPools` checks whether a subsequence of the offers satisfies the plan and all listed pools when appended to the fixed cues. An empty label list removes pool limits only. Repeating a label repeats the same check. The search can take exponential time.
+
+#### Cue alignment and offsets
 
 Use `Gamelib.Presentation.Feedback.Alignment` when one cue can satisfy multiple rules. `plan.acceptsWithOffsets through trace offsets` checks the closed recording, rejects invalid rule indices and checks every accepted source and target pair for each offset. Each inclusive range applies to the target tick minus the source tick. A negative value means the target came first. A cue that matches both rules pairs with itself. Use `plan.triggerOffsets` with distinct occurrence IDs to keep repeated triggers separate. For one owner per event, use `CuePlan.synchronize` instead.
 
 `plan.offsetIssues trace offsets` reports invalid offsets and offending pairs in offset order. Each pair identifies the original source and target event indices and the signed lag. All indices start at zero. If one side has no accepted cue, there are no pairs to report. Check `plan.issues through trace` for missing responses. `CuePlan.issuesWithOffsets_iff` proves that both reports are empty exactly when the combined check passes.
 
-For two rules, `Feedback.Lag` provides `CueRule.withinLag`. It finds the earliest and latest accepted target ticks, then checks both bounds for each accepted source. `Feedback.LagReport` provides `CueRule.lagIssues`. It lists violations in source order, then target order. Compiled code skips sources whose earliest and latest target lags both pass. For more than two failing sources, it groups adjacent targets into balanced trees and skips groups whose lag bounds pass. If every pair fails, the output alone takes quadratic space. Use `withinLag` when you need only a Boolean result.
+Choose the result you need for two rules.
 
-Use `Gamelib.Presentation.Feedback.LagCount` for `CueRule.lagIssueCount`. It sorts accepted target ticks and searches for both endpoints of the allowed interval for each accepted source. Use `Gamelib.Presentation.Feedback.OffsetCount` for `plan.offsetIssueCounts trace offsets` or its sum, `plan.offsetIssueCount trace offsets`. Invalid rule references count once each. Repeated offsets share a calculation and contribute once per occurrence. The sum equals the length of `plan.offsetIssues trace offsets`. Use `offsetIssueCount_append` to add counts from separate batches of offsets over the same recording. Splitting the recording can lose pairs that span the split. Zero means the offsets pass. Check `plan.accepts through trace` as well to cover missing cues and deadlines.
+- For a Boolean, import `Feedback.Lag`. `CueRule.withinLag` checks the earliest and latest accepted target ticks for each accepted source.
+- For individual failures, import `Feedback.LagReport`. `CueRule.lagIssues` lists violations in source order, then target order.
+  Compiled code skips sources whose earliest and latest target lags both pass.
+  For more than two failing sources, it groups adjacent targets in balanced trees.
+  It skips groups whose lag bounds pass. If every pair fails, the output alone takes quadratic space.
+
+- For the failure count, import `Gamelib.Presentation.Feedback.LagCount`.
+  `CueRule.lagIssueCount` sorts accepted target ticks.
+  For each accepted source, it searches for both endpoints of the allowed interval.
+
+Import `Gamelib.Presentation.Feedback.OffsetCount` for `plan.offsetIssueCounts trace offsets` or its sum, `plan.offsetIssueCount trace offsets`.
+Each invalid rule reference counts once. Repeated offsets share a calculation and count once per occurrence.
+The sum equals the length of `plan.offsetIssues trace offsets`.
+
+Use `offsetIssueCount_append` to add counts from separate batches of offsets over the same recording.
+Splitting the recording can lose pairs that span the split.
+Zero means the offsets pass. Check `plan.accepts through trace` as well for missing cues and deadlines.
 
 Import `Feedback.FirstOffset` for `plan.firstOffsetIssue? trace offsets`. It returns the first entry of the full report or `none`. For each valid offset it checks target time bounds, looks for the first failing source and scans for the first offending target only if needed. Use `CueRule.firstLagIssue?` to check a single rule pair.
 
 Import `Feedback.Slack` for `plan.minimumOffsetSlack? through trace offsets`. A result of `some n` means that extending both ends of every offset by `n` ticks works and every smaller allowance fails. A result of `none` means the base recording fails or at least one offset names invalid rule indices. The search leaves cue deadlines and counts unchanged. Use `Offset.extend 0 n` to allow extra delay while keeping the original lower bound.
 
-`Gamelib.Presentation.Feedback` still includes text, animation, audio loop and cue checks. If you relied on indirect imports through `Animation`, `Template`, `Lifecycle`, cue analysis, verification or tactics, add `Gamelib.Presentation.Feedback` or import the specific checks above. For repeated asset lookups, use `Feedback.CatalogIndex` or `CueIndex`.
+#### Animation and playback
+
+Use one time unit for `Audio.loopFits` and supply an exclusive loop end.
+For a full clip, `Animation.fits` requires a first key at zero and strictly increasing times below the duration.
+`Animation.pulses` counts entries into a pose condition in frame order.
+For `textFits`, choose a measurement function that matches the budget. `String.length` counts Unicode code points.
 
 `Sequence.fromTime` emits each segment at its start and always emits the final value, even for an empty sequence. Zero durations preserve input order at ties. Negative durations can move the clock backwards. The compiled traversal uses constant call stack and stores one output entry per segment plus the final entry.
 
 The compiled `Animation.fits` and `Animation.pulses` checks scan keys in input order without building lists of adjacent pairs. `fits` rejects an empty clip. `pulses` counts the first visible pose and each later transition from hidden to visible, even if the timestamps fail `fits`.
 
+`Gamelib.Presentation.Lifecycle` imports `Gamelib.Presentation.Feedback.CatalogIndex` for the asset index. Add `Gamelib.Presentation.CueIndex` for indexed recording checks. Use `Presentation.prepare` once per design to share it across transitions. The direct checks still work without an order on asset IDs.
+
+`Localization.issues` reports each repeated locale and key after its first occurrence. It lists duplicate locales before duplicate keys and preserves declaration order within each group. Compiled code collects duplicates with a tail-recursive scan.
+
+#### Attribution
+
 Use `Gamelib.Presentation.Attribution.Eligibility` to check one labeled cue with `decide` on `Admissible` or inspect `causeChoices` for a missing ID. Import `Attribution.Evidence` for `Explains` or `Attribution.Linked` for `ExplainsWith`. Both check a supplied assignment in recording order. Import `Attribution.Search` to find assignments and `Attribution.Completion` to fill IDs shared by every assignment. `Attribution.Basic` still includes all these operations.
 
 `Attribution.Adjustment` now imports `Attribution.Linked`. Add `Attribution.Labeled` for `synchronize` or `Attribution.Search` for `explainWith?`. If you used `fillCauses` through `Adjustment`, `Slack`, `Diagnosis` or `Cost`, import `Attribution.Completion` directly. `Attribution.Labeled` uses `Matching.Pairs`. Add `Gamelib.Verification.Matching.Minimum` for `minimizePairsWith`.
+
+#### Voice scheduling
 
 Use `Gamelib.Time.Fade.Samples` for per-voice samples from an existing trace. Import `Gamelib.Time.GainMix.Playback` for indexed totals. Compiled `GainMix.total` and `PlaybackIndex.totalGain` accumulate exact rational gains in one pass over the durations or snapshot without building a list of samples. `LiveMix` and `MixBalance` now use `Gamelib.Time.GainMix.Peak` for duration calculations. If you relied on either for voice scheduling or volume sliders, import `Gamelib.Time.GainMix` directly.
 
 Import `Gamelib.Time.Voices` for priority scheduling, playback, validation and capacity inference. Use `Gamelib.Time.VoiceStealing.Playback` for sequential admission without capacity searches. The full `Gamelib.Time.VoiceStealing` import adds `Stealing.minimumFor` and `Stealing.leastForDurations`. Use `Gamelib.Time.Voices.Allocation` to choose between the two policies, `Gamelib.Time.Voices.Inference` to infer capacity from a recording or `Gamelib.Time.VoiceLimits` to simulate a range of pool sizes.
 
 Import `Gamelib.Time.Voices.Admission` for the shared scheduler behind `Stealing.frames` and `Grouped.frames`. Existing `Stealing` behavior stays the same. At each start tick, expire old voices first, then process arrivals in booking order. A later arrival at the same tick can displace an earlier one before it plays. For a custom rule, return the surviving voices and at most one loss per arrival.
+
+`VoicePool.bestAcross` accumulates scene scores in input order and stops scoring a policy at the first rejected scene. Both direct and prepared scoring sum missed bookings with a left fold.
+
+`Voice T` has computable equality when `T` does. Its instance has priority 1 so that existing proofs of `GainMix.total_trace` retain classical membership under `open scoped Classical`. For executable comparisons inside that scope, use `attribute [local instance] Gamelib.VoicePool.instDecidableEqVoice` in a section where the task type has computable equality.
+
+| Task | Import |
+|---|---|
+| Read recorded frames | `Gamelib.Time.Voices.Trace` |
+| Generate frames | `Gamelib.Time.Voices.Scheduling` |
+| Check a recording against bookings | `Gamelib.Time.Voices.Validation` |
+| Use `VoicePool.required` or `durations_full` | `Gamelib.Time.Voices.Durations` |
+| Use `Capacity.peak` or `peakTime` | `Gamelib.Time.Capacity.Peak.Basic` |
+| Use `VoicePool.minimumFor`, `bestPriority` or `leastForDurations` | `Gamelib.Time.Voices.Planning` |
+
+Fade and caption playback import `Voices.Measurement`. Add the imports above for other operations.
+
+`Window` has decidable equality. `VoicePool.Voice` and `VoicePool.Frame` inherit it from the task type.
+Frame equality preserves list order. `traceIssue` checks membership with multiplicity across both lists.
+`allocationIssue` compares the two groups separately against reference frames.
 
 Import `Gamelib.Time.VoiceStealing.Group` for `Grouped.admit`. Assign each task to one group on the bus. If the incoming group is full, choose a replacement only within that group. Otherwise use the shared pool, which can replace a voice from any group when full. A score of `none` protects a voice. Replace the voice with the lowest eligible score, breaking ties by oldest arrival. If no candidate can yield, reject the request. A group limit can cause a loss while the bus still has room.
 
@@ -2168,6 +2444,8 @@ Import `Gamelib.Time.VoiceStealing.GroupedLimits` to vary the shared capacity wi
 Use `Grouped.frameLimits` to inspect survivors and loss order at each start tick. Two policies can give every voice the same duration but lose voices in a different order. For checks on durations in booking order, use `Grouped.limits`. If you need only the smallest passing size, `leastForDurations` stops at the first success. By `leastForDurations_eq_minimum`, it gives the same answer as `Limits.minimum` on the full duration table.
 
 Both tables cover capacities from zero through peak demand. The `atPeak` field stores the simulated peak verdict. Group limits can still cause failure there. By `frames_stable`, all larger capacities produce the same playback and losses. Use `Limits.safeFrom` for the first size from which all larger pools also pass, and `Limits.shared` to require one size across several scenes.
+
+#### Voice limits and repairs
 
 For previously computed results, `Gamelib.Time.Voices.CapacityMatch` combines recorded constraints and `Gamelib.Time.VoiceLimits.Basic` also checks a table of passing sizes. Neither imports the voice scheduler. The full `Voices.Inference` and `VoiceLimits` imports still expose their original declarations.
 
@@ -2183,25 +2461,20 @@ Use `Limits.bestRepair checks recorded` to minimize the number of revisions acro
 
 Use `Limits.bestRepairKeeping checks required recorded` when a rule such as a dialogue minimum must hold. Combine several mandatory tables with `Limits.shared` and pass the result as `required`. The recording and the mandatory table restrict the available capacities. Among those capacities, minimize failures in `checks` and break ties by smaller size. The returned indices refer only to `checks`. A result of `none` means the fixed constraints rule out every capacity, even if you drop all optional checks.
 
-Both repair searches use `NatRange.minCost?` without building a list of candidate capacities. An exact recording needs one candidate. For `.atLeast n` with `required.atPeak = false`, scan only `[n, required.below.size)`. If `n ≥ required.below.size`, no candidate remains. When the mandatory table accepts its peak or no mandatory table applies, scan from `n` through the largest peak across all tables. If `n` exceeds every peak, test `n` alone. Skip forbidden capacities and stop at the first with zero failures. Only the winning capacity needs a list of failed indices, which `failedAt` collects with `indicesWhere`.
+Both repair searches use `NatRange.minCost?` without building a list of candidate capacities.
+
+- For an exact recording, test one candidate.
+- For `.atLeast n` with `required.atPeak = false`, scan `[n, required.below.size)`.
+  If `n ≥ required.below.size`, no candidate remains.
+- If the mandatory table accepts its peak or no mandatory table applies, scan from `n` through the largest peak across all tables.
+  If `n` exceeds every peak, test `n` alone.
+
+The search skips forbidden capacities and stops at the first with zero failures.
+Only the winning capacity needs a list of failed indices. `failedAt` collects them with `indicesWhere`.
 
 `VoiceLimits.Repair` imports `VoiceLimits.Conflict`, and `VoiceLimits` includes both.
 
-`Voice T` has computable equality when `T` does. Its instance has priority 1 so that existing proofs of `GainMix.total_trace` retain classical membership under `open scoped Classical`. For executable comparisons inside that scope, use `attribute [local instance] Gamelib.VoicePool.instDecidableEqVoice` in a section where the task type has computable equality.
-
-For recorded frames alone, use `Gamelib.Time.Voices.Trace`. Add `Voices.Scheduling` to generate frames or `Voices.Validation` to check a recording against bookings. `Window` has decidable equality. `VoicePool.Voice` and `VoicePool.Frame` inherit it from the task type. Frame equality preserves list order. `traceIssue` checks membership with multiplicity across both lists. `allocationIssue` compares the two groups separately against reference frames. Fade and caption playback now import `Voices.Measurement`. If you relied on either for `VoicePool.required` or `durations_full`, import `Gamelib.Time.Voices.Durations` directly. For `Capacity.peak` and `peakTime` alone, import `Gamelib.Time.Capacity.Peak.Basic`. Add `Gamelib.Time.Voices.Planning` when you call `VoicePool.minimumFor`, `bestPriority` or `leastForDurations` alongside those modules.
-
-Use `Panel.diagnoseKeyMismatchBy` to compare a controller activation with the expected game response. The callback receives the action and the change for that press. Include the action to catch swapped bindings and the ordered signal list to catch missing or reordered cues. The search depth counts setup keys. See the [sound preview example](../manual/Guide/Controls.lean).
-
-`Gamelib.Presentation.Lifecycle` imports `Gamelib.Presentation.Feedback.CatalogIndex` for the asset index. Add `Gamelib.Presentation.CueIndex` for indexed recording checks. Use `Presentation.prepare` once per design to share it across transitions. The direct checks still work without an order on asset IDs.
-
-Use `Panel.diagnoseClickMismatch` for expectations at specific pointer coordinates. It compares widget IDs and actions even when they produce identical game changes. A pointer cover extends the shortest setup guarantee to all viewport coordinates for the chosen controls. Destination checks cover only the listed inputs. See the [chest example](../manual/Guide/Controls.lean).
-
-For a closed recording, `CuePlan.issues` reports unfinished observation windows, invalid variants, count errors and unexpected outputs. See [presentation checks](../manual/Guide/Systems/Feedback.lean).
-
-Use a distinct trigger ID for each occurrence. `CueRule.satisfied` counts events that match the trigger, channel, asset list and inclusive delay range. Check the full response window before interpreting a missing cue. Other events do not affect the count. Use `Catalog.issue` to catch missing IDs, duplicate IDs and unsupported channels.
-
-`CueRule.conflicts` detects a minimum count above the cap of a rule covering the same trigger and channel, a superset of the variants and a containing delay range. The theorem `incompatible` proves that such a pair cannot share a satisfying trace. A negative result leaves other causes of inconsistency open.
+#### Spatial audio
 
 Use `Audio.spatial` to scale clip gain by distance. `DistanceGain` interpolates in squared distance between two radii. `SpatialAudio.peak` returns the peak multiplier and a time that attains it for a linear joint slide. The [tram example](../manual/Guide/Audio.lean) applies the multiplier to the clip before mixing.
 
@@ -2215,7 +2488,7 @@ Use `Audio.spatial` to scale clip gain by distance. `DistanceGain` interpolates 
 
 `Gamelib.Space.Rigid` and `Gamelib.Presentation.SpatialAudio` import `Gamelib.Core.Quadratic` for closest points and wave arrival times. `SoundTravel.movingDelay` returns an elapsed tick and a rational time in range. `SpatialAudio.movingArrivals` takes a world-space listener velocity and returns absolute ticks for each ear through an inclusive elapsed deadline. See the [moving listener example](../manual/Guide/Audio.lean).
 
-Use one time unit for `Audio.loopFits` and supply an exclusive loop end. For a full clip, `Animation.fits` requires a first key at zero and strictly increasing times below the duration. `Animation.pulses` counts entries into a pose condition in frame order. For `textFits`, choose a measurement function that matches the budget. `String.length` counts Unicode code points.
+`GainMix.firstExcessWithValue` and `Duck.firstExcessWithValue` return the first tick strictly above the limit and the exact value there. Equality passes. The original `firstExcess` functions return just the tick.
 
 ### Asset checks
 
@@ -2225,25 +2498,44 @@ Use `AssetMetadata.wavCheckedMask` to check the speaker count in extensible PCM.
 
 Use `levels` for a complete little-endian PCM WAVE file. This function combines all channels. It returns the peak, mean square and number of samples at either digital limit. An empty clip returns zero for each value. Use the frame count to distinguish an empty clip from silence. These measurements do not establish audible clipping.
 
-Import `Gamelib.Presentation.Revision` for all editing operations. `Revision.Content` and `Revision.Patch` each import `Assembly.Audit`. `Revision.Fork` imports `Revision.Patch` for undo. The theorem `Assembly.applyPatch_keep` covers any selection of unchanged parts whose source passes structural checks and whose target passes the requested audit. The selected order determines the result.
+#### Measurement evidence
 
-Import `Gamelib.Logic.Bands` for all range operations. If you used indirect imports through tuning, cadence, framing, rewards, cue pricing or band impact, import the range module you use directly. For example, `Time.Cadence` imports `Bands.Basic`. Add `Gamelib.Logic.Bands.Table` for `Band.partitioned` or `Gamelib.Logic.Bands.Diff` for `Band.diff`.
+Read asset files in your project and pass measurements to `Inspection`. The results apply only to the values you supply.
 
-Import `Gamelib.Presentation.Assembly.Slot` for `parts.readSlot parent slot`. The parent path must resolve. A missing final link returns `.ok none`. A link to a missing child returns `.error (.missingPart id)`. Lookup uses the first matching ID and slot. Check `parts.issues` separately with `Assembly.Validation` for duplicate declarations, cycles and broken links outside the selected path.
+Use `Assembly.pairEvidenceIssue?` to compare two mounted assets with different measurement types. It checks the left path and report before the right path and report. Each side needs one exact ID and revision match. Supply an `Inspection (F × G)` to compare the facts in that order. Failed rules retain their positions and messages alongside both paths, IDs and revisions. Use `Assembly.Index.pairEvidenceIssue?` with two prepared evidence indexes for repeated comparisons.
 
-Use `Assembly.Slots` for `parts.slotIssues project requirements`. Each requirement gives a parent path, a slot and an optional value. To detect swapped assets with the same style and color, include the representation in the projected value. Require a mesh on the model and a sprite on the HUD. This check uses the declared metadata. The report preserves input order and duplicates. `firstSlotIssue?` stops at the first failure. Both operations also work on `parts.index`.
+- `ImageFacts.consistent` checks that the visible region fits inside the image and the visible pixel count fits the region.
+  The opaque count cannot exceed the visible count.
+- `ImageFacts.colorCountsFit` checks the opaque histogram alone.
+  With no opaque pixels, the dominant color must be absent and its count zero.
+  Otherwise, a dominant color must have a count from one through the opaque count. Ties are valid.
+  The check rejects `opaqueCount > 256³ * dominantCount` because RGB has only 256³ possible values.
+  `ImageFacts.colorCountsFit_iff` proves that the counts admit a histogram exactly when this check passes.
+- `transparentMargin` and `color` reject inconsistent measurements. `dimensions` compares width and height alone.
+- `RigFacts.skin` rejects invalid weights, empty skeletons, duplicate names, missing parents and cycles. You can list parents and children in either order.
+- `RigFacts.motion` compares key times across tracks that change. Each list must contain at least two times in nondecreasing order. The final time must fall within the clip duration. Rounding to milliseconds can give two keys the same time.
 
-Use `Gamelib.Simulation.StateAudit` to check the starting state and each accepted input. `game.firstStateIssue? check actions` distinguishes a failed initial check, a rejected input and an invalid resulting state. Action indices start at zero. A result of `none` means every prefix of this action list reaches a state that passes the check.
+#### Assembly and slots
 
 Import `Gamelib.Presentation.Assembly` for the full API. Use `Gamelib.Presentation.Assembly.Basic` for path lookup, `Assembly.Index` for path folds and `Assembly.Paths` for inherited opacity. `Assembly.Structure` adds graph checks, attachment enumeration and indexed audits. `Assembly.Audit` adds mount rules. The `Pairs`, `Quotas` and `Variants` modules each import `Audit` independently.
+
+Import `Gamelib.Presentation.Revision` for all editing operations. `Revision.Content` and `Revision.Patch` each import `Assembly.Audit`. `Revision.Fork` imports `Revision.Patch` for undo. The theorem `Assembly.applyPatch_keep` covers any selection of unchanged parts whose source passes structural checks and whose target passes the requested audit. The selected order determines the result.
 
 If you used indirect imports through `Lifecycle`, `Placement.Paths`, `Selection.Basic`, `Verification.Rig` or `Assembly.Audit`, import the module that defines each additional operation. `Lifecycle` uses `Assembly.Basic`. Placement, selection and rig checks use `Assembly.Validation`. Mount rules use `Assembly.AuditPlan`. Add `Assembly.Attachments` for `attachmentPaths` and `attachmentPathsFor` or `Assembly.Paths` for `checkOpacity`.
 
 Code that relied on indirect imports through selection, placement, revisions, lifecycle, merge, content repair, rig checks, mount verification or tactics may need an explicit assembly import. For example, add `Gamelib.Presentation.Assembly.Pairs` beside `Gamelib.Presentation.Selection.Basic` to compare the assembled slots.
 
+Import `Gamelib.Presentation.Assembly.Slot` for `parts.readSlot parent slot`. The parent path must resolve. A missing final link returns `.ok none`. A link to a missing child returns `.error (.missingPart id)`. Lookup uses the first matching ID and slot. Check `parts.issues` separately with `Assembly.Validation` for duplicate declarations, cycles and broken links outside the selected path.
+
+Use `Assembly.Slots` for `parts.slotIssues project requirements`. Each requirement gives a parent path, a slot and an optional value. To detect swapped assets with the same style and color, include the representation in the projected value. Require a mesh on the model and a sprite on the HUD. This check uses the declared metadata. The report preserves input order and duplicates. `firstSlotIssue?` stops at the first failure. Both operations also work on `parts.index`.
+
 Pass the assembly, rule predicate and asset key in that order to `Assembly.mountCountBy`, `Assembly.auditQuotasBy` and `Assembly.explainQuotaBy`. The last argument is one quota for counting or explanation and a list for the audit. The key groups asset IDs only for `.asset` counts. Reports retain each matching path and its original ID. The versions without `By` use the identity key.
 
 Use `LinkRule` to constrain the number of sources and targets and check every linked target. Use `Assembly.mount` to bind a path to a checked payload after validating the entire assembly. See [link checks](../manual/Guide/Assets/Inventory.lean).
+
+- `Assembly.issues` reports the first cycle it finds. For `1 → 2 → 3 → 2`, the cycle is `[2, 3, 2]`.
+
+#### Contact and sliding
 
 Use `MountContact` to constrain the gap between two model points under one root. `Assembly.firstContactIssue` reports the first failing sample in list order. The maximum gap includes equality. Separation reports use squared distance. Changing the root pose preserves the result. See the [crate example](../manual/Guide/Assets/Animation.lean).
 
@@ -2257,9 +2549,7 @@ Use `Assembly.closestSlide` to find the minimum squared gap and its fraction of 
 
 Use `Assembly.firstSlideContact` to trigger once on the earliest tick that includes contact, even if the points separate before the tick ends. The returned fraction gives a time in contact within that tick. Initial contact belongs to tick zero. Later ticks exclude their starting boundary. See the [gate example](../manual/Guide/Assets/Animation.lean).
 
-Read asset files in your project and pass measurements to `Inspection`. The results apply only to the values you supply.
-
-Use `Assembly.pairEvidenceIssue?` to compare two mounted assets with different measurement types. It checks the left path and report before the right path and report. Each side needs one exact ID and revision match. Supply an `Inspection (F × G)` to compare the facts in that order. Failed rules retain their positions and messages alongside both paths, IDs and revisions. Use `Assembly.Index.pairEvidenceIssue?` with two prepared evidence indexes for repeated comparisons.
+#### Marker alignment
 
 For impact timing, use `MarkerFacts.lagWithin` as a pair rule. Express both grid origins and the inclusive lag interval in the same unit. The rates can differ. `MarkerFacts.lag` returns the target time minus the source time or identifies which report has a missing, repeated or out-of-range marker. Tick zero belongs to a nonempty clip. A tick equal to the duration lies outside the clip.
 
@@ -2268,8 +2558,3 @@ Import `Gamelib.Verification.Inspection.Placement` to plan a target marker. `Mar
 To align a target with several sources, build one `MarkerFacts.constraintFor` per source. Use `MarkerFacts.commonTicks` for the intersection or `MarkerFacts.closestCommonTick` for the nearest tick in it. Both report the first invalid source by zero-based constraint index, even if earlier windows have no overlap. An empty list allows every tick in the target clip.
 
 Import `Gamelib.Verification.Inspection.Conflict` for `MarkerFacts.placementConflict`. Source errors take precedence. For valid sources, `.ok none` means a tick fits. Otherwise the result identifies an empty clip, the first constraint that fails on its own, or a pair of disjoint windows. In `.pair i j`, constraint `i` is the first with the latest starting tick. Constraint `j` is the first whose window ends before that tick. Both indices start at zero.
-
-- `Assembly.issues` reports the first cycle it finds. For `1 → 2 → 3 → 2`, the cycle is `[2, 3, 2]`.
-- `ImageFacts.consistent` checks that the visible region fits inside the image and that the visible pixel count fits the region. The opaque count cannot exceed the visible count. `ImageFacts.colorCountsFit` checks the opaque histogram alone. With no opaque pixels, the dominant color must be absent and its count zero. Otherwise a dominant color is required. Its count must lie between one and the opaque count, inclusive. Ties are allowed. The check now rejects `opaqueCount > 256³ * dominantCount` because RGB has only 256³ possible values. `ImageFacts.colorCountsFit_iff` proves that the counts admit a histogram exactly when this check passes. `transparentMargin` and `color` reject inconsistent measurements. `dimensions` compares width and height alone.
-- `RigFacts.skin` rejects invalid weights, empty skeletons, duplicate names, missing parents and cycles. You can list parents and children in either order.
-- `RigFacts.motion` compares key times across tracks that change. Each list must contain at least two times in nondecreasing order. The final time must fall within the clip duration. Rounding to milliseconds can give two keys the same time.

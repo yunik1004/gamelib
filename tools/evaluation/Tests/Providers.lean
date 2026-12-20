@@ -1,3 +1,4 @@
+import Tests.Support
 import EvaluationTool.Providers
 
 /-! Exercise the CLI protocol with local substitutes. These tests need no provider credentials. -/
@@ -21,14 +22,8 @@ cat > "$root/input"
   let _ ← IO.Process.run { cmd := "chmod", args := #["700", path.toString] }
   return path.toString
 
-private def reject (act : IO Json) (reason : String := "") : IO Unit := do
-  try
-    let _ ← act
-  catch err =>
-    ensure (err.toString.contains reason) s!"Unexpected CLI failure: {err}"
-    ensure (!err.toString.contains "private") "The error contains private CLI output"
-    return
-  throw (IO.userError "Expected a rejected CLI response")
+private def reject (act : IO Json) (reason : String) : IO Unit :=
+  expectError act reason (some "private")
 
 private def checkArgs (dir : FilePath) (args : List String) : IO Unit := do
   let actual ← IO.FS.readFile (dir / "args")
@@ -82,18 +77,18 @@ private def claude (dir : FilePath) : IO Unit := do
   reject (askWith duplicate "claude" prompt schema none 4 images) "one Claude result"
 
 private def failures (dir : FilePath) : IO Unit := do
-  for (engine, body) in [
-    ("codex", "echo missing"),
-    ("codex", "echo '[]' > response.json"),
-    ("codex", r#"echo '{"score":1,"\u0073core":2}' > response.json"#),
-    ("claude", "echo invalid"),
-    ("claude", r#"echo '{"type":"assistant","subtype":"success","structured_output":{}}'"#),
-    ("claude", r#"echo '{"subtype":"success","structured_output":{}}'"#),
-    ("claude", r#"echo '{"type":"result","subtype":"success","structured_output":{"x":1,"x":2}}'"#),
-    ("claude", r#"echo '{"type":"result","subtype":"success","result":"{}"}'"#),
-    ("claude", r#"echo '{"type":"result","subtype":"success","is_error":true,"structured_output":{}}'"#)] do
+  for (engine, body, reason) in [
+    ("codex", "echo missing", "response.json"),
+    ("codex", "echo '[]' > response.json", "structured JSON object"),
+    ("codex", r#"echo '{"score":1,"\u0073core":2}' > response.json"#, "duplicate object key"),
+    ("claude", "echo invalid", "offset"),
+    ("claude", r#"echo '{"type":"assistant","subtype":"success","structured_output":{}}'"#, "Claude result event"),
+    ("claude", r#"echo '{"subtype":"success","structured_output":{}}'"#, "Claude result event"),
+    ("claude", r#"echo '{"type":"result","subtype":"success","structured_output":{"x":1,"x":2}}'"#, "duplicate object key"),
+    ("claude", r#"echo '{"type":"result","subtype":"success","result":"{}"}'"#, "structured JSON object"),
+    ("claude", r#"echo '{"type":"result","subtype":"success","is_error":true,"structured_output":{}}'"#, "Claude failed")] do
     let cmd ← script dir body
-    reject (askWith cmd engine prompt schema none 4 #[])
+    reject (askWith cmd engine prompt schema none 4 #[]) reason
   for (code, reason) in [("429", "usage limit"), ("401", "authentication"),
       ("unknown option", "CLI flags")] do
     let cmd ← script dir s!"echo 'private {code}'\nexit 1"

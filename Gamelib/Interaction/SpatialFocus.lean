@@ -72,15 +72,9 @@ theorem spatialMoves_step [DecidableEq I] [DecidableEq K]
     (hit : (p.spatialMoves scope s bindings).step i key = some j) :
     ∃ d src dst, (key,d) ∈ bindings ∧ (i,src) ∈ p.focusFrames scope s ∧
       (j,dst) ∈ p.focusFrames scope s ∧ d.projection src < d.projection dst := by
-  unfold Transitions.step at hit
-  obtain ⟨e,found,rfl⟩ := Option.map_eq_some_iff.mp hit
-  have keys := List.find?_some found
-  simp only [Bool.and_eq_true,beq_iff_eq] at keys
-  obtain ⟨rfl,rfl⟩ := keys
-  obtain ⟨d,src,dst,bound,mem,target⟩ :=
-    (p.mem_spatialMoves scope s bindings e).mp (List.mem_of_find?_eq_some found)
+  obtain ⟨d,src,dst,bound,mem,target⟩ := p.directionalMoves_step scope s nearestFrame bindings hit
   have spec := p.spatialTarget_spec scope s src d
-  rw [target] at spec
+  rw [spatialTarget,target] at spec
   exact ⟨d,src,dst,bound,mem,spec.1,Heading.ahead_strict spec.2.1⟩
 
 variable [DecidableEq I] [DecidableEq K] {E : Type} (game : System S A E)

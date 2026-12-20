@@ -140,20 +140,10 @@ private theorem interpolate_segment (mix : P → P → Rat → P) (t : Nat)
 
 theorem Clip.index_sample (c : Clip P) (mix : P → P → Rat → P) (t : Fin c.duration) :
     c.index.sample mix t = c.sample mix t := by
-  let test := fun (n : Nat) => c.rest[n]?.all (t.val < ·.atTime)
-  have mono : ∀ {i j}, test i → i ≤ j → test j := by
-    intro i j yes le
-    by_cases inside : j < c.rest.length
-    · by_cases eq : i = j
-      · exact eq ▸ yes
-      have ord := List.pairwise_map.mp (List.pairwise_cons.mp c.ordered).2
-      have earlier := List.pairwise_iff_getElem.mp ord i j (by omega) inside (by omega)
-      simp [test,List.getElem?_eq_getElem inside,
-        List.getElem?_eq_getElem (show i < c.rest.length by omega)] at yes ⊢
-      exact Nat.lt_trans yes earlier
-    · simp [test,List.getElem?_eq_none (Nat.le_of_not_lt inside)]
-  obtain ⟨stop,least⟩ := Threshold.least_spec test (fun n => test n) (fun _ => Iff.rfl)
-    mono c.rest.length (by simp [test])
+  have ord := List.pairwise_map.mp (List.pairwise_cons.mp c.ordered).2
+  obtain ⟨stop,least⟩ := Threshold.firstIndex_spec (t.val < ·.atTime) c.rest
+    (ord.imp fun lt h => by simpa using Nat.lt_trans (of_decide_eq_true h) lt)
+  simp only [Threshold.firstIndex,List.size_toArray,List.getElem?_toArray] at stop least
   simp only [index,Index.sample,List.getElem?_toArray,List.getElem?_cons_succ,
     List.size_toArray,List.length_cons,Nat.add_sub_cancel,sample]
   exact interpolate_segment mix t.val _ _ c.rest _ stop least

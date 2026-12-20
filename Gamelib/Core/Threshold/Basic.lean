@@ -40,6 +40,59 @@ theorem least_spec (check : ∀ n, test n ↔ P n) (mono : ∀ {a b}, P a → a 
     P (least test upper) ∧ ∀ n, P n → least test upper ≤ n :=
   leastFrom_spec test P check mono 0 upper ok (fun _ _ => Nat.zero_le _)
 
+section ArraySearch
+variable {α : Type} (accept : α → Bool)
+
+/-- Find the first passing element by binary search. Return the array size if none pass.
+Every element after a passing element must also pass. -/
+@[inline] def firstIndex (xs : Array α) : Nat :=
+  least (fun i => xs[i]?.all accept) xs.size
+
+/-- The result is at most `j` if and only if row `j` passes or lies past the end. -/
+theorem firstIndex_le_iff (xs : List α) (ordered : xs.Pairwise (fun a b => accept a → accept b))
+    (j : Nat) : firstIndex accept xs.toArray ≤ j ↔ xs[j]?.all accept := by
+  have mono : ∀ {i k : Nat}, xs[i]?.all accept → i ≤ k → xs[k]?.all accept := by
+    intro i j pass le
+    by_cases inside : j < xs.length
+    · rcases Nat.eq_or_lt_of_le le with rfl | lt
+      · exact pass
+      have prev := Nat.lt_trans lt inside
+      simp only [List.getElem?_eq_getElem inside,List.getElem?_eq_getElem prev,Option.all_some] at pass ⊢
+      exact List.pairwise_iff_getElem.mp ordered i j prev inside lt pass
+    simp [List.getElem?_eq_none (Nat.le_of_not_lt inside)]
+  obtain ⟨hit,minimal⟩ := least_spec (fun i => xs[i]?.all accept) (fun i => xs[i]?.all accept)
+    (fun _ => Iff.rfl) mono xs.length (by simp)
+  simp only [firstIndex,List.size_toArray,List.getElem?_toArray]
+  exact ⟨mono hit,minimal j⟩
+
+/-- The search stops at the first passing element or at the end of the array. -/
+theorem firstIndex_spec (xs : List α) (ordered : xs.Pairwise (fun a b => accept a → accept b)) :
+    let i := firstIndex accept xs.toArray
+    xs[i]?.all accept ∧ ∀ j, xs[j]?.all accept → i ≤ j := by
+  exact ⟨(firstIndex_le_iff accept xs ordered _).mp (Nat.le_refl _),
+    fun j => (firstIndex_le_iff accept xs ordered j).mpr⟩
+
+/-- The binary search returns the same zero-based index as a linear scan. -/
+theorem firstIndex_eq_findIdx (xs : List α) (ordered : xs.Pairwise (fun a b => accept a → accept b)) :
+    firstIndex accept xs.toArray = xs.findIdx accept := by
+  obtain ⟨hit,least⟩ := firstIndex_spec accept xs ordered
+  generalize firstIndex accept xs.toArray = i at *
+  symm
+  by_cases h : i < xs.length
+  · rw [List.findIdx_eq h]
+    refine ⟨by simpa [List.getElem?_eq_getElem h] using hit,?_⟩
+    intro j lt
+    have no : ¬xs[j]?.all accept := fun yes => Nat.not_le_of_lt lt (least j yes)
+    simpa [List.getElem?_eq_getElem (Nat.lt_trans lt h)] using no
+  have le := least xs.length (by simp)
+  rw [show i = xs.length by omega,List.findIdx_eq_length]
+  intro x mem
+  obtain ⟨j,hj,rfl⟩ := List.getElem_of_mem mem
+  have no : ¬xs[j]?.all accept := fun yes => by have := least j yes; omega
+  simpa [List.getElem?_eq_getElem hj] using no
+
+end ArraySearch
+
 /-- Check zero first, then search up to an inclusive limit. -/
 def find? (limit : Nat) : Option Nat :=
   if test 0 then some 0

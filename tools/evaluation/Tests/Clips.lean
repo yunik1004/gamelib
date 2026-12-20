@@ -1,3 +1,4 @@
+import Tests.Support
 import EvaluationTool.Runner
 
 /-! Exercise the runner, isolated questions and saved clip verification without a provider. -/
@@ -21,14 +22,6 @@ private def clip (file : FilePath) (args : Array String) : IO Unit := do
     env := #[("LD_LIBRARY_PATH",none),("FFREPORT",none)]
     args := #["-loglevel","error","-nostdin","-threads","1","-filter_threads","1"] ++
       args ++ #[file.toString] }
-
-private def expectError {α : Type} (action : IO α) (message : String) : IO Unit := do
-  try
-    discard action
-  catch e =>
-    ensure (e.toString.contains message) s!"Unexpected error: {e}"
-    return
-  throw <| IO.userError s!"Expected an error containing '{message}'"
 
 private def respond (count : Nat) (answer : String → String → IO String) : Ask :=
     fun engine prompt _ _ _ images => do

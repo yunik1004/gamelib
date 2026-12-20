@@ -7,7 +7,7 @@ namespace Gamelib.CueRule
 
 -- A negative cut and a cut at tick zero both have rank zero.
 private def rank (ticks : Array Nat) (cut : Int) :=
-  Threshold.least (fun i => ticks[i]?.all (cut.toNat ≤ ·)) ticks.size
+  Threshold.firstIndex (cut.toNat ≤ ·) ticks
 
 private theorem rank_boundary (xs : List Nat) (sorted : xs.Pairwise (· ≤ ·)) (cut : Nat) (i : Nat) :
     xs[i]?.all (cut ≤ ·) ↔ xs.countP (· < cut) ≤ i := by
@@ -30,12 +30,11 @@ private theorem rank_eq (xs : List Nat) (cut : Int) :
     simpa [sorted] using List.pairwise_mergeSort (le := fun a b : Nat => decide (a ≤ b))
       (by simp; intros; omega) (by simp; intros; omega) xs
   let n := xs.countP (· < cut.toNat)
-  have check (i : Nat) : (indexTicks xs)[i]?.all (cut.toNat ≤ ·) ↔ n ≤ i := by
-    rw [indexTicks,List.getElem?_toArray,rank_boundary _ order,
-      (List.mergeSort_perm _ _).countP_eq]
-  have spec := Threshold.least_spec _ (fun i => n ≤ i) check (fun a b => Nat.le_trans a b)
-    (indexTicks xs).size (by simp [indexTicks,n,List.countP_le_length])
-  exact Nat.le_antisymm (spec.2 n (Nat.le_refl _)) spec.1
+  obtain ⟨pass,least⟩ := Threshold.firstIndex_spec (cut.toNat ≤ ·) sorted
+    (order.imp fun le h => by simpa using Nat.le_trans (of_decide_eq_true h) le)
+  have check (i : Nat) : sorted[i]?.all (cut.toNat ≤ ·) ↔ n ≤ i := by
+    rw [rank_boundary _ order, (List.mergeSort_perm _ _).countP_eq]
+  exact Nat.le_antisymm (least n ((check n).mpr (Nat.le_refl _))) ((check _).mp pass)
 
 private def countOutside (ticks : Array Nat) (lag : Interval Int) (t : Nat) :=
   rank ticks (t + lag.first) + (ticks.size - rank ticks (t + lag.last + 1))

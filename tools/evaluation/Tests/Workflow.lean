@@ -1,3 +1,4 @@
+import Tests.Support
 import EvaluationTool.Runner
 import EvaluationTool.Compare
 
@@ -14,14 +15,6 @@ private def request : Request :=
      ⟨"hand", "Which hand?", ["left", "right"], ["left"]⟩], ⟨["one","two"], 2⟩⟩
 private def basic : Config :=
   {panel := [("one","codex",none), ("two","claude",none)]}
-
-private def reject (action : IO α) (reason : String) : IO Unit := do
-  try
-    discard action
-  catch err =>
-    ensure (err.toString.contains reason) s!"Unexpected error: {err}"
-    return
-  throw (IO.userError s!"Expected rejection: {reason}")
 
 private structure Mock where
   isolated : Bool := false
@@ -78,9 +71,9 @@ private def textCases (dir : FilePath) : IO Unit := do
   ensure ((← IO.FS.readFile (first / "input.txt")) == initial &&
     (← IO.FS.readFile (second / "input.txt")) == revised) "Unexpected round files"
   IO.FS.writeFile (second / "input.txt") initial
-  reject (replay second) "Revision mismatch"
+  expectError (replay second) "Revision mismatch"
   writeJson (first / "report.json") (toJson passed)
-  reject (replay first) "Saved report differs"
+  expectError (replay first) "Saved report differs"
   IO.FS.writeFile (dir / "blade.txt") initial
 
 -- A one-pixel RGB PNG with a red sample.
@@ -109,7 +102,7 @@ private def imageCase (dir : FilePath) : IO Unit := do
     let voter ← IO.ofExcept (task.getObjValAs? String "evaluator")
     return toJson (Evidence.mk req.requestId revision req.artifact voter
       [⟨"color", .observed, "red", "The pixel is red.", "Center"⟩])
-  reject (evaluate ask {basic with strict := true} source file out) "Strict citations require text"
+  expectError (evaluate ask {basic with strict := true} source file out) "Strict citations require text"
   let result ← evaluate ask basic source file out
   ensure (result.verdict == .failed && (← replay folder).2 == result) "Expected a failed PNG round"
   ensure ((← calls.get) == ["codex","claude"] && (← out.readDir).size == 1)
@@ -135,38 +128,38 @@ private def scopes (dir : FilePath) : IO Unit := do
     {row with reference := if row.key == "color" then "left" else "red"}}
   let callsMade ← IO.mkRef []
   let invalid := respond callsMade {mock with change := cross}
-  reject (evaluate invalid cfg (dir / "source") (dir / "blade.txt") (dir / "cross")) "Invalid quote"
+  expectError (evaluate invalid cfg (dir / "source") (dir / "blade.txt") (dir / "cross")) "Invalid quote"
   ensure ((← callsMade.get) == ["one"]) "A bad citation triggered another provider call"
   let evidence : List Evidence ← IO.ofExcept (fromJson? (← readJson (folder / "evidence.json")))
   writeJson (folder / "evidence.json") (toJson (evidence.map cross))
-  reject (replay folder) "Invalid quote"
+  expectError (replay folder) "Invalid quote"
   IO.FS.removeFile (folder / "isolate")
-  reject (replay folder) "Excerpts require isolated questions"
+  expectError (replay folder) "Excerpts require isolated questions"
   writeJson path (Json.mkObj [("color","Absent"),("hand","left")])
-  reject (evaluateAt dir "absent" cfg mock []) "Invalid excerpt"
+  expectError (evaluateAt dir "absent" cfg mock []) "Invalid excerpt"
   let space := String.singleton (Char.ofNat 0x3000)
-  reject (endpoint ("codex:" ++ space)) "Invalid model"
+  expectError (endpoint ("codex:" ++ space)) "Invalid model"
   let judges := panelJson [("one", "codex", some space), ("two", "claude", none)]
-  reject (readPanel request judges) "Invalid saved judge"
+  expectError (readPanel request judges) "Invalid saved judge"
   let blank := Json.mkObj [("color", toJson space), ("hand", "left")]
-  reject (checkExcerpts request (initial ++ space) blank) "Invalid excerpt"
+  expectError (checkExcerpts request (initial ++ space) blank) "Invalid excerpt"
 
 private def badResponses (dir : FilePath) : IO Unit := do
   let uncertain ← evaluateAt dir "uncertain" basic {change := fun ev =>
     {ev with observations := ev.observations.map fun o =>
       {o with status := .uncertain, value := "", reference := ""}}} ["one","two"]
   ensure (uncertain.verdict == .inconclusive) "Expected inconclusive observations"
-  reject (evaluateAt dir "wrong" basic {change := fun ev =>
+  expectError (evaluateAt dir "wrong" basic {change := fun ev =>
     {ev with evaluator := "two"}} []) "Evaluator mismatch"
-  reject (evaluateAt dir "stale" basic {change := fun ev =>
+  expectError (evaluateAt dir "stale" basic {change := fun ev =>
     {ev with revision := "v0"}} []) "revision mismatch"
-  reject (evaluateAt dir "duplicate" basic {change := fun ev =>
+  expectError (evaluateAt dir "duplicate" basic {change := fun ev =>
     {ev with observations := ev.observations ++ ev.observations}} []) "duplicate observation"
-  reject (evaluateAt dir "judges" {basic with panel := [("one","codex",none),("two","codex",none)]}
+  expectError (evaluateAt dir "judges" {basic with panel := [("one","codex",none),("two","codex",none)]}
     {} []) "Duplicate provider"
-  reject (evaluateAt dir "time" {basic with timeout := 0} {} []) "positive timeout"
+  expectError (evaluateAt dir "time" {basic with timeout := 0} {} []) "positive timeout"
   IO.FS.writeBinFile (dir / "blade.txt") (ByteArray.mk #[255])
-  reject (evaluateAt dir "invalid" basic {} []) "Expected UTF-8"
+  expectError (evaluateAt dir "invalid" basic {} []) "Expected UTF-8"
 
 private def resumeCase (dir : FilePath) (isolated : Bool) : IO Unit := do
   let cfg := {basic with isolate := isolated, resume := true, strict := true}
@@ -186,7 +179,7 @@ private def resumeCase (dir : FilePath) (isolated : Bool) : IO Unit := do
     return answer
   let version : Version := fun engine _ => pure (engine ++ " 1")
   let upgrade : Version := fun engine _ => pure (engine ++ " 2")
-  reject (evaluate broken cfg source artifact out version) "Invalid strict citation"
+  expectError (evaluate broken cfg source artifact out version) "Invalid strict citation"
   ensure ((← cache.readDir).size == 1 && (← slot.pathExists)) "Expected only one validated call"
   let saved ← readJson slot
   let metadata ← readJson (round / "versions.json")
@@ -194,24 +187,24 @@ private def resumeCase (dir : FilePath) (isolated : Bool) : IO Unit := do
     ("version","codex 1"), ("provider","codex"), ("model",.null)]) "Missing provider metadata"
   calls.set []
   let run := fun config => evaluate mock config source artifact out version
-  reject (run {cfg with resume := false}) "new output"
-  reject (run {cfg with strict := false}) "Checkpoint inputs"
-  reject (run {cfg with quoteWords := some (1,2)}) "Checkpoint inputs"
-  reject (run {cfg with isolate := !isolated}) "Checkpoint inputs"
-  reject (run {cfg with panel := [("one","codex",some "fixed"), ("two","claude",none)]})
+  expectError (run {cfg with resume := false}) "new output"
+  expectError (run {cfg with strict := false}) "Checkpoint inputs"
+  expectError (run {cfg with quoteWords := some (1,2)}) "Checkpoint inputs"
+  expectError (run {cfg with isolate := !isolated}) "Checkpoint inputs"
+  expectError (run {cfg with panel := [("one","codex",some "fixed"), ("two","claude",none)]})
     "Checkpoint inputs"
-  reject (evaluate mock cfg source artifact out upgrade) "Checkpoint inputs"
+  expectError (evaluate mock cfg source artifact out upgrade) "Checkpoint inputs"
   IO.FS.writeFile artifact revised
-  reject (run cfg) "Checkpoint inputs"
+  expectError (run cfg) "Checkpoint inputs"
   IO.FS.writeFile artifact initial
   writeJson source (toJson {request with revision := "changed"})
-  reject (run cfg) "Checkpoint inputs"
+  expectError (run cfg) "Checkpoint inputs"
   writeJson source (toJson request)
   writeJson slot (saved.setObjVal! "evaluator" "two")
-  reject (run cfg) "Evaluator mismatch"
+  expectError (run cfg) "Evaluator mismatch"
   let ev : Evidence ← IO.ofExcept (fromJson? saved)
   writeJson slot (toJson {ev with observations := ev.observations.map fun (o : Observation) => {o with reference := "."}})
-  reject (run cfg) "Invalid strict citation"
+  expectError (run cfg) "Invalid strict citation"
   writeJson slot saved
   ensure (← calls.get).isEmpty "Invalid checkpoints caused new calls"
   let report ← run cfg
@@ -224,9 +217,9 @@ private def resumeCase (dir : FilePath) (isolated : Bool) : IO Unit := do
   let changed ← evaluate mock cfg source artifact other upgrade
   ensure (report.results == changed.results && report.revision != changed.revision)
     "A CLI version change must change the revision"
-  reject (compareRounds (fun path => replay path) [round, other / "round-0"] none) "CLI versions"
+  expectError (compareRounds (fun path => replay path) [round, other / "round-0"] none) "CLI versions"
   IO.FS.removeFile (round / "versions.json")
-  reject (replay round) "Revision mismatch"
+  expectError (replay round) "Revision mismatch"
 
 private def wordLimits (dir : FilePath) : IO Unit := do
   let cfg := {basic with strict := true, quoteWords := some (2,3), resume := true}
@@ -242,22 +235,22 @@ private def wordLimits (dir : FilePath) : IO Unit := do
   let valid : Ask := fun engine prompt schema model timeout images => do
     ensure (prompt.contains "2 to 3 whitespace-separated words") "Missing word limits in prompt"
     cite "is red." engine prompt schema model timeout images
-  reject (evaluate valid {cfg with strict := false} source artifact out) "with --strict"
-  reject (evaluate valid {cfg with quoteWords := some (0,2)} source artifact out) "MIN"
-  reject (evaluate (cite "red.") cfg source artifact out) "Quote length outside"
-  reject (evaluate (cite "The sword is red.") cfg source artifact out) "Quote length outside"
+  expectError (evaluate valid {cfg with strict := false} source artifact out) "with --strict"
+  expectError (evaluate valid {cfg with quoteWords := some (0,2)} source artifact out) "MIN"
+  expectError (evaluate (cite "red.") cfg source artifact out) "Quote length outside"
+  expectError (evaluate (cite "The sword is red.") cfg source artifact out) "Quote length outside"
   ensure ((← calls.get) == ["one","one"] && (← (round / "checkpoints").readDir).isEmpty)
     "Invalid citations triggered retries or saved checkpoints"
   let report ← evaluate valid cfg source artifact out
   ensure ((← calls.get) == ["one","one","one","two"] && (← replay round).2 == report &&
     (← readJson file) == toJson (2,3)) "Expected inclusive word limits and replay"
-  reject (evaluate valid {cfg with quoteWords := none} source artifact out) "Checkpoint inputs"
+  expectError (evaluate valid {cfg with quoteWords := none} source artifact out) "Checkpoint inputs"
   writeJson file (toJson (3,2))
-  reject (replay round) "MIN"
+  expectError (replay round) "MIN"
   writeJson file (toJson (1,4))
-  reject (replay round) "Revision mismatch"
+  expectError (replay round) "Revision mismatch"
   IO.FS.removeFile file
-  reject (replay round) "Revision mismatch"
+  expectError (replay round) "Revision mismatch"
 
 private def interruptedExcerpts (dir : FilePath) : IO Unit := do
   let source := dir / "source"
@@ -272,10 +265,10 @@ private def interruptedExcerpts (dir : FilePath) : IO Unit := do
   let interrupted : Ask := fun engine prompt schema model timeout images => do
     if (← calls.get).length == 3 then throw (IO.userError "Interrupted")
     mock engine prompt schema model timeout images
-  reject (evaluate interrupted cfg source artifact out) "Interrupted"
+  expectError (evaluate interrupted cfg source artifact out) "Interrupted"
   calls.set []
   writeJson path (passages.setObjVal! "hand" "left")
-  reject (evaluate mock cfg source artifact out) "Checkpoint inputs"
+  expectError (evaluate mock cfg source artifact out) "Checkpoint inputs"
   writeJson path passages
   let report ← evaluate mock cfg source artifact out
   ensure ((← calls.get) == ["two"] && (← replay (out / "round-0")).2 == report)
@@ -304,7 +297,7 @@ private def modelSelection (dir : FilePath) : IO Unit := do
   let second := info.getObjValD "two"
   ensure (second.getObjValD "model" == "second") "Missing requested model"
   writeJson file (info.setObjVal! "two" (second.setObjVal! "model" "first"))
-  reject (replay round) "Invalid provider metadata"
+  expectError (replay round) "Invalid provider metadata"
 
 def run : IO Unit := IO.FS.withTempDir fun dir => do
   writeJson (dir / "source") (toJson request)

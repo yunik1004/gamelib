@@ -1,8 +1,17 @@
 # Check text, images and clips against design criteria
 
-Designers and testers can ask several evaluators the same questions about a game asset.
-Lean applies your [acceptance rules](../../Gamelib/Verification/Evaluation/Policy.lean) locally.
-A pass records agreement on the supplied observations. It cannot establish that the observations are correct.
+Use the Lean runner to check a game asset against a written requirement.
+In the example, the beacon is blue and the design requires red.
+Two correct observations can agree and still fail the [design rule](../../Gamelib/Verification/Evaluation/Policy.lean).
+
+| Task | Command | Calls providers |
+|---|---|---|
+| [Validate a request](#prepare-a-local-test) | `prepare` | No |
+| [Collect observations](#run-a-live-evaluation) | `--judge` | Yes |
+| [Recompute a saved verdict](#replay-a-saved-round-offline) | `--replay` | No |
+| [Compare choices or check expected answers](#compare-observations-offline) | `compare` | No |
+| [Ask another provider to check a claim](#check-one-evaluators-claims) | `cross-check` | Yes |
+| [Check both rounds and their reviews](#check-two-rounds-and-their-evidence) | `gate` | No |
 
 ## Prepare a local test
 
@@ -95,6 +104,11 @@ They use `codex exec --output-schema` with a read-only sandbox and
   --judge observer=codex --judge reader=claude --out "$work/check"
 ```
 
+If both evaluators report blue, expect `failed` and exit code 1.
+Read the reasons and references in `$work/check/round-0/report.json`.
+
+### Choose how to send questions
+
 Use `--isolate` to ask one question per call. Each call includes the full artifact or its samples.
 The response schema lists only the choices for that question.
 Use this mode if the evaluator mixes answers across questions.
@@ -110,6 +124,8 @@ The runner checks each quote against its own passage and keeps the complete inpu
 If a quote does not occur in its passage, the runner stops before the next call.
 A passage can omit relevant context. A result applies only to that passage.
 
+### Set the provider and timeout
+
 Supply one `--judge ID=provider[:model]` per evaluator. Use distinct provider and model combinations.
 If you omit the model, the CLI chooses its default.
 The runner records each CLI's `--version` output and the requested model in `round-0/versions.json`.
@@ -120,8 +136,8 @@ Use a new output directory for each run. The default `--timeout` is 120 seconds.
 It applies separately to local clip analysis and each provider call.
 Supply each path option and the timeout only once.
 
-If both evaluators report blue, expect `failed` and exit code 1.
-The runner records reasons and references in `$work/check/round-0/report.json`.
+### Check citations
+
 Each observed answer needs a reference.
 
 - For text, quote a contiguous passage exactly.
@@ -147,12 +163,14 @@ Both limits are inclusive. The runner saves them in `round-0/quote-words.json` f
 Use the same limits when you resume a run or compare rounds.
 Without `--quote-words`, strict mode sets no word count limit.
 
+### Read the verdict
+
 | Criterion verdict | Condition |
 |---|---|
 | `passed` | Accepted observations reach quorum. No observation rejects the criterion. |
 | `failed` | Rejected observations reach quorum. No observation accepts the criterion. |
 | `missingEvidence` | All observations are missing or absent. |
-| `inconclusive` | Observations conflict. Or the panel lacks a quorum and supplied at least one observed or uncertain answer. |
+| `inconclusive` | Observations conflict, or the panel lacks a quorum despite an observed or uncertain answer. |
 
 Only observed choices count toward quorum. A conflict overrides a majority.
 For the whole report, `failed` takes priority over `missingEvidence`.
@@ -176,7 +194,8 @@ Without `--resume`, the runner rejects existing output directories.
 Use `evaluate cross-check ROUND ORIGINAL_ID REVIEWER_ID=provider[:model] OUTPUT` for a full text round.
 Use a reviewer ID and provider that differ from the original evaluator. You can use another panel member.
 This command shares the full text and the original observed claims, reasons and citations with that provider.
-It skips missing and uncertain answers. It rejects rounds with excerpts.
+Choose an evaluator with at least one observed answer. The command skips missing and uncertain answers.
+It rejects rounds with excerpts.
 The reviewer can mark a claim as supported, contradicted or insufficient.
 Only supported claims pass. The command writes a separate round with strict citations.
 It keeps the first report intact.
@@ -222,7 +241,6 @@ It returns 0 for any valid report. It does not load the artifact or check quotes
 
 ## Compare observations offline
 
-The beacon is blue. The design requires red.
 If both evaluators report blue in both runs, all four observations are accurate.
 The comparison succeeds even though both runs fail the design check.
 
@@ -254,6 +272,9 @@ Run `gate` offline after you collect two full text rounds and check the claims f
 For each round, supply a cross-check directory for each evaluator who made an observed claim.
 List the first round before the second. Follow policy order within each round.
 Use the same request, text and provider settings for both original rounds.
+Use a distinct directory for each round and each review.
+
+The four `cross-check` commands send claims to the other provider. The final command runs offline.
 
 ```sh
 "$runner" cross-check "$work/check/round-0" observer reader=claude "$work/review-observer"
@@ -265,10 +286,11 @@ Use the same request, text and provider settings for both original rounds.
   "$work/repeat-observer/round-0" "$work/repeat-reader/round-0"
 ```
 
-The first four commands call the providers. Only the last command runs offline.
+For the blue beacon, expect a hold with reason `policy` if both rounds report blue.
 The gate checks that each review matches the original text, questions, answers, reasons and citations.
 Skip evaluators who made no observed claims. Their missing votes still prevent approval.
-Add `--quote-words 2 5` immediately after `gate` to check both sets of citations against these limits.
+Add `--quote-words 2 5` immediately after `gate` to check citations from both original rounds.
+These limits do not apply to the reviewers’ citations.
 This extra check leaves saved reports unchanged.
 The gate holds each key that fails any of these checks.
 
@@ -284,7 +306,8 @@ The gate holds each key that fails any of these checks.
 
 A key can have several reasons. Exit code 0 requires all keys to pass.
 Code 1 indicates a held key. Code 2 indicates invalid evidence or inputs.
-A different reason or citation in the second round requires a matching review. A missing review causes an input error.
+Each review must match its round. A missing review causes an input error.
+A pass records agreement and support for the claims. It cannot establish that the observations are correct.
 Distinct directories do not prove independent collection. Agreement can still reflect a shared mistake.
 
 ## Run the offline tests

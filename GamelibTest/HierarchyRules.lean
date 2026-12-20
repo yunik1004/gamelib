@@ -33,16 +33,16 @@ private def frames : MountGroup (List Nat) Nat Nat where
 private def bright := AssetPlan.Hierarchy.acceptsGroups sourceRule [frames]
 private def flexible := {plan with relates := fun _ _ _ _ => true}
 
-private def aliases (unit : MountUnit) (n : Nat) : MountGroup (List Nat) Nat Nat where
+private def aliases : MountGroup (List Nat) Nat Nat where
   quota := {
     paths := [⟨[],[0,2]⟩,⟨[0],[2]⟩,⟨[0],[2]⟩,⟨[],[9]⟩]
     rules := [2]
-    unit := unit
-    count := ⟨n,n,Nat.le_refl n⟩ }
+    unit := .asset
+    count := ⟨1,1,by decide⟩ }
   each := []
 
 private def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
-  | 0 => {groups := [aliases .asset 1]}
+  | 0 => {groups := [aliases]}
   | 1 => {counts := [⟨fun b => b.2.id == 1,⟨1,2,by decide⟩⟩]}
   | 2 => {limits := [⟨memory,4⟩]}
   | 3 => {groups := [frames], limits := [⟨memory,6⟩]}
@@ -87,23 +87,33 @@ private def treeVerdict (layouts : List (List (List Nat))) :=
 #guard {plan with catalog := catalog ++ catalog}.auditTreeRule sourceRule requests [] [[]] bright
   matches .duplicateIds
 
+private def pairs := [(false,false),(false,true),(true,false),(true,true)]
+private def labelSets := (List.range 32).map fun code => (List.range 5).filter code.testBit
+
 private def pairIndex (left right : Bool) : Nat :=
   (if left then 2 else 0) + (if right then 1 else 0)
+
+-- Each mask assigns a truth value to each of the four shade pairs.
+private def inspect (h : AssetPlan.Hierarchy Nat Nat Bool) (f : Bool → Bool → Bool) :=
+  match h.source [0,2], h.source [1,2] with
+  | some l, some r => f l.content r.content
+  | _, _ => false
+
+private def shadeRule (mask : Nat) (h : AssetPlan.Hierarchy Nat Nat Bool) :=
+  inspect h fun l r => mask.testBit (pairIndex l r)
+
+private def seen (mask : Nat) (labels : List Nat) (value : Bool) :=
+  pairs.any fun (l,r) => permits labels l r && mask.testBit (pairIndex l r) == value
 
 private def checkTreeAudit (labels : List Nat) (mask : Nat) (reverse : Bool) :=
   let ps := if reverse then paths.reverse else paths
   let admitted := fun l r => permits labels l r && (l || !r)
-  let expected := fun b => [false,true].any fun l => [false,true].any fun r =>
+  let expected := fun b => pairs.any fun (l,r) =>
     admitted l r && mask.testBit (pairIndex l r) == b
-  let inspect := fun (h : AssetPlan.Hierarchy Nat Nat Bool) (f : Bool → Bool → Bool) =>
-    match h.source [0,2], h.source [1,2] with
-    | some l, some r => f l.content r.content
-    | _, _ => false
-  let rule := fun h => inspect h fun l r => mask.testBit (pairIndex l r)
   let valid := fun (x : AssetPlan.TreeExample Nat Nat Bool) verdict =>
     x.paths == ps && (flexible.auditTree ps x.parts).isEmpty &&
-    inspect x.parts admitted && rule x.parts == verdict
-  match flexible.auditTreeRule sourceRule requests labels [ps] rule
+    inspect x.parts admitted && shadeRule mask x.parts == verdict
+  match flexible.auditTreeRule sourceRule requests labels [ps] (shadeRule mask)
       (fun h => inspect h fun l r => l || !r) with
   | .always pass => valid pass true && !expected false
   | .never fail => valid fail false && !expected true
@@ -111,27 +121,19 @@ private def checkTreeAudit (labels : List Nat) (mask : Nat) (reverse : Bool) :=
   | .infeasible => !expected true && !expected false
   | _ => false
 
-example : ((List.range 32).all fun code =>
-    let labels := (List.range 5).filter code.testBit
+example : (labelSets.all fun labels =>
     (List.range 16).all fun mask => [false,true].all (checkTreeAudit labels mask)) = true := by
   native_decide
 
 -- Enumerate all four shade pairs independently of the assembly solver.
 private def checkExplanation (labels : List Nat) (mask : Nat) :=
-  let seen := fun ls v => [false,true].any fun l => [false,true].any fun r =>
-    permits ls l r && mask.testBit (pairIndex l r) == v
-  let rule := fun (p : AssetPlan.Hierarchy Nat Nat Bool) =>
-    match p.source [0,2], p.source [1,2] with
-    | some l, some r => mask.testBit (pairIndex l.content r.content)
-    | _, _ => false
-  match flexible.explainTreeRule sourceRule requests labels [paths] rule with
-  | none => seen labels true == seen labels false
+  match flexible.explainTreeRule sourceRule requests labels [paths] (shadeRule mask) with
+  | none => seen mask labels true == seen mask labels false
   | some (v,core) =>
-    core.isSublist labels && seen labels v && !seen core (!v) &&
-      core.all fun l => seen (core.erase l) (!v)
+    core.isSublist labels && seen mask labels v && !seen mask core (!v) &&
+      core.all fun l => seen mask (core.erase l) (!v)
 
-example : ((List.range 32).all fun code =>
-    let labels := (List.range 5).filter code.testBit
+example : (labelSets.all fun labels =>
     (List.range 16).all fun mask =>
       checkExplanation labels mask && checkExplanation labels.reverse mask) = true := by
   native_decide
@@ -169,24 +171,17 @@ private def cheapest (price : Nat → Nat) :=
 
 -- Compare with every subset of the supplied labels, including zero-price labels.
 private def checkMinimum (labels : List Nat) (mask : Nat) (price : Nat → Nat) :=
-  let seen := fun ls v => [false,true].any fun l => [false,true].any fun r =>
-    permits ls l r && mask.testBit (pairIndex l r) == v
-  let rule := fun (p : AssetPlan.Hierarchy Nat Nat Bool) =>
-    match p.source [0,2], p.source [1,2] with
-    | some l, some r => mask.testBit (pairIndex l.content r.content)
-    | _, _ => false
-  match flexible.minimumTreeExplanation sourceRule requests labels [paths] rule price with
-  | none => seen labels true == seen labels false
+  match flexible.minimumTreeExplanation sourceRule requests labels [paths] (shadeRule mask) price with
+  | none => seen mask labels true == seen mask labels false
   | some (v,core) =>
     let score := (core.map price).sum
-    core.isSublist labels && seen labels v && !seen core (!v) &&
+    core.isSublist labels && seen mask labels v && !seen mask core (!v) &&
       (List.range 32).all fun code =>
         let xs := labels.filter code.testBit
         let other := (xs.map price).sum
-        seen xs (!v) || score < other || (score == other && core.length ≤ xs.length)
+        seen mask xs (!v) || score < other || (score == other && core.length ≤ xs.length)
 
-example : ((List.range 32).all fun code =>
-    let labels := (List.range 5).filter code.testBit
+example : (labelSets.all fun labels =>
     (List.range 16).all fun mask =>
       checkMinimum labels mask (fun _ => 0) &&
       checkMinimum labels.reverse mask (fun i => if i == 3 then 5 else i%2)) = true := by
@@ -216,7 +211,6 @@ private def rightBright (p : AssetPlan.Hierarchy Nat Nat Bool) :=
 -- Check every candidate subset against the four possible shade pairs.
 private def checkEnforcement (required : List Nat) (mask protect : Nat) (price : Nat → Nat) :=
   let candidates := List.range 5
-  let pairs := [false,true].flatMap fun l => [false,true].map fun r => (l,r)
   let allowed := fun l r => mask.testBit (pairIndex l r)
   let works := fun ls =>
     let live := pairs.filter fun (l,r) => permits (required ++ ls) l r
@@ -225,13 +219,12 @@ private def checkEnforcement (required : List Nat) (mask protect : Nat) (price :
   let target := fun p => allowed (leftBright p) (rightBright p)
   let keep := (if protect.testBit 0 then [leftBright] else []) ++
     (if protect.testBit 1 then [rightBright] else [])
-  let choices := (List.range 32).map fun code => candidates.filter code.testBit
   match flexible.enforceTreeRule sourceRule requests required candidates [paths] target price
       (keep := keep) with
-  | none => !choices.any works
+  | none => !labelSets.any works
   | some ls =>
     let total := (ls.map price).sum
-    ls.isSublist candidates && works ls && choices.all fun ys =>
+    ls.isSublist candidates && works ls && labelSets.all fun ys =>
       let other := (ys.map price).sum
       !works ys || total < other || (total == other && ls.length ≤ ys.length)
 
@@ -264,7 +257,6 @@ private def lit (h : AssetPlan.Hierarchy Nat Nat Bool) := leftBright h || rightB
 
 -- The two candidate restrictions allow different subsets of the four shade pairs.
 private def compareEnforcementDiagnosis (mask : Nat) (ks : List Nat) :=
-  let pairs := [false,true].flatMap fun l => [false,true].map fun r => (l,r)
   let passes := fun (l,r) => mask.testBit (pairIndex l r)
   let keep := fun (k : Nat) (l,r) => if k == 0 then !l else if k == 1 then l && r else true
   let works := fun (ps : List Nat) ls =>

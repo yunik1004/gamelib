@@ -1,3 +1,4 @@
+import Tests.Support
 import EvaluationTool.Compare
 import EvaluationTool.Runner
 
@@ -46,12 +47,6 @@ private def check (folders : List FilePath) (ok : Bool) (fields : List (String �
   for (field,value) in ("ok", toJson ok) :: fields do
     ensure (result.getObjValD field == value) s!"Incorrect {field}: {result.compress}"
   return result
-
-private def reject (folders : List FilePath) (expected : Option FilePath := none) : IO Unit := do
-  try
-    let _ ← compareFiles folders expected
-  catch _ => return
-  throw <| IO.userError "Unexpected comparison success"
 
 def run : IO Unit := IO.FS.withTempDir fun dir => do
   let a ← saveRound dir "a"
@@ -106,18 +101,23 @@ def run : IO Unit := IO.FS.withTempDir fun dir => do
         statuses := (← IO.ofExcept (item.getObjValAs? String "status")) :: statuses
   ensure (statuses.mergeSort == ["absent","absent","missing","uncertain"]) "Wrong gap categories"
 
-  reject []
-  reject [a]
-  reject [a,a / "."]
-  reject [a, ← saveRound dir "different" (text := "A blue sword.")]
-  reject [a, ← saveRound dir "new-request" (request := {source with revision := "v2"})]
-  for bad in [Json.null, Json.arr #[], Json.mkObj [("color","red")], truth.setObjVal! "extra" "x",
-              truth.setObjVal! "color" "pink", truth.setObjVal! "hand" true] do
+  for rounds in [[], [a]] do
+    expectError (compareFiles rounds none) "Supply two rounds"
+  expectError (compareFiles [a,a / "."] none) "distinct round directories"
+  let changed ← saveRound dir "different" (text := "A blue sword.")
+  let revised ← saveRound dir "new-request" (request := {source with revision := "v2"})
+  for other in [changed, revised] do
+    expectError (compareFiles [a,other] none) "same request"
+  for (bad, reason) in [(Json.null, "object expected"), (Json.arr #[], "object expected"),
+      (Json.mkObj [("color","red")], "one expected answer"),
+      (truth.setObjVal! "extra" "x", "one expected answer"),
+      (truth.setObjVal! "color" "pink", "Unknown expected choice"),
+      (truth.setObjVal! "hand" true, "String expected")] do
     writeJson file bad
-    reject [a] (some file)
-  IO.FS.writeFile file "{\"hand\":\"left\",\"hand\":\"right\",\"color\":\"red\"}"
-  reject [a] (some file)
+    expectError (compareFiles [a] (some file)) reason
+  IO.FS.writeFile file r#"{"hand":"left","hand":"right","color":"red"}"#
+  expectError (compareFiles [a] (some file)) "duplicate object key"
   IO.FS.writeFile (a / "input.txt") "Changed"
-  reject [a,b]
+  expectError (compareFiles [a,b] none) "Revision mismatch"
 
 end Tests.Compare

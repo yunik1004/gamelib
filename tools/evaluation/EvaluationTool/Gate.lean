@@ -23,12 +23,6 @@ private def checkReview (dir : FilePath) (original : String) (source : Request)
     s!"The review does not match the original claims for '{original}'"
   return Std.HashMap.ofList (review.results.map fun r => (r.key, r.verdict))
 
-private def splitVotes (result : Result) : Bool :=
-  match result.votes.filterMap (fun (_,o) =>
-      if o.status == .observed then some o.value else none) with
-  | [] => false
-  | head :: rest => rest.any (· != head)
-
 private def respondents (req : Request) (report : Report) : List String :=
   let observed := Std.HashSet.ofList (report.results.flatMap fun r =>
     r.votes.filterMap fun (name, o) => if o.status == .observed then some name else none)
@@ -40,15 +34,36 @@ private def unsupported (support : Support) (result : Result) : Bool :=
   result.votes.any fun (name, o) => o.status == .observed &&
     (support[name]?.bind fun index => index[result.key]?) != some .passed
 
+-- Keep reason order stable for saved comparisons.
+private def reasonsFor (initial repeated : Report) (firstSupport secondSupport : Support)
+    (lines : List String) (limits : Option (Nat × Nat)) (a b : Result) : Array String := Id.run do
+  let mut reasons : Array String := #[]
+  if a.verdict != .passed || b.verdict != .passed then reasons := reasons.push "policy"
+  let ratings := [initial.agreement a, repeated.agreement b]
+  if ratings.contains .incomplete then reasons := reasons.push "incomplete"
+  if votesDisagree a.votes || votesDisagree b.votes then reasons := reasons.push "split"
+  let votes := Std.HashMap.ofList b.votes
+  if a.votes.any (fun (name, x) => votes[name]?.any fun y =>
+      x.status == .observed && y.status == .observed && x.value != y.value) then
+    reasons := reasons.push "changed"
+  let quotes := (a.votes ++ b.votes).filterMap fun (_,o) =>
+    if o.status == .observed then some o.reference else none
+  if quotes.any (fun q => !substantive lines q) then
+    reasons := reasons.push "citation"
+  if let some (lo,hi) := limits then
+    if quotes.any (fun q => !withinWordLimits q lo hi) then
+      reasons := reasons.push "length"
+  if unsupported firstSupport a || unsupported secondSupport b then
+    reasons := reasons.push "support"
+  return reasons
+
 /-- Supply the first round's reviews followed by the second round's reviews.
 For each round, follow policy order and skip evaluators with no observed claims.
-Hold a key if evidence is absent,
-changes, fails the policy or lacks support. No provider calls occur here. -/
+Hold a key if evidence changes, fails the policy or lacks support. No provider calls occur here. -/
 def gate (first second : FilePath) (reviews : List FilePath)
     (limits : Option (Nat × Nat) := none) : IO (Bool × Json) := do
   checkQuoteWords true limits
-  let paths ← (first :: second :: reviews).mapM IO.FS.realPath
-  ensure (paths.eraseDups == paths) "Supply distinct round directories"
+  checkDistinctRounds (first :: second :: reviews)
   let (req, initial) ← replay first
   let (other, repeated) ← replay second
   ensure (req == other) "Use the same request and revision"
@@ -66,28 +81,11 @@ def gate (first second : FilePath) (reviews : List FilePath)
   let firstSupport ← load initial names (reviews.take names.length)
   let secondSupport ← load repeated others (reviews.drop names.length)
   let lines := citationPassages text
+  let holdReasons := reasonsFor initial repeated firstSupport secondSupport lines limits
   let mut rows := #[]
   let mut approved := 0
   for a in initial.results, b in repeated.results do
-    let mut reasons : Array String := #[]
-    if a.verdict != .passed || b.verdict != .passed then reasons := reasons.push "policy"
-    let ratings := [initial.agreement a, repeated.agreement b]
-    if ratings.contains .incomplete then reasons := reasons.push "incomplete"
-    if splitVotes a || splitVotes b then reasons := reasons.push "split"
-    let votes := Std.HashMap.ofList b.votes
-    if a.votes.any (fun (name, x) => votes[name]?.any fun y =>
-        x.status == .observed && y.status == .observed && x.value != y.value) then
-      reasons := reasons.push "changed"
-    if (a.votes ++ b.votes).any (fun (_, o) =>
-        o.status == .observed && !substantive lines o.reference) then
-      reasons := reasons.push "citation"
-    if let some (lo,hi) := limits then
-      if (a.votes ++ b.votes).any (fun (_,o) =>
-          let n := quoteLength o.reference
-          o.status == .observed && (n < lo || n > hi)) then
-        reasons := reasons.push "length"
-    if unsupported firstSupport a || unsupported secondSupport b then
-      reasons := reasons.push "support"
+    let reasons := holdReasons a b
     if reasons.isEmpty then approved := approved + 1
     rows := rows.push (Json.mkObj [("key", a.key), ("approved", toJson reasons.isEmpty),
       ("reasons", toJson reasons)])

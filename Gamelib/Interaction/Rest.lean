@@ -16,41 +16,17 @@ def quiet {K : Type} [DecidableEq K] (key : K) (span : Interval Nat)
   !down && !(during span (fun e => e.down) relevant)
 
 private def cut {E : Type} (xs : Array (Timed Nat E)) (t : Nat) :=
-  Threshold.least (fun i => xs[i]?.all (t ≤ ·.atTime)) xs.size
+  Threshold.firstIndex (t ≤ ·.atTime) xs
 
 private theorem cut_eq {E : Type} (xs : Timeline Nat E) (t : Nat)
     (ord : xs.Pairwise fun a b => a.atTime ≤ b.atTime) :
     cut xs.toArray t = xs.findIdx (fun x => !(x.atTime < t)) := by
-  let test := fun (i : Nat) => xs[i]?.all (t ≤ ·.atTime)
-  have mono : ∀ {i j}, test i → i ≤ j → test j := by
-    intro i j yes le
-    by_cases inside : j < xs.length
-    · by_cases eq : i = j
-      · exact eq ▸ yes
-      have earlier := List.pairwise_iff_getElem.mp ord i j (by omega) inside (by omega)
-      simp [test,List.getElem?_eq_getElem inside,
-        List.getElem?_eq_getElem (show i < xs.length by omega)] at yes ⊢
-      exact Nat.le_trans yes earlier
-    · simp [test,List.getElem?_eq_none (Nat.le_of_not_lt inside)]
-  obtain ⟨hit,least⟩ := Threshold.least_spec test (fun i => test i) (fun _ => Iff.rfl)
-    mono xs.length (by simp [test])
-  simp only [cut,List.size_toArray,List.getElem?_toArray]
-  change Threshold.least test xs.length = _
-  generalize Threshold.least test xs.length = i at *
-  symm
-  by_cases h : i < xs.length
-  · rw [List.findIdx_eq h]
-    refine ⟨by simpa [test,List.getElem?_eq_getElem h] using hit,?_⟩
-    intro j lt
-    have no : ¬test j := fun yes => Nat.not_le_of_lt lt (least j yes)
-    simpa [test,List.getElem?_eq_getElem (show j < xs.length by omega)] using no
-  · have le := least xs.length (by simp [test])
-    have eq : i = xs.length := by omega
-    rw [eq,List.findIdx_eq_length]
-    intro x mem
-    obtain ⟨j,hj,rfl⟩ := List.getElem_of_mem mem
-    have no : ¬test j := fun yes => by have := least j yes; omega
-    simpa [test,List.getElem?_eq_getElem hj] using no
+  have eq (x : Timed Nat E) : (!decide (x.atTime < t)) = decide (t ≤ x.atTime) := by
+    apply Bool.eq_iff_iff.mpr
+    simp
+  simp only [eq,cut]
+  exact Threshold.firstIndex_eq_findIdx _ xs
+    (ord.imp fun le h => by simpa using Nat.le_trans (of_decide_eq_true h) le)
 
 variable {K : Type}
 private abbrev Changes (K : Type) := Timeline Nat (KeyChange K)

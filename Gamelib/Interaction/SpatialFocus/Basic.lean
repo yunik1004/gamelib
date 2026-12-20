@@ -81,6 +81,20 @@ theorem mem_directionalMoves (bindings : List (K × Heading)) (e : Edge I K) :
   simp [directionalMoves,Option.map_eq_some_iff]
   grind
 
+/-- Recover the binding, source frame and selected destination of a successful step.
+The selector determines whether the destination belongs to the current scope. -/
+theorem directionalMoves_step [DecidableEq I] [DecidableEq K]
+    (bindings : List (K × Heading)) {i j : I} {key : K}
+    (hit : (p.directionalMoves scope s choose bindings).step i key = some j) :
+    ∃ d src dst, (key,d) ∈ bindings ∧ (i,src) ∈ p.focusFrames scope s ∧
+      choose (p.focusFrames scope s) src d = some (j,dst) := by
+  unfold Transitions.step at hit
+  obtain ⟨e,found,rfl⟩ := Option.map_eq_some_iff.mp hit
+  have keys := List.find?_some found
+  simp only [Bool.and_eq_true,beq_iff_eq] at keys
+  obtain ⟨rfl,rfl⟩ := keys
+  exact (p.mem_directionalMoves scope s choose bindings e).mp (List.mem_of_find?_eq_some found)
+
 /-- Recompute geometric moves and the modal scope together on each screen. -/
 def directionalPlan (bindings : List (K × Heading)) (activate : S → I → K → Option A)
     (restore : S → I → A → S → I := fun _ i _ _ => i) : FocusPlan I S K A where

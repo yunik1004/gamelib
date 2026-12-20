@@ -1,4 +1,5 @@
 import EvaluationTool.Common
+import EvaluationTool.Citations
 
 /-! Bind each observation to its inputs and check the source of its citation. -/
 
@@ -36,6 +37,19 @@ def readPanel (req : Request) (value : Json) : IO Panel := do
     return (key, p)
   checkPanel req panel
   return panel
+
+def choicesDisagree (values : List String) : Bool :=
+  match values with
+  | [] => false
+  | first :: rest => rest.any (· != first)
+
+/-- Two observed answers can disagree even when another evaluator abstains. -/
+def votesDisagree (votes : List (String × Observation)) : Bool :=
+  choicesDisagree (votes.filterMap fun (_, o) => if o.status == .observed then some o.value else none)
+
+def checkDistinctRounds (folders : List FilePath) : IO Unit := do
+  let paths ← folders.mapM IO.FS.realPath
+  ensure (paths.eraseDups == paths) "Supply distinct round directories"
 
 def readRequest (source : Json) : IO Request := do
   let req : Request ← IO.ofExcept (fromJson? source)
@@ -101,97 +115,10 @@ private def frameReference (ref : String) (count : Nat) : Bool := Id.run do
   return !digits.startsWith "0" && n > 0 && n ≤ count && rest.startsWith sep &&
     !isBlank (rest.dropWhile sep).toString
 
-private def lineBreak (c : Char) : Bool :=
-  c == '\n' || c == '\r' || c.toNat == 0x85 || c.toNat == 0x2028 || c.toNat == 0x2029
+private def Input.passages (input : Input) : List String :=
+  if input.strict then citationPassages (input.text.getD "") else []
 
-private inductive ScanMode where
-  | source | argument | quoted | escaped | rest | lineComment
-  | blockComment (depth : Nat)
-  | rawStart (hashes : Nat)
-  | raw (hashes : Nat)
-
--- Keep scanning after a closing quote. A line can contain several instructions.
-private def scan (mode : ScanMode) (current : String) (done : List String) :
-    List Char → List String
-  | [] => (current :: done).reverse
-  | c :: cs =>
-    match mode with
-    | .source | .rest =>
-      let visible := match mode with
-        | .source => true
-        | _ => lineBreak c
-      match _h : cs with
-      | 'r' :: 'e' :: 'v' :: 'i' :: 'e' :: 'w' :: tail =>
-        if c == '.' && tail.head?.all (fun d => d.isWhitespace || "\"(/-".contains d || lineBreak d) then
-          scan .argument "" (current :: done) tail
-        else if visible then scan .source (current.push c) done cs
-        else scan .rest current done cs
-      | _ => if visible then scan .source (current.push c) done cs else scan .rest current done cs
-    | .argument =>
-      match c, _h : cs with
-      | '-', '-' :: tail => scan .lineComment current done tail
-      | '/', '-' :: tail => scan (.blockComment 1) current done tail
-      | '"', _ => scan .quoted current done cs
-      | 'r', _ => scan (.rawStart 0) current done cs
-      | _, _ => scan (if c.isWhitespace || c == '(' || lineBreak c then .argument else .rest)
-          current done cs
-    | .lineComment => scan (if lineBreak c then .argument else .lineComment) current done cs
-    | .blockComment n =>
-      match c, _h : cs with
-      | '/', '-' :: tail => scan (.blockComment (n+1)) current done tail
-      | '-', '/' :: tail =>
-        scan (if n == 1 then .argument else .blockComment (n-1)) current done tail
-      | _, _ => scan mode current done cs
-    | .rawStart n =>
-      scan (if c == '#' then .rawStart (n+1) else if c == '"' then .raw n
-            else if lineBreak c then .source else .rest) current done cs
-    | .raw n =>
-      scan (if c == '"' && (List.replicate n '#').isPrefixOf cs then .rest else mode)
-        current done cs
-    | .quoted => scan (if c == '\\' then .escaped else if c == '"' then .rest else .quoted)
-        current done cs
-    | .escaped => scan .quoted current done cs
-termination_by xs => xs.length
-decreasing_by all_goals simp_all <;> omega
-
-
-/-- Exclude each literal review instruction through the end of its line.
-The scanner recognizes a quoted argument and its escapes. -/
-def citationPassages (text : String) : List String :=
-  if !text.contains ".review" then [text] else scan .source "" [] text.toList
-
-private def hasContent (quote : String) : Bool :=
-  quote.toList.any fun c =>
-    let n := c.toNat
-    c.isAlphanum || (n > 127 && !isBlank (String.singleton c) &&
-      !(0x2000 ≤ n && n ≤ 0x206f || 0x3000 ≤ n && n ≤ 0x303f ||
-        0xff01 ≤ n && n ≤ 0xff0f || 0xff1a ≤ n && n ≤ 0xff20 ||
-        0xff3b ≤ n && n ≤ 0xff40 || 0xff5b ≤ n && n ≤ 0xff65) && c != '·')
-
-/-- Count whitespace-separated tokens. Keep punctuation attached to its word. -/
-def quoteLength (quote : String) : Nat := Id.run do
-  let mut count := 0
-  let mut gap := true
-  for c in quote.toList do
-    let n := c.toNat
-    if (9 ≤ n && n ≤ 13) || n == 32 || n == 0x85 || n == 0xa0 || n == 0x1680 ||
-        (0x2000 ≤ n && n ≤ 0x200a) || n == 0x2028 || n == 0x2029 ||
-        n == 0x202f || n == 0x205f || n == 0x3000 then
-      gap := true
-    else if gap then
-      count := count + 1
-      gap := false
-  return count
-
-/-- Accept a single-line passage outside a review instruction. An explicit
-excerpt can name a symbol. This check cannot establish meaning. -/
-def substantive (lines : List String) (quote : String) (symbol := false) : Bool :=
-  !isBlank quote && !quote.toList.any lineBreak &&
-    (hasContent quote || (symbol && quote.length == 1 && !".．。".contains quote)) &&
-    lines.any (·.contains quote)
-
-private def checkReferences (input : Input) (ev : Evidence) : IO Unit := do
-  let lines := if input.strict then citationPassages (input.text.getD "") else []
+private def checkReferences (input : Input) (lines : List String) (ev : Evidence) : IO Unit := do
   for obs in ev.observations do
     if input.strict then
       let some scope ← input.scope obs.key | throw (IO.userError "Strict citations require text")
@@ -203,8 +130,7 @@ private def checkReferences (input : Input) (ev : Evidence) : IO Unit := do
               else obs.reference.isEmpty) s!"Invalid strict citation for '{obs.key}'"
     if obs.status == .observed then
       if let some (lo, hi) := input.quoteWords then
-        let size := quoteLength obs.reference
-        ensure (lo ≤ size && size ≤ hi) s!"Quote length outside {lo} to {hi} words for '{obs.key}'"
+        ensure (withinWordLimits obs.reference lo hi) s!"Quote length outside {lo} to {hi} words for '{obs.key}'"
       if let some scope ← input.scope obs.key then
         ensure (scope.contains obs.reference ||
           (input.samples.isSome && frameReference obs.reference input.images.size))
@@ -212,7 +138,7 @@ private def checkReferences (input : Input) (ev : Evidence) : IO Unit := do
 
 def decide (req : Request) (input : Input) (batch : List Evidence) : IO Report := do
   let report ← IO.ofExcept (req.evaluate batch)
-  batch.forM (checkReferences input)
+  batch.forM (checkReferences input input.passages)
   return report
 
 def questions (req : Request) (isolate : Bool) : List Request :=
@@ -241,17 +167,19 @@ private def prompt (task : Json) (input : Input) (key : String) : IO String := d
 def collect (ask : Ask) (req : Request) (panel : Panel) (input : Input)
     (timeout : Nat) (wrap : String → String → Ask → Ask := fun _ _ ask => ask)
     (save : String → String → Json → IO Unit := fun _ _ _ => pure ()) : IO (List Evidence) := do
+  let lines := input.passages
+  let parts := questions req input.isolate
   req.policy.evaluators.mapM fun id => do
     let some (engine, model) := panel.lookup id | throw (IO.userError "Unknown judge")
     let mut rows := #[]
-    for part in questions req input.isolate do
+    for part in parts do
       let task ← IO.ofExcept (part.task id)
       let some c := part.criteria.head? | throw (IO.userError "Missing criterion")
       let answer ← wrap id c.key ask engine (← prompt task input c.key) (part.responseSchema id) model timeout input.images
       let ev : Evidence ← IO.ofExcept (fromJson? answer)
       ensure (ev.evaluator == id) "Evaluator mismatch"
       IO.ofExcept (part.validateEvidence ev)
-      checkReferences input ev
+      checkReferences input lines ev
       save id c.key answer
       rows := rows ++ ev.observations.toArray
     return ⟨req.requestId, req.revision, req.artifact, id, rows.toList⟩

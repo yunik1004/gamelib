@@ -1,3 +1,4 @@
+import Tests.Support
 import EvaluationTool.CrossCheck
 
 /-! Test citations and independent review without calling a provider. -/
@@ -37,14 +38,6 @@ private def req : Request :=
   ⟨"match", "v1", "design.txt", [Criterion.designReview "retry" "Would a retry be fun?",
     Criterion.designReview "sound" "Is a sound specified?"], ⟨["first"],1⟩⟩
 
-private def expectFailure (act : IO α) (msg : String) : IO Unit := do
-  try
-    discard act
-  catch e =>
-    ensure (e.toString.contains msg) e.toString
-    return
-  throw (IO.userError s!"Expected failure: {msg}")
-
 private def fake (quote : String) : Ask := fun engine prompt _ _ _ _ => do
   let obj ← parseJson ((prompt.splitOn "\n").getLast?.getD "")
   let task := obj.getObjValD "task"
@@ -66,38 +59,38 @@ def run : IO Unit := IO.FS.withTempDir fun dir => do
   writeJson source (toJson req)
   IO.FS.writeFile file "Retries are forbidden.\n.review \"Check retries\""
   let cfg : Config := {panel := [("first", "codex", none)], strict := true}
-  expectFailure (evaluate (fake ".") cfg source file (dir / "dot")) "Invalid strict citation"
-  expectFailure (evaluate (fake "Check retries") cfg source file (dir / "self")) "Invalid strict citation"
+  expectError (evaluate (fake ".") cfg source file (dir / "dot")) "Invalid strict citation"
+  expectError (evaluate (fake "Check retries") cfg source file (dir / "self")) "Invalid strict citation"
   let short : Input := {
     data := ByteArray.empty, suffix := ".txt", text := some ".review \"Check retries\"",
     strict := true, excerpts := some (Json.mkObj [("retry", "Check retries"), ("sound","retries")])}
   let ev : Evidence := ⟨"match","v1","design.txt","first",
     [⟨"retry",.observed,"favorable","Yes","Check retries"⟩,⟨"sound",.missing,"","None",""⟩]⟩
-  expectFailure (EvaluationTool.decide req short [ev]) "Invalid strict citation"
+  expectError (EvaluationTool.decide req short [ev]) "Invalid strict citation"
   let borrowed := {short with
     text := some "Check retries here.\n.review \"Check retries\""
     excerpts := some (Json.mkObj [("retry",".review \"Check retries\""),("sound","here")])}
-  expectFailure (EvaluationTool.decide req borrowed [ev]) "Invalid strict citation"
+  expectError (EvaluationTool.decide req borrowed [ev]) "Invalid strict citation"
   let multi := {short with text := some ".review\n  \"line one\nCheck retries\"\nA rule"}
-  expectFailure (EvaluationTool.decide req multi [ev]) "Invalid strict citation"
+  expectError (EvaluationTool.decide req multi [ev]) "Invalid strict citation"
   let pair := {short with
     excerpts := none
     text := some "[.review \"One\", .review \"Two\nCheck retries\"]"}
-  expectFailure (EvaluationTool.decide req pair [ev]) "Invalid strict citation"
+  expectError (EvaluationTool.decide req pair [ev]) "Invalid strict citation"
   let first ← evaluate (fake "Retries are forbidden") cfg source file (dir / "orig")
   let round := dir / "orig" / "round-0"
   let second := dir / "second"
   let ask := fake "Retries are forbidden"
-  expectFailure (crossCheck ask round "first" "other=claude" (round / "isolate").toString)
+  expectError (crossCheck ask round "first" "other=claude" (round / "isolate").toString)
     "outside the original round"
-  expectFailure (crossCheck ask round "first" "other=claude"
+  expectError (crossCheck ask round "first" "other=claude"
     (round / ".." / "round-0" / "child" / "run").toString) "outside the original round"
-  expectFailure (crossCheck ask round "first" "other=codex" second.toString) "different provider"
+  expectError (crossCheck ask round "first" "other=codex" second.toString) "different provider"
   let report ← crossCheck ask round "first" "other=claude" second.toString
   ensure (report.verdict == .failed && report.results.length == 1) "Contradiction lost"
   ensure ((← replay (second / "round-0")).2 == report && (← replay round).2 == first)
     "Review changed the first report"
   IO.FS.removeFile (round / "strict")
-  expectFailure (replay round) "Revision mismatch"
+  expectError (replay round) "Revision mismatch"
 
 end Tests.CrossCheck

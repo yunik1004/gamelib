@@ -9,8 +9,13 @@ open Gamelib
 tag := "tasks"
 %%%
 
-Select a task to open the relevant guide section.
+Select a group. In each table, follow a task link to its example.
 Hover over an API name to see its type and full namespace.
+
+* {ref "tasks-rules-and-verification"}[Rules and verification], {ref "tasks-routes-and-ai"}[routes and AI], {ref "tasks-economy-and-strategy"}[economy and strategy]
+* {ref "tasks-saves-and-sessions"}[Saves and sessions], {ref "tasks-loading-and-scene-transitions"}[loading and scene transitions]
+* {ref "tasks-assets-and-constraints"}[Assets and constraints], {ref "tasks-controls-and-focus"}[controls and focus]
+* {ref "tasks-text-and-accessibility"}[Text and accessibility], {ref "tasks-audio-and-feedback"}[audio and feedback]
 
 # Rules and verification
 %%%

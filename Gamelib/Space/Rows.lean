@@ -26,7 +26,7 @@ private def full (width : Nat) (cells : List (Cell A)) : List Nat :=
   (counts.keys.filter fun y => counts[y]?.getD 0 == width).mergeSort
 
 private def compact (removed : Array Nat) (c : Cell A) : Option (Cell A) :=
-  let below := Threshold.least (fun i => removed[i]?.getD c.y ≥ c.y) removed.size
+  let below := Threshold.firstIndex (c.y ≤ ·) removed
   if removed[below]? == some c.y then none else some { c with y := c.y - below }
 
 /-- Reject zero dimensions, repeated positions and cells outside the board.

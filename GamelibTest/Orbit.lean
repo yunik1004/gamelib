@@ -1,3 +1,4 @@
+import Lean.Elab.Command
 import Gamelib.Core.Budget
 import Gamelib.Verification.Orbit
 
@@ -31,48 +32,38 @@ private def graph (code s : Nat) : Except Unit Nat :=
   let v := code / (5^s) % 5
   if v == 4 then .error () else .ok v
 
-#guard (List.range 625).all fun code => (List.range 4).all fun start =>
-  (List.range 6).all fun limit =>
-    Orbit.scan (graph code) start limit == reference (graph code) start limit
-
 private def read (t : Orbit.Table Nat Unit) (n : Nat) :=
   (t.get? n).map Except.toOption
 
 private def cycleTable := Orbit.prepare next 0 5
+private def stoppedTable := Orbit.prepare next 5 2
+private def cutoffTable := Orbit.prepare next 5 1
+private def initialOnly := Orbit.prepare next 6 0
 #guard cycleTable.states == #[0,1,2,3,4]
 #guard read cycleTable (10^100) == some (some 4)
 #guard read cycleTable (10^100+1) == some (some 2)
-#guard read (Orbit.prepare next 5 2) 1 == some (some 6)
-#guard read (Orbit.prepare next 5 2) 2 == some none
-#guard read (Orbit.prepare next 5 2) (10^100) == some none
-#guard read (Orbit.prepare next 5 1) 1 == some (some 6)
-#guard read (Orbit.prepare next 5 1) 2 == none
-#guard read (Orbit.prepare next 6 0) 0 == some (some 6)
-#guard read (Orbit.prepare next 6 0) 1 == none
-
-private def compareQueries (code start limit : Nat) :=
-  let table := Orbit.prepare (graph code) start limit
-  let bounded := match reference (graph code) start limit with
-    | .cutoff _ => true
-    | _ => false
-  (List.range 9).all fun n =>
-    let expected := if bounded && n > limit then none
-      else some (Orbit.after (graph code) start n).toOption
-    read table n == expected
-
-#guard (List.range 625).all fun code => (List.range 4).all fun start =>
-  (List.range 6).all fun limit => compareQueries code start limit
+#guard read stoppedTable 1 == some (some 6)
+#guard read stoppedTable 2 == some none
+#guard read stoppedTable (10^100) == some none
+#guard read cutoffTable 1 == some (some 6)
+#guard read cutoffTable 2 == none
+#guard read initialOnly 0 == some (some 6)
+#guard read initialOnly 1 == none
 
 private def change (s : Nat) : Int := if s == 3 then 7 else -2
 private def income := cycleTable.totals change
+private def stopped := stoppedTable.totals change
+private def noMoves := (Orbit.prepare next 6 1).totals change
+private def shortRun := (Orbit.prepare next 0 2).totals change
+private def noTicks := (Orbit.prepare next 0 0).totals change
 #guard income.sums == #[0,-2,-4,-6,1,-1]
 #guard income.get? (2 + 3*10^30) == some (3*10^30-4)
 #guard income.get? (3 + 3*10^30) == some (3*10^30-6)
 #guard (cycleTable.totals (fun _ => -1)).get? (10^30) == some (-(10^30))
-#guard ((Orbit.prepare next 5 2).totals change).get? 1000 == some (-2)
-#guard ((Orbit.prepare next 6 1).totals change).get? 1000 == some 0
-#guard ((Orbit.prepare next 5 1).totals change).get? 1 == some (-2)
-#guard ((Orbit.prepare next 5 1).totals change).get? 2 == none
+#guard stopped.get? 1000 == some (-2)
+#guard noMoves.get? 1000 == some 0
+#guard (cutoffTable.totals change).get? 1 == some (-2)
+#guard (cutoffTable.totals change).get? 2 == none
 
 private def directTotal (code start count : Nat) : Int := Id.run do
   let mut current := start
@@ -83,52 +74,43 @@ private def directTotal (code start count : Nat) : Int := Id.run do
     current := t
   return balance
 
-#guard (List.range 625).all fun code => (List.range 4).all fun start =>
-  let totals := (Orbit.prepare (graph code) start 4).totals change
-  (List.range 13).all fun n => totals.get? n == some (directTotal code start n)
-
 #guard income.reserve == .sufficient 6
 #guard (cycleTable.totals (fun s => if s == 3 then 4 else -2)).reserve == .sufficient 6
 #guard (cycleTable.totals (fun s => if s < 2 then 1000 else -2)).reserve == .draining 6 3
 #guard (cycleTable.totals (fun _ => 0)).reserve == .sufficient 0
-#guard ((Orbit.prepare next 5 2).totals change).reserve == .sufficient 2
-#guard ((Orbit.prepare next 6 1).totals change).reserve == .sufficient 0
-#guard ((Orbit.prepare next 0 2).totals change).reserve == .cutoff 4
-#guard ((Orbit.prepare next 0 0).totals change).reserve == .cutoff 0
+#guard stopped.reserve == .sufficient 2
+#guard noMoves.reserve == .sufficient 0
+#guard shortRun.reserve == .cutoff 4
+#guard noTicks.reserve == .cutoff 0
 
 #guard income.reserve.canFund? 5 == some false
 #guard income.reserve.canFund? 6 == some true
-#guard ((Orbit.prepare next 0 2).totals change).reserve.canFund? 3 == some false
-#guard ((Orbit.prepare next 0 2).totals change).reserve.canFund? 4 == none
-#guard ((Orbit.prepare next 0 0).totals change).reserve.canFund? 0 == none
-#guard ((Orbit.prepare next 6 1).totals change).reserve.canFund? 0 == some true
+#guard shortRun.reserve.canFund? 3 == some false
+#guard shortRun.reserve.canFund? 4 == none
+#guard noTicks.reserve.canFund? 0 == none
+#guard noMoves.reserve.canFund? 0 == some true
 #guard (cycleTable.totals (fun _ => -1)).reserve.canFund? (10^30) == some false
 
 -- Compare prefix minima with the backward reserve calculation over individual deltas.
-private def referenceReserve (code start limit : Nat) : Orbit.Reserve :=
+private def referenceReserve (code start limit : Nat) (outcome : Orbit.Result Nat Unit) : Orbit.Reserve :=
   let deltas := (List.range limit).filterMap fun n =>
     match Orbit.after (graph code) start n, Orbit.after (graph code) start (n+1) with
     | .ok s, .ok _ => some (change s)
     | _, _ => none
   let need := (Budget.required deltas).toNat
-  match reference (graph code) start limit with
+  match outcome with
   | .cutoff _ => .cutoff need
   | .stopped .. => .sufficient need
   | .cycle i j _ =>
     let net := ((deltas.take j).drop i).sum
     if net < 0 then .draining (-net).toNat (j-i) else .sufficient need
 
-#guard (List.range 625).all fun code => (List.range 4).all fun start =>
-  (List.range 6).all fun limit =>
-    ((Orbit.prepare (graph code) start limit).totals change).reserve ==
-      referenceReserve code start limit
-
 #guard income.firstShortage 6 == .safe
 #guard income.firstShortage 5 == .atTick 3
-#guard ((Orbit.prepare next 0 2).totals change).firstShortage 4 == .cutoff
-#guard ((Orbit.prepare next 0 2).totals change).firstShortage 3 == .atTick 2
-#guard ((Orbit.prepare next 5 2).totals change).firstShortage 2 == .safe
-#guard ((Orbit.prepare next 5 2).totals change).firstShortage 1 == .atTick 1
+#guard shortRun.firstShortage 4 == .cutoff
+#guard shortRun.firstShortage 3 == .atTick 2
+#guard stopped.firstShortage 2 == .safe
+#guard stopped.firstShortage 1 == .atTick 1
 #guard (cycleTable.totals (fun _ => -1)).firstShortage (10^80) == .atTick (10^80+1)
 -- A zero balance midway through a losing cycle still covers that tick.
 private def dip := cycleTable.totals (fun s => if s == 3 then 3 else -2)
@@ -145,25 +127,42 @@ private def firstByReplay (code start stock steps : Nat) : Option Nat := Id.run 
     current := t
   return none
 
--- A losing cycle in these four-state graphs cannot contain the +7 state.
--- It spends two units every tick after at most one +7 credit.
-private def compareShortages (code start limit : Nat) :=
-  let totals := (Orbit.prepare (graph code) start limit).totals change
-  let bounded := match reference (graph code) start limit with
-    | .cutoff _ => true
-    | _ => false
+
+-- Share one prepared table and one reference scan per graph, start and horizon.
+-- Each state has four successors and one stop option.
+private def compareOrbit (code start limit : Nat) : Except String Unit := do
+  let step := graph code
+  let expected := reference step start limit
+  unless Orbit.scan step start limit == expected do throw "scan"
+  let bounded := expected matches .cutoff _
+  let table := Orbit.prepare step start limit
+  for n in [:9] do
+    let value := if bounded && n > limit then none else some (Orbit.after step start n).toOption
+    unless read table n == value do throw s!"state at tick {n}"
+  let totals := table.totals change
+  if limit == 4 then
+    for n in [:13] do
+      unless totals.get? n == some (directTotal code start n) do throw s!"total at tick {n}"
   let reserve := totals.reserve
-  [0,1,2,7,12].all fun stock =>
-    let expected := match firstByReplay code start stock (if bounded then limit else 24) with
+  unless reserve == referenceReserve code start limit expected do throw "reserve"
+  -- A losing cycle cannot contain the +7 state. After at most one credit,
+  -- each tick costs two units, so 24 ticks cover every listed opening balance.
+  for stock in [0,1,2,7,12] do
+    let shortage := match firstByReplay code start stock (if bounded then limit else 24) with
       | some n => Orbit.Shortage.atTick n
       | none => if bounded then .cutoff else .safe
-    let funded := match expected with
+    let funded := match shortage with
       | .atTick _ => some false
       | .safe => some true
       | .cutoff => none
-    totals.firstShortage stock == expected && reserve.canFund? stock == funded
+    unless totals.firstShortage stock == shortage do throw s!"shortage with stock {stock}"
+    unless reserve.canFund? stock == funded do throw s!"funding with stock {stock}"
 
-#guard (List.range 625).all fun code => (List.range 4).all fun start =>
-  (List.range 6).all fun limit => compareShortages code start limit
+run_cmd do
+  for code in [:625] do
+    for start in [:4] do
+      for limit in [:6] do
+        if let .error reason := compareOrbit code start limit then
+          throwError "Graph {code}, start {start}, limit {limit} failed {reason}"
 
 end GamelibTest.Orbit

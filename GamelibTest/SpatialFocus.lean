@@ -14,6 +14,16 @@ private def tile (i x y : Nat) : Widget Nat Bool Unit Nat where
 private def menu : Panel Nat Bool Unit Nat :=
   ⟨⟨0,0,40,40⟩,[tile 0 0 8,tile 1 4 8,tile 2 8 8,tile 3 12 8,tile 4 16 8]⟩
 
+-- No selector can move focus from a widget outside the current scope.
+example (choose : Panel.DirectionalTarget Nat) (bindings : List (String × Heading))
+    (i : Nat) (key : String) :
+    (menu.directionalMoves (fun _ _ => false) true choose bindings).step i key = none := by
+  cases hit : (menu.directionalMoves (fun _ _ => false) true choose bindings).step i key with
+  | none => rfl
+  | some j =>
+    obtain ⟨_,_,_,_,mem,_⟩ := menu.directionalMoves_step _ _ choose bindings hit
+    simp [Panel.focusFrames] at mem
+
 private def plan := menu.spatialPlan (fun _ i => i != 3)
   [("next",.east),("back",.west)] fun _ i key => if key == "pick" then some i else none
 

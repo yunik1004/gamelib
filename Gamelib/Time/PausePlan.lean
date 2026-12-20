@@ -235,7 +235,7 @@ private def prior (key : Entry → Nat) (n : Nat) (prev : Entry) : List Entry �
   | x :: xs => if n ≤ key x then prev else prior key n x xs
 
 private def lookup (key : Entry → Nat) (n : Nat) (xs : Array Entry) : Entry :=
-  let i := Threshold.least (fun j => xs[j]?.all (n ≤ key ·)) xs.size
+  let i := Threshold.firstIndex (n ≤ key ·) xs
   if i = 0 then origin else xs[i-1]?.getD origin
 
 private theorem prior_at (key : Entry → Nat) (n : Nat) (prev : Entry)
@@ -263,21 +263,9 @@ private theorem prior_at (key : Entry → Nat) (n : Nat) (prev : Entry)
 private theorem lookup_spec (key : Entry → Nat) (n : Nat) (xs : List Entry)
     (ord : xs.Pairwise (fun a b => key a ≤ key b)) :
     lookup key n xs.toArray = prior key n origin xs := by
-  let test := fun (j : Nat) => xs[j]?.all (n ≤ key ·)
-  have mono : ∀ {i j}, test i → i ≤ j → test j := by
-    intro i j yes le
-    by_cases inside : j < xs.length
-    · by_cases eq : i = j
-      · exact eq ▸ yes
-      have earlier := List.pairwise_iff_getElem.mp ord i j (by omega) inside (by omega)
-      simp [test,List.getElem?_eq_getElem inside,
-        List.getElem?_eq_getElem (show i < xs.length by omega)] at yes ⊢
-      exact Nat.le_trans yes earlier
-    · simp [test,List.getElem?_eq_none (Nat.le_of_not_lt inside)]
-  obtain ⟨hit,least⟩ := Threshold.least_spec test (fun j => test j) (fun _ => Iff.rfl)
-    mono xs.length (by simp [test])
-  simp only [lookup,List.getElem?_toArray,List.size_toArray]
-  exact prior_at key n origin xs _ hit least
+  obtain ⟨hit,least⟩ := Threshold.firstIndex_spec (n ≤ key ·) xs
+    (ord.imp fun le h => by simpa using Nat.le_trans (of_decide_eq_true h) le)
+  simpa only [lookup,List.getElem?_toArray] using prior_at key n origin xs _ hit least
 
 private theorem prior_elapsed (e : Entry) (ws : List Window) (t : Nat) :
     let x := prior Entry.trigger t e (rows e ws)

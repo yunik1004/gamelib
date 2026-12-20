@@ -29,11 +29,6 @@ private def sample (o : Option Observation) : Json :=
   Json.mkObj [("status", (o.map fun v => toJson v.status).getD "absent"),
               ("value", toJson (choice o))]
 
-private def disagree (values : List String) : Bool :=
-  match values with
-  | [] => false
-  | first :: rest => rest.any (· != first)
-
 private def agreementSummary (index : Nat) (report : Report) : Json :=
   let distribution := report.agreementDistribution
   let choices := distribution.filterMap fun (rating, n) => match rating with
@@ -52,8 +47,7 @@ def compareRounds (replay : FilePath → IO (Request × Report)) (folders : List
     (expected : Option FilePath) : IO (Bool × Json) := do
   ensure (folders.length ≥ 2 || (!folders.isEmpty && expected.isSome))
     "Supply two rounds or use --expected with at least one round"
-  let paths ← folders.mapM IO.FS.realPath
-  ensure (paths.eraseDups == paths) "Supply distinct round directories"
+  checkDistinctRounds folders
   let rounds ← folders.mapM replay
   let some (req, _) := rounds.head? | throw (IO.userError "No saved rounds")
   ensure (rounds.all fun (r, report) => r == req && report.revision == req.revision)
@@ -70,13 +64,13 @@ def compareRounds (replay : FilePath → IO (Request × Report)) (folders : List
   for c in req.criteria do
     let votes := indexed.map (·.getD c.key ∅)
     for group in votes, i in [:votes.length] do
-      if disagree (group.toList.filterMap fun (_,o) => choice (some o)) then
+      if votesDisagree group.toList then
         conflicts := conflicts.push (Json.mkObj [("key", c.key), ("roundIndex", toJson i)])
     for name in req.policy.evaluators do
       let samples := votes.map (·.get? name)
       let values := samples.filterMap choice
       let missing := votes.length - values.length
-      let changed := disagree values
+      let changed := choicesDisagree values
       observed := observed + values.length
       gaps := gaps + missing
       if changed then unstable := unstable + 1

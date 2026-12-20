@@ -45,6 +45,14 @@ set_option verso.code.warnLineLength 110
 tag := "verification"
 %%%
 
+Choose the scope of your check.
+
+* For one recording, {ref "verification-2-find-the-first-violation-in-a-trace"}[find the first violation].
+* For a sample, {ref "verification-distinguish-sampled-histories-from-exhaustive-checks"}[check which histories it covers].
+* For a finite model, {ref "verification-3-prove-that-a-goal-remains-reachable"}[check reachability from every reachable state].
+* For a written design, {ref "verification-brief"}[link requirements to checks] and {ref "verification-evaluation"}[review observations].
+* After a change, {ref "verification-trace-design"}[find the rules to check again].
+
 # Find overlapping rules
 %%%
 tag := "verification-1-find-overlapping-rules"
@@ -1980,7 +1988,10 @@ example : ¬(Rulebook.ofChecks allowed checks).Valid 1 := by
 end VerificationExamples.DistinguishSampledHistoriesFromExhaustiveChecks
 ```
 
-The first sample omits the only failing history. Spending two units is impossible, so it contributes neither a violation nor a witness. An audit passes only if at least one sampled history is possible and every possible sampled history satisfies every check. To conclude `Rulebook.Valid`, supply evidence that the sample includes every possible history for this design.
+The first sample omits the only failure, spending one unit.
+Spending two units is impossible. It contributes neither a violation nor a witness.
+An audit needs at least one possible history. Each possible history in the sample must pass every check.
+To prove {name Gamelib.Rulebook.Valid}`Rulebook.Valid`, show that the sample covers every possible history for this design.
 
 # Check several systems with one rule suite
 %%%
@@ -2302,11 +2313,9 @@ To compare builds, save the source list from a successful check with {name Lean.
 Read the list with {name Lean.fromJson?}`Lean.fromJson?`.
 A change to the sample list selects all rules.
 {name Gamelib.DesignDoc.capture}`DesignDoc.capture` follows references in types and available bodies within the specified namespaces.
-Fingerprints now include constructor order. A fingerprint can collide.
-If you have a snapshot from an earlier format, run all checks without it.
-Do the same after a change to namespaces, external inputs or the toolchain.
-Save the new snapshot only after all checks pass.
-Run all checks before you rely on the result.
+Fingerprints include constructor order. Different declarations can have the same fingerprint.
+If the snapshot format, namespaces, external inputs or toolchain change, run all checks without the saved snapshot.
+Save a new snapshot only after all checks pass.
 
 For runtime inputs, use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checkedRow` to record the case data.
 Use {name Gamelib.DesignDoc.attach}`DesignDoc.attach` to add the dependencies.

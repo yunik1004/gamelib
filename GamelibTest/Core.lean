@@ -153,6 +153,21 @@ private def rewardsByRound : Gamelib.Growth Nat := ⟨[1,4],10,3⟩
 
 #guard Threshold.leastFrom (fun n => 12 ≤ n) 7 15 == 12
 #guard Threshold.leastFrom (fun n => 7 ≤ n) 7 7 == 7
+#guard Threshold.firstIndex (fun _ : Nat => true) #[] == 0
+#guard Threshold.firstIndex (· ≥ 0) #[0,0,2] == 0
+#guard Threshold.firstIndex (· ≥ 2) #[0,0,2,2,2,3] == 2
+#guard Threshold.firstIndex (· > 2) #[0,0,2,2,2,3] == 5
+#guard Threshold.firstIndex (· > 3) #[0,0,2,2,2,3] == 6
+
+-- Compare every position at which the predicate can change, including the end.
+#guard (List.range 129).all fun n =>
+  (List.range (n+1)).all fun pos =>
+    let flags := List.replicate pos false ++ List.replicate (n-pos) true
+    Threshold.firstIndex id flags.toArray == pos
+
+example (xs : List Nat) (sorted : xs.Pairwise (· ≤ ·)) (cut : Nat) :
+    Threshold.firstIndex (· ≥ cut) xs.toArray = xs.findIdx (· ≥ cut) :=
+  Threshold.firstIndex_eq_findIdx _ _ (sorted.imp (by simp; intros; omega))
 #guard Threshold.probeUpper (fun n => 5 ≤ n) 12 == 8
 #guard Threshold.probeUpper (fun _ => false) 7 == 7
 #guard Threshold.probeUpper (fun _ => false) 0 == 0
