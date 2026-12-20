@@ -34,6 +34,16 @@ private def disagree (values : List String) : Bool :=
   | [] => false
   | first :: rest => rest.any (· != first)
 
+private def agreementSummary (index : Nat) (report : Report) : Json :=
+  let distribution := report.agreementDistribution
+  let choices := distribution.filterMap fun (rating, n) => match rating with
+    | .unanimous value => some (value, n)
+    | _ => none
+  Json.mkObj [("roundIndex", toJson index), ("unanimous", toJson (choices.map Prod.snd).sum),
+    ("byChoice", Json.mkObj (choices.map fun (value,n) => (value, toJson n))),
+    ("split", toJson ((distribution.lookup .split).getD 0)),
+    ("incomplete", toJson ((distribution.lookup .incomplete).getD 0))]
+
 /-- Replay distinct directories from the same request and bound revision.
 Return a JSON summary and a flag for complete, consistent observations.
 With a supplied answer file, also require every observed choice to match.
@@ -47,8 +57,9 @@ def compareRounds (replay : FilePath → IO (Request × Report)) (folders : List
   let rounds ← folders.mapM replay
   let some (req, _) := rounds.head? | throw (IO.userError "No saved rounds")
   ensure (rounds.all fun (r, report) => r == req && report.revision == req.revision)
-    "Use the same request, artifact and evaluator configuration for all rounds"
+    "Use the same request, artifact and evaluator configuration (including CLI versions) for all rounds"
   let truth ← expected.mapM (expectedChoices req)
+  let agreement := rounds.mapIdx fun i (_, report) => agreementSummary i report
   let indexed := rounds.map fun (_,report) => indexVotes report
   let mut rows := #[]
   let mut conflicts := #[]
@@ -84,6 +95,6 @@ def compareRounds (replay : FilePath → IO (Request × Report)) (folders : List
   return (ok, Json.mkObj (accuracy ++ [("ok", toJson ok), ("requestId", req.requestId),
     ("artifact", req.artifact), ("revision", req.revision), ("rounds", toJson folders),
     ("rows", toJson rows), ("disagreements", toJson conflicts), ("observed", toJson observed),
-    ("gaps", toJson gaps), ("unstable", toJson unstable)]))
+    ("gaps", toJson gaps), ("unstable", toJson unstable), ("agreement", toJson agreement)]))
 
 end EvaluationTool

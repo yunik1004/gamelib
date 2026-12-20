@@ -87,4 +87,45 @@ private def checkPanel (a b c : Option Observation) (n : Nat) : Bool :=
 #guard options.all fun a => options.all fun b => options.all fun c =>
   [1,2,3].all (checkPanel a b c)
 
+-- Distinct accepted choices pass the policy but split the panel.
+private def distribution (batch : List Evidence) :=
+  (request.evaluate batch).toOption.map Report.agreementDistribution
+#guard distribution [jo,al,response "Bo" [seen "open"]] == some [(.split,1)]
+#guard distribution [jo,al] == some [(.incomplete,1)]
+#guard distribution [] == some [(.incomplete,1)]
+#guard distribution [jo,al,response "Bo" [unclear]] == some [(.incomplete,1)]
+#guard distribution [jo,al,response "Bo" [missing]] == some [(.incomplete,1)]
+#guard distribution [bo,response "Jo" [seen "closed"],response "Al" [seen "closed"]] ==
+  some [(.unanimous "closed",1)]
+#guard (pair.evaluate [first,second,response "Al" [left,seen "open"]]).toOption.any
+  fun r => r.verdict == .passed &&
+    r.agreementDistribution == [(.split,1),(.unanimous "left",1)]
+#guard expected.agreementDistribution == [(.incomplete,2)]
+
+private def errorFor (r : Request) (batch : List Evidence) : String :=
+  match r.evaluate batch with
+  | .error e => e
+  | .ok _ => ""
+
+-- Reject invalid content before reporting repeated voters. Check all keys
+-- before any choice, then report the first absent key in request order.
+#guard errorFor request [jo,jo] == "duplicate evaluator"
+#guard errorFor request [jo,jo,{bo with revision := "old"}] == "revision mismatch"
+#guard errorFor request [jo,jo,response "Bo" [seen "wrong",seen "open"]] ==
+  "duplicate observation 'gate'"
+#guard errorFor request [jo,jo,response "Bo" [seen "wrong"]] == "invalid choice for 'gate'"
+#guard errorFor {pair with criteria := [sign,gate,{gate with key := "exit"}]}
+    [response "Jo" [left]] == "missing observation for 'gate'"
+
+private def many (n : Nat) : Bool :=
+  let keys := (List.range n).map toString
+  let r := {request with criteria := keys.map fun key => {gate with key}}
+  let votes := keys.map fun key => {seen "open" with key}
+  (r.evaluate [response "Bo" votes.reverse,response "Jo" votes]).toOption.any fun result =>
+    result.verdict == .passed && result.results.map Result.key == keys &&
+    result.results.all (fun item => item.votes.map Prod.fst == ["Jo","Bo"]) &&
+    result.absent == ["Al"]
+
+#guard many 2000
+
 end GamelibTest.EvaluationPolicy

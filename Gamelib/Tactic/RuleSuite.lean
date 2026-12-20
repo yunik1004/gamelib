@@ -58,8 +58,10 @@ Supply `render` to show the input. Run all checks after a change to the
 namespaces, external inputs or toolchain. Fingerprints can collide. -/
 def guardChanges {D : Type} (review : Review D) (scopes : List Name)
     (previous : List Source := []) (render : D → String := fun _ => "")
-    (budget : Nat := 10000) : Elab.Command.CommandElabM (List Source) := do
-  let current ← match review.snapshot (← getEnv) scopes budget with
+    (budget : Nat := 10000)
+    (witness : Domain D := by run_tac Gamelib.DesignDoc.Review.Domain.resolve) :
+    Elab.Command.CommandElabM (List Source) := do
+  let current ← match review.snapshot (← getEnv) scopes budget witness with
     | .ok rows => pure rows
     | .error e => throwError "cannot trace game checks: {repr e}"
   let old := attach previous

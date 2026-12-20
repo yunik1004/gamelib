@@ -45,6 +45,16 @@ def sample : Tracked (List (String × Nat)) := .of [("mid",standard),("high",5)]
 def failing : Tracked (List (String × Nat)) := .of [("high",5),("high",6)]
 def review : Review Nat := ⟨[cap,stock],sample⟩
 def bad : Review Nat := ⟨[cap,stock],failing⟩
+def renamedRule : Review Nat := ⟨[.of ⟨"never",fun _ => false⟩ ``cap],sample⟩
+def renamedCases : Review Nat := ⟨[cap],.of [("over",6)] ``sample⟩
+def unrelated : Tracked Bool := .of false
+def otherDomain : Tracked (Check Bool) := .of ⟨"enabled",id⟩
+def otherCases : Tracked (List (String × Bool)) := .of [("on",true)]
+inductive Mode where | openMenu
+def menu : Tracked (Check Mode) := .of ⟨"menu",fun _ => true⟩
+def modes : Tracked (List (String × Mode)) := .of [("start",.openMenu)]
+def pairs : Tracked (Check (Nat × Bool)) := .of ⟨"pair",fun _ => true⟩
+def pairCases : Tracked (List (String × (Nat × Bool))) := .of [("pair",(0,true))]
 
 #guard review.suite.rules.map Prod.fst == ["ReviewShop.cap","ReviewShop.stock"]
 #guard review.suite.audit failing.value == [("high","ReviewShop.cap","above limit")]
@@ -53,6 +63,22 @@ run_cmd do
   let env ← getEnv
   let scopes := [`ReviewShop]
   let baseline ← review.guardChanges scopes
+  for altered in [renamedRule,renamedCases] do
+    if (altered.suite.audit altered.cases.value).isEmpty then throwError "expected a failing sample"
+    let .error (.invalidRoot _) := altered.snapshot env scopes
+      | throwError "accepted another declaration's name on a different value"
+  let disguised : Review Nat :=
+    ⟨[.of cap.value ``otherDomain], .of sample.value ``otherCases⟩
+  let .error (.invalidRoot _) := disguised.snapshot env scopes
+    | throwError "accepted checks and cases from a different review domain"
+  discard <| (Review.mk [menu] modes).guardChanges scopes
+  discard <| (Review.mk [pairs] pairCases).guardChanges scopes
+  for name in [``unrelated, ``otherDomain] do
+    let wrong := {review with rules := [.of cap.value name]}
+    let .error (.invalidRoot _) := wrong.snapshot env scopes
+      | throwError "accepted a declaration with the wrong check type"
+  let .error (.invalidRoot _) := ({review with cases := .of sample.value ``unrelated}).snapshot env scopes
+    | throwError "accepted an unrelated case declaration"
   unless (← review.guardChanges scopes baseline) == baseline do throwError "unstable keys"
   let .error (.invalidRoot _) := ({review with rules := [generic 4]}).snapshot env scopes
     | throwError "parameter changes could bypass the review"

@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Core.Blank
 import Gamelib.Core.Grouping
 import Gamelib.Core.Memo
 import Gamelib.Interaction.Contrast.Shared
@@ -730,7 +731,10 @@ end TextExamples.CheckTranslationsAndDisplayBudgets
 
 `Localization.issues` checks that both declaration lists are nonempty and contain no duplicates. Each declared pair needs one translation, and every translation needs a declared pair. `lookup_iff` requires a permutation of the slot list, so repeating a slot changes the required count. Use separate keys for plural forms or other variants that need different slots.
 
-Keep `scores.prepare` for repeated lookups. `Localizer.render` reports the first unbound slot, rejects strings empty after trimming ASCII whitespace and measures the substituted text. Supply the metric for the target display. `String.length` counts Unicode code points and `String.utf8ByteSize` counts bytes. Neither measures the width of rendered glyphs.
+Keep `scores.prepare` for repeated lookups. `Localizer.render` reports the first unbound slot.
+It rejects a blank result with {name Gamelib.Text.isBlank}`Text.isBlank` before it measures the substituted text.
+Supply the metric for the target display. `String.length` counts Unicode code points and `String.utf8ByteSize` counts bytes.
+Neither measures the width of rendered glyphs.
 
 `Localization.audit` reports table errors first. Once the table passes, it requires at least one set of values for each locale and key. Indices start at zero within each pair. `audit_iff` and `render_iff` describe exactly what the supplied samples establish.
 
@@ -888,7 +892,14 @@ end TextExamples.FindAmbiguousControlsAfterTranslation
 and stops at the first affected locale. It returns the head of the audit without enumerating
 every pair of controls with equal labels.
 
-The default comparison trims ASCII whitespace and preserves case. Supply `normalize` for locale-specific comparisons. A blank normalized name gives `.blank`. A rendering failure gives `.invalid` with the original error. An empty locale list gives `.noLocales`. Repeated IDs count as separate occurrences. `collision_iff` proves that both controls in each reported pair have the same nonblank normalized name.
+The default comparison trims ASCII whitespace and preserves case. Supply `normalize` for locale-specific comparisons.
+The label and translation checks use {name Gamelib.Text.isBlank}`Text.isBlank`.
+They reject empty text and text that contains only spaces, controls, selected invisible marks or Hangul fillers.
+This check preserves marks in nonblank text. It cannot determine which characters a font displays.
+
+A blank normalized name gives `.blank`. A rendering failure gives `.invalid` with the original error.
+An empty locale list gives `.noLocales`. Repeated IDs count as separate occurrences.
+`collision_iff` proves that both controls in each reported pair have the same nonblank normalized name.
 
 `passes` stops at the first error. `audit_iff` and `passes_iff` prove that both checks accept the same screens. `findFailure_sound` gives a shortest failing path over the supplied actions. A cutoff excludes failures only through the input limit. With complete action coverage, `valid_reachable` extends an unreachable result to every reachable screen.
 

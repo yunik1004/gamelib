@@ -71,8 +71,12 @@ def run : IO Unit := IO.FS.withTempDir fun dir => do
 
   let split ← saveRound dir "split" ["blue","red"]
   let conflict := Json.mkObj [("key","color"), ("roundIndex",toJson 1)]
+  let agreement ← parseJson r#"[
+    {"roundIndex":0,"unanimous":2,"byChoice":{"right":1,"red":1},"split":0,"incomplete":0},
+    {"roundIndex":1,"unanimous":1,"byChoice":{"right":1},"split":1,"incomplete":0}
+  ]"#
   let result ← check [a,split] false [("unstable", toJson 1), ("wrong", toJson 1),
-      ("disagreements", toJson [conflict])] (some file)
+      ("disagreements", toJson [conflict]), ("agreement", agreement)] (some file)
   let rows ← IO.ofExcept (result.getObjValD "rows").getArr?
   let [row] := rows.toList.filter (·.getObjValD "unstable" == toJson true) |
     throw <| IO.userError "Expected one changed observation"
@@ -88,8 +92,12 @@ def run : IO Unit := IO.FS.withTempDir fun dir => do
 
   let uncertain ← saveRound dir "uncertain" ["missing","uncertain"]
   let absent ← saveRound dir "absent" ["red"]
+  let incomplete ← parseJson r#"[
+    {"roundIndex":0,"unanimous":1,"byChoice":{"right":1},"split":0,"incomplete":1},
+    {"roundIndex":1,"unanimous":0,"byChoice":{},"split":0,"incomplete":2}
+  ]"#
   let gaps ← check [uncertain,absent] false [("observed",toJson 4), ("gaps",toJson 4),
-    ("wrong",toJson 0)] (some file)
+    ("wrong",toJson 0), ("agreement", incomplete)] (some file)
   let cells ← IO.ofExcept (gaps.getObjValD "rows").getArr?
   let mut statuses := []
   for cell in cells do

@@ -18,6 +18,23 @@ private def best (ticks : Nat) (discount : Rat := 1) :=
 #guard best 2 == some ⟨some true,5/2⟩
 #guard best 2 (1/2) == some ⟨some false,3/2⟩
 #guard (investment.optimize [false] 1).toOption.isNone
+
+-- A target outside the state list matters only if the transition can reach it.
+private def loopWithExit (weight : Nat) : Gamelib.Process Nat Bool where
+  actions := [true,false]
+  step _ action := some ⟨[((1,99),weight),((0,if action then 2 else -1),1)],by simp⟩
+  terminal _ := 7
+
+#guard (List.range 50).all fun ticks =>
+  [false,true].all fun maximize =>
+    ((loopWithExit 0).minimax (fun _ => maximize) [0] ticks).toOption.any fun table =>
+      table[0]?.any fun result =>
+        result.value == 7 + (ticks : Rat) * (if maximize then 2 else -1) &&
+        result.choice == (if ticks == 0 then none else some maximize)
+#guard ((loopWithExit 1).optimize [0] 0).isOk
+#guard match (loopWithExit 1).optimize [0] 1 with
+  | .error 1 => true
+  | _ => false
 #guard difficultyViolations [(1,.certain true),(2,.percent [(true,30),(false,70)])]
   (fun _ => (1/2,1)) == [(2,3/10)]
 

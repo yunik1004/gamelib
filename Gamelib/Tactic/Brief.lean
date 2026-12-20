@@ -1,3 +1,4 @@
+import Gamelib.Core.Blank
 import Lean.Elab.Command
 import Lean.Data.Json
 
@@ -36,7 +37,8 @@ def Brief.outstanding (rows : List (Brief K)) : List (K × Finding) :=
     | _ => some (row.key,f)
 
 /-- Check a nonempty source list and its rows in the same order. Reject
-duplicate keys, blank text, missing declarations and failed samples.
+duplicate keys, blank key text, blank findings or titles, missing declarations
+and failed samples. Require distinct sample labels within each row.
 By default, allow manual checks, options and conflicts. Set `requireSamplesOnly`
 to reject those entries. Neither mode checks the meaning of a link. -/
 def guardBrief [DecidableEq K] [ToString K] (keys : List K) (rows : List (Brief K))
@@ -47,22 +49,26 @@ def guardBrief [DecidableEq K] [ToString K] (keys : List K) (rows : List (Brief 
   let mut rest := rows
   for k in keys do
     let id := toString k
+    if Text.isBlank id then throwError "blank source key"
     if seen.contains k then throwError "duplicate source key '{id}'"
     seen := k :: seen
     let row :: tail := rest | throwError "missing brief row '{id}'"
     rest := tail
     if row.key != k then throwError "expected brief row '{id}', got '{toString row.key}'"
-    if row.title.trimAscii.isEmpty then throwError "brief row '{id}' has no title"
+    if Text.isBlank row.title then throwError "brief row '{id}' has no title"
     if row.links.isEmpty then throwError "brief row '{id}' has no links"
     for n in row.links do
       unless env.contains n do throwError "brief row '{id}' refers to unknown declaration '{n}'"
     if row.findings.isEmpty then throwError "brief row '{id}' has no findings"
+    let mut samples : Std.HashSet String := ∅
     for f in row.findings do
       let label := match f with
         | .sample s _ | .review s | .option s | .conflict s => s
-      if label.trimAscii.isEmpty then throwError "brief row '{id}' has a blank finding"
+      if Text.isBlank label then throwError "brief row '{id}' has a blank finding"
       match f with
-      | .sample _ true => pure ()
+      | .sample _ true =>
+        if samples.contains label then throwError "brief row '{id}' has duplicate sample labels"
+        samples := samples.insert label
       | .sample _ false => throwError "brief row '{id}' failed sample '{label}'"
       | _ => if requireSamplesOnly then throwError "brief row '{id}' needs review: {label}"
   if let row :: _ := rest then throwError "unexpected brief row '{toString row.key}'"
@@ -100,8 +106,6 @@ def guardBriefRevision [DecidableEq K] [ToString K] (saved : List (Brief.Baselin
     if old.title != row.title then
       throwError "brief row '{id}' expected title '{old.title}', got '{row.title}'"
     let labels := row.sampleLabels
-    if labels.eraseDups != labels then
-      throwError "brief row '{id}' has duplicate sample labels"
     if old.samples.eraseDups != old.samples then
       throwError "baseline row '{id}' has duplicate sample labels"
     for label in old.samples do

@@ -1,3 +1,4 @@
+import Gamelib.Core.Blank
 import Gamelib.Presentation.Text
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -68,7 +69,7 @@ def prepare : Localizer L K V :=
       | [parts] =>
         let names := TextPart.slots parts
         if !names.isPerm (t.parameters k) then .error (.parameters (t.parameters k) names)
-        else if names.isEmpty && (TextPart.format parts (fun _ => "")).trimAscii.isEmpty then
+        else if names.isEmpty && Text.isBlank (TextPart.format parts (fun _ => "")) then
           .error .blank
         else .ok parts
       | _ => .error .duplicate⟩
@@ -80,7 +81,7 @@ theorem lookup_iff (l : L) (k : K) (parts : List (TextPart V)) :
     t.prepare.lookup l k = .ok parts ↔
       l ∈ t.locales ∧ k ∈ t.keys ∧ t.translations l k = [parts] ∧
       (TextPart.slots parts).Perm (t.parameters k) ∧
-      (TextPart.slots parts = [] → (TextPart.format parts (fun _ => "")).trimAscii.isEmpty = false) := by
+      (TextPart.slots parts = [] → Text.isBlank (TextPart.format parts (fun _ => "")) = false) := by
   have index : (group t.entries).getD (l,k) [] = t.translations l k := group_eq _ _
   simp only [prepare,Std.HashSet.contains_ofList,index,← List.isPerm_iff]
   split
@@ -182,7 +183,7 @@ def substitute (l : L) (k : K) (value : V → Option String)
     | some v => .error (.unbound v)
     | none =>
       let text := TextPart.format parts fun v => (value v).getD ""
-      if text.trimAscii.isEmpty then .error .blank
+      if Text.isBlank text then .error .blank
       else .ok text
 
 theorem substitute_iff (l : L) (k : K) (value : V → Option String)
@@ -191,7 +192,7 @@ theorem substitute_iff (l : L) (k : K) (value : V → Option String)
       ∃ parts, t.lookup l k = .ok parts ∧
         (∀ v ∈ TextPart.slots parts, (value v).isSome) ∧
         TextPart.format parts (fun v => (value v).getD "") = text ∧
-        text.trimAscii.isEmpty = false := by
+        Text.isBlank text = false := by
   unfold substitute
   cases t.lookup l k with
   | error => simp
@@ -224,7 +225,7 @@ theorem render_iff (l : L) (k : K) (value : V → Option String)
       ∃ parts, t.lookup l k = .ok parts ∧
         (∀ v ∈ TextPart.slots parts, (value v).isSome) ∧
         TextPart.format parts (fun v => (value v).getD "") = text ∧
-        text.trimAscii.isEmpty = false ∧ measure text ≤ limit := by
+        Text.isBlank text = false ∧ measure text ≤ limit := by
   have eq : t.render l k value measure limit = .ok text ↔
       t.substitute l k value = .ok text ∧ measure text ≤ limit := by
     unfold render

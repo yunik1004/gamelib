@@ -1,3 +1,4 @@
+import Gamelib.Core.Blank
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Simulation.Dynamics.Reachability
 import Gamelib.Verification.Reachability.Search
@@ -35,7 +36,7 @@ private def scan (locale : L) : List (I × Except E String) → List (LabelIssue
     match result with
     | .error e => .invalid locale i e :: issues
     | .ok name =>
-      if name.trimAscii.isEmpty then .blank locale i :: issues
+      if Text.isBlank name then .blank locale i :: issues
       else
         let same := rest.filter fun x => x.2.toOption == some name
         same.map (fun x => .collision locale i x.1 name) ++ issues
@@ -69,7 +70,7 @@ private def collect {X : Type} (locale : L) (empty : X)
     (indexed (fun i result same tail =>
       match result with
       | .error e => emit (.invalid locale i e) tail
-      | .ok name => if name.trimAscii.isEmpty then emit (.blank locale i) tail
+      | .ok name => if Text.isBlank name then emit (.blank locale i) tail
         else pairs i name same tail) empty xs).2
 
 private theorem indexed_spec {X : Type} (locale : L)
@@ -93,7 +94,7 @@ private theorem indexed_spec {X : Type} (locale : L)
     cases result with
     | error e => simp [one,scan]
     | ok name =>
-      cases h : name.trimAscii.isEmpty <;> simp [h,one,many,scan,Function.comp_def,Except.toOption]
+      cases h : Text.isBlank name <;> simp [h,one,many,scan,Function.comp_def,Except.toOption]
 
 private def allIssues (l : L) (xs : List (I × Except E String)) : List (LabelIssue I L E) :=
   collect l [] List.cons (fun i name same tail =>
@@ -138,12 +139,12 @@ theorem firstIssue_eq_head (s : S) (ids : List I) :
 /-- All labels render, remain nonblank after normalization and identify one occurrence each. -/
 def Valid (s : S) (ids : List I) : Prop :=
   plan.locales ≠ [] ∧ ∀ l ∈ plan.locales,
-    (∀ i ∈ ids, ∃ name, plan.label s l i = .ok name ∧ name.trimAscii.isEmpty = false) ∧
+    (∀ i ∈ ids, ∃ name, plan.label s l i = .ok name ∧ Text.isBlank name = false) ∧
     (ids.filterMap fun i => (plan.label s l i).toOption).Nodup
 
 private theorem scan_iff (locale : L) (xs : List (I × Except E String)) :
     scan locale xs = [] ↔
-      (∀ x ∈ xs, ∃ name, x.2 = .ok name ∧ name.trimAscii.isEmpty = false) ∧
+      (∀ x ∈ xs, ∃ name, x.2 = .ok name ∧ Text.isBlank name = false) ∧
       (xs.filterMap fun x => x.2.toOption).Nodup := by
   induction xs with
   | nil => simp [scan]
@@ -152,7 +153,7 @@ private theorem scan_iff (locale : L) (xs : List (I × Except E String)) :
     cases result with
     | error e => simp [scan]
     | ok name =>
-      cases blank : name.trimAscii.isEmpty with
+      cases blank : Text.isBlank name with
       | true => simp [scan,blank]
       | false =>
         simp [scan,blank,ih,List.filter_eq_nil_iff,List.mem_filterMap,Except.toOption]
@@ -169,7 +170,7 @@ theorem audit_iff (s : S) (ids : List I) :
 private theorem scan_collision (s : S) (ids : List I) (l locale : L) (i j : I) (name : String) :
     .collision l i j name ∈ scan locale (ids.map fun x => (x,plan.label s locale x)) ↔
       l = locale ∧ [i,j].Sublist ids ∧ plan.label s locale i = .ok name ∧
-      plan.label s locale j = .ok name ∧ name.trimAscii.isEmpty = false := by
+      plan.label s locale j = .ok name ∧ Text.isBlank name = false := by
   induction ids with
   | nil => simp [scan]
   | cons x xs ih =>
@@ -178,7 +179,7 @@ private theorem scan_collision (s : S) (ids : List I) (l locale : L) (i j : I) (
     cases h : plan.label s locale x with
     | error e => simp [ih,List.singleton_sublist]; grind
     | ok value =>
-      cases blank : value.trimAscii.isEmpty with
+      cases blank : Text.isBlank value with
       | true => simp [blank,ih,List.singleton_sublist]; grind
       | false =>
         simp [blank,ih,List.mem_map,Except.toOption]
@@ -188,7 +189,7 @@ private theorem scan_collision (s : S) (ids : List I) (l locale : L) (i j : I) (
 theorem collision_iff (s : S) (ids : List I) (l : L) (i j : I) (name : String) :
     .collision l i j name ∈ plan.audit s ids ↔
       l ∈ plan.locales ∧ [i,j].Sublist ids ∧ plan.label s l i = .ok name ∧
-      plan.label s l j = .ok name ∧ name.trimAscii.isEmpty = false := by
+      plan.label s l j = .ok name ∧ Text.isBlank name = false := by
   unfold audit
   split
   · rename_i empty
@@ -202,12 +203,12 @@ private def distinct (s : S) (l : L) (seen : Std.HashSet String) : List I → Bo
     match plan.label s l i with
     | .error _ => false
     | .ok name =>
-      if name.trimAscii.isEmpty || seen.contains name then false
+      if Text.isBlank name || seen.contains name then false
       else distinct s l (seen.insert name) ids
 
 private theorem distinct_iff (s : S) (l : L) (seen : Std.HashSet String) (ids : List I) :
     plan.distinct s l seen ids ↔
-      (∀ i ∈ ids, ∃ name, plan.label s l i = .ok name ∧ name.trimAscii.isEmpty = false) ∧
+      (∀ i ∈ ids, ∃ name, plan.label s l i = .ok name ∧ Text.isBlank name = false) ∧
       (ids.filterMap fun i => (plan.label s l i).toOption).Nodup ∧
       ∀ name ∈ ids.filterMap (fun i => (plan.label s l i).toOption), name ∉ seen := by
   induction ids generalizing seen with

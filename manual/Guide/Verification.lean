@@ -2050,6 +2050,10 @@ def verdict (a b : String) : Option Verdict :=
 #guard verdict "blue" "red" == some .inconclusive
 #guard verdict "green" "red" == none
 #guard (request.evaluate []).toOption.map (·.verdict) == some .missingEvidence
+#guard (request.evaluate [response "observer" "blue",response "reader" "red"]).toOption.any
+  fun report => report.agreementDistribution == [(.split,1)]
+#guard (request.evaluate [response "observer" "red"]).toOption.any
+  fun report => report.agreementDistribution == [(.incomplete,1)]
 end VerificationExamples.Beacon
 ```
 
@@ -2057,6 +2061,14 @@ These responses are test data. {name Gamelib.Evaluation.Request.evaluateJson}`Re
 A vote for red and a vote for blue give an inconclusive result, even if you lower the quorum to one.
 A pass establishes that the submitted observations meet the policy.
 Lean does not inspect the pixels or confirm the cited location.
+
+Use {name Gamelib.Evaluation.Report.agreementDistribution}`Report.agreementDistribution` to count exact matches.
+Each result contributes one count. Read the categories in order of first appearance.
+An absent evaluator or a missing or uncertain vote gives `incomplete`.
+For a complete panel, different choices give `split`, even when both choices pass.
+Matching choices give `unanimous` with the common value.
+Use {name Gamelib.Evaluation.Request.indexResponses}`Request.indexResponses` to look up a vote by evaluator and criterion.
+The index rejects invalid batches before you can use it.
 
 To review a written design, ask each evaluator to predict the effect of a rule or cue.
 Use {name Gamelib.Evaluation.Criterion.designReview}`Criterion.designReview` for each question.
@@ -2083,6 +2095,40 @@ Both evaluators must rate each choice `favorable` for this review to pass.
 One `mixed` rating and one `favorable` rating give an inconclusive result.
 If the text gives no basis for a prediction, use `missing`.
 The ratings describe expected effects. They do not measure player behavior or audio quality.
+
+Give each check a key that you can keep when you reorder the plan.
+Use {name Gamelib.Evaluation.Review.route}`Review.route` to separate predictions and factual questions from local checks.
+In this chase, the guard starts a drum loop when the runner comes into view.
+
+Import `Gamelib.Verification.Evaluation.Brief`.
+
+```lean
+open Gamelib.Evaluation
+namespace VerificationExamples.Chase
+
+def music : MusicDirection :=
+  ⟨"Chase", "Tension", "When the guard sees the runner", .score "Drum loop"⟩
+
+def checks : List Review :=
+  [⟨"tension", "Will the loop sustain tension?", .prediction⟩,
+   ⟨"cue", "Which instrument starts the chase?", .fact ["drums","flute"] ["drums"]⟩,
+   ⟨"delay", "Check the 100 ms limit.", .executable (80 ≤ 100)⟩,
+   ⟨"music", "Check the music direction.", .structural music.missingFields⟩]
+
+def saved := ["delay","music","cue","tension"]
+#guard (Review.route checks saved).toOption.any fun plan =>
+  plan.localPassed && plan.criteria.map Criterion.key == ["tension","cue"]
+#guard (Review.route checks.tail saved).toOption.isNone
+#guard {music with choice := .silence "Listen for footsteps"}.missingFields == []
+#guard {music with transition := ""}.missingFields == ["transition"]
+end VerificationExamples.Chase
+```
+
+Save the keys separately. The check rejects a missing key or a duplicate across any two checks.
+It does not compare the meaning of two instructions with the same key.
+Use only `plan.criteria` in the external request. Check `plan.localPassed` separately.
+{name Gamelib.Evaluation.MusicDirection.missingFields}`MusicDirection.missingFields` checks the scene, mood and transition condition.
+Supply a cue or a reason for silence. A complete description gives no evidence of the sound in a build.
 
 # Check a source brief
 %%%
@@ -2120,6 +2166,8 @@ Use the row key and the review index to make a unique key. Each row starts at in
 A prediction leaves the original review open.
 
 Give {name Gamelib.DesignDoc.guardBrief}`guardBrief` the keys from the source in order.
+Use each key once. Its printed form must not be blank.
+Give each sample a distinct label within its row.
 Use double backticks to link a declaration. A link checks the name only.
 Use {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding` to list failed samples and other findings.
 Use {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled` to find keys without a sample.
@@ -2176,7 +2224,7 @@ def rows : List (Brief Nat) :=
 #guard (Brief.auditCitations rows [20,35,42] [(1,[20,42])]).toOption == some [35]
 run_cmd do
   let scopes := [`VerificationExamples.CueTrace]
-  let .ok saved := Brief.snapshot rows (← Lean.getEnv) scopes ``rows |
+  let .ok saved := Brief.snapshotOf (← Lean.getEnv) scopes ``rows |
     throwError "Cannot capture the cue checks"
   unless saved.any (·.key == "VerificationExamples.CueTrace.delay") do
     throwError "Missing delay"
@@ -2187,7 +2235,11 @@ Give {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations` an inde
 The cue cites sections 20 and 42. Section 35 still needs review.
 The check reports an unknown ID or a missing citation list. It cannot verify the meaning of the text.
 
-Pass the name of the row definition to {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`.
+Pass a quoted definition name to {name Gamelib.DesignDoc.Brief.snapshotOf}`Brief.snapshotOf`.
+Give the definition an explicit type of `List (Brief K)` and no parameters.
+Lean reads the links from that definition.
+If you supply the rows separately, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot` compares the key type expression only.
+It does not compare the row values.
 Save the result with {name Lean.toJson}`Lean.toJson`. Compare it after each edit.
 Use the same namespaces and Lean version. A changed hash tells you where to review the code.
 It cannot tell you which inputs changed. The snapshot excludes helpers outside the selected namespaces.
@@ -2201,8 +2253,11 @@ A shop charges twice the base cost. Find the rule that needs a new check after a
 
 Declare each rule and the sample list as separate {name Gamelib.DesignDoc.Tracked}`Tracked` definitions.
 Use {name Gamelib.DesignDoc.Tracked.of}`Tracked.of` in a definition without parameters.
-Keep the name that Lean supplies.
+Keep the name and declaration context that Lean supplies.
+Do not override the context with `with_decl_name%`. This can cause the checker to skip a changed rule or sample.
 Pass the definitions to {name Gamelib.DesignDoc.Review}`Review` without changing their fields.
+Use checks and labeled samples with the same input type. Let Lean infer the domain from a closed type name or a `Lean.ToExpr` instance.
+For a generic helper, supply `[Lean.ToExpr D]`. The check compares types. It cannot compare the stored values.
 
 Import `Gamelib.Tactic.DesignTrace`, `Gamelib.Tactic.RuleSuite`.
 
@@ -2247,11 +2302,16 @@ To compare builds, save the source list from a successful check with {name Lean.
 Read the list with {name Lean.fromJson?}`Lean.fromJson?`.
 A change to the sample list selects all rules.
 {name Gamelib.DesignDoc.capture}`DesignDoc.capture` follows references in types and available bodies within the specified namespaces.
-A fingerprint can collide. Run all checks after a change to namespaces, external inputs or the toolchain.
+Fingerprints now include constructor order. A fingerprint can collide.
+If you have a snapshot from an earlier format, run all checks without it.
+Do the same after a change to namespaces, external inputs or the toolchain.
+Save the new snapshot only after all checks pass.
 Run all checks before you rely on the result.
 
 For runtime inputs, use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checkedRow` to record the case data.
 Use {name Gamelib.DesignDoc.attach}`DesignDoc.attach` to add the dependencies.
+It preserves duplicate source keys even when a row supplies evidence for that key.
+{name Gamelib.DesignDoc.diff}`DesignDoc.diff` rejects these duplicates.
 {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected` returns zero if no rule key matches.
 It rejects an empty suite or sample list.
 

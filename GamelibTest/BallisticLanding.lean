@@ -14,7 +14,7 @@ private def hit := shot.crossing? near
 #guard (shot.crossing? {deck with stop := 399/100}).isNone
 #guard (shot.crossing? {deck with x := 5}).isNone
 #guard (shot.crossing? {deck with y := 4,x := 2}).isNone
-#guard (shot.crossing? {deck with x := 0,vx := 1,vy := 1}) == some ⟨3/2,9/4,by decide +kernel⟩
+#guard (shot.crossing? {deck with x := 0,vx := 1,vy := 1}) == some (LandingTime.mk (3/2) (9/4))
 #guard (shot.crossing? {deck with x := 1,vy := 3}).isNone
 #guard ({shot with gravity := 0}.crossing? deck).isNone
 #guard (shot.first? ([] : List (Nat × MovingTop))).isNone
@@ -25,5 +25,17 @@ private def roots : List LandingTime := [⟨-2,1,by decide⟩,⟨0,0,by decide�
   a.before b == decide (i < j)
 #guard !(LandingTime.mk 1 1 (by decide)).before ⟨0,4,by decide⟩
 #guard !(LandingTime.mk 0 4 (by decide)).before ⟨1,1,by decide⟩
+
+-- Compare the exact order with rational times, including ties across different roots.
+private def exactTimes := (List.range 13).flatMap fun (i : Nat) =>
+  let base := (i : Rat) - 6
+  [(LandingTime.mk base 0,base), (LandingTime.mk base (1/4),base+1/2),
+   (LandingTime.mk base 1,base+1), (LandingTime.mk base (9/4),base+3/2),
+   (LandingTime.mk base 4,base+2), (LandingTime.mk base 16,base+4)]
+
+#guard exactTimes.all fun (t,s) => exactTimes.all fun (u,r) =>
+  t.before u == decide (s < r)
+#guard exactTimes.all fun (t,s) => [-3,0,4].all fun x => [-5,0,1].all fun v =>
+  t.negative x v == decide (x + v*s < 0)
 
 end GamelibTest.BallisticLanding

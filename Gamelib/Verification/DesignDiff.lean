@@ -90,7 +90,7 @@ structure Comparison (K : Type) where
 /-- An unchanged summary cannot establish that the predicate, proof or cases
 are unchanged. Such rows and their dependents need a fresh check. -/
 def Row.needsReview (row : Row K) : Bool :=
-  row.revision.isEmpty && row.content.status?.isSome
+  row.content.status?.isSome && Text.isBlank row.revision
 
 /-- Reject ambiguous IDs and unresolved links. Compare labels, values, evidence
 and ordered dependencies. Follow both old and new edges, including removed links.

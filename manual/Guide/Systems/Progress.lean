@@ -610,10 +610,14 @@ example : ¬ Unlock.Obtainable gates [] "quest" :=
 #guard (Unlock.blocked gates ["badge"]).isEmpty
 #guard (Unlock.plan? gates [] "quest").isNone
 def routes := gates ++ [⟨["ticket"], "badge"⟩, ⟨[], "map"⟩]
+#guard Unlock.blocked routes ["badge"] == [("badge", ["ticket"])]
 #guard (Unlock.plan? routes ["ticket"] "quest").map (·.map Unlock.grants) ==
   some ["badge", "quest"]
 end SystemsExamples.DiagnoseCircularPrerequisites
 ```
+
+{name Gamelib.Unlock.blocked}`Unlock.blocked` lists each producer with missing prerequisites.
+Another producer can grant the same fact.
 
 Use {name Gamelib.Unlock.plan?}`Unlock.plan?` to inspect one route. Each round uses facts from previous rounds.
 The first eligible producer for each fact wins. The plan omits unrelated facts such as the map.

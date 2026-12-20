@@ -1,3 +1,4 @@
+import Gamelib.Core.Blank
 import Gamelib.Core.Grouping.FirstConflict
 import Gamelib.Verification.Dialogue
 import Gamelib.Presentation.Localization
@@ -102,7 +103,7 @@ theorem auditText_spec (limit : Nat) :
 theorem auditText_render {limit : Nat} (clear : d.auditText actions plan limit = .unreachable)
     {path : List (Input A)} {out : Change (N × S) E} (run : d.system.replay path = some out)
     {l : L} (locale : l ∈ plan.locales) {row : TextRow A K} (shown : row ∈ d.visibleText out.state) :
-    ∃ text, plan.render out.state l row = .ok text ∧ text.trimAscii.isEmpty = false ∧
+    ∃ text, plan.render out.state l row = .ok text ∧ Text.isBlank text = false ∧
       plan.measure out.state l row text ≤ plan.limit out.state l row := by
   have spec := d.auditText_spec actions plan limit
   rw [clear] at spec

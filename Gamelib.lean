@@ -4,6 +4,7 @@ import Gamelib.AI.Flock
 import Gamelib.AI.Perception
 import Gamelib.AI.Planning
 import Gamelib.AI.Routine
+import Gamelib.Core.Blank
 import Gamelib.Core.Charge
 import Gamelib.Core.Compensation
 import Gamelib.Core.Checked

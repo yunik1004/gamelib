@@ -112,8 +112,13 @@ A passage can omit relevant context. A result applies only to that passage.
 
 Supply one `--judge ID=provider[:model]` per evaluator. Use distinct provider and model combinations.
 If you omit the model, the CLI chooses its default.
+The runner records each CLI's `--version` output and the requested model in `round-0/versions.json`.
+A null model means the CLI chose the model. The runner does not read private CLI settings.
+It cannot verify which model snapshot served a request. A default or alias can change between runs.
+Specify a fixed snapshot for repeat tests if the provider offers one.
 Use a new output directory for each run. The default `--timeout` is 120 seconds.
 It applies separately to local clip analysis and each provider call.
+Supply each path option and the timeout only once.
 
 If both evaluators report blue, expect `failed` and exit code 1.
 The runner records reasons and references in `$work/check/round-0/report.json`.
@@ -128,6 +133,20 @@ Each observed answer needs a reference.
 The runner checks that each quote occurs in the input text or measurements.
 It cannot verify what appears at a cited location.
 
+For text, use `--strict` to require a meaningful quote from a single line outside review instructions.
+The check excludes a `.review` instruction through the end of its line, including a quoted instruction that spans lines.
+It recognizes ordinary and raw string literals, parentheses and comments before a literal.
+It does not evaluate Lean expressions. Supply each instruction as one literal.
+Choose an excerpt that lies entirely outside these instructions. It can name a single symbol.
+Leave the reference empty for missing or uncertain answers. The check cannot establish relevance.
+
+To limit each observed quote to two through five words, add `--strict --quote-words 2 5`.
+Use positive integers for both limits. The maximum must equal or exceed the minimum.
+The runner counts words separated by whitespace. Attached punctuation stays with the word.
+Both limits are inclusive. The runner saves them in `round-0/quote-words.json` for replay.
+Use the same limits when you resume a run or compare rounds.
+Without `--quote-words`, strict mode sets no word count limit.
+
 | Criterion verdict | Condition |
 |---|---|
 | `passed` | Accepted observations reach quorum. No observation rejects the criterion. |
@@ -139,6 +158,28 @@ Only observed choices count toward quorum. A conflict overrides a majority.
 For the whole report, `failed` takes priority over `missingEvidence`.
 Both take priority over `inconclusive`. All criteria must pass for exit code 0.
 Code 1 covers other verdicts. Code 2 indicates an error, such as an invalid response or timeout.
+
+## Resume an interrupted evaluation
+
+Add `--resume` to the first command. Use a new output directory.
+The runner saves each validated response in `round-0/checkpoints`.
+With isolated questions, it saves one response per evaluator and key.
+If a call fails, repeat the command with the same output directory and `--resume`.
+You can change the timeout. Keep the inputs, options, models and CLI versions the same.
+The runner checks each saved response before reuse. It calls the provider for each missing response.
+A completed round returns its saved verdict after replay.
+If a checkpoint fails validation, start in a new directory.
+Without `--resume`, the runner rejects existing output directories.
+
+## Check one evaluator's claims
+
+Use `evaluate cross-check ROUND ORIGINAL_ID REVIEWER_ID=provider[:model] OUTPUT` for a full text round.
+Use a reviewer ID and provider that differ from the original evaluator. You can use another panel member.
+This command shares the full text and the original observed claims, reasons and citations with that provider.
+It skips missing and uncertain answers. It rejects rounds with excerpts.
+The reviewer can mark a claim as supported, contradicted or insufficient.
+Only supported claims pass. The command writes a separate round with strict citations.
+It keeps the first report intact.
 
 ## Collect a second set of observations
 
@@ -194,13 +235,57 @@ printf '%s\n' '{"hue":"blue"}' > "$work/expected.json"
 Supply one expected choice per key. With `--expected`, you can check a single round.
 Without it, supply at least two distinct round directories.
 The tool replays each round and requires the same request and revision across rounds.
+The revision includes CLI versions. Compare older rounds without version records only with each other.
 
 The comparison counts missing, uncertain and absent responses as gaps.
 It flags an evaluator as unstable for a key if its observed choice changes.
 It lists disagreements within each round by zero-based input index.
+The `agreement` array counts criteria for each round.
+If any evaluator abstains or is absent, the criterion counts as `incomplete`.
+Otherwise, identical choices count as `unanimous`. Different choices count as `split`, even if both pass.
+The `byChoice` object groups unanimous results by their exact choice.
 With expected choices, it also counts correct and wrong observations.
 Exit code 0 means no gaps, changes, disagreements or wrong answers.
 Code 1 indicates a discrepancy. Code 2 indicates invalid input or a replay error.
+
+## Check two rounds and their evidence
+
+Run `gate` offline after you collect two full text rounds and check the claims from both rounds.
+For each round, supply a cross-check directory for each evaluator who made an observed claim.
+List the first round before the second. Follow policy order within each round.
+Use the same request, text and provider settings for both original rounds.
+
+```sh
+"$runner" cross-check "$work/check/round-0" observer reader=claude "$work/review-observer"
+"$runner" cross-check "$work/check/round-0" reader observer=codex "$work/review-reader"
+"$runner" cross-check "$work/repeat/round-0" observer reader=claude "$work/repeat-observer"
+"$runner" cross-check "$work/repeat/round-0" reader observer=codex "$work/repeat-reader"
+"$runner" gate "$work/check/round-0" "$work/repeat/round-0" \
+  "$work/review-observer/round-0" "$work/review-reader/round-0" \
+  "$work/repeat-observer/round-0" "$work/repeat-reader/round-0"
+```
+
+The first four commands call the providers. Only the last command runs offline.
+The gate checks that each review matches the original text, questions, answers, reasons and citations.
+Skip evaluators who made no observed claims. Their missing votes still prevent approval.
+Add `--quote-words 2 5` immediately after `gate` to check both sets of citations against these limits.
+This extra check leaves saved reports unchanged.
+The gate holds each key that fails any of these checks.
+
+| Reason | Requirement |
+|---|---|
+| `policy` | Both rounds must pass the acceptance policy. |
+| `incomplete` | Every evaluator must supply an observed choice in each round. |
+| `split` | All evaluators must choose the same value within each round. |
+| `changed` | Each evaluator must keep the same choice across rounds. |
+| `citation` | Each observed citation must meet the strict text rules. |
+| `length` | When you specify word limits, both rounds must meet them. |
+| `support` | A different provider must support every observed claim for the key in both rounds. |
+
+A key can have several reasons. Exit code 0 requires all keys to pass.
+Code 1 indicates a held key. Code 2 indicates invalid evidence or inputs.
+A different reason or citation in the second round requires a matching review. A missing review causes an input error.
+Distinct directories do not prove independent collection. Agreement can still reflect a shared mistake.
 
 ## Run the offline tests
 

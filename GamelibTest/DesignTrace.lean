@@ -7,10 +7,27 @@ def base : Nat := 4
 def cost := base * 2
 abbrev allowed (n : Nat) := n ≥ cost
 theorem ready : allowed 9 := by unfold allowed; decide
+inductive Stance where | attack | defend
 
 end TraceExample
 
 open Lean Gamelib.DesignDoc
+
+private def duplicateSources : List Source :=
+  [⟨"cost","first",["removed"]⟩,⟨"cost","second",[]⟩]
+private def evidence : Row String := {key := "cost", label := "Price", content := .declaration}
+#guard broken (attach duplicateSources [evidence]) ==
+  [.missing "cost" "removed",.duplicate "cost"]
+#guard (diff [] (attach duplicateSources [evidence])).toOption.isNone
+
+run_cmd do
+  let .ok rows := capture (← getEnv) [`TraceExample] [``TraceExample.Stance]
+    | throwError "missing stance"
+  let rev (n : Name) := (rows.find? (·.key == n.toString)).map Source.revision
+  let some first := rev ``TraceExample.Stance.attack | throwError "missing first constructor"
+  let some second := rev ``TraceExample.Stance.defend | throwError "missing second constructor"
+  if first == second then throwError "constructor positions must affect revisions"
+
 run_cmd do
   let env ← getEnv
   let trace n := capture env [`TraceExample] [``TraceExample.ready,``TraceExample.ready] n

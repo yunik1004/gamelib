@@ -25,6 +25,7 @@ private def confirm : Target Nat Bool Nat := ⟨0,true,(12,12),7⟩
 #guard menu.diagnose false { confirm with expected := 8 } == some .wrongAction
 #guard menu.diagnose true ⟨1,true,(31,1),8⟩ == some .disabled
 #guard menu.unnamed false (fun n => if n == 2 then " " else "label") == [2]
+#guard menu.unnamed false (fun n => if n == 2 then String.singleton (Char.ofNat 0xa0) else "label") == [2]
 
 private def moves : Transitions Nat Bool := [⟨0,true,1⟩,⟨1,true,2⟩,⟨2,false,0⟩]
 #guard (menu.focusAudit false moves 0 [2]).stranded == []

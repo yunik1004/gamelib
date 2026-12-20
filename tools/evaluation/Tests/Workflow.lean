@@ -1,4 +1,5 @@
 import EvaluationTool.Runner
+import EvaluationTool.Compare
 
 /-! Check text and image observations with local substitutes. -/
 
@@ -108,6 +109,7 @@ private def imageCase (dir : FilePath) : IO Unit := do
     let voter ← IO.ofExcept (task.getObjValAs? String "evaluator")
     return toJson (Evidence.mk req.requestId revision req.artifact voter
       [⟨"color", .observed, "red", "The pixel is red.", "Center"⟩])
+  reject (evaluate ask {basic with strict := true} source file out) "Strict citations require text"
   let result ← evaluate ask basic source file out
   ensure (result.verdict == .failed && (← replay folder).2 == result) "Expected a failed PNG round"
   ensure ((← calls.get) == ["codex","claude"] && (← out.readDir).size == 1)
@@ -166,12 +168,155 @@ private def badResponses (dir : FilePath) : IO Unit := do
   IO.FS.writeBinFile (dir / "blade.txt") (ByteArray.mk #[255])
   reject (evaluateAt dir "invalid" basic {} []) "Expected UTF-8"
 
+private def resumeCase (dir : FilePath) (isolated : Bool) : IO Unit := do
+  let cfg := {basic with isolate := isolated, resume := true, strict := true}
+  let source := dir / "source"
+  let artifact := dir / "blade.txt"
+  let out := dir / (if isolated then "parts" else "whole")
+  let round := out / "round-0"
+  let cache := round / "checkpoints"
+  let slot := cache / "0-0.json"
+  let calls ← IO.mkRef []
+  let mock := respond calls {isolated}
+  let broken : Ask := fun engine prompt schema model timeout images => do
+    let answer ← mock engine prompt schema model timeout images
+    if (← calls.get).length == 2 then
+      let ev : Evidence ← IO.ofExcept (fromJson? answer)
+      return toJson {ev with observations := ev.observations.map fun (o : Observation) => {o with reference := "."}}
+    return answer
+  let version : Version := fun engine _ => pure (engine ++ " 1")
+  let upgrade : Version := fun engine _ => pure (engine ++ " 2")
+  reject (evaluate broken cfg source artifact out version) "Invalid strict citation"
+  ensure ((← cache.readDir).size == 1 && (← slot.pathExists)) "Expected only one validated call"
+  let saved ← readJson slot
+  let metadata ← readJson (round / "versions.json")
+  ensure (metadata.getObjValD "one" == Json.mkObj [
+    ("version","codex 1"), ("provider","codex"), ("model",.null)]) "Missing provider metadata"
+  calls.set []
+  let run := fun config => evaluate mock config source artifact out version
+  reject (run {cfg with resume := false}) "new output"
+  reject (run {cfg with strict := false}) "Checkpoint inputs"
+  reject (run {cfg with quoteWords := some (1,2)}) "Checkpoint inputs"
+  reject (run {cfg with isolate := !isolated}) "Checkpoint inputs"
+  reject (run {cfg with panel := [("one","codex",some "fixed"), ("two","claude",none)]})
+    "Checkpoint inputs"
+  reject (evaluate mock cfg source artifact out upgrade) "Checkpoint inputs"
+  IO.FS.writeFile artifact revised
+  reject (run cfg) "Checkpoint inputs"
+  IO.FS.writeFile artifact initial
+  writeJson source (toJson {request with revision := "changed"})
+  reject (run cfg) "Checkpoint inputs"
+  writeJson source (toJson request)
+  writeJson slot (saved.setObjVal! "evaluator" "two")
+  reject (run cfg) "Evaluator mismatch"
+  let ev : Evidence ← IO.ofExcept (fromJson? saved)
+  writeJson slot (toJson {ev with observations := ev.observations.map fun (o : Observation) => {o with reference := "."}})
+  reject (run cfg) "Invalid strict citation"
+  writeJson slot saved
+  ensure (← calls.get).isEmpty "Invalid checkpoints caused new calls"
+  let report ← run cfg
+  ensure ((← calls.get) == (if isolated then ["one","two","two"] else ["two"]))
+    "Resume repeated a validated call or omitted a failed call"
+  calls.set []
+  ensure ((← replay round).2 == report && (← run cfg) == report && (← calls.get).isEmpty)
+    "Completed round called a provider"
+  let other := dir / (if isolated then "upgrade-parts" else "upgrade-whole")
+  let changed ← evaluate mock cfg source artifact other upgrade
+  ensure (report.results == changed.results && report.revision != changed.revision)
+    "A CLI version change must change the revision"
+  reject (compareRounds (fun path => replay path) [round, other / "round-0"] none) "CLI versions"
+  IO.FS.removeFile (round / "versions.json")
+  reject (replay round) "Revision mismatch"
+
+private def wordLimits (dir : FilePath) : IO Unit := do
+  let cfg := {basic with strict := true, quoteWords := some (2,3), resume := true}
+  let source := dir / "source"
+  let artifact := dir / "blade.txt"
+  let out := dir / "words"
+  let round := out / "round-0"
+  let file := round / "quote-words.json"
+  let calls ← IO.mkRef []
+  let cite := fun (color : String) => respond calls {change := fun ev =>
+    {ev with observations := ev.observations.map fun o =>
+      {o with reference := if o.key == "color" then color else "grip is left."}}}
+  let valid : Ask := fun engine prompt schema model timeout images => do
+    ensure (prompt.contains "2 to 3 whitespace-separated words") "Missing word limits in prompt"
+    cite "is red." engine prompt schema model timeout images
+  reject (evaluate valid {cfg with strict := false} source artifact out) "with --strict"
+  reject (evaluate valid {cfg with quoteWords := some (0,2)} source artifact out) "MIN"
+  reject (evaluate (cite "red.") cfg source artifact out) "Quote length outside"
+  reject (evaluate (cite "The sword is red.") cfg source artifact out) "Quote length outside"
+  ensure ((← calls.get) == ["one","one"] && (← (round / "checkpoints").readDir).isEmpty)
+    "Invalid citations triggered retries or saved checkpoints"
+  let report ← evaluate valid cfg source artifact out
+  ensure ((← calls.get) == ["one","one","one","two"] && (← replay round).2 == report &&
+    (← readJson file) == toJson (2,3)) "Expected inclusive word limits and replay"
+  reject (evaluate valid {cfg with quoteWords := none} source artifact out) "Checkpoint inputs"
+  writeJson file (toJson (3,2))
+  reject (replay round) "MIN"
+  writeJson file (toJson (1,4))
+  reject (replay round) "Revision mismatch"
+  IO.FS.removeFile file
+  reject (replay round) "Revision mismatch"
+
+private def interruptedExcerpts (dir : FilePath) : IO Unit := do
+  let source := dir / "source"
+  let artifact := dir / "blade.txt"
+  let out := dir / "interrupted"
+  let path := dir / "passages.json"
+  let passages := Json.mkObj [("color","The sword is red."),("hand","The grip is left.")]
+  writeJson path passages
+  let cfg := {basic with resume := true, excerpts := some path}
+  let calls ← IO.mkRef []
+  let mock := respond calls {isolated := true, excerpts := true}
+  let interrupted : Ask := fun engine prompt schema model timeout images => do
+    if (← calls.get).length == 3 then throw (IO.userError "Interrupted")
+    mock engine prompt schema model timeout images
+  reject (evaluate interrupted cfg source artifact out) "Interrupted"
+  calls.set []
+  writeJson path (passages.setObjVal! "hand" "left")
+  reject (evaluate mock cfg source artifact out) "Checkpoint inputs"
+  writeJson path passages
+  let report ← evaluate mock cfg source artifact out
+  ensure ((← calls.get) == ["two"] && (← replay (out / "round-0")).2 == report)
+    "Expected only the last excerpt to require a new call"
+
+private def modelSelection (dir : FilePath) : IO Unit := do
+  let cfg := {basic with panel := [("one","codex",some "first"), ("two","codex",some "second")]}
+  let out := dir / "models"
+  let round := out / "round-0"
+  let calls ← IO.mkRef []
+  let models ← IO.mkRef []
+  let ask : Ask := fun engine prompt schema model timeout images => do
+    ensure (engine == "codex") "Unexpected provider"
+    models.modify (· ++ [model])
+    let voter := if model == some "first" then "codex" else "claude"
+    respond calls {} voter prompt schema none timeout images
+  let probes ← IO.mkRef []
+  let version : Version := fun engine _ => do
+    probes.modify (· ++ [engine])
+    return "v2"
+  let report ← evaluate ask cfg (dir / "source") (dir / "blade.txt") out version
+  ensure ((← replay round).2 == report && (← probes.get) == ["codex"] &&
+    (← models.get) == [some "first", some "second"]) "Expected one version lookup per CLI"
+  let file := round / "versions.json"
+  let info ← readJson file
+  let second := info.getObjValD "two"
+  ensure (second.getObjValD "model" == "second") "Missing requested model"
+  writeJson file (info.setObjVal! "two" (second.setObjVal! "model" "first"))
+  reject (replay round) "Invalid provider metadata"
+
 def run : IO Unit := IO.FS.withTempDir fun dir => do
   writeJson (dir / "source") (toJson request)
   IO.FS.writeFile (dir / "blade.txt") initial
   textCases dir
   imageCase dir
   scopes dir
+  resumeCase dir false
+  resumeCase dir true
+  wordLimits dir
+  interruptedExcerpts dir
+  modelSelection dir
   badResponses dir
 
 end Tests.Workflow

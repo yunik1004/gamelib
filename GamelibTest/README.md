@@ -29,6 +29,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
+| [RuleBoundaries](RuleBoundaries.lean) | Apply probability, scheduling and prediction results to empty, tied and overloaded inputs |
 | [Funding](Funding.lean) | Check debit order, caps, balances and shortfalls for up to 100,000 funds |
 | [Precision](Precision.lean) | Half-step ties, unit preservation, denominator limits and rounding error bounds |
 | [CheckTable](CheckTable.lean) | All 512 failure patterns on a three-by-three table, duplicate rows and labels, and a late failure after 100,000 rows |
@@ -85,6 +86,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | Test module | Coverage |
 |---|---|
 | [AccessibleSession](AccessibleSession.lean) | Switch input devices, resize a shop and check contrast, focus order, hit bounds and purchase state |
+| [InteractionBoundaries](InteractionBoundaries.lean) | Check overlapping bookings, reversed taps, clock rollback, rotation bounds and caption timing |
 | [Access](Access.lean) | Focus repairs under device and budget constraints, early rejection when only a reserved key reaches the exit, activation preservation, focus reports, shortest trap recordings and remaining widgets compared with movement replay for 1,024 combinations of device keys, scopes and transitions, shortest pointer replays across 4,096 transition tables, game rejections, unexpected events, position-dependent actions, overlapping widgets with the same action, disabled controls, focus routes and labels |
 | [Analog](Analog.lean) | Equal and backward sample timestamps, axis calibration across 7,200 samples, 19,200 radial checks, 103,424 direction checks, margin ranges, conflicting recordings, ties, switches and repeat timing, 6,561 direction sequences, release order, duplicate keys, cancellation, held repeats and double taps |
 | [Buffer](Buffer.lean) | Action deadlines, overflow, cancellation, duplicate requests, 300,000 blocked requests, 300,000 recorded ticks, late timestamp rejection and 3,750 buffer comparisons across capacities and retry times, 20,736 comparisons of tuning ranges against per-input snapshots and 576 pairs of labeled profiles checked against replay. Check indexed fitting on 100,000 actions, repeated recording labels, hash collisions and competing capacity and lifetime conflicts |
@@ -232,7 +234,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [RoomAudio](RoomAudio.lean) | Empty paths, per-leg losses, silence, approach and recession, and speed limits |
 | [EchoSearch](EchoSearch.lean) | One and two reflections, arrival ties, finite patch bounds, zero gain and blocked paths |
 | [SceneLighting](SceneLighting.lean) | Spotlight edges, wall occlusion, combined illumination, lens projection, blur and exposure |
-| [AssetMetadata](AssetMetadata.lean) | Check PNG chunk order, checksums and truncated files. Compare PCM levels for 8, 16, 24 and 32 bits |
+| [AssetMetadata](AssetMetadata.lean) | Check PNG chunk order, checksums and truncated files. Check speaker masks and compare PCM levels for 8, 16, 24 and 32 bits |
 | [FluidVolume](FluidVolume.lean) | Chambers, energy bounds, invalid source dye, projection limits, zero divergence, dye conservation and step limits |
 | [FluidGrid](FluidGrid.lean) | Pressure projection, periodic transport, viscosity, dye totals and excessive time steps |
 | [Smoke](Smoke.lean) | Link order, self-links, 10,000 transfers, wind response and wall collisions |
@@ -409,10 +411,10 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Checked](Checked.lean) | Invalid declarations, content generation and combined core and spatial simplification rules |
 | [Specification](Specification.lean) | Logic simplification rules, composed requirements, empty history samples and coverage proofs |
 | [Tactic](Tactic.lean) | Registration of all 31 `game_simps` rules under the full import and a proof that validated footprints share no cells |
-| [BriefTrace](BriefTrace.lean) | Detect a changed limit when the label and sample outcome stay the same. Check local links, scope, budget, citation errors and uncited sections. |
-| [Brief](Brief.lean) | Check source order, duplicate keys, missing links, failed samples, manual review, title changes and missing or duplicate sample labels |
-| [DesignTrace](DesignTrace.lean) | Repeated roots, scope and budget errors, JSON round trips and indirect dependencies after a revision |
-| [VerifyRules](VerifyRules.lean) | Check stock limits, failed rules, empty samples and expected rejections |
+| [BriefTrace](BriefTrace.lean) | Detect a changed limit when the label and sample outcome stay the same. Check key types, named roots, local links, scope, budget, citation errors and uncited sections. |
+| [Brief](Brief.lean) | Check source order, blank or duplicate keys, missing links, failed samples, manual review, title changes and sample labels within each row |
+| [DesignTrace](DesignTrace.lean) | Check constructor positions, duplicate source keys after attaching evidence, repeated roots, scope and budget errors, JSON round trips and indirect dependencies |
+| [VerifyRules](VerifyRules.lean) | Check stock limits, failed rules, empty samples and expected rejections. Reject mismatched declaration names and review domains |
 
 ### Time tests
 
@@ -519,7 +521,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Cues](Cues.lean) | Trigger IDs across chunk splits, 50,000 diagnostics in reverse order, overlapping windows, repeated sounds, signal mismatches, clock rollback and shortest missing responses |
 | [CueWindow](CueWindow.lean) | First failure positions across 256 recordings with two closing rules and two diagnostic modes, 10,000 paused inputs, minimum elapsed time, input budgets, single-pass timing against full diagnostic reports, filters for simultaneous failures and time ties on the replay frontier, pause caps and repeatable stalls with pending windows, multi-tick inputs, retained window bounds, 1,728 split report comparisons, rolling cue deadlines, duplicate and expired IDs, repeated input loops and closed trace comparisons |
 | [Outcome](Outcome.lean) | Distinguish search limits, failures and exclusions for routes, traps, repairs, saves and strategy allocations |
-| [DesignDiff](DesignDiff.lean) | Duplicate and missing keys, reorderings, revision changes, unit-sensitive deltas and unversioned reviews, ordered input changes, a 10,000-link chain and 50,000 direct dependents |
+| [DesignDiff](DesignDiff.lean) | Duplicate and missing keys, reorderings, blank or changed revisions, unit-sensitive deltas, unversioned reviews, ordered input changes, a 10,000-link chain and 50,000 direct dependents |
 | [DialogueKnowledge](DialogueKnowledge.lean) | Unknown facts, cutoff, a 10,000-step path through rejoining branches and duplicate keys in menus with over 10,000 distinct alternatives |
 | [Dialogue](Dialogue.lean) | State-dependent endings, conditional dialogue, repeated visits, hidden replies, rollback and missing menu inputs |
 | [DialogueEndings](DialogueEndings.lean) | Ending reachability, optional cycles, 4,096 single-ending graphs and 256 graphs with two endings |
@@ -528,9 +530,10 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Disclosure](Disclosure.lean) | Early cues, remembered disclosures, skipped and repeated checkpoints, empty inputs and 4,096 binary policy and output combinations. Check distinct secrets and compare 2,560 clue thresholds with direct prefix scans. Check temporary probability spikes and 160 posterior distributions and single-event queries against ticket counts. Compare grouped and individual route checks for 768 clue and limit combinations. |
 | [Economy](Economy.lean) | Settlement order across 100,002 cash flows, exact reserves, unlock fees, maximum balances and 1,875 two-state cash audits |
 | [Evaluation](Evaluation.lean) | Design ratings, hidden answers, task identity, invisible fields and report JSON |
-| [EvaluationBrief](EvaluationBrief.lean) | Review order, repeated reviews and key collisions |
+| [VerificationBoundaries](VerificationBoundaries.lean) | Check range intersections, finite searches, relocation diagnostics and replay limits |
+| [EvaluationBrief](EvaluationBrief.lean) | Stable keys, local checks, music direction and repeated reviews |
 | [EvaluationJson](EvaluationJson.lean) | Request and response schemas, decoding and invalid fields |
-| [EvaluationPolicy](EvaluationPolicy.lean) | Quorums, abstentions, conflicts, duplicate votes and report order |
+| [EvaluationPolicy](EvaluationPolicy.lean) | Quorums, abstentions, conflicts, duplicate votes, indexed results and agreement counts |
 | [Generation](Generation.lean) | Softlocks, duplicate rows and messages, zero weights, reused screens and 765 comparisons with explicit ticket pairs. Screen 100,000 zero-weight rows and audit repeated positive rows. |
 | [InputParity](InputParity.lean) | Check 28 three-way splits, replacement after failure and 100,000 single-key chunks. Check six pointer errors, key failures, silent focus recovery and a miss after 100,000 moves. Exposed button checks on 256 layouts, separate setup and confirmation controls, mixed search against every pixel on 512 layouts at four depths, a three-million-pixel row, click-only dialogs, modal exclusions, intercepted clicks, swapped actions with identical effects, wrong widget, rejected actions, movement, misses, invalid focus and 1,920 single-pair and list comparisons across independent bindings, acceptance masks, restore targets and coordinates. Compare the first diagnostic with a full scan in 2,560 cases. Check 10,000 matching keys against 10,000 hits. |
 | [Inquiry](Inquiry.lean) | Adaptive follow-ups, repeated and unavailable questions, missing branches, shared secrets and multiway replies. Check first failures, duplicate replies and 800 traces against explicit path and spending calculations. Audit returned trees and check minimum depth and ambiguity witnesses on all 4,096 binary reply tables for three questions and four guests. Test 32 guests with indistinguishable replies or a 31-question worst case. Check lower bounds with shared secrets and free questions. Compare 512 price tables and test free clues, branch costs, exact budgets and a trillion-unit price. |

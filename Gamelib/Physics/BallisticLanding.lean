@@ -8,7 +8,7 @@ namespace Gamelib.Motion
 structure LandingTime where
   base : Rat
   square : Rat
-  nonneg : 0 ≤ square := by decide
+  nonneg : 0 ≤ square := by decide +kernel
   deriving Repr, DecidableEq
 
 namespace LandingTime

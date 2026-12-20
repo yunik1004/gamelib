@@ -40,13 +40,13 @@ tag := "tasks-rules-and-verification"
   * {name Gamelib.RuleSuite.on}`RuleSuite.on`, {name Gamelib.RuleSuite.combine}`RuleSuite.combine`, {name Gamelib.RuleSuite.audit}`RuleSuite.audit`, {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases`, {name Gamelib.RuleSuite.repairs}`RuleSuite.repairs`
 *
   * {ref "verification-evaluation"}[Evaluate an artifact with external observations]
-  * {name Gamelib.Evaluation.Request.task}`Request.task`, {name Gamelib.Evaluation.Request.responseSchema}`Request.responseSchema`, {name Gamelib.Evaluation.Request.evaluateJson}`Request.evaluateJson`, {name Gamelib.Evaluation.Request.evaluate}`Request.evaluate`
+  * {name Gamelib.Evaluation.Request.task}`Request.task`, {name Gamelib.Evaluation.Request.responseSchema}`Request.responseSchema`, {name Gamelib.Evaluation.Request.evaluateJson}`Request.evaluateJson`, {name Gamelib.Evaluation.Request.evaluate}`Request.evaluate`, {name Gamelib.Evaluation.Review.route}`Review.route`, {name Gamelib.Evaluation.Report.agreementDistribution}`Report.agreementDistribution`, {name Gamelib.Evaluation.MusicDirection.missingFields}`MusicDirection.missingFields`
 *
   * {ref "verification-brief"}[Check a source brief and list manual checks]
   * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`
 *
   * {ref "verification-check-revision"}[Detect a weaker timing check and track its dependencies]
-  * {name}`Check.newlyAccepted`, {name}`Check.Refines`, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`, {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations`
+  * {name}`Check.newlyAccepted`, {name}`Check.Refines`, {name Gamelib.DesignDoc.Brief.snapshotOf}`Brief.snapshotOf`, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`, {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations`
 *
   * {ref "verification-trace-design"}[Find rules affected by changes to Lean declarations]
   * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`, {name Gamelib.DesignDoc.Review.guardChanges}`DesignDoc.Review.guardChanges`, {name Gamelib.DesignDoc.findSignatures}`DesignDoc.findSignatures`
@@ -1646,7 +1646,7 @@ tag := "tasks-catalog-selection-and-budgets"
   * {name}`AssetPlan.auditRule`, {name}`AssetPlan.RuleAudit`, {name}`AssetPlan.Admitted`
 *
   * {ref "assets-check-metadata"}[Check image and sound metadata before loading]
-  * {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit`, {name Gamelib.AssetMetadata.png}`AssetMetadata.png`, {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav`, {name Gamelib.AssetMetadata.pngContainer}`AssetMetadata.pngContainer`, {name Gamelib.AssetMetadata.levels}`AssetMetadata.levels`
+  * {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit`, {name Gamelib.AssetMetadata.png}`AssetMetadata.png`, {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav`, {name Gamelib.AssetMetadata.wavCheckedMask}`wavCheckedMask`, {name Gamelib.AssetMetadata.pngContainer}`AssetMetadata.pngContainer`, {name Gamelib.AssetMetadata.levels}`AssetMetadata.levels`
 *
   * {ref "assets-select-compatible-assets-from-a-catalog"}[Select compatible assets and isolate conflicting slots]
   * {name}`AssetPlan.select`, {name}`AssetPlan.viableIds`, {name}`AssetPlan.assemble`

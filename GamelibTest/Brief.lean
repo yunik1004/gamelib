@@ -17,6 +17,13 @@ run_cmd guardBrief [1] [sale] true
 /-- error: empty source brief -/
 #guard_msgs in
 run_cmd guardBrief ([] : List Nat) []
+/-- error: blank source key -/
+#guard_msgs in
+run_cmd guardBrief [" "] [⟨" ","Price",[``price],[.sample "cost" true]⟩]
+/-- error: brief row '1' has duplicate sample labels -/
+#guard_msgs in
+run_cmd guardBrief [1] [{sale with findings := sale.findings ++ sale.findings}] true
+run_cmd guardBrief [1,2] [sale,{sale with key := 2}] true
 /-- error: duplicate source key '1' -/
 #guard_msgs in
 run_cmd guardBrief [1,1] [sale,sale]
@@ -32,6 +39,12 @@ run_cmd guardBrief [1] [sale,audio]
 /-- error: brief row '1' has no title -/
 #guard_msgs in
 run_cmd guardBrief [1] [{sale with title := " "}]
+/-- error: brief row '1' has no title -/
+#guard_msgs in
+run_cmd guardBrief [1] [{sale with title := String.singleton (Char.ofNat 0x3000)}] true
+/-- error: brief row '1' has a blank finding -/
+#guard_msgs in
+run_cmd guardBrief [1] [{sale with findings := [.sample (String.singleton (Char.ofNat 0x200b)) true]}] true
 /-- error: brief row '1' has no links -/
 #guard_msgs in
 run_cmd guardBrief [1] [{sale with links := []}]

@@ -41,4 +41,44 @@ private def collisions := Brief.designReviews [pause, score] fun row _ => row
   items.map Criterion.key == ["menu/0", "menu/1"] &&
     items[0]?.map Criterion.question == some blank && !valid items
 
+private def chase : MusicDirection :=
+  ⟨"chase","tension","When the guard spots the runner",.score "drum loop"⟩
+#guard chase.missingFields == []
+#guard {chase with choice := .silence "Let the player hear footsteps."}.missingFields == []
+#guard {chase with choice := .silence "\u200d"}.missingFields == ["silence reason"]
+#guard {chase with choice := .score " "}.missingFields == ["cue"]
+#guard (MusicDirection.mk "" " " "\t" .unspecified).missingFields ==
+  ["scene","mood","transition","score or intentional silence"]
+
+private def mood : Review := ⟨"mood","Does the chase build tension?",.prediction⟩
+private def cue : Review :=
+  ⟨"cue","Which sound starts the chase?",.fact ["drums","flute"] ["drums"]⟩
+private def delay : Review := ⟨"delay","Check the 100 ms limit.",.executable (80 ≤ 100)⟩
+private def fields : Review :=
+  ⟨"fields","Check the chase music direction.",.structural chase.missingFields⟩
+private def reviews := [cue,delay,mood,fields]
+private def saved := reviews.map Review.key
+private def plan : ReviewPlan :=
+  ⟨[⟨cue.key,cue.instruction,["drums","flute"],["drums"]⟩,
+    .designReview mood.key mood.instruction],[("delay",true)],[("fields",[])]⟩
+
+#guard (Review.route reviews).toOption == some plan
+#guard plan.localPassed && valid plan.criteria
+#guard (Review.route reviews.reverse saved).toOption ==
+  some {plan with criteria := plan.criteria.reverse}
+#guard (Review.route [cue,delay,mood] saved).toOption.isNone
+#guard (Review.route reviews ("cue" :: saved)).toOption.isNone
+#guard (Review.route [{cue with key := "instrument"},delay,mood,fields] saved).toOption.isNone
+#guard reviews.all fun a => reviews.all fun b =>
+  (Review.route [a,{b with key := a.key}]).toOption.isNone
+#guard reviews.all fun r =>
+  (Review.route [{r with key := "\u3000"}]).toOption.isNone &&
+  (Review.route [{r with instruction := "\u200d"}]).toOption.isNone
+#guard (Review.route [{cue with kind := .fact ["bell","drums"] ["flute"]}]).toOption.isNone
+#guard (Review.route [{fields with kind := .structural [" "]}]).toOption.isNone
+#guard (Review.route [{fields with kind := .structural ["transition"]},delay]).toOption.any
+  fun p => p.criteria.isEmpty && !p.localPassed && p.structural == [("fields",["transition"])]
+#guard (Review.route [{delay with kind := .executable false},fields]).toOption.any
+  fun p => p.criteria.isEmpty && !p.localPassed && p.executable == [("delay",false)]
+
 end GamelibTest.EvaluationBrief

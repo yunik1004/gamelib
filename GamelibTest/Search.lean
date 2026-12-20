@@ -11,6 +11,8 @@ private def circle : List (Unlock Nat) := [⟨[1],2⟩,⟨[2],1⟩,⟨[2],3⟩]
 #guard Unlock.blocked circle [] == [(2,[1]),(1,[2]),(3,[2])]
 #guard Unlock.closure circle [1,1] == [1,2,3]
 #guard Unlock.blocked (circle ++ [⟨[],1⟩]) [] == []
+#guard Unlock.blocked [⟨[1],3⟩,⟨[2,1,2],3⟩] [1] == [(3,[2,2])]
+#guard Unlock.blocked [⟨[1],3⟩,⟨[2],3⟩] [3] == [(3,[1]),(3,[2])]
 example : ¬Unlock.Obtainable circle [] 3 :=
   Unlock.unreachable circle [] [] (by simp) (by decide) (by decide)
 

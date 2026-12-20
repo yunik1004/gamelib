@@ -60,6 +60,7 @@ end ModelingExamples.Strike
 {name Gamelib.DesignDoc.requirement}`DesignDoc.requirement` ties a proof to the declared predicate. {name Gamelib.DesignDoc.checked}`DesignDoc.checked` runs the check on the listed inputs. A failed index starts at zero. An empty sample counts as unchecked. {name Gamelib.DesignDoc.repairs}`DesignDoc.repairs` keeps the supplied candidates that pass every listed check.
 
 {name Gamelib.DesignDoc.diff}`DesignDoc.diff` compares snapshots by key. {name Gamelib.DesignDoc.versionedCheck}`DesignDoc.versionedCheck` stores an implementation revision and ordered case encodings. Choose an encoding that distinguishes inputs and change the revision when you edit the rule.
+A revision with only spaces or invisible formatting marks requires a new review.
 {name Gamelib.DesignDoc.impactPaths}`DesignDoc.impactPaths` shows why a change affects a row.
 The pose depends on the combo. The combo depends on the cost.
 Use {name Gamelib.DesignDoc.impact}`DesignDoc.impact` for distances alone.

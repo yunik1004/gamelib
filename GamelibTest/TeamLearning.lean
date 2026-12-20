@@ -13,6 +13,19 @@ private def first := posterior prior sensor 1
 #guard (first.bind fun d => posterior d sensor 0).any fun d => d.probability id == 1/2
 #guard (posterior prior sensor 2).isNone
 
+-- The two hidden states have equal mass after combining duplicate rows.
+-- Each sensor gives a positive reading with probability n / (n+1).
+private def splitPrior : Distribution Bool := ⟨[(true,2),(false,3),(true,1)],by decide⟩
+private def noisy (n : Nat) : Distribution Bool := ⟨[(true,n),(false,1)],by simp⟩
+private def checkReading (x y : Nat) : Bool :=
+  let seen := posterior splitPrior (fun b => noisy (if b then x else y)) true
+  let a := x * (y + 1)
+  let b := y * (x + 1)
+  if a + b == 0 then seen.isNone
+  else seen.any fun d => d.probability id == (a : Rat) / (a + b : Nat)
+
+#guard (List.range 21).all fun x => (List.range 21).all (checkReading x)
+
 private def plans := [(true,true),(false,true),(true,false)]
 private def legal (_ : Bool) (a : Bool × Bool) := a.1 != a.2
 private def reward (left : Bool) (a : Bool × Bool) : Rat :=

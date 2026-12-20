@@ -59,6 +59,11 @@ private def erased := {plain with normalize := fun _ _ => " \t "}
 #guard erased.audit () ["Play"] == [.blank () "Play"]
 #guard erased.firstIssue? () ["Play"] == some (.blank () "Play")
 #guard !erased.passes () ["Play"]
+private def filler := String.singleton (Char.ofNat 0x3164)
+#guard plain.audit () [filler] == [.blank () filler]
+#guard plain.firstIssue? () [filler] == some (.blank () filler)
+#guard !plain.passes () [filler]
+#guard plain.passes () [filler ++ "Play"]
 
 private def broken : LabelPlan Unit Nat String (TextError Unit) :=
   let table := translations.prepare
@@ -97,7 +102,7 @@ private def reference (l : Bool) : List Nat → List (LabelIssue Nat Bool Nat)
     match mixed.label () l i with
     | .error e => .invalid l i e :: tail
     | .ok name =>
-      if name.trimAscii.isEmpty then .blank l i :: tail
+      if Text.isBlank name then .blank l i :: tail
       else (rest.filterMap fun j =>
         if (mixed.label () l j).toOption == some name then some (.collision l i j name)
         else none) ++ tail

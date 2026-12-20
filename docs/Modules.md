@@ -209,6 +209,7 @@ Append the linked name to the section name. For example, under **Time modules**,
 
 | Module | Features |
 |---|---|
+| [Blank](../Gamelib/Core/Blank.lean) | Detect fields that contain only spaces, controls or invisible formatting marks |
 | [Budget](../Gamelib/Core/Budget.lean) | Minimum reserves, closing balances and payments from funds with separate limits |
 | [BudgetIndex](../Gamelib/Core/BudgetIndex.lean) | Price or input priority under an inclusive usage limit |
 | [LinearLimit](../Gamelib/Core/LinearLimit.lean) | Exact rational parameter ranges and conflicting linear inequalities |
@@ -1984,7 +1985,7 @@ Use `Verification.Outcome` to compare search results. Only witnesses and exclusi
 
 Use `Population.auditSettlement` to set separate limits on rounds and openings. A cutoff leaves the question open. `Outcome.unsettled` treats a missed deadline as a witness. `Population.allSettleBy` stops at the first failing allocation. A passing result still requires every opening. `RoundTable.advance` computes each output from ordered input rows, keeping the last two rounds for fallback queries.
 
-Use `DesignDoc.guardBrief` with an independent, ordered list of source keys. Each key needs one row with a title, at least one declaration and at least one finding. The command checks declaration names and Boolean samples. It cannot check whether a declaration captures the intent of the source. Use `Brief.outstanding` to list failed samples, manual checks, alternatives and conflicts in source order. Set `requireSamplesOnly` to reject any of these entries. Use `Lean.toJson` to export the rows. The output contains declaration names and results. It does not contain the test code.
+Use `DesignDoc.guardBrief` with an independent, ordered list of source keys. Use nonblank keys and distinct sample labels within each row. Each key needs one row with a title, at least one declaration and at least one finding. The command checks declaration names and Boolean samples. It cannot check whether a declaration captures the intent of the source. Use `Brief.outstanding` to list failed samples, manual checks, alternatives and conflicts in source order. Set `requireSamplesOnly` to reject any of these entries. Use `Lean.toJson` to export the rows. The output contains declaration names and results. It does not contain the test code.
 
 Use `Brief.unsampled` to list keys with no executable sample. Save `rows.map Brief.baseline` after review. Use `guardBriefRevision` with that copy to check the same ordered keys and titles. Each row must keep its sample labels. It can add labels or change their order. Duplicate sample labels within one row fail the check. Review changes to test expressions, links and manual instructions separately.
 
@@ -1994,19 +1995,33 @@ Use `Gamelib.Verification.Evaluation` for questions that require observation. Gi
 
 `Request.evaluate` checks the responses and returns one result per criterion. A pass requires a quorum of accepted observations and no rejected observation for each criterion. A pass cannot establish that an evaluator saw the artifact correctly.
 
+Use `Text.isBlank` from `Gamelib.Core.Blank` for authored text. Brief titles, finding labels, focus names, control labels and translations now reject fields that contain only spaces, controls or selected invisible marks. This check preserves joiners in visible text. Control labels still use ASCII trimming for comparison by default.
+
+Use `evaluate gate` to combine two full text rounds and independent reviews of both rounds. A key must pass both rounds with the same unanimous answer. Provide the first round’s reviews, then the second round’s reviews in the same evaluator order. See the [evaluation commands](../tools/evaluation/README.md#check-two-rounds-and-their-evidence).
+
+Use `Review.route` from `Gamelib.Verification.Evaluation.Brief` to assign permanent keys. Supply earlier keys to detect a deletion. Send predictions and facts to evaluators. Check executable results and missing fields locally. `MusicDirection.missingFields` checks the scene, mood, transition and cue or reason for silence.
+
+`Request.indexResponses` validates and indexes votes by evaluator and key. `Report.agreementDistribution` counts exact matches, splits and incomplete votes separately from acceptance. For text, use `--strict` for single-line citations and `cross-check` for an independent review. Start with `--resume` to save each validated answer. Keep the same inputs and CLI versions when you resume.
+
 Use `Criterion.designReview` to predict an experience from a written design. Ask one question about a specific decision, reward or cue. Only `favorable` meets the criterion. Inspect the reasons for `mixed` and `unfavorable` ratings. Use `missing` when the text gives no basis for a prediction. A prediction cannot establish how players responded.
 
 Build the [optional Lean runner](../tools/evaluation/README.md) with `(cd tools/evaluation && lake build)`. It sends text, still images or local clip measurements and frame samples to Codex or Claude Code. Each run saves a `round-0` directory. Replay a saved round to check its report. Compare independent runs with known answers to check evaluator accuracy. The library, replay and comparison run offline.
 
-Use `Brief.snapshot` with the name of the definition that holds the rows. Declare its type as `List (Brief K)` without a type alias. The check rejects a different type. It cannot detect the wrong definition of the same type. Include the namespaces of all local helpers. The snapshot follows the definition and local links in the rows. It sorts entries by name. A missing declaration or an exhausted budget stops the capture. External definitions and separate commands such as `#guard` stay outside the snapshot. Keep the toolchain and scopes fixed. The hash can collide.
+Use `Brief.snapshotOf` with a quoted declaration name to take the rows and links from one definition. Declare its type as `List (Brief K)` without a type alias. If you supply rows and a name separately, `Brief.snapshot` now requires `Lean.ToExpr K`. It checks the exact key type but cannot detect the wrong definition of the same type. Include the namespaces of all local helpers. The snapshot follows the definition and local links in the rows. It sorts entries by name. A change to constructor order changes the snapshot. Review and save a new baseline after you update the capture code. A missing declaration or an exhausted budget stops the capture. External definitions and separate commands such as `#guard` stay outside the snapshot. Keep the toolchain and scopes fixed. The hash can collide.
 
 Use `next.newlyAccepted old cases` to find inputs that now pass a check. It preserves case order and duplicates. An empty result proves `next.Refines old` only if the cases cover the domain. Use the reverse comparison to detect new rejections.
 
 Use `DesignDoc.findSignatures` to find definitions and theorems that mention specific names in their types. Use `DesignDoc.impactPaths` for one shortest path from each affected row to a change.
 
-For a group of rules, define each rule and its shared sample list in separate closed declarations. Use `DesignDoc.Tracked.of` with its default name. Run `DesignDoc.Review.guardChanges` with all relevant namespaces. Save the snapshot only after a successful check. If the toolchain, external inputs or namespace selection change, run a full check. Different declarations can have the same hash.
+`Unlock.blocked` reports each producer with missing prerequisites. It includes a blocked producer even if another producer grants the same fact. Use `Unlock.plan?` to check whether a fact has a route.
 
-`DesignDoc.diff` includes unversioned requirements in `affected` at distance zero. `edits` lists observable row changes only. Supply a new implementation revision and a distinct encoding for each input with `versionedCheck`. For captured declarations, use `Source.checkedRow` and include the dependent sources with `attach`. `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
+`Gamelib.Motion.RotationSearch.Internal.Range.reciprocal?` accepts an interval only when its lower bound is positive and does not exceed its upper bound.
+
+`Review.snapshot` and `Review.guardChanges` check that named rules and labeled samples use the declared domain. Use a closed type name or supply `[Lean.ToExpr D]` for a generic helper. These checks compare types and cannot establish equality of runtime values.
+
+For a group of rules, define each rule and its shared sample list in separate closed declarations. Use `DesignDoc.Tracked.of` with its default name. A different name fails the check. Keep the declaration context that Lean supplies. If you override it, run all checks without a saved snapshot. Run `DesignDoc.Review.guardChanges` with all relevant namespaces. Save the snapshot only after a successful check. If the toolchain, external inputs or namespace selection change, run a full check. Different declarations can have the same hash.
+
+`DesignDoc.diff` includes unversioned requirements in `affected` at distance zero. `edits` lists observable row changes only. A revision that contains only spaces or invisible formatting marks triggers review. Supply a new implementation revision and a distinct encoding for each input with `versionedCheck`. For captured declarations, use `Source.checkedRow` and include the dependent sources with `attach`. It keeps duplicate source keys so that `diff` can reject them. `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
 
 Use `Gamelib.Core.SublistCost` to select a minimum-cost subsequence. Compiled searches on more than 32 entries store pending choices on the heap and keep the selected prefix in reverse order. Predicates still receive entries in their original order. Search depth uses linear working space, and the number of subsequences can grow exponentially. The stack and running time of a caller's predicates depend on their implementations.
 
@@ -2205,6 +2220,8 @@ Use one time unit for `Audio.loopFits` and supply an exclusive loop end. For a f
 ### Asset checks
 
 Pass file bytes to `AssetMetadata.audit` to check PNG headers and PCM metadata. A PNG header can pass without any pixel data. Use `pngContainer` to check critical chunk order, gamma placement and checksums. It does not decompress pixels or check other ancillary chunk rules.
+
+Use `AssetMetadata.wavCheckedMask` to check the speaker count in extensible PCM. The default `wav` reader ignores speaker assignments. Both readers allow a zero mask. The strict reader reports the byte offset of a nonzero mask if its bit count differs from the channel count.
 
 Use `levels` for a complete little-endian PCM WAVE file. This function combines all channels. It returns the peak, mean square and number of samples at either digital limit. An empty clip returns zero for each value. Use the frame count to distinguish an empty clip from silence. These measurements do not establish audible clipping.
 

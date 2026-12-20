@@ -62,7 +62,7 @@ Keep accepted answers and voting rules private.
 Call `Request.validateEvidence` to check key coverage, per-key choices,
 status rules and evaluator membership. -/
 def Request.responseSchema (req : Request) (evaluator : String) : Json :=
-  let values := ("" :: req.criteria.flatMap Criterion.choices).eraseDups
+  let values := distinctFirst ("" :: req.criteria.flatMap Criterion.choices)
   recordSchema (evidenceFields (strings [req.requestId]) (strings [req.revision])
     (strings [req.artifact]) (strings [evaluator]) (strings (req.criteria.map Criterion.key))
     (strings values))

@@ -21,12 +21,13 @@ def closure (seed : List F) : List F :=
       if more.length == known.length then known else grow more n
   grow seed.eraseDups rules.length
 
-/-- Keep one entry per blocked producer, including the exact prerequisites still absent. -/
+/-- Keep one entry per producer with missing prerequisites, even if another
+producer grants the same fact. Preserve order and repeated prerequisites. -/
 def blocked (seed : List F) : List (F × List F) :=
   let known := closure rules seed
   rules.filterMap fun r =>
-    if known.contains r.grants then none else
-      some (r.grants,r.requires.filter (!known.contains ·))
+    let missing := r.requires.filter (!known.contains ·)
+    if missing.isEmpty then none else some (r.grants,missing)
 
 /-- Record the first producer for each new fact. Each round uses only
 facts from earlier rounds. Keep the newest producers first. -/

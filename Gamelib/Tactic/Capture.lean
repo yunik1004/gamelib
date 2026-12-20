@@ -21,8 +21,16 @@ inductive CaptureError where
   | budget (next : Name)
   deriving Repr, DecidableEq
 
+-- Nullary constructors of one type have identical types and no bodies.
+-- Include the declaration order before sorting links for display.
+private def signature (c : ConstantInfo) : UInt64 :=
+  match c with
+  | .inductInfo i => hash (i.type, i.ctors, i.numParams, i.numIndices)
+  | .ctorInfo k => hash (k.type, k.cidx, k.numParams, k.numFields)
+  | _ => hash (c.type, c.value? true)
+
 /-- Follow references in types and available bodies inside the given namespaces.
-Include helpers, recursive definitions and proofs. A missing root or exhausted
+Include helpers, constructor order, recursive definitions and proofs. A missing root or exhausted
 declaration budget fails the whole capture. Keep the same scopes across revisions. -/
 def capture (env : Environment) (scopes roots : List Name) (budget : Nat := 10000) :
     Except CaptureError (List Source) := do
@@ -45,8 +53,7 @@ def capture (env : Environment) (scopes roots : List Name) (budget : Nat := 1000
         unless seen.contains dep do
           seen := seen.insert dep
           todo := todo.push dep
-    let signature := hash (c.type, c.value? true)
-    result := result.push ⟨n.toString,toString signature,
+    result := result.push ⟨n.toString,toString (signature c),
       (links.qsort Name.lt).toList.map (·.toString)⟩
   if let some n := todo[result.size]? then throw (.budget n)
   return result.toList

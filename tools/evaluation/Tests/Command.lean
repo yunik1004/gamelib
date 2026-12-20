@@ -17,14 +17,23 @@ private def beacon : Request :=
 
 def run : IO Unit := do
   for args in [[], ["request","asset","--out","dir","--repair","codex"], ["--replay","x","--isolate"],
+      ["--replay","x","--resume"], ["--replay","x","--strict"],
+      ["--replay","x","--replay","y"], ["--replay","x","--timeout","120","--timeout","10"],
+      ["request","asset","--out","first","--resume","--out","second"],
+      ["request","asset","--out","dir","--excerpts","first","--excerpts","second"],
       ["--replay","x","--timeout","0"], ["--replay","x","--out","y"],
       ["--judge","id=codex:"], ["--judge","id=claude:-f"], ["--judge","=codex"],
       ["--judge","user=unknown"], ["request","asset","--out","dir","--max-repairs","1"], ["--bad"]] do
     rejects (options args {})
+  for flags in [["--quote-words","2","3"], ["--strict","--quote-words","0","2"],
+      ["--strict","--quote-words","3","2"], ["--strict","--quote-words","a","3"],
+      ["--strict","--quote-words","1"], ["--strict","--quote-words","1","2","--quote-words","2","3"]] do
+    rejects (options (["request","asset","--out","dir"] ++ flags) {})
   let opts ← options ["request","asset","--judge","a=b=codex:model","--judge","c=claude",
-    "--isolate","--timeout","30","--out","dir"] {}
+    "--resume","--quote-words","2","2","--strict","--isolate","--timeout","30","--out","dir"] {}
   ensure (opts.config.panel == [("a=b","codex",some "model"),("c","claude",none)] &&
-    opts.config.timeout == 30 && opts.config.isolate) "Parsed CLI options differ"
+    opts.config.quoteWords == some (2,2) &&
+    opts.config.resume && opts.config.strict && opts.config.timeout == 30 && opts.config.isolate) "Parsed CLI options differ"
   rejects (parseJson r#"{"nested":{"x":0,"\u0078":1}}"#)
   let args ← comparisonArgs ["one","--expected","answers","two"] [] none
   ensure (args == ([FilePath.mk "one", FilePath.mk "two"], some (FilePath.mk "answers")))

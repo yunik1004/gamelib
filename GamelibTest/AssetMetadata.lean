@@ -64,6 +64,13 @@ private def sound : Requirement :=
 private def extended := ((stereo.set! 0 254).set! 1 255) ++ ByteArray.mk
   #[22,0,16,0,3,0,0,0,1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113]
 #guard sound.audit (some (riff (chunk "fmt " extended ++ data))) == []
+private def masked (mask : UInt8) := riff (chunk "fmt " (extended.set! 20 mask) ++ data)
+#guard (wavCheckedMask (masked 0)).isOk
+#guard (wavCheckedMask (masked 3)).isOk
+#guard (wav (masked 7)).isOk
+#guard match wavCheckedMask (masked 7) with
+  | .error (.malformed 40 .channels) => true
+  | _ => false
 #guard sound.audit (some (riff (chunk "fmt " (extended.set! 24 3) ++ data))) ==
   [.malformed 44 .encoding]
 private def mono := riff (chunk "fmt " (ByteArray.mk #[1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0])

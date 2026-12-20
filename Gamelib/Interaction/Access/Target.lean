@@ -1,3 +1,4 @@
+import Gamelib.Core.Blank
 import Gamelib.Core.Foundation.Checks
 import Gamelib.Interaction.Interface
 
@@ -31,7 +32,7 @@ def accessible (targets : S → List (Target I K A)) : Check S :=
   ⟨"required controls", fun s => (targets s).all (fun t => (p.diagnose s t).isNone)⟩
 
 def unnamed (s : S) (name : I → String) :=
-  (p.focusOrder s).filter fun i => (name i).trimAscii.isEmpty
+  (p.focusOrder s).filter fun i => Text.isBlank (name i)
 
 /-- A passing probe reaches the requested widget and resolves through the real input binding. -/
 theorem diagnose_sound (s : S) (target : Target I K A)

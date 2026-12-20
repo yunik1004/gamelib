@@ -21,6 +21,10 @@ private def cost (x : Rat) (unit : String) : Row Nat :=
 #guard (impact ((List.range 10000).map fun k => node (k+1) [k]) [0]).getLast? ==
   some (10000,10000)
 private def cap (n : Nat) : Gamelib.Check Nat := ⟨"cap",fun x => x ≤ n⟩
+private def blankVersion (n : Nat) :=
+  [versionedCheck 1 (cap n) "shop" " \t" toString [0],node 2 [1]]
+#guard (diff (blankVersion 1) (blankVersion 2)).toOption.any (·.affected == [(1,0),(2,1)])
+#guard {checked 1 (cap 1) "test" [0] with revision := String.singleton (Char.ofNat 0x200b)}.needsReview
 private def untracked (n : Nat) := [checked 1 (cap n) "shop" [0,1],node 2 [1]]
 #guard (diff (untracked 10) (untracked 5)).toOption.any fun d =>
   d.edits.isEmpty && d.affected == [(1,0),(2,1)]

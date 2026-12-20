@@ -155,7 +155,7 @@ def pngContainer (a : ByteArray) : Except Issue Image := do
     pos := stop+4
   throw (.malformed pos .truncated)
 
-private def format (a : ByteArray) (i n : Nat) : Except Issue Sound := do
+private def format (a : ByteArray) (i n : Nat) (checkMask : Bool) : Except Issue Sound := do
   if n < 16 then throw (.malformed i .header)
   let codec := u16 a i
   let channels := u16 a (i+2)
@@ -169,6 +169,10 @@ private def format (a : ByteArray) (i n : Nat) : Except Issue Sound := do
   else if codec == 0xfffe then
     if n != 40 || u16 a (i+16) != 22 then throw (.malformed i .length)
     if u16 a (i+18) != bits then throw (.malformed (i+18) .bitDepth)
+    if checkMask then
+      let mask := u32 a (i+20)
+      if mask != 0 && (List.range 32).countP mask.testBit != channels then
+        throw (.malformed (i+20) .channels)
     if a.extract (i+24) (i+40) !=
         ByteArray.mk #[1,0,0,0,0,0,16,0,128,0,0,170,0,56,155,113] then
       throw (.malformed (i+24) .encoding)
@@ -178,7 +182,7 @@ private def format (a : ByteArray) (i n : Nat) : Except Issue Sound := do
   if u32 a (i+8) != rate*block then throw (.malformed (i+8) .byteRate)
   return ⟨channels,rate,bits,0⟩
 
-private def pcm (a : ByteArray) : Except Issue (Sound × Nat) := do
+private def pcm (a : ByteArray) (checkMask := false) : Except Issue (Sound × Nat) := do
   if a.size < 12 then throw (.malformed a.size .truncated)
   if !tag a 0 "RIFF" then throw (.malformed 0 .signature)
   if !tag a 8 "WAVE" then throw (.malformed 8 .signature)
@@ -194,7 +198,7 @@ private def pcm (a : ByteArray) : Except Issue (Sound × Nat) := do
     if next > a.size then throw (.malformed (i+4) .length)
     if tag a i "fmt " then
       if header.isSome then throw (.malformed i .duplicate)
-      header := some (← format a (i+8) n)
+      header := some (← format a (i+8) n checkMask)
     else if tag a i "data" then
       if start != 0 then throw (.malformed i .duplicate)
       let some m := header | throw (.malformed i .missingFormat)
@@ -212,6 +216,10 @@ PCM (8, 16, 24 or 32 bits) and extensible PCM with the same valid and
 container bit depths. Require exactly one format chunk followed by one data
 chunk. Skip other chunks, including their even-byte padding. -/
 def wav (a : ByteArray) : Except Issue Sound := (pcm a).map Prod.fst
+
+/-- Check the speaker count in extensible PCM. A zero mask leaves speakers
+unassigned. Report the offset of a nonzero mask with the wrong bit count. -/
+def wavCheckedMask (a : ByteArray) : Except Issue Sound := (pcm a true).map Prod.fst
 
 /-- Statistics across all channels. Peak and mean square use full scale as
 the unit. A rail sample equals the minimum or maximum representable value.

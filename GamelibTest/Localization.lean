@@ -48,6 +48,13 @@ private def text (l : String) (k : Nat) := labels.prepare.render l k
 private def altered (parts : List (TextPart Field)) :=
   {labels with entries := (("en",1),parts)::labels.entries.tail}
 
+private def space := String.singleton (Char.ofNat 0x3000)
+#guard ({labels with entries := labels.entries.take 3 ++ [(("fr",2),[TextPart.literal space])]}).issues ==
+  [.entry "fr" 2 .blank]
+private def slots := (altered [.slot player,.slot score]).prepare
+#guard (slots.substitute "en" 1 (args space "")).toOption == none
+#guard (slots.substitute "en" 1 (args space "1")).toOption == some (space ++ "1")
+
 #guard (altered [.slot player,.slot player]).issues ==
   [.entry "en" 1 (.parameters [player,score] [player,player])]
 #guard (altered [.slot player,.slot score]).audit (fun _ _ => [args " " ""])

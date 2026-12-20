@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Hashed
 import Gamelib.Verification.Evaluation.Basic
 
 /-! Compare independent observations with the accepted choices for each criterion.
@@ -11,11 +12,13 @@ variable (criterion : Criterion) (minVotes : Nat) (votes : List (String × Obser
 
 /-- Count observed choices that meet the criterion. Use validated votes for this key. -/
 def approvals : Nat :=
-  votes.countP fun (_,o) => o.status == .observed && criterion.accepted.contains o.value
+  let accepted := Std.HashSet.ofList criterion.accepted
+  votes.countP fun (_,o) => o.status == .observed && accepted.contains o.value
 
 /-- Count observed choices outside the accepted set. Missing and uncertain rows abstain. -/
 def rejections : Nat :=
-  votes.countP fun (_,o) => o.status == .observed && !criterion.accepted.contains o.value
+  let accepted := Std.HashSet.ofList criterion.accepted
+  votes.countP fun (_,o) => o.status == .observed && !accepted.contains o.value
 
 /-- Use one validated vote per evaluator. Opposing observations prevent a decision,
 even with a quorum. An uncertain answer differs from a missing observation. -/
@@ -71,35 +74,53 @@ theorem Report.overall_passed_iff (results : List Result) :
   intro r hr
   cases h : r.verdict <;> grind
 
+/-- Compare exact choices across the full panel. An absent evaluator or any
+missing or uncertain vote takes precedence over a split. -/
+inductive Agreement where
+  | unanimous (value : String)
+  | split
+  | incomplete
+  deriving Repr, DecidableEq, Hashable
+
+/-- Compare the votes for a result in this report. A single evaluator can
+give a unanimous answer if the policy names only that evaluator. -/
+def Report.agreement (report : Report) (result : Result) : Agreement :=
+  match result.votes with
+  | [] => .incomplete
+  | (_,first) :: rest =>
+    if !report.absent.isEmpty || first.status != .observed ||
+        rest.any (fun (_,o) => o.status != .observed) then .incomplete
+    else if rest.all (fun (_,o) => o.value == first.value) then .unanimous first.value
+    else .split
+
+/-- Count each agreement category in first occurrence order. Ignore the
+quorum and accepted sets. Two accepted choices can still split the panel. -/
+def Report.agreementDistribution (report : Report) : List (Agreement × Nat) :=
+  let ratings := report.results.map report.agreement
+  let counts := countByKey id ratings
+  (distinctFirst ratings).map fun rating => (rating,counts[rating]?.getD 0)
+
 namespace Request
 
 variable (req : Request) (batch : List Evidence)
 
-private def collect (criterion : Criterion) : Result :=
-  let votes := req.policy.evaluators.filterMap fun name => do
-    let response ← batch.find? (·.evaluator == name)
-    let observation ← response.observations.find? (·.key == criterion.key)
-    return (name,observation)
+private def collect (panel : List (String × Std.HashMap String Observation))
+    (criterion : Criterion) : Result :=
+  let votes := panel.filterMap fun (name,rows) =>
+    rows[criterion.key]?.map (name,·)
   ⟨criterion.key, criterion.classify req.policy.minVotes votes, votes⟩
-
-private def validateBatch : Except String Unit := do
-  req.validate
-  for response in batch do
-    req.validateEvidence response
 
 /-- Validate the request and each response. Reject the entire batch for any
 invalid response or repeated evaluator. Keep criteria in request order.
 List votes and absent evaluators in policy order. -/
 def evaluate : Except String Report :=
-  match req.validateBatch batch with
+  match req.indexResponses batch with
   | .error message => .error message
-  | .ok () =>
-    let names := batch.map Evidence.evaluator
-    if names.Nodup then
-      let results := req.criteria.map (req.collect batch)
-      let absent := req.policy.evaluators.filter (!names.contains ·)
-      .ok ⟨req.requestId,req.revision,req.artifact,Report.overall results,results,absent⟩
-    else .error "duplicate evaluator"
+  | .ok responses =>
+    let panel := req.policy.evaluators.filterMap fun name => responses[name]?.map (name,·)
+    let results := req.criteria.map (req.collect panel)
+    let absent := req.policy.evaluators.filter (!responses.contains ·)
+    .ok ⟨req.requestId,req.revision,req.artifact,Report.overall results,results,absent⟩
 
 /-- A report has distinct respondents and one result per requested key in order.
 Its verdict follows from its results. -/
@@ -110,11 +131,8 @@ theorem evaluate_spec {report : Report} (ok : req.evaluate batch = .ok report) :
   unfold evaluate at ok
   split at ok
   · contradiction
-  dsimp only at ok
-  split at ok
   · cases ok
-    exact ⟨by assumption, by simp [List.map_map, Function.comp_def, collect], rfl⟩
-  · contradiction
+    exact ⟨indexResponses_nodup (by assumption), by simp [List.map_map, Function.comp_def, collect], rfl⟩
 
 end Request
 

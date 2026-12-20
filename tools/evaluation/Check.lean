@@ -1,3 +1,5 @@
+import Tests.Gate
+import Tests.CrossCheck
 import Tests.Command
 import Tests.Workflow
 import Tests.Compare
@@ -9,9 +11,11 @@ import Tests.Clips
 
 def main : IO Unit := do
   Tests.Command.run
+  Tests.CrossCheck.run
+  Tests.Gate.run
   Tests.Workflow.run
   Tests.Compare.run
   Tests.Providers.run
   Tests.Media.run
   Tests.Clips.run
-  IO.println "All six offline evaluation suites passed."
+  IO.println "All eight offline evaluation suites passed."

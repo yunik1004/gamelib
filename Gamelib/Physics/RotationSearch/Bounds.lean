@@ -61,8 +61,15 @@ theorem mul (ha : a.has x) (hb : b.has y) : (a*b).has (x*y) := by
   unfold low high at k
   grind
 
+/-- Invert an ordered, strictly positive range for the squared quaternion norm.
+Reject reversed endpoints before taking either reciprocal. -/
 def reciprocal? (r : Range) : Option Range :=
-  if 0 < r.lo then some ⟨r.hi⁻¹,r.lo⁻¹⟩ else none
+  if 0 < r.lo ∧ r.lo ≤ r.hi then some ⟨r.hi⁻¹,r.lo⁻¹⟩ else none
+
+theorem reciprocal?_isSome (r : Range) :
+    r.reciprocal?.isSome ↔ 0 < r.lo ∧ r.lo ≤ r.hi := by
+  unfold reciprocal?
+  split <;> simp_all
 
 private theorem inv_le {a b : Rat} (pos : 0 < a) (le : a ≤ b) : b⁻¹ ≤ a⁻¹ := by
   have pb : 0 < b := by grind
@@ -77,7 +84,7 @@ theorem reciprocal (ha : a.has x) (ok : a.reciprocal? = some b) : b.has x⁻¹ :
   split at ok
   · rename_i pos
     cases ok
-    exact ⟨inv_le (by have := ha.1; grind) ha.2,inv_le pos ha.1⟩
+    exact ⟨inv_le (by have := ha.1; grind) ha.2,inv_le pos.1 ha.1⟩
   contradiction
 
 end Range

@@ -59,6 +59,14 @@ private def execute (dir : FilePath) (cmd : String) (args : Array String)
   IO.ofExcept writer.get
   return out
 
+/-- Read the CLI version without a request or an asset. -/
+def version (cmd : String) (timeout : Nat) : IO String := IO.FS.withTempDir fun dir => do
+  ensure (timeout > 0) "Use a positive timeout"
+  let value := (← execute dir cmd #["--version"] "" timeout).trimAscii.toString
+  ensure (!Gamelib.Evaluation.isBlank value && value.length ≤ 512 && !value.contains "\n")
+    "Expected one CLI version line"
+  return value
+
 private def base64 (data : ByteArray) : String := Id.run do
   let abc := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toUTF8
   let mut out := ByteArray.emptyWithCapacity ((data.size + 2) / 3 * 4)

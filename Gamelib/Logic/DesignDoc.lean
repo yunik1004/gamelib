@@ -1,5 +1,6 @@
 import Gamelib.Logic.Specification
 import Gamelib.Core.Foundation.Types
+import Gamelib.Core.Blank
 
 /-! Record project requirements, proof scope and executable examples under stable keys. -/
 
@@ -88,11 +89,11 @@ def revisionParts (parts : List String) : String :=
 
 /-- Record the implementation revision and ordered case data separately from
 the outcome. Supply an injective encoding and change the revision when the
-predicate changes. Use an empty revision to request conservative rechecking. -/
+predicate changes. A blank revision requests conservative rechecking. -/
 def versionedCheck (key : K) (rule : Check D) (reference implementation : String)
     (encode : D → String) (cases : List D) (uses : List K := []) : Row K :=
   { checked key rule reference cases uses with
-    revision := if implementation.isEmpty then "" else
+    revision := if Text.isBlank implementation then "" else
       revisionParts (implementation :: reference :: cases.map encode) }
 
 /-- Project a tagged quantity into the unit chosen by this column. -/

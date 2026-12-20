@@ -122,5 +122,9 @@ def run : IO Unit := IO.FS.withTempDir fun dir => do
   claude dir
   failures dir
   timeout dir
+  let cmd ← script dir r#"test "$1" = --version && echo fake-1"#
+  ensure ((← version cmd 4) == "fake-1") "Unexpected provider version"
+  let bad ← script dir "echo one && echo two"
+  reject (toJson <$> version bad 4) "version line"
 
 end Tests.Providers

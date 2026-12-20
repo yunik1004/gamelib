@@ -817,10 +817,14 @@ def read (key : String) := if key == "icon" then some icon else none
 
 def cue := ByteArray.mk #[82,73,70,70,38,0,0,0,87,65,86,69,102,109,116,32,
   16,0,0,0,1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0,100,97,116,97,2,0,0,0,128,192]
+#guard (wavCheckedMask cue).toOption == (wav cue).toOption
 #guard (levels cue).toOption.any fun x => x.peak == 1/2 && x.meanSquare == 1/8 && x.rails == 0
 end AssetExamples.Headers
 ```
 
 {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit` lists every mismatch in input order. {name Gamelib.AssetMetadata.png}`AssetMetadata.png` needs only the header and its checksum. {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav` checks the whole PCM container. Use {name Gamelib.AssetMetadata.pngContainer}`pngContainer` to check critical chunk order, gamma chunks and checksums. It rejects the incomplete icon. It does not decode pixels.
+
+Use {name Gamelib.AssetMetadata.wavCheckedMask}`wavCheckedMask` to check speaker counts in extensible PCM.
+A zero mask leaves the speakers unassigned. A nonzero mask must have one set bit per channel.
 
 Use {name Gamelib.AssetMetadata.levels}`levels` to read the PCM samples. The cue has two samples. The first is silent. The second reaches half of full scale. Neither sample reaches the minimum or maximum value.
