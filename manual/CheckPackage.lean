@@ -2,7 +2,7 @@ import Lake.Load.Toml
 import Lake.Toml.Load
 import Lean.Elab.ParseImportsFast
 
-/-! Check the installation example against the package, documentation and proof toolchains. -/
+/-! Check installation examples, package targets and dependencies across local projects. -/
 
 namespace CheckPackage
 
@@ -118,6 +118,8 @@ private def sibling : Lake.Dependency := {sample with src? := some (.path "../ga
 #guard (checkPath "guide" "../gamelib" #[sample]).toOption.isNone
 #guard (checkPath "manual" ".." #[sibling]).toOption.isNone
 #guard (checkPath "manual" ".." #[sibling, sibling]).toOption.isNone
+#guard (checkPath "tools/evaluation" "../.." #[{sample with src? := some (.path "../..")}]).toOption.isSome
+#guard (checkPath "tools/evaluation" "../.." #[{sample with src? := some (.path "..")}]).toOption.isNone
 
 private def installationBlock (source file heading : String) (version : Option String) :
     Except String String := do
@@ -205,23 +207,27 @@ private def mathlibPin : Lake.Dependency :=
 #guard (checkMathlib "4.0.0" #[mathlibPin, mathlibPin]).toOption.isNone
 #guard (checkMathlib "4.0.0" #[{mathlibPin with src? := some (.git "mathlib4" none none)}]).toOption.isNone
 
-private def checkToolchains (root manual api proofs : String) : Except String String := do
+private def checkToolchains (root manual api proofs evaluation : String) : Except String String := do
   unless root == manual do throw s!"manual/lean-toolchain: expected {root}, found {manual}"
   unless root == api do throw s!"docbuild/lean-toolchain: expected {root}, found {api}"
   unless root == proofs do throw s!"proofs/lean-toolchain: expected {root}, found {proofs}"
+  unless root == evaluation do
+    throw s!"tools/evaluation/lean-toolchain: expected {root}, found {evaluation}"
   let some version := root.dropPrefix? "leanprover/lean4:v" | throw s!"Unexpected Lean toolchain {root}"
   return version.toString
 
 private def pin := "leanprover/lean4:v4.0.0"
-#guard (checkToolchains pin pin pin pin).toOption == some "4.0.0"
-#guard (checkToolchains pin "other" pin pin).toOption.isNone
-#guard (checkToolchains pin pin "other" pin).toOption.isNone
-#guard (checkToolchains pin pin pin "other").toOption.isNone
+#guard (checkToolchains pin pin pin pin pin).toOption == some "4.0.0"
+#guard (checkToolchains pin "other" pin pin pin).toOption.isNone
+#guard (checkToolchains pin pin "other" pin pin).toOption.isNone
+#guard (checkToolchains pin pin pin "other" pin).toOption.isNone
+#guard (checkToolchains pin pin pin pin "other").toOption.isNone
 
 def check : IO Unit := do
   let read := fun path => do return (← IO.FS.readFile path).trimAscii.toString
   let version ← IO.ofExcept <| checkToolchains (← read "../lean-toolchain") (← read "lean-toolchain")
     (← read "../docbuild/lean-toolchain") (← read "../proofs/lean-toolchain")
+    (← read "../tools/evaluation/lean-toolchain")
   let source ← IO.ofExcept <| installation (← IO.FS.readFile "../README.md") version
   let snippet ← parseToml "README.md" source
   IO.ofExcept do checkDependency (← field snippet `require)
@@ -230,14 +236,15 @@ def check : IO Unit := do
   let exampleTable ← parseToml guide block
   IO.ofExcept do checkPath guide "../gamelib" (← field exampleTable `require)
   let proofs := "../proofs/lakefile.toml"
-  for file in ["lakefile.toml", "../docbuild/lakefile.toml", proofs] do
+  for (file, path) in [("lakefile.toml", ".."), ("../docbuild/lakefile.toml", ".."),
+      (proofs, ".."), ("../tools/evaluation/lakefile.toml", "../..")] do
     let project ← parseToml file (← IO.FS.readFile file)
     let deps ← IO.ofExcept (field project `require)
-    IO.ofExcept (checkPath file ".." deps)
+    IO.ofExcept (checkPath file path deps)
     if file == proofs then IO.ofExcept (checkMathlib version deps)
   let root ← parseToml "lakefile.toml" (← IO.FS.readFile "../lakefile.toml")
   let total ← checkRoot root
-  IO.println s!"Checked the README example, Git and path installation examples, documentation and proof dependencies, package targets, {total} test modules and Lean {version} toolchains."
+  IO.println s!"Checked installation examples, project dependencies, package targets, {total} test modules and Lean {version} toolchains."
 
 end CheckPackage
 

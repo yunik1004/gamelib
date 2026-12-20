@@ -1568,6 +1568,11 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Disclosure.Output](../Gamelib/Verification/Disclosure/Output.lean) | Check for premature reveals and return the first conflicting scenarios |
 | [Disclosure.Posterior](../Gamelib/Verification/Disclosure/Posterior.lean) | Compute a posterior distribution or the conditional probability of one event |
 | [Economy](../Gamelib/Verification/Economy.lean) | Funded setup paths, unbounded gains and attainable balance ceilings |
+| [Evaluation](../Gamelib/Verification/Evaluation.lean) | Prepare questions and compute a report from external observations |
+| [Evaluation.Basic](../Gamelib/Verification/Evaluation/Basic.lean) | Check criteria, evaluator IDs, revisions and evidence |
+| [Evaluation.Brief](../Gamelib/Verification/Evaluation/Brief.lean) | Turn each review in a source brief into a separate prediction |
+| [Evaluation.Json](../Gamelib/Verification/Evaluation/Json.lean) | Decode requests and responses and generate JSON schemas |
+| [Evaluation.Policy](../Gamelib/Verification/Evaluation/Policy.lean) | Apply a quorum and prove when observations pass, fail or conflict |
 | [Flow](../Gamelib/Verification/Flow.lean) | First-match replay, reachable states, duplicate actions, undeclared states and proofs that accepted traces can reach a goal when the stranded list is empty |
 | [FlowRepair](../Gamelib/Verification/FlowRepair.lean) | Least-cost additional transitions that preserve accepted traces and restore a route to a goal from every reachable state |
 | [FlowRepair.Indexed](../Gamelib/Verification/FlowRepair/Indexed.lean) | Identify states with no affordable escape even under optimistic assumptions, then search for a minimum-cost repair |
@@ -1984,6 +1989,14 @@ Use `DesignDoc.guardBrief` with an independent, ordered list of source keys. Eac
 Use `Brief.unsampled` to list keys with no executable sample. Save `rows.map Brief.baseline` after review. Use `guardBriefRevision` with that copy to check the same ordered keys and titles. Each row must keep its sample labels. It can add labels or change their order. Duplicate sample labels within one row fail the check. Review changes to test expressions, links and manual instructions separately.
 
 Use `Brief.auditCitations` with a list of source IDs and one list of references per brief row. Keep rows in brief order. Each row needs at least one known ID. Two rows can cite the same section. Duplicate catalog IDs, row keys or references within a row fail the check. The result lists uncited IDs in source order.
+
+Use `Gamelib.Verification.Evaluation` for questions that require observation. Give each criterion a key, a question, a list of choices and the choices that meet the requirement. Set the evaluator IDs and the minimum vote count. Use a new revision when the artifact or request changes.
+
+`Request.evaluate` checks the responses and returns one result per criterion. A pass requires a quorum of accepted observations and no rejected observation for each criterion. A pass cannot establish that an evaluator saw the artifact correctly.
+
+Use `Criterion.designReview` to predict an experience from a written design. Ask one question about a specific decision, reward or cue. Only `favorable` meets the criterion. Inspect the reasons for `mixed` and `unfavorable` ratings. Use `missing` when the text gives no basis for a prediction. A prediction cannot establish how players responded.
+
+Build the [optional Lean runner](../tools/evaluation/README.md) with `(cd tools/evaluation && lake build)`. It sends text, still images or local clip measurements and frame samples to Codex or Claude Code. Each run saves a `round-0` directory. Replay a saved round to check its report. Compare independent runs with known answers to check evaluator accuracy. The library, replay and comparison run offline.
 
 Use `Brief.snapshot` with the name of the definition that holds the rows. Declare its type as `List (Brief K)` without a type alias. The check rejects a different type. It cannot detect the wrong definition of the same type. Include the namespaces of all local helpers. The snapshot follows the definition and local links in the rows. It sorts entries by name. A missing declaration or an exhausted budget stops the capture. External definitions and separate commands such as `#guard` stay outside the snapshot. Keep the toolchain and scopes fixed. The hash can collide.
 

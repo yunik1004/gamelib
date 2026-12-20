@@ -1,5 +1,7 @@
 import Gamelib.Simulation.Dialogue
 import VersoManual
+import Gamelib.Verification.Evaluation
+import Gamelib.Verification.Evaluation.Brief
 import Gamelib.Verification.Outcome
 import Gamelib.Verification.Reachability.Search
 import Gamelib.Physics.BallisticLanding
@@ -2013,6 +2015,75 @@ end VerificationExamples.Shop
 
 {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases` rejects an empty suite or sample and reports the first failed case during elaboration. {name Gamelib.RuleSuite.audit}`RuleSuite.audit` lists every failure. The proof above covers every natural price of the form `n+1` with `n < 5` and stock one.
 
+# Evaluate an artifact with external observations
+%%%
+tag := "verification-evaluation"
+%%%
+
+The beacon must be red. Ask two evaluators to identify its color.
+{name Gamelib.Evaluation.Request.task}`Request.task` omits the accepted answers and the voting policy.
+Send the task, the artifact and the schema from {name Gamelib.Evaluation.Request.responseSchema}`Request.responseSchema` to each evaluator.
+Keep the request local.
+
+Import `Gamelib.Verification.Evaluation`.
+
+```lean
+open Gamelib.Evaluation
+namespace VerificationExamples.Beacon
+
+def request : Request :=
+  ⟨"beacon", "v1", "beacon.png",
+    [⟨"hue", "What color is the beacon?", ["blue", "red"], ["red"]⟩],
+    ⟨["observer", "reader"], 2⟩⟩
+
+def response (id color : String) : Evidence :=
+  ⟨"beacon", "v1", "beacon.png", id,
+    [⟨"hue", .observed, color, "The lamp has a solid fill.", "Tower roof"⟩]⟩
+
+def verdict (a b : String) : Option Verdict :=
+  let batch := Lean.toJson [response "observer" a, response "reader" b]
+  (request.evaluateJson batch).toOption.map (·.verdict)
+
+#guard (request.task "observer").isOk
+#guard verdict "red" "red" == some .passed
+#guard verdict "blue" "blue" == some .failed
+#guard verdict "blue" "red" == some .inconclusive
+#guard verdict "green" "red" == none
+#guard (request.evaluate []).toOption.map (·.verdict) == some .missingEvidence
+end VerificationExamples.Beacon
+```
+
+These responses are test data. {name Gamelib.Evaluation.Request.evaluateJson}`Request.evaluateJson` rejects green because the choices exclude it.
+A vote for red and a vote for blue give an inconclusive result, even if you lower the quorum to one.
+A pass establishes that the submitted observations meet the policy.
+Lean does not inspect the pixels or confirm the cited location.
+
+To review a written design, ask each evaluator to predict the effect of a rule or cue.
+Use {name Gamelib.Evaluation.Criterion.designReview}`Criterion.designReview` for each question.
+Give both evaluators the same text.
+
+Import `Gamelib.Verification.Evaluation`.
+
+```lean
+open Gamelib.Evaluation
+namespace VerificationExamples.DesignReview
+
+def review : Request :=
+  ⟨"chase", "v1", "chase.txt",
+    [Criterion.designReview "retry" "Would the shortcut reward justify another attempt?",
+     Criterion.designReview "music" "Would the drum loop sustain tension during a chase?"],
+    ⟨["codex", "claude"], 2⟩⟩
+
+#guard review.validate.isOk
+#guard (review.task "codex").isOk
+end VerificationExamples.DesignReview
+```
+
+Both evaluators must rate each choice `favorable` for this review to pass.
+One `mixed` rating and one `favorable` rating give an inconclusive result.
+If the text gives no basis for a prediction, use `missing`.
+The ratings describe expected effects. They do not measure player behavior or audio quality.
+
 # Check a source brief
 %%%
 tag := "verification-brief"
@@ -2021,7 +2092,7 @@ tag := "verification-brief"
 The brief specifies a delay and a sound. Check the delay in milliseconds.
 Keep the listening test open after the timing check passes.
 
-Import `Gamelib.Tactic.Brief`.
+Import `Gamelib.Tactic.Brief`, `Gamelib.Verification.Evaluation.Brief`.
 
 ```lean
 open Gamelib.DesignDoc
@@ -2038,9 +2109,15 @@ def previous : List (Brief.Baseline Nat) :=
   [⟨1,"Cue delay",["100 ms limit"]⟩, ⟨2,"Sound",[]⟩]
 run_cmd guardBriefRevision previous rows
 #guard Brief.outstanding rows == [(2,.review "Listen for the bell during speech")]
+def questions := Brief.designReviews rows fun row index => s!"{row}-{index}"
+#guard questions.map (·.key) == ["2-0"]
 #guard (Lean.toJson rows).getArr?.toOption.any (·.size == 2)
 end VerificationExamples.SourceBrief
 ```
+
+{name Gamelib.DesignDoc.Brief.designReviews}`Brief.designReviews` makes one question for each review.
+Use the row key and the review index to make a unique key. Each row starts at index zero.
+A prediction leaves the original review open.
 
 Give {name Gamelib.DesignDoc.guardBrief}`guardBrief` the keys from the source in order.
 Use double backticks to link a declaration. A link checks the name only.

@@ -39,6 +39,9 @@ tag := "tasks-rules-and-verification"
   * {ref "verification-rule-suite"}[Check a shared model with reusable rules and named failures]
   * {name Gamelib.RuleSuite.on}`RuleSuite.on`, {name Gamelib.RuleSuite.combine}`RuleSuite.combine`, {name Gamelib.RuleSuite.audit}`RuleSuite.audit`, {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases`, {name Gamelib.RuleSuite.repairs}`RuleSuite.repairs`
 *
+  * {ref "verification-evaluation"}[Evaluate an artifact with external observations]
+  * {name Gamelib.Evaluation.Request.task}`Request.task`, {name Gamelib.Evaluation.Request.responseSchema}`Request.responseSchema`, {name Gamelib.Evaluation.Request.evaluateJson}`Request.evaluateJson`, {name Gamelib.Evaluation.Request.evaluate}`Request.evaluate`
+*
   * {ref "verification-brief"}[Check a source brief and list manual checks]
   * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`
 *

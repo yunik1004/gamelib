@@ -1,0 +1,23 @@
+name = "gamelib-evaluation"
+reservoir = false
+defaultTargets = ["evaluate"]
+testDriver = "checkEvaluation"
+leanOptions = { warningAsError = true }
+
+[[require]]
+name = "gamelib"
+path = "../.."
+
+[[lean_lib]]
+name = "EvaluationTool"
+
+[[lean_lib]]
+name = "Tests"
+
+[[lean_exe]]
+name = "evaluate"
+root = "Main"
+
+[[lean_exe]]
+name = "checkEvaluation"
+root = "Check"

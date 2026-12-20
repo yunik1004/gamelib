@@ -11,6 +11,7 @@
 - Use `gamelib` for the project and Lake package. Use `Gamelib` for the Lean library, imports and namespace. Keep `Gamelib` as the sole default Lake target.
 - Put reusable definitions and proofs in `Gamelib/` and regression tests in `GamelibTest/`. Keep builds and tests self-contained. Each test file must run independently.
 - Keep mathlib-dependent proofs and tests in the [optional proof project](docs/Modules.md#verify-real-bounds). Keep documentation dependencies in the [documentation projects](docs/Modules.md#build-the-documentation).
+- Keep provider calls and media tools in the [evaluation project](tools/evaluation/README.md). Use local substitutes for provider calls in tests.
 - When changing Lean versions, update all project toolchains, the README version, the mathlib release tag and the pinned documentation dependencies. Keep Lake manifests consistent with their package configurations.
 - Add GitHub Actions workflows only at the user's request.
 
@@ -58,6 +59,7 @@ Run the full checks on the combined changes from the repository root.
 | When | Check |
 |---|---|
 | Every change | `lake test` |
+| Evaluation runner or evaluation API | `(cd tools/evaluation && lake build && lake test)` |
 | Documentation changes | Check relative links and run each standalone Lean snippet in a separate file. After changing examples, run `(cd manual && lake test && lake exe manual)`. |
 | Installation instructions | Test the dependency in a temporary consumer project. |
 | Optional proofs or the calculations they verify | `(cd proofs && lake build && lake test)` |

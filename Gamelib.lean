@@ -402,6 +402,8 @@ import Gamelib.Verification.DialogueReward
 import Gamelib.Verification.DialogueText
 import Gamelib.Verification.Disclosure
 import Gamelib.Verification.Economy
+import Gamelib.Verification.Evaluation
+import Gamelib.Verification.Evaluation.Brief
 import Gamelib.Verification.Flow
 import Gamelib.Verification.Focus
 import Gamelib.Verification.Focus.Audit
