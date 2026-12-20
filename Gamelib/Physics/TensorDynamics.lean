@@ -176,6 +176,204 @@ theorem advanceRounded?_rotation {b out : TensorBody} {n : Nat} {dt : Rat}
   simp only [List.forall_mem_cons]
   exact ⟨beq_iff_eq.mp e,w,v.1.1,v.1.2,v.2,by simp⟩
 
+/-- A positive time increment and a world force applied at a local anchor. -/
+structure Step where
+  dt : Rat
+  anchor : Vector3
+  force : Vector3
+  positive : 0 < dt := by decide +kernel
+
+/-- The translation evolves independently of angular momentum under prescribed world forces. -/
+structure Translation where
+  position : Vector3
+  velocity : Vector3
+  deriving Repr, DecidableEq
+
+def translation (b : TensorBody) : Translation := ⟨b.pose.position,b.velocity⟩
+
+def Translation.advance (t : Translation) (inverseMass : Rat) (s : Step) : Translation :=
+  let v := t.velocity + mulV (mulV s.force s.dt) inverseMass
+  ⟨if inverseMass = 0 then t.position else t.position + mulV v s.dt,v⟩
+
+/-- Replay the exact linear coordinates without constructing the exact rotations. -/
+theorem translation_fold (steps : List Step) (b : TensorBody) :
+    steps.foldl (fun t s => t.advance b.inverseMass s) b.translation =
+    (steps.foldl (fun c s => c.advance s.dt s.anchor s.force) b).translation := by
+  induction steps generalizing b with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [List.foldl_cons]
+    rw [← ih]
+    simp only [advance,Rat.not_le.mpr s.positive,ite_false,translation,kick,Translation.advance]
+
+/-- Keep separate peak squared errors for position and velocity over every prefix. -/
+structure Audit where
+  body : TensorBody
+  reference : Translation
+  positionSq : Rat := 0
+  velocitySq : Rat := 0
+
+private def Audit.update (a : Audit) (inverseMass : Rat) (p : Precision) (s : Step) :
+    Option Audit := do
+  let out ← a.body.advanceRounded? p.divisions s.dt s.anchor s.force
+  let t := a.reference.advance inverseMass s
+  return ⟨out,t,max a.positionSq (t.position-out.pose.position).normSq,
+    max a.velocitySq (t.velocity-out.velocity).normSq⟩
+
+/-- Compare each rounded update with an unrounded kick and drift under the same
+force schedule. The peaks exclude angular error and discretization error. -/
+def audit? (b : TensorBody) (p : Precision) (steps : List Step) : Option Audit :=
+  steps.foldlM (fun a s => a.update b.inverseMass p s) ⟨b,b.translation,0,0⟩
+
+private theorem reference_fold (steps : List Step) (a out : Audit) (inverseMass : Rat) (p : Precision)
+    (hit : steps.foldlM (fun a s => a.update inverseMass p s) a = some out) :
+    out.reference = steps.foldl (fun t s => t.advance inverseMass s) a.reference ∧
+      a.positionSq ≤ out.positionSq ∧ a.velocitySq ≤ out.velocitySq := by
+  induction steps generalizing a with
+  | nil =>
+    simp at hit
+    subst out
+    simp
+  | cons s rest ih =>
+    rw [List.foldlM_cons] at hit
+    cases eq : a.body.advanceRounded? p.divisions s.dt s.anchor s.force with
+    | none => simp [Audit.update,eq] at hit
+    | some body =>
+      simp only [Audit.update,eq,Option.pure_def,Option.bind_eq_bind,Option.bind] at hit
+      obtain ⟨r,h,k⟩ := ih _ hit
+      dsimp at h k
+      exact ⟨r,by grind,by grind⟩
+
+theorem audit?_reference {b : TensorBody} {p : Precision} {steps : List Step} {out : Audit}
+    (hit : b.audit? p steps = some out) :
+    out.reference = (steps.foldl (fun c s => c.advance s.dt s.anchor s.force) b).translation :=
+  (reference_fold steps ⟨b,b.translation,0,0⟩ out b.inverseMass p hit).1.trans
+    (translation_fold steps b)
+
+/-- Extending a successful replay cannot hide an earlier peak. -/
+theorem audit?_prefix {b : TensorBody} {p : Precision} {front rest : List Step} {a out : Audit}
+    (prefixHit : b.audit? p front = some a) (hit : b.audit? p (front ++ rest) = some out) :
+    a.positionSq ≤ out.positionSq ∧ a.velocitySq ≤ out.velocitySq := by
+  unfold audit? at *
+  rw [List.foldlM_append,prefixHit] at hit
+  exact (reference_fold rest a out b.inverseMass p hit).2
+
+/-- The recorded peaks cover both discrepancies at the end of any accepted prefix. -/
+theorem audit?_bounds {b : TensorBody} {p : Precision} {front rest : List Step} {a out : Audit}
+    (prefixHit : b.audit? p front = some a) (hit : b.audit? p (front ++ rest) = some out) :
+    let t := (front.foldl (fun c s => c.advance s.dt s.anchor s.force) b).translation
+    (t.position-a.body.pose.position).normSq ≤ out.positionSq ∧
+      (t.velocity-a.body.velocity).normSq ≤ out.velocitySq := by
+  dsimp only
+  rw [← audit?_reference prefixHit]
+  obtain ⟨x,y⟩ := audit?_prefix prefixHit hit
+  generalize eg : front.reverse = rev
+  have ef : front = rev.reverse := by simp [← eg]
+  rw [ef] at prefixHit
+  cases rev with
+  | nil =>
+    simp [audit?] at prefixHit
+    subst a
+    simp [translation,Vector3.sub_eq,Vector3.normSq,Rat.sub_self,Rat.zero_add] at *
+    exact ⟨x,y⟩
+  | cons s tail =>
+    rw [List.reverse_cons] at prefixHit
+    unfold audit? at prefixHit
+    rw [List.foldlM_append] at prefixHit
+    cases eq : b.audit? p tail.reverse with
+    | none =>
+      unfold audit? at eq
+      rw [eq] at prefixHit
+      contradiction
+    | some prev =>
+      unfold audit? at eq
+      cases step : prev.body.advanceRounded? p.divisions s.dt s.anchor s.force <;>
+        rw [eq] at prefixHit <;> simp [Audit.update,step] at prefixHit
+      subst a
+      dsimp at *
+      grind
+
+/-- Use the squared Frobenius distance between two rotation matrices.
+Compare the images of the three unit axes. -/
+def rotationErrorSq (a b : Rotation3) : Rat :=
+  let gap (v : Vector3) := (a.rotate v - b.rotate v).normSq
+  gap ⟨1,0,0⟩ + gap ⟨0,1,0⟩ + gap ⟨0,0,1⟩
+
+theorem rotationErrorSq_opposite (a b : Rotation3) :
+    rotationErrorSq a.opposite b = rotationErrorSq a b ∧
+    rotationErrorSq a b.opposite = rotationErrorSq a b := by
+  simp only [rotationErrorSq,Rotation3.opposite_rotate,and_self]
+
+/-- Use this replay for short schedules. The exact quaternion denominators
+can grow rapidly. Each step includes the reference rotation after the step. -/
+def referenceRotations (b : TensorBody) (steps : List Step) : List (Step × Rotation3) :=
+  match steps with
+  | [] => []
+  | s :: rest =>
+    let next := b.advance s.dt s.anchor s.force
+    (s,next.pose.rotation) :: next.referenceRotations rest
+
+theorem referenceRotations_steps (b : TensorBody) (steps : List Step) :
+    (b.referenceRotations steps).map Prod.fst = steps := by
+  induction steps generalizing b with
+  | nil => rfl
+  | cons s rest ih => simp [referenceRotations,ih]
+
+/-- Store the rounded state and the peak squared rotation error. -/
+structure RotationAudit where
+  body : TensorBody
+  peakSq : Rat := 0
+
+private def RotationAudit.update (p : Precision) (a : RotationAudit) (row : Step × Rotation3) :
+    Option RotationAudit := do
+  let s := row.1
+  let out ← a.body.advanceRounded? p.divisions s.dt s.anchor s.force
+  return ⟨out,max a.peakSq (rotationErrorSq out.pose.rotation row.2)⟩
+
+/-- Pair each force step with the reference rotation at the end of that step.
+Carry the rounded body into the next step. -/
+def auditRotations? (b : TensorBody) (p : Precision) (rows : List (Step × Rotation3)) :
+    Option RotationAudit :=
+  rows.foldlM (RotationAudit.update p) ⟨b,0⟩
+
+private theorem peak_le (p : Precision) (rows : List (Step × Rotation3)) (a out : RotationAudit)
+    (hit : rows.foldlM (RotationAudit.update p) a = some out) :
+    a.peakSq ≤ out.peakSq := by
+  induction rows generalizing a with
+  | nil =>
+    simp at hit
+    subst out
+    exact Rat.le_refl
+  | cons row rest ih =>
+    rw [List.foldlM_cons] at hit
+    cases eq : a.body.advanceRounded? p.divisions row.1.dt row.1.anchor row.1.force with
+    | none => simp [RotationAudit.update,eq] at hit
+    | some body =>
+      simp only [RotationAudit.update,eq,Option.pure_def,Option.bind_eq_bind,Option.bind] at hit
+      have h := ih _ hit
+      dsimp at h
+      grind
+
+/-- The final peak covers the rotation error after each accepted step. -/
+theorem auditRotations?_bounds {b : TensorBody} {p : Precision} {front rest : List (Step × Rotation3)}
+    {s : Step} {r : Rotation3} {a out : RotationAudit}
+    (prefixHit : b.auditRotations? p (front ++ [(s,r)]) = some a)
+    (hit : b.auditRotations? p (front ++ (s,r) :: rest) = some out) :
+    rotationErrorSq a.body.pose.rotation r ≤ out.peakSq := by
+  have h : (front ++ (s,r) :: rest) = (front ++ [(s,r)]) ++ rest := by simp
+  unfold auditRotations? at *
+  rw [h,List.foldlM_append,prefixHit] at hit
+  have peak := peak_le p rest a out hit
+  rw [List.foldlM_append] at prefixHit
+  cases eq : front.foldlM (RotationAudit.update p) ⟨b,0⟩ with
+  | none => simp [eq] at prefixHit
+  | some prev =>
+    cases step : prev.body.advanceRounded? p.divisions s.dt s.anchor s.force <;>
+      simp [eq,RotationAudit.update,step] at prefixHit
+    subst a
+    dsimp at peak ⊢
+    grind
+
 end TensorBody
 
 /-- Constrain the projected relative velocity of two anchor points along

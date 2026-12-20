@@ -219,10 +219,20 @@ def showMap : ScreenFlow.Input String := .gesture [⟨0,"down"⟩,⟨2,"drag"⟩
 #guard menu.firstIssue? [showMap,.resize (view 269)] ==
   some (.after 1 (.resize (view 269)) ("map",view 269) "legend")
 #guard !swipe.accepts [⟨0,"down"⟩,⟨2,"drag"⟩,⟨1,"up"⟩]
+def controls (pad : Bool) : ScreenFlow String String String :=
+  if pad then {menu with routes := fun s _ =>
+    if s == "map" then [(⟨"back",[]⟩,"home")] else []} else menu
+def openMap : ScreenFlow.SessionInput Bool String :=
+  .gesture false [⟨0,"down"⟩,⟨2,"drag"⟩,⟨2,"up"⟩]
+def backAt (t : Nat) : ScreenFlow.SessionInput Bool String := .gesture true [⟨t,"back"⟩]
+#guard ScreenFlow.firstSessionIssue? controls false [openMap,.select 3 true,backAt 3] == none
+#guard (ScreenFlow.session controls false).replay [openMap,.select 3 true,backAt 2] |>.isNone
 end LayoutExamples.Map
 ```
 
 Supply one complete gesture at a time. {name Gamelib.CompoundGesture.accepts}`CompoundGesture.accepts` allows the release on the drag tick but rejects a backward timestamp. {name Gamelib.ScreenFlow.firstIssue?}`ScreenFlow.firstIssue?` checks the initial screen and each accepted input. The resize at index 1 leaves too little space for the legend.
+
+Use {name Gamelib.ScreenFlow.session}`ScreenFlow.session` for a shared clock. The player selects the gamepad at tick 3. The session rejects an earlier back action. {name Gamelib.ScreenFlow.firstSessionIssue?}`ScreenFlow.firstSessionIssue?` checks the layout after each device change.
 
 # Measure click tolerance at a fixed point
 %%%

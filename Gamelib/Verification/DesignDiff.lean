@@ -34,26 +34,40 @@ def issues (rows : List (Row K)) : List (Issue K) :=
     | some (.tested ref _ (i::is)) => some (.failed r.key ref (i::is))
     | _ => none
 
-/-- Follow reverse references breadth first. Include seeds in the result.
-Each key occurs once, paired with its shortest distance from a seed. -/
-def impact (rows : List (Row K)) (seeds : List K) : List (K × Nat) := Id.run do
+/-- One shortest route to a seed. The first key in `via` is the direct
+dependency of `key`. Seeds have an empty route. Share tails across consumers. -/
+structure ImpactPath (K : Type) where
+  key : K
+  distance : Nat
+  via : List K
+  deriving Repr, DecidableEq
+
+/-- Explain the impact of a change. Break ties in seed order and then in
+declaration order at each branch. Ignore repeated visits, including cycles. -/
+def impactPaths (rows : List (Row K)) (seeds : List K) : List (ImpactPath K) := Id.run do
   let mut reverse : Std.HashMap K (List K) := ∅
   for r in rows do
     for k in r.uses do
       reverse := reverse.insert k (r.key :: reverse.getD k [])
   let mut seen : Std.HashSet K := ∅
-  let mut frontier := seeds.toArray
-  let mut output := #[]
+  let mut frontier := seeds.toArray.map fun k => (k, ([] : List K))
+  let mut output : Array (ImpactPath K) := #[]
   for depth in [:rows.length+1] do
     if frontier.isEmpty then break
     let mut next := #[]
-    for k in frontier do
+    for (k,via) in frontier do
       unless seen.contains k do
         seen := seen.insert k
-        output := output.push (k,depth)
-        for child in (reverse.getD k []).reverse do next := next.push child
+        output := output.push ⟨k,depth,via⟩
+        let path := k :: via
+        for child in (reverse.getD k []).reverse do next := next.push (child,path)
     frontier := next
   return output.toList
+
+/-- Follow reverse references breadth first. Include seeds in the result.
+Each key occurs once, paired with its shortest distance from a seed. -/
+def impact (rows : List (Row K)) (seeds : List K) : List (K × Nat) :=
+  (impactPaths rows seeds).map fun path => (path.key,path.distance)
 
 structure Edit (K : Type) where
   key : K
@@ -93,5 +107,10 @@ def diff (old new : List (Row K)) : Except (List (Issue K) × List (Issue K)) (C
     if a.get? k == b.get? k then none else some (Edit.mk k (a.get? k) (b.get? k))
   let unknown := new.filterMap fun r => if r.needsReview then some r.key else none
   return ⟨edits,impact (old ++ new) (edits.map (·.key) ++ unknown)⟩
+
+/-- Recover one shortest explanation per affected key. Pass the rows used for
+the comparison. A path may include a link removed in the new revision. -/
+def Comparison.paths (report : Comparison K) (old new : List (Row K)) : List (ImpactPath K) :=
+  impactPaths (old ++ new) (report.affected.filterMap fun (k,d) => if d == 0 then some k else none)
 
 end Gamelib.DesignDoc

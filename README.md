@@ -22,7 +22,7 @@ lake build Gamelib
 
 ## Example
 
-A window includes its first tick and excludes its end tick. Save this example as `Check.lean` and run `lake env lean Check.lean`.
+A window includes its first tick and excludes its end tick. Save this example as `Check.lean`. Run `lake env lean Check.lean`.
 
 ```lean
 import Gamelib

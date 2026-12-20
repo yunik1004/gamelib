@@ -74,4 +74,40 @@ private def mono := riff (chunk "fmt " (ByteArray.mk #[1,0,1,0,64,31,0,0,64,31,0
     [(0,sound),(1,sprite),(1,sound),(0,sprite)] ==
   [(0,.absent),(1,.malformed 0 .signature),(0,.absent)]
 
+private def checkLevels (bits : Nat) (bytes : Array UInt8) :=
+  let n := bits / 8
+  let format := ByteArray.mk #[1,0,1,0,1,0,0,0,n.toUInt8,0,0,0,n.toUInt8,0,bits.toUInt8,0]
+  let file := riff (chunk "fmt " format ++ chunk "JUNK" (.mk #[0]) ++ chunk "data" (.mk bytes))
+  (levels file).toOption.map fun l => (l.peak,l.meanSquare,l.rails)
+
+#guard checkLevels 8 #[] == some (0,0,0)
+#guard checkLevels 8 #[128,128,128] == some (0,0,0)
+#guard checkLevels 8 #[0,128,255] == some (1,32513/49152,2)
+#guard checkLevels 16 #[0,128,0,64] == some (1,5/8,1)
+#guard checkLevels 24 #[0,0,192] == some (1/2,1/4,0)
+#guard checkLevels 32 #[0,0,0,128] == some (1,1,1)
+#guard checkLevels 16 #[0] == none
+#guard (levels clip).toOption.map (·.meanSquare) == some (5 / (4*32768*32768))
+#guard (levels (clip.set! 4 255)).toOption.isNone
+
+private def imageData := ByteArray.mk #[0,0,0,11,73,68,65,84,120,156,99,96,192,9,0,0,27,0,1,202,60,74,13]
+private def finish := ByteArray.mk #[0,0,0,0,73,69,78,68,174,66,96,130]
+private def palette := ByteArray.mk #[0,0,0,3,80,76,84,69,0,0,0,167,122,61,218]
+private def note := ByteArray.mk #[0,0,0,6,116,69,88,116,120,0,105,110,102,111,27,117,118,112]
+private def gamma := ByteArray.mk #[0,0,0,4,103,65,77,65,0,0,177,143,11,252,97,5]
+private def image := icon ++ imageData ++ finish
+#guard (pngContainer image).toOption == (png icon).toOption
+#guard (pngContainer icon) matches .error (.malformed 33 .truncated)
+#guard (pngContainer (icon ++ finish)) matches .error (.malformed 37 .missingData)
+#guard (pngContainer (image.set! 41 0)) matches .error (.malformed _ .checksum)
+#guard (pngContainer (image.push 0)) matches .error (.malformed _ .length)
+#guard (pngContainer (indexed ++ imageData ++ finish)) matches .error (.malformed _ .header)
+#guard (pngContainer (indexed ++ palette ++ imageData ++ finish)).toOption.isSome
+#guard (pngContainer (icon ++ imageData ++ note ++ imageData ++ finish)).toOption.isNone
+#guard (List.range image.size).all fun n => (pngContainer (image.extract 0 n)).toOption.isNone
+
+#guard (pngContainer (icon ++ gamma ++ imageData ++ finish)).toOption.isSome
+#guard pngContainer (icon ++ gamma ++ gamma ++ imageData ++ finish) matches .error (.malformed _ .duplicate)
+#guard pngContainer (icon ++ imageData ++ gamma ++ finish) matches .error (.malformed _ .header)
+
 end GamelibTest.AssetMetadata

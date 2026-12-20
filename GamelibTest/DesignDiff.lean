@@ -35,4 +35,13 @@ private def tracked (n : Nat) (xs : List Nat) :=
 #guard (impact ((List.range 50000).map fun i => node (i+1) [0]) [0]).getLast? ==
   some (50000,1)
 
+#guard impactPaths graph [2,2] ==
+  [⟨2,0,[]⟩,⟨1,1,[2]⟩,⟨3,1,[2]⟩,⟨4,2,[3,2]⟩]
+#guard (impactPaths graph [2,1]).getLast? == some ⟨4,2,[3,2]⟩
+#guard (impactPaths graph [1,2]).getLast? == some ⟨4,2,[3,1]⟩
+#guard (diff (untracked 10) (untracked 5)).toOption.any fun d =>
+  d.paths (untracked 10) (untracked 5) == [⟨1,0,[]⟩,⟨2,1,[1]⟩]
+#guard (impactPaths ((List.range 10000).map fun k => node (k+1) [k]) [0]).getLast?.any
+  fun p => p.via.length == 10000 && p.via.head? == some 9999 && p.via.getLast? == some 0
+
 end GamelibTest.DesignDiff

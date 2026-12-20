@@ -46,3 +46,38 @@ def guardAffected {K D A : Type} [DecidableEq K] [Hashable K] [ToString K] [ToSt
   return selected.rules.length
 
 end Gamelib.RuleSuite
+
+namespace Gamelib.DesignDoc.Review
+open Lean
+
+/-- Run all checks and return a source snapshot. To select affected rules,
+supply the snapshot from a previous successful check. The first failure
+shows the case, its index and a shortest path to a change.
+Supply `render` to show the input. Run all checks after a change to the
+namespaces, external inputs or toolchain. Fingerprints can collide. -/
+def guardChanges {D : Type} (review : Review D) (scopes : List Name)
+    (previous : List Source := []) (render : D → String := fun _ => "")
+    (budget : Nat := 10000) : Elab.Command.CommandElabM (List Source) := do
+  let current ← match review.snapshot (← getEnv) scopes budget with
+    | .ok rows => pure rows
+    | .error e => throwError "cannot trace game checks: {repr e}"
+  let old := attach previous
+  let new := attach current
+  let delta ← match diff old new with
+    | .ok delta => pure delta
+    | .error e => throwError "invalid game check dependencies: {repr e}"
+  let selected := review.suite.affected delta
+  if selected.rules.isEmpty then return current
+  for (label,d) in review.cases.value, i in [:review.cases.value.length] do
+    for (key,rule) in selected.rules do
+      unless rule.test d do
+        let detail := render d
+        let value := if detail.isEmpty then "" else s!"\ninput: {detail}"
+        let path := (delta.paths old new).find? (·.key == key)
+        let route := match path with
+          | some p => String.intercalate " -> " (key :: p.via)
+          | none => key
+        throwError "case '{label}' at index {i} failed rule '{key}': {rule.message}{value}\nreview path: {route}"
+  return current
+
+end Gamelib.DesignDoc.Review

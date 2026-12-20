@@ -1,3 +1,6 @@
+import Gamelib.Core.Grouping.Distinct
+import Std.Data.HashSet
+
 /-! Retain possible worlds across observations and check joint plans against rival actions. -/
 
 namespace Gamelib
@@ -21,6 +24,26 @@ def share [DecidableEq S] (ally : Belief S) : Belief S :=
 /-- Propagate uncertainty through one hidden turn. Combine repeated outcomes. -/
 def predict [DecidableEq S] (next : S → List S) : Belief S :=
   ⟨(b.worlds.flatMap next).eraseDups⟩
+
+/-- Index the ally's worlds. Keep each matching occurrence in the original order. -/
+def shareIndexed [DecidableEq S] [Hashable S] (ally : Belief S) : Belief S :=
+  let seen := Std.HashSet.ofList ally.worlds
+  ⟨b.worlds.filter seen.contains⟩
+
+/-- Use a hash set to keep the first occurrence of each predicted world. -/
+def predictIndexed [DecidableEq S] [Hashable S] (next : S → List S) : Belief S :=
+  ⟨distinctFirst (b.worlds.flatMap next)⟩
+
+theorem shareIndexed_eq [DecidableEq S] [Hashable S] (ally : Belief S) :
+    b.shareIndexed ally = b.share ally := by
+  simp [shareIndexed,share]
+  congr 1
+  funext s
+  simp
+
+theorem predictIndexed_eq [DecidableEq S] [Hashable S] (next : S → List S) :
+    b.predictIndexed next = b.predict next := by
+  simp [predictIndexed,predict,distinctFirst_eq]
 
 theorem mem_observe [DecidableEq O] (sensor : S → O) (reading : O) (s : S) :
     s ∈ (b.observe sensor reading).worlds ↔ s ∈ b.worlds ∧ sensor s = reading := by

@@ -60,4 +60,22 @@ private def check (b : Sphere Unit) (budget : Nat) :=
 #guard check (point 0 3) 4 == .excluded
 #guard [Outcome.cutoff,.budget,.unresolved,.invalidInput,.invalidCertificate].all (!·.conclusive)
 
+#guard Outcome.collision (.found [1] [2]) == .witness
+#guard Outcome.collision (A := Nat) .cutoff == .cutoff
+#guard Outcome.nesting (.throughLimit 1 [0]) == .cutoff
+#guard Outcome.nesting (.bounded 1 [0]) == .excluded
+#guard Outcome.unboundedRun (.longest [] [1]) == .excluded
+#guard Outcome.unboundedRun (.unbounded [] [1]) == .witness
+#guard Outcome.repair (A := Nat) (.invalidRow "unknown") == .invalidInput
+#guard Outcome.repair (.assigned [1] ["unmet"] 1) == .witness
+#guard Outcome.trap (S := Bool) (.trapped [1]) == .witness
+#guard Outcome.trap (S := Bool) (A := Nat) .invalidCertificate == .invalidCertificate
+#guard Outcome.triggeredTrap (S := Bool) (A := Nat) .inactive == .excluded
+#guard Outcome.triggeredTrap (S := Bool) (A := Nat) .cutoff == .cutoff
+
+#guard Outcome.unsettled (.failed [(0,3)]) == .witness
+#guard Outcome.unsettled (A := Nat) .cutoff == .cutoff
+#guard Outcome.unsettled (A := Nat) .invalidRoster == .invalidInput
+#guard Outcome.unsettled (A := Nat) .passed == .excluded
+
 end GamelibTest.Outcome

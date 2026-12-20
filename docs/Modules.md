@@ -481,7 +481,7 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [Rhythm.Resources](../Gamelib/Interaction/Rhythm/Resources.lean) | Shared capacity and waiting time for musical cuts |
 | [Rhythm.Tempo](../Gamelib/Interaction/Rhythm/Tempo.lean) | Tempo changes, fractional BPM, signed origins and beat grids |
 | [Rhythm.Transition](../Gamelib/Interaction/Rhythm/Transition.lean) | Scene preparation and cut timing across tempo changes |
-| [ScreenFlow](../Gamelib/Interaction/ScreenFlow.lean) | Replay timed gestures and viewport changes, then locate the first rejected input or missing widget |
+| [ScreenFlow](../Gamelib/Interaction/ScreenFlow.lean) | Check gesture timing and layouts across screen, viewport and device changes |
 | [Scroll](../Gamelib/Interaction/Scroll.lean) | Minimum scroll distances, frame trimming, retained focus order and pointer coordinates |
 | [ScrollClear](../Gamelib/Interaction/ScrollClear.lean) | Minimum scroll distance for multiple targets and fixed overlays |
 | [ScrollMotion](../Gamelib/Interaction/ScrollMotion.lean) | Bounded scroll paths, earliest arrival and minimum speed for a focus deadline |
@@ -644,7 +644,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [MovingPlatform](../Gamelib/Physics/MovingPlatform.lean) | Relative crossings and first touchdown on translating spans |
 | [Ride](../Gamelib/Physics/Ride.lean) | Exact contact coordinates, carried positions and walking limits |
 | [RideCollision](../Gamelib/Physics/RideCollision.lean) | Solid overlap from fractional touchdown through the edge or deadline |
-| [Sweep](../Gamelib/Physics/Sweep.lean) | Frame transforms, continuous box overlap, indexed queries and reachable positions |
+| [Sweep](../Gamelib/Physics/Sweep.lean) | Check box overlap and indexed queries. Find simultaneous contacts between groups of moving boxes |
 | [Sweep.Basic](../Gamelib/Physics/Sweep/Basic.lean) | Continuous box overlap and relative sweeps without spatial indexing |
 | [TickMotion](../Gamelib/Physics/TickMotion.lean) | Bounded collision sequences, exact remaining time and resumable motion |
 | [Trajectory](../Gamelib/Physics/Trajectory.lean) | First overlap between moving boxes, including ties and changes of direction |
@@ -688,7 +688,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Attribution.Search](../Gamelib/Presentation/Attribution/Search.lean) | Find, classify and price explanations and list feasible IDs at each position |
 | [Attribution.Slack](../Gamelib/Presentation/Attribution/Slack.lean) | Minimum worst-case timing changes under early and late limits |
 | [BendBounds](../Gamelib/Presentation/BendBounds.lean) | Transform a symbolic bend into world space and bound each joint coordinate at a chosen precision |
-| [BlendMachine](../Gamelib/Presentation/BlendMachine.lean) | Select animation transitions in order and advance the source and destination clocks during a blend |
+| [BlendMachine](../Gamelib/Presentation/BlendMachine.lean) | Advance both clips during a fade. Check bone availability and local anchor motion |
 | [CaptionAlpha](../Gamelib/Presentation/CaptionAlpha.lean) | Convert 8-bit coverage to ordered patches, prove strip order and recover exact pixel values |
 | [CaptionDucking](../Gamelib/Presentation/CaptionDucking.lean) | First missing caption per voice across fades, interruptions and ducking intervals |
 | [CaptionFade](../Gamelib/Presentation/CaptionFade.lean) | Readable ticks, fade shortfalls and scheduling with uncut ramps |
@@ -787,7 +787,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [RoomAudio](../Gamelib/Presentation/RoomAudio.lean) | Accumulate delay and gain along a supplied route through rooms and compute radial Doppler shifts |
 | [EchoSearch](../Gamelib/Presentation/EchoSearch.lean) | Search reflection orders up to a bounce limit and select the earliest echo |
 | [SceneLighting](../Gamelib/Presentation/SceneLighting.lean) | Check spotlight occlusion, perspective projection, focus blur and exposure |
-| [AssetMetadata](../Gamelib/Presentation/AssetMetadata.lean) | Compare PNG headers and PCM WAV metadata against typed requirements and identify missing or malformed resources |
+| [AssetMetadata](../Gamelib/Presentation/AssetMetadata.lean) | Check PNG headers, chunk order and checksums. Measure the peak and mean square of integer PCM samples |
 | [FluidVolume](../Gamelib/Presentation/FluidVolume.lean) | Project and advect fixed-point velocity and dye in a sealed voxel grid with solid cells |
 | [FluidGrid](../Gamelib/Presentation/FluidGrid.lean) | Advect velocity and dye on a periodic 2D grid, apply viscosity and project to zero divergence. Reject unstable steps |
 | [Smoke](../Gamelib/Presentation/Smoke.lean) | Transport smoke between connected cells in link order and apply wind to moving particles |
@@ -939,7 +939,7 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [EconomyStability](../Gamelib/Simulation/EconomyStability.lean) | Check whether simultaneous conversions and minting preserve a shared value cap for all nonnegative portfolios |
 | [CurrencyNetwork](../Gamelib/Simulation/CurrencyNetwork.lean) | Certify a shared cap over any finite list of currencies with fixed conversion rates and new issues |
 | [Population](../Gamelib/Simulation/Population.lean) | Round a two-strategy forecast to whole players and reuse cycles within a transition budget |
-| [StrategyConvergence](../Gamelib/Simulation/StrategyConvergence.lean) | Check whether every allocation on a finite roster reaches a fixed point within a round limit |
+| [StrategyConvergence](../Gamelib/Simulation/StrategyConvergence.lean) | Check convergence for all openings or stop at a limit. Report the first opening that misses the deadline |
 | [MarketDynamics](../Gamelib/Simulation/MarketDynamics.lean) | Bound convergence by tolerance-specific progress, certify drift or detect an exact cycle |
 | [RoundTable](../Gamelib/Simulation/RoundTable.lean) | Advance simultaneous updates while retaining the previous ordered table for fallback queries |
 | [MarketConvergence](../Gamelib/Simulation/MarketConvergence.lean) | Certify geometric convergence of a joint affine price and balance update to a supplied fixed point |
@@ -987,7 +987,7 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Prediction.Live.Basic](../Gamelib/Simulation/Prediction/Live/Basic.lean) | Resume from a supplied checkpoint or discard the confirmed part of a prediction |
 | [Prediction.Live.Confirm](../Gamelib/Simulation/Prediction/Live/Confirm.lean) | Release new events and drop the corresponding inputs and signals |
 | [Prediction.Live.Update](../Gamelib/Simulation/Prediction/Live/Update.lean) | Append or correct pending inputs and report failures at absolute ticks |
-| [Prediction.Recovery](../Gamelib/Simulation/Prediction/Recovery.lean) | List lost ticks and prove replay convergence after complete, consistent retransmission |
+| [Prediction.Recovery](../Gamelib/Simulation/Prediction/Recovery.lean) | Find missing ticks and prove replay convergence. Reconcile a server batch after a reconnect |
 | [Prediction.Stream](../Gamelib/Simulation/Prediction/Stream.lean) | Prove that splitting confirmations or appending future inputs first preserves event delivery |
 | [Prediction](../Gamelib/Simulation/Prediction.lean) | Apply one correction or a batch of edits and replay once from the confirmed checkpoint |
 | [SlotCraft](../Gamelib/Simulation/SlotCraft.lean) | Exact search for legal layouts after crafting, with protected cells and failure diagnostics |
@@ -1161,7 +1161,7 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Tactic](../Gamelib/Tactic.lean) | All simplification groups, rule checks and design dependency tracing |
 | [Attr](../Gamelib/Tactic/Attr.lean) | Register the empty `game_simps` set |
 | [Core](../Gamelib/Tactic/Core.lean) | Inventory limits, validation, rate composition and budget solvency |
-| [DesignTrace](../Gamelib/Tactic/DesignTrace.lean) | Capture dependencies of project declarations, compare revisions and select affected rules |
+| [DesignTrace](../Gamelib/Tactic/DesignTrace.lean) | Capture dependencies, track rules with shared samples and find declarations by signature |
 | [Logic](../Gamelib/Tactic/Logic.lean) | Graph acceptance, design requirements and rulebook audits |
 | [Presentation](../Gamelib/Tactic/Presentation.lean) | Template edits, cue plan issues and assembly mounts |
 | [RuleSuite](../Gamelib/Tactic/RuleSuite.lean) | Use `game_verify` for proofs and `guardCases` to report a failing case and rule during elaboration |
@@ -1537,7 +1537,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [CueWindow.Timing.Earliest](../Gamelib/Verification/CueWindow/Timing/Earliest.lean) | Minimize elapsed ticks to failure with an optional input budget |
 | [CueWindow.Timing.Frontier](../Gamelib/Verification/CueWindow/Timing/Frontier.lean) | Compare elapsed time and input count across failing paths |
 | [CueWindow.Timing.Replay](../Gamelib/Verification/CueWindow/Timing/Replay.lean) | Locate the first failure in a supplied recording and measure elapsed ticks |
-| [Outcome](../Gamelib/Verification/Outcome.lean) | Distinguish witnesses, exclusions, cutoffs, budget limits, unresolved cases and invalid inputs or certificates |
+| [Outcome](../Gamelib/Verification/Outcome.lean) | Classify search results for routes, saves, recovery, strategy, repair and other checks |
 | [DesignDiff](../Gamelib/Verification/DesignDiff.lean) | Compare design revisions by key, flag broken references and trace dependent rows by distance |
 | [DialogueKnowledge](../Gamelib/Verification/DialogueKnowledge.lean) | Find a shortest path to a knowledge conflict in a line or visible reply, with optional indexing for wide menus |
 | [Dialogue](../Gamelib/Verification/Dialogue.lean) | Shortest paths to empty menus, ambiguous replies and missing inputs |
@@ -1867,6 +1867,10 @@ Import `Gamelib.Core.Foundation` for the full set of shared declarations. For na
 
 ### Units and identifiers
 
+Use `TensorBody.audit?` to measure translation drift across a fixed sequence of world forces. It compares each rounded step with the exact linear schedule. Use `TensorBody.auditRotations?` with a reference orientation for each step. The squared axis error is independent of the quaternion sign. For short runs, `referenceRotations` computes an exact reference. These checks cover the supplied steps. They do not bound continuous motion between steps.
+
+Use `MovingPart.earliest` for two groups of boxes. Supply a displacement for each box. The result includes all pairs at the earliest contact time in declaration order. For an animation transition, use `BlendMachine.checkTransition`. Supply a bone inventory and local anchor limits. The check samples integer ticks during the fade.
+
 Use `Precision.quantity` to round without dropping the unit tag. Ties go toward positive infinity. `UnitTensorBody.advanceSamplesRounded?` converts elapsed sample counts to seconds. Supply the force in world axes and the anchor in body-local units. The error bound covers one step from the same starting state. Use `TensorBody.advance` for exact updates when rational growth is acceptable.
 
 Use type parameters on `Key`, `Quantity` and `Rate` to distinguish values with different meanings. You can use unit types without defining `DecidableEq` or `Repr` for them. For the numeric type in `Quantity`, supply the instances your operations require.
@@ -1925,7 +1929,17 @@ For consecutive turns, use adjacent windows such as `[0, 10)` and `[10, 20)`. At
 
 ### Search and transitions
 
-Use `Verification.Outcome` to compare search results. Only witnesses and exclusions settle the query. Keep the underlying result for the path, interval or error. `Population.allSettleBy` stops at the first failing allocation. A passing result still requires every opening. `RoundTable.advance` computes each output from ordered input rows, keeping the last two rounds for fallback queries.
+Use `ScreenFlow.session` to keep the screen and viewport when the input device changes. Use one clock for all devices. Submit simultaneous actions in the order of execution. Use `firstSessionIssue?` to find the first rejection or layout error.
+
+After a reconnect, call `System.Prediction.reconcile` with the trusted server cursor. Supply one action per serial from the confirmed boundary to the cursor, excluding the cursor. Include the game’s idle action for a timeout. If the batch invalidates a later prediction, the call reports the rejected tick. It returns no partial update. On success, deliver only the returned signals.
+
+Use `Verification.Outcome` to compare search results. Only witnesses and exclusions settle the query. Keep the underlying result for the path, interval or error. For example, `Outcome.trap` asks if a trap exists. An inactive trigger excludes a triggered trap. It gives no example of a successful recovery.
+
+Use `Population.auditSettlement` to set separate limits on rounds and openings. A cutoff leaves the question open. `Outcome.unsettled` treats a missed deadline as a witness. `Population.allSettleBy` stops at the first failing allocation. A passing result still requires every opening. `RoundTable.advance` computes each output from ordered input rows, keeping the last two rounds for fallback queries.
+
+Use `DesignDoc.findSignatures` to find definitions and theorems that mention specific names in their types. Use `DesignDoc.impactPaths` for one shortest path from each affected row to a change.
+
+For a group of rules, define each rule and its shared sample list in separate closed declarations. Use `DesignDoc.Tracked.of` with its default name. Run `DesignDoc.Review.guardChanges` with all relevant namespaces. Save the snapshot only after a successful check. If the toolchain, external inputs or namespace selection change, run a full check. Different declarations can have the same hash.
 
 `DesignDoc.diff` includes unversioned requirements in `affected` at distance zero. `edits` lists observable row changes only. Supply a new implementation revision and a distinct encoding for each input with `versionedCheck`. For captured declarations, use `Source.checkedRow` and include the dependent sources with `attach`. `RuleSuite.guardAffected` accepts zero matches in a nonempty suite. It rejects an empty suite or empty cases.
 
@@ -2125,7 +2139,9 @@ Use one time unit for `Audio.loopFits` and supply an exclusive loop end. For a f
 
 ### Asset checks
 
-Pass bytes from your asset loader to `AssetMetadata.audit`. PNG inspection checks the signature and IHDR with its checksum. It accepts a header without decoded pixels. WAV inspection requires a complete little-endian RIFF container with integer PCM. It cannot check visual content or whether a sound matches a scene.
+Pass file bytes to `AssetMetadata.audit` to check PNG headers and PCM metadata. A PNG header can pass without any pixel data. Use `pngContainer` to check critical chunk order, gamma placement and checksums. It does not decompress pixels or check other ancillary chunk rules.
+
+Use `levels` for a complete little-endian PCM WAVE file. This function combines all channels. It returns the peak, mean square and number of samples at either digital limit. An empty clip returns zero for each value. Use the frame count to distinguish an empty clip from silence. These measurements do not establish audible clipping.
 
 Import `Gamelib.Presentation.Revision` for all editing operations. `Revision.Content` and `Revision.Patch` each import `Assembly.Audit`. `Revision.Fork` imports `Revision.Patch` for undo. The theorem `Assembly.applyPatch_keep` covers any selection of unchanged parts whose source passes structural checks and whose target passes the requested audit. The selected order determines the result.
 

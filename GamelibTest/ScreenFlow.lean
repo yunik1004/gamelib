@@ -35,4 +35,33 @@ def swipe : ScreenFlow.Input String := .gesture (input 10 11)
   some (.initial (1,page 50) "map")
 #guard (menu.system.replay [swipe,.resize (page 270)]).map (·.signals) == some [1]
 
+private def screens (device : String) : ScreenFlow Nat String String where
+  initial := 0
+  viewport := page 300
+  routes screen _ := match device,screen with
+    | "touch",0 => [(unlock,1)]
+    | "pad",1 => [(⟨"south",[]⟩,2)]
+    | "keys",2 => [(⟨"exit",[]⟩,0)]
+    | _,_ => []
+  check screen r :=
+    if screen == 1 && device == "pad" && r.width < 270 then some "confirm" else none
+
+private def enter : ScreenFlow.SessionInput String String := .gesture "touch" (input 10 11)
+private def confirm := ScreenFlow.SessionInput.gesture "pad" [⟨12,"south"⟩]
+private def play := ScreenFlow.session screens "touch"
+private def audit := ScreenFlow.firstSessionIssue? screens "touch"
+private def path := [enter,.resize 11 (page 270),.select 12 "pad",confirm,
+  .select 13 "keys",.gesture "keys" [⟨14,"exit"⟩]]
+
+#guard audit path == none
+#guard (play.replay path).any fun c =>
+  c.state == ⟨0,page 270,"keys",14⟩ && c.signals == [1,2,0]
+#guard audit [enter,.resize 11 (page 269),.select 12 "pad"] ==
+  some (.after 2 (.select 12 "pad") ⟨1,page 269,"pad",12⟩ "confirm")
+#guard audit [enter,confirm] == some (.rejected 1 ⟨1,page 300,"touch",11⟩ confirm)
+#guard (play.replay [enter,.select 13 "pad",confirm]).isNone
+#guard (play.replay [enter,.resize 10 (page 270)]).isNone
+#guard (play.replay [enter,.select 10 "pad"]).isNone
+#guard (play.replay [.gesture "touch" []]).isNone
+
 end GamelibTest.ScreenFlow

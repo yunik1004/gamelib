@@ -42,3 +42,16 @@ run_cmd do
   unless same.affected.isEmpty do throwError "unexpected changes"
   let .ok changed := diff (make [8,9]) (make [9,8]) | throwError "changed inputs"
   unless changed.affected.contains ("TraceExample.ready",1) do throwError "missing dependent"
+
+run_cmd do
+  let env ← getEnv
+  let search names onlyLaws := findSignatures env [`Gamelib.RuleSuite] names onlyLaws
+  let hits := search [``Gamelib.RuleSuite,``Gamelib.DesignDoc.Comparison] false
+  unless hits.contains ``Gamelib.RuleSuite.affected do throwError "missing definition"
+  let laws := search [``Gamelib.RuleSuite.affected] true
+  unless laws.contains ``Gamelib.RuleSuite.mem_affected do throwError "missing theorem"
+  unless (search [``Gamelib.RuleSuite] true).all fun n => n != ``Gamelib.RuleSuite.affected do
+    throwError "unexpected definition"
+  unless (findSignatures env [`TraceExample] [``TraceExample.base]).isEmpty do
+    throwError "unexpected body match"
+  unless (findSignatures env [] []).isEmpty do throwError "expected empty namespace selection"

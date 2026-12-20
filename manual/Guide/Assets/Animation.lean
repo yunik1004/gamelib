@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Presentation.BlendMachine
 import Gamelib.Presentation.Animation
 import Gamelib.Presentation.Markers.Layer
 import Gamelib.Presentation.Markers.Loop
@@ -690,3 +691,34 @@ end AssetsExamples.Gate
 {name Gamelib.Assembly.firstSlideContact}`Assembly.firstSlideContact` returns the earliest tick by which contact has occurred and a fraction of the full slide when the points were in range. With radius 1/2 the cart enters at 1/6. The returned fraction 1/5 confirms contact at the end of tick 2. Use {ref "assets-contact-ticks"}[sampled contact ticks] to check which tick boundaries were in range.
 
 Initial contact belongs to tick zero. Each later tick excludes its starting boundary and includes its ending boundary. A zero-duration slide checks only the starting pose. {name Gamelib.Assembly.firstSlideContact_boundary}`firstSlideContact_boundary` proves the fraction belongs to the reported tick. {name Gamelib.Assembly.firstSlideContact_spec}`firstSlideContact_spec` rules out earlier contact. The search uses the {ref "assets-slide-contact"}[linear joint model] and reports negative limits before placement errors.
+
+# Check anchor motion at a clip change
+%%%
+tag := "assets-blend-audit"
+%%%
+
+Rotate a bone by half a turn. Check the origin and a point two units from the origin. Set the displacement limit to two units.
+
+Import `Gamelib.Presentation.BlendMachine`.
+
+```lean
+namespace AssetsExamples.AnchorJump
+open Gamelib Gamelib.Animation
+
+def turn : BlendMachine Bool Unit Nat where
+  initial := false
+  routes _ := [{target := true, accepts := fun _ => true}]
+  pose s _ _ := if s then {rotation := {q := ⟨0,0,0,1⟩}} else {}
+
+def grip : BlendMachine.Probe Nat := {bone := 0,point := ⟨0,0,0⟩,limit := 2}
+def tip := {grip with point := ⟨2,0,0⟩}
+#guard (turn.firstJump? turn.start () [grip] 0).isNone
+#guard (turn.firstJump? turn.start () [grip,tip] 0).any fun j =>
+  j.tick == 0 && j.after == ⟨-2,0,0⟩
+#guard (turn.checkTransition turn.start () [tip] (fun _ b => b == 0)).toOption.any Option.isSome
+end AssetsExamples.AnchorJump
+```
+
+{name Gamelib.Animation.BlendMachine.firstJump?}`BlendMachine.firstJump?` compares the poses before and after the trigger at tick zero. For a fade, set the last tick to the fade duration. The check compares each subsequent sample with the previous tick in the parent frame. It permits displacement equal to the limit. It cannot detect motion between samples.
+
+Use {name Gamelib.Animation.BlendMachine.checkTransition}`checkTransition` to require a matching route. Supply the bone inventory for each state. The check rejects an empty probe list, a fade in progress or a missing bone. It includes the last tick of the fade.

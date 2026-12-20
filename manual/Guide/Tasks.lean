@@ -37,10 +37,10 @@ tag := "tasks-rules-and-verification"
   * {name Gamelib.RuleSuite.on}`RuleSuite.on`, {name Gamelib.RuleSuite.combine}`RuleSuite.combine`, {name Gamelib.RuleSuite.audit}`RuleSuite.audit`, {name Gamelib.RuleSuite.guardCases}`RuleSuite.guardCases`, {name Gamelib.RuleSuite.repairs}`RuleSuite.repairs`
 *
   * {ref "verification-trace-design"}[Find rules affected by changes to Lean declarations]
-  * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`
+  * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`, {name Gamelib.DesignDoc.Review.guardChanges}`DesignDoc.Review.guardChanges`, {name Gamelib.DesignDoc.findSignatures}`DesignDoc.findSignatures`
 *
   * {ref "modeling-design-review"}[Check a balance change and its dependent rules]
-  * {name Gamelib.DesignDoc.requirement}`DesignDoc.requirement`, {name Gamelib.DesignDoc.checked}`DesignDoc.checked`, {name Gamelib.DesignDoc.coverage}`DesignDoc.coverage`, {name Gamelib.DesignDoc.issues}`DesignDoc.issues`, {name Gamelib.DesignDoc.repairs}`DesignDoc.repairs`, {name Gamelib.DesignDoc.impact}`DesignDoc.impact`, {name Gamelib.DesignDoc.diff}`DesignDoc.diff`
+  * {name Gamelib.DesignDoc.requirement}`DesignDoc.requirement`, {name Gamelib.DesignDoc.checked}`DesignDoc.checked`, {name Gamelib.DesignDoc.coverage}`DesignDoc.coverage`, {name Gamelib.DesignDoc.issues}`DesignDoc.issues`, {name Gamelib.DesignDoc.repairs}`DesignDoc.repairs`, {name Gamelib.DesignDoc.impact}`DesignDoc.impact`, {name Gamelib.DesignDoc.diff}`DesignDoc.diff`, {name Gamelib.DesignDoc.impactPaths}`DesignDoc.impactPaths`
 *
   * {ref "modeling-give-content-a-checked-type"}[Derive a reward template with typed asset references]
   * {name}`Catalog`, {name}`Template.derive`, {name}`Template.sample`
@@ -309,6 +309,12 @@ tag := "tasks-routes-and-ai"
   * {ref "platforming-clocked-release"}[Release a jump on the platform clock]
   * {name Gamelib.Motion.Shuttle.legs?}`Motion.Shuttle.legs?`, {name Gamelib.Motion.Shuttle.landing?}`Motion.Shuttle.landing?`, {name Gamelib.InputClock.controls}`InputClock.controls`, {name Gamelib.InputClock.system}`InputClock.system`
 *
+  * {ref "platforming-translation-audit"}[Measure translation and rotation errors across a force schedule]
+  * {name Gamelib.Motion.TensorBody.audit?}`Motion.TensorBody.audit?`, {name Gamelib.Motion.TensorBody.audit?_bounds}`Motion.TensorBody.audit?_bounds`, {name Gamelib.Motion.TensorBody.auditRotations?}`Motion.TensorBody.auditRotations?`
+*
+  * {ref "platforming-compound-sweep"}[Find all moving parts that make first contact]
+  * {name Gamelib.Motion.MovingPart.contacts}`Motion.MovingPart.contacts`, {name Gamelib.Motion.MovingPart.earliest}`Motion.MovingPart.earliest`
+*
   * {ref "platforming-rounded-tensor"}[Bound rounding in a rigid body step]
   * {name Gamelib.Precision.round}`Precision.round`, {name Gamelib.Precision.round_error}`Precision.round_error`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?}`Motion.UnitTensorBody.advanceRounded?`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`Motion.UnitTensorBody.advanceRounded?_spec`
 *
@@ -397,7 +403,7 @@ tag := "tasks-routes-and-ai"
   * {name}`System.findRoute`, {name}`System.checkRoute`, {name}`System.checkRouteBy`
 *
   * {ref "systems-all-allocations"}[Check every opening strategy allocation]
-  * {name Gamelib.Population.allSettleBy}`Population.allSettleBy`, {name Gamelib.Population.allSettleBy_spec}`Population.allSettleBy_spec`
+  * {name Gamelib.Population.allSettleBy}`Population.allSettleBy`, {name Gamelib.Population.allSettleBy_spec}`Population.allSettleBy_spec`, {name Gamelib.Population.auditSettlement}`Population.auditSettlement`
 *
   * {ref "systems-nonlinear-market"}[Distinguish nonlinear decay, cycles and rising prices]
   * {name Gamelib.MarketDynamics.converge}`MarketDynamics.converge`, {name Gamelib.MarketDynamics.diverge}`MarketDynamics.diverge`, {name Gamelib.MarketDynamics.classify}`MarketDynamics.classify`, {name Gamelib.MarketDynamics.oscillates}`MarketDynamics.oscillates`
@@ -481,7 +487,7 @@ tag := "tasks-routes-and-ai"
   * {name Gamelib.TeamLearning.posterior}`TeamLearning.posterior`, {name Gamelib.TeamLearning.bestPlan?}`TeamLearning.bestPlan?`, {name Gamelib.TeamLearning.Bandit.choose?}`TeamLearning.Bandit.choose?`
 *
   * {ref "systems-team-belief"}[Choose a team plan under partial observation]
-  * {name Gamelib.Belief.observe}`Belief.observe`, {name Gamelib.Belief.share}`Belief.share`, {name Gamelib.Belief.predict}`Belief.predict`, {name Gamelib.Belief.secure?}`Belief.secure?`
+  * {name Gamelib.Belief.observe}`Belief.observe`, {name Gamelib.Belief.share}`Belief.share`, {name Gamelib.Belief.predict}`Belief.predict`, {name Gamelib.Belief.secure?}`Belief.secure?`, {name Gamelib.Belief.shareIndexed}`Belief.shareIndexed`, {name Gamelib.Belief.predictIndexed}`Belief.predictIndexed`
 *
   * {ref "planning-resume-exploration"}[Resume a breadth-first search under a state budget]
   * {name Gamelib.System.beginExploreBy}`System.beginExploreBy`, {name Gamelib.System.Exploration.resume}`System.Exploration.resume`, {name Gamelib.System.Exploration.route_sound}`System.Exploration.route_sound`
@@ -1457,6 +1463,9 @@ tag := "tasks-asset-edits-and-equipment"
   * {ref "planning-guided-ik"}[Pin a five-link arm at three points]
   * {name Gamelib.Animation.GuidedIK.Span}`Animation.GuidedIK.Span`, {name Gamelib.Animation.GuidedIK.solve?}`Animation.GuidedIK.solve?`
 *
+  * {ref "assets-blend-audit"}[Check anchor motion during an animation transition]
+  * {name Gamelib.Animation.BlendMachine.firstJump?}`Animation.BlendMachine.firstJump?`, {name Gamelib.Animation.BlendMachine.checkTransition}`Animation.BlendMachine.checkTransition`
+*
   * {ref "assets-solve-and-blend"}[Solve a chain and blend animation states]
   * {name Gamelib.Animation.MotionChain.autoSolve?}`Animation.MotionChain.autoSolve?`, {name Gamelib.Animation.BlendMachine.trigger}`Animation.BlendMachine.trigger`, {name Gamelib.Animation.BlendMachine.sample}`Animation.BlendMachine.sample`
 *
@@ -1601,7 +1610,7 @@ tag := "tasks-catalog-selection-and-budgets"
   * {name}`AssetPlan.auditRule`, {name}`AssetPlan.RuleAudit`, {name}`AssetPlan.Admitted`
 *
   * {ref "assets-check-metadata"}[Check image and sound metadata before loading]
-  * {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit`, {name Gamelib.AssetMetadata.png}`AssetMetadata.png`, {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav`
+  * {name Gamelib.AssetMetadata.audit}`AssetMetadata.audit`, {name Gamelib.AssetMetadata.png}`AssetMetadata.png`, {name Gamelib.AssetMetadata.wav}`AssetMetadata.wav`, {name Gamelib.AssetMetadata.pngContainer}`AssetMetadata.pngContainer`, {name Gamelib.AssetMetadata.levels}`AssetMetadata.levels`
 *
   * {ref "assets-select-compatible-assets-from-a-catalog"}[Select compatible assets and isolate conflicting slots]
   * {name}`AssetPlan.select`, {name}`AssetPlan.viableIds`, {name}`AssetPlan.assemble`
@@ -1927,7 +1936,7 @@ tag := "tasks-controls-and-focus"
   * {name Gamelib.Smoke.Flux.transfer}`Smoke.Flux.transfer`, {name Gamelib.Smoke.transport}`Smoke.transport`, {name Gamelib.Smoke.step}`Smoke.step`
 *
   * {ref "layout-screen-flow"}[Follow compound gestures and resize the active screen]
-  * {name Gamelib.CompoundGesture.accepts}`CompoundGesture.accepts`, {name Gamelib.ScreenFlow.system}`ScreenFlow.system`, {name Gamelib.ScreenFlow.firstIssue?}`ScreenFlow.firstIssue?`
+  * {name Gamelib.CompoundGesture.accepts}`CompoundGesture.accepts`, {name Gamelib.ScreenFlow.system}`ScreenFlow.system`, {name Gamelib.ScreenFlow.firstIssue?}`ScreenFlow.firstIssue?`, {name Gamelib.ScreenFlow.session}`ScreenFlow.session`, {name Gamelib.ScreenFlow.firstSessionIssue?}`ScreenFlow.firstSessionIssue?`
 *
   * {ref "layout-responsive"}[Move a toolbar at a viewport breakpoint]
   * {name Gamelib.Breakpoint.select?}`Breakpoint.select?`, {name Gamelib.Breakpoint.place}`Breakpoint.place`, {name Gamelib.VisualState.transition}`VisualState.transition`
@@ -2824,7 +2833,7 @@ tag := "tasks-feedback-timing-and-playback"
   * {name Gamelib.System.Prediction.Live.restore}`System.Prediction.Live.restore`, {name Gamelib.System.Prediction.Live.restore_covers}`System.Prediction.Live.restore_covers`
 *
   * {ref "systems-recover-prediction"}[Recover missing inputs and prove prediction convergence]
-  * {name Gamelib.System.Prediction.missingTicks}`System.Prediction.missingTicks`, {name Gamelib.System.Prediction.converge}`System.Prediction.converge`
+  * {name Gamelib.System.Prediction.missingTicks}`System.Prediction.missingTicks`, {name Gamelib.System.Prediction.converge}`System.Prediction.converge`, {name Gamelib.System.Prediction.reconcile}`System.Prediction.reconcile`, {name Gamelib.System.Prediction.reconcile_ok}`System.Prediction.reconcile_ok`
 *
   * {ref "systems-stream-recovery"}[Resume an ordered stream after loss or expiry]
   * {name Gamelib.StreamRecovery.receive}`StreamRecovery.receive`, {name Gamelib.StreamRecovery.timeout?}`StreamRecovery.timeout?`, {name Gamelib.StreamRecovery.reconnect}`StreamRecovery.reconnect`

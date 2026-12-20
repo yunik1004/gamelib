@@ -2015,36 +2015,63 @@ end VerificationExamples.Shop
 tag := "verification-trace-design"
 %%%
 
-Changing the base cost also affects eligibility. {name Gamelib.DesignDoc.capture}`DesignDoc.capture` follows references in elaborated types and available bodies within the listed namespaces. {name Gamelib.DesignDoc.attach}`DesignDoc.attach` joins these references to evidence rows by fully qualified name.
+A shop charges twice the base cost. Find the rule that needs a new check after a cost change.
+
+Declare each rule and the sample list as separate {name Gamelib.DesignDoc.Tracked}`Tracked` definitions.
+Use {name Gamelib.DesignDoc.Tracked.of}`Tracked.of` in a definition without parameters.
+Keep the name that Lean supplies.
+Pass the definitions to {name Gamelib.DesignDoc.Review}`Review` without changing their fields.
 
 Import `Gamelib.Tactic.DesignTrace`, `Gamelib.Tactic.RuleSuite`.
 
 ```lean
 namespace TraceWorkshop
-def base : Nat := 4
-def cost := base * 2
-def allowed (n : Nat) := decide (n ≥ cost)
-end TraceWorkshop
+open Lean Gamelib Gamelib.DesignDoc
 
-open Lean Gamelib.DesignDoc
+def base := 4
+def cost := base * 2
+def allowed : Tracked (Check Nat) :=
+  .of ⟨"Not enough coins",fun n => n ≥ cost⟩
+def samples : Tracked (List (String × Nat)) :=
+  .of [("exact",8),("extra",9)]
+def shop : Review Nat := ⟨[allowed],samples⟩
 
 run_cmd do
-  let result := capture (← getEnv) [`TraceWorkshop] [``TraceWorkshop.allowed]
-  let .ok current := result | throwError "Could not trace eligibility"
+  let laws := findSignatures (← getEnv) [`Gamelib.RuleSuite] [``Gamelib.RuleSuite.affected] true
+  unless laws.contains ``Gamelib.RuleSuite.mem_affected do throwError "Missing selection theorem"
+  let current ← shop.guardChanges [`TraceWorkshop]
   let old := current.map fun s =>
     if s.key == "TraceWorkshop.base" then {s with revision := "earlier"} else s
   let .ok delta := diff (attach old) (attach current) | throwError "Invalid links"
-  let rules : Gamelib.RuleSuite String Nat :=
-    ⟨[("TraceWorkshop.allowed",⟨"need eight coins",TraceWorkshop.allowed⟩)]⟩
-  let count ← rules.guardAffected delta [("exact",8)]
-  unless count == 1 do throwError "Expected one affected rule"
-  unless delta.affected.contains ("TraceWorkshop.allowed",2) do
-    throwError "Missing the dependent rule"
+  let paths := delta.paths (attach old) (attach current)
+  unless paths.contains ⟨"TraceWorkshop.allowed",2,["TraceWorkshop.cost","TraceWorkshop.base"]⟩ do
+    throwError "Missing the path from eligibility to base cost"
+  discard <| shop.guardChanges [`TraceWorkshop] old toString
+
+end TraceWorkshop
 ```
 
-{name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected` returns zero for a valid suite with no matching keys. An empty suite or empty case list still fails. Use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checkedRow` to track ordered inputs alongside the captured declaration.
+Use {name Gamelib.DesignDoc.findSignatures}`findSignatures` to find related definitions and theorems.
+The example restricts the search to theorems about {name Gamelib.RuleSuite.affected}`RuleSuite.affected`.
+The search checks names in signatures. It skips bodies and keeps aliases intact.
 
-The example simulates an earlier fingerprint. To compare builds, save the source list with `Lean.toJson` and read it with `Lean.fromJson?`. Keep the toolchain and scopes fixed. A fingerprint can collide. Dependencies on files, runtime inputs and declarations outside the chosen scopes need explicit links. Use {name Gamelib.RuleSuite.affected}`RuleSuite.affected` for targeted checks and run the full suite before relying on the result.
+The first call to {name Gamelib.DesignDoc.Review.guardChanges}`Review.guardChanges` checks both samples.
+The example changes one fingerprint to simulate an earlier revision.
+{name Gamelib.DesignDoc.Comparison.paths}`Comparison.paths` shows one shortest path from each affected declaration to a change.
+The eligibility rule uses the cost. The cost uses the base cost.
+The second call checks the affected rule. If a case fails, `toString` supplies its input for the error message.
+
+To compare builds, save the source list from a successful check with {name Lean.toJson}`Lean.toJson`.
+Read the list with {name Lean.fromJson?}`Lean.fromJson?`.
+A change to the sample list selects all rules.
+{name Gamelib.DesignDoc.capture}`DesignDoc.capture` follows references in types and available bodies within the specified namespaces.
+A fingerprint can collide. Run all checks after a change to namespaces, external inputs or the toolchain.
+Run all checks before you rely on the result.
+
+For runtime inputs, use {name Gamelib.DesignDoc.Source.checkedRow}`Source.checkedRow` to record the case data.
+Use {name Gamelib.DesignDoc.attach}`DesignDoc.attach` to add the dependencies.
+{name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected` returns zero if no rule key matches.
+It rejects an empty suite or sample list.
 
 # Catch a character revealing an unknown fact
 %%%

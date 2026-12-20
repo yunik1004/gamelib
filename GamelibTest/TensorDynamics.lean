@@ -65,4 +65,38 @@ private def grid : Precision := {divisions := 6}
 #guard grid.roundVector ⟨1/12,-1/12,-3/12⟩ == ⟨1/6,0,-1/6⟩
 #guard !Precision.withinVector 6 ⟨1/12,-1/12,-3/12⟩ ⟨1/6,0,0⟩
 
+private def thrust : TensorBody.Step := {dt := 1,anchor := zero,force := ⟨1/4,0,0⟩}
+private def braking : TensorBody.Step := {thrust with force := ⟨-1/4,0,0⟩}
+private def cart : TensorBody := {inertia := none}
+private def coarse : Precision := {divisions := 1}
+
+#guard (cart.audit? coarse []).any fun a =>
+  a.positionSq == 0 && a.velocitySq == 0 && a.body == cart
+#guard (cart.audit? coarse [thrust,braking]).any fun a =>
+  a.positionSq == 1/16 && a.velocitySq == 1/16 && a.body.velocity == a.reference.velocity
+#guard (cart.audit? coarse (List.replicate 1200 thrust)).any fun a =>
+  a.body == cart && a.positionSq == 180150*180150 && a.velocitySq == 300*300
+#guard (cart.audit? {divisions := 4} (List.replicate 1200 thrust)).any fun a =>
+  a.positionSq == 0 && a.velocitySq == 0
+#guard (free.audit? coarse [{thrust with anchor := ⟨0,1,0⟩},braking]).any fun a =>
+  a.reference.position == ⟨1/4,0,0⟩ && a.velocitySq == 1/16
+#guard (({cart with inverseMass := 0} : TensorBody).audit? coarse [thrust]).any fun a =>
+  a.positionSq == 0 && a.velocitySq == 0
+
+private def wheel : TensorBody := {momentum := ⟨0,0,1⟩}
+private def spin : TensorBody.Step := {dt := 1/2,anchor := zero,force := zero}
+private def halfTurn : Rotation3 := {q := ⟨0,0,0,1⟩}
+#guard TensorBody.rotationErrorSq .identity halfTurn == 8
+#guard TensorBody.rotationErrorSq halfTurn halfTurn.opposite == 0
+#guard (wheel.auditRotations? coarse []).any fun a => a.peakSq == 0 && a.body == wheel
+#guard (wheel.auditRotations? coarse (wheel.referenceRotations [spin])).any fun a =>
+  a.peakSq == 8/17
+#guard (wheel.auditRotations? coarse (wheel.referenceRotations [spin,spin])).any fun a =>
+  a.peakSq == 512/289 && a.body.pose.rotation == .identity
+#guard (wheel.auditRotations? {divisions := 60} (wheel.referenceRotations [spin,spin])).any
+  fun a => a.peakSq == 0
+#guard (cart.auditRotations? coarse
+    ((spin,halfTurn) :: List.replicate 1200 (spin,Rotation3.identity.opposite))).any
+  fun a => a.peakSq == 8 && a.body == cart
+
 end GamelibTest.TensorDynamics

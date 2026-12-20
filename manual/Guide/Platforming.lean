@@ -1,4 +1,6 @@
 import VersoManual
+import Gamelib.Physics.Sweep
+import Gamelib.Physics.TensorDynamics
 import Gamelib.Time.InputClock
 import Gamelib.Physics.Shuttle
 import Gamelib.Physics.UnitDynamics
@@ -451,3 +453,75 @@ end PlatformingExamples.Rounded
 ```
 
 {name Gamelib.Precision.round}`Precision.round` breaks ties toward positive infinity. {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`UnitTensorBody.advanceRounded?_spec` compares one accepted step with an exact update from the same input. Repeated steps can accumulate error.
+
+# Measure translation and rotation errors over a force schedule
+%%%
+tag := "platforming-translation-audit"
+%%%
+
+Apply a force for one second. Reverse the force for the next second. Compare a whole-unit grid with a quarter-unit grid.
+
+Import `Gamelib.Physics.TensorDynamics`.
+
+```lean
+namespace PlatformingExamples.Drift
+open Gamelib Gamelib.Motion
+
+def cart : TensorBody := {inertia := none}
+def thrust : TensorBody.Step := {dt := 1,anchor := ⟨0,0,0⟩,force := ⟨1/4,0,0⟩}
+def steps := [thrust,{thrust with force := ⟨-1/4,0,0⟩}]
+
+#guard (cart.audit? {divisions := 1} steps).any fun a =>
+  a.body.velocity == a.reference.velocity && a.positionSq == 1/16 && a.velocitySq == 1/16
+#guard (cart.audit? {divisions := 4} steps).any fun a =>
+  a.positionSq == 0 && a.velocitySq == 0
+end PlatformingExamples.Drift
+```
+
+On the coarse grid the cart stays at rest. The exact model moves 1/4 unit. Both final velocities are zero, but the peak squared velocity error is 1/16.
+
+{name Gamelib.Motion.TensorBody.audit?}`TensorBody.audit?` uses the same world forces for both runs. {name Gamelib.Motion.TensorBody.audit?_bounds}`audit?_bounds` gives upper bounds for the squared position and velocity errors at the end of each accepted prefix. The check excludes rotation error and the error from the choice of time step.
+
+To check rotation, supply the reference orientation after each step. For short schedules, use {name Gamelib.Motion.TensorBody.referenceRotations}`referenceRotations` to compute these orientations. Exact quaternion denominators can grow with each step.
+
+Continue in the same file.
+
+```lean
+namespace PlatformingExamples.Wheel
+open Gamelib Gamelib.Motion
+
+def wheel : TensorBody := {momentum := ⟨0,0,1⟩}
+def spin : TensorBody.Step := {dt := 1/2,anchor := ⟨0,0,0⟩,force := ⟨0,0,0⟩}
+def reference := wheel.referenceRotations [spin,spin]
+
+#guard (wheel.auditRotations? {divisions := 1} reference).any fun a => a.peakSq == 512/289
+#guard (wheel.auditRotations? {divisions := 60} reference).any fun a => a.peakSq == 0
+end PlatformingExamples.Wheel
+```
+
+{name Gamelib.Motion.TensorBody.auditRotations?}`auditRotations?` compares the three rotated unit axes after each step. It records the peak sum of squared distances. A half turn gives 8. A change of quaternion sign alone gives zero. The result has no units. {name Gamelib.Motion.TensorBody.auditRotations?_bounds}`auditRotations?_bounds` covers each accepted step.
+
+# Find simultaneous hitbox contacts
+%%%
+tag := "platforming-compound-sweep"
+%%%
+
+Move two hitboxes by different distances in one frame. Keep both contacts at the first entry time.
+
+Import `Gamelib.Physics.Sweep`.
+
+```lean
+namespace PlatformingExamples.Hitboxes
+open Gamelib.Motion
+
+def box (x y : Int) : Body := ⟨⟨1,1⟩,(x,y)⟩
+def attack : List (MovingPart Nat) := [⟨1,box 0 0,(10,0)⟩,⟨2,box 0 4,(5,0)⟩]
+def targets : List (MovingPart Nat) :=
+  [⟨3,box 5 4,(-5,0)⟩,⟨4,box 5 0,(0,0)⟩,⟨5,box 9 0,(0,0)⟩]
+
+#guard MovingPart.earliest attack targets == [(1,4,3/10,7/10),(2,3,3/10,7/10)]
+#guard (MovingPart.contacts attack targets).length == 3
+end PlatformingExamples.Hitboxes
+```
+
+{name Gamelib.Motion.MovingPart.contacts}`MovingPart.contacts` checks each pair across the two lists. Each box moves in a straight line at constant velocity. A touch without overlap gives no contact. {name Gamelib.Motion.MovingPart.earliest}`MovingPart.earliest` keeps ties in input order. Each row gives the two keys and the entry and exit fractions.

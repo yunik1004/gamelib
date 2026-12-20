@@ -150,10 +150,18 @@ def recover (guess : List Nat) (packets : List (Nat × Nat)) := do
 
 #guard recover [0,0,0] [(3,3),(1,1),(3,3),(2,2)] == some (11,[5,6,8,11])
 #guard recover [9,9,9] [(1,1),(2,2),(3,3)] == some (11,[5,6,8,11])
+def sync := do
+  let p ← (race.predict [5] [9,9,3]).toOption
+  let (q,signals) ← (p.reconcile ⟨3,none⟩ 1 [0,2]).toOption
+  return (q.inputs,signals,q.forecast.signals)
+
+#guard sync == some ([5,0,2,3],[5,7],[10])
 end SystemsExamples.RestoreInputs
 ```
 
 {name}`Gamelib.System.Prediction.converge` proves agreement on the log, final state and ordered signals for clients with the same confirmed inputs and horizon. Both corrections must succeed, cover every provisional tick and carry the same server input for each tick. Check authenticity separately. Conflicting copies can change the result because the last edit wins.
+
+After a reconnect, supply one trusted input for each retired serial. Use zero speed for the missed tick in this race. {name}`Gamelib.System.Prediction.reconcile` replaces the first two predictions. The client can deliver positions 5 and 7. Position 10 stays provisional. The proof {name}`Gamelib.System.Prediction.reconcile_ok` relates these signals to a replay from the last checkpoint.
 
 # Restore a race after permanent input loss
 %%%
@@ -201,7 +209,9 @@ open Gamelib
 
 def fog : Belief Nat := ⟨[1,2,3,4]⟩
 def odd := fog.observe (· % 2) 1
-def team := odd.share (fog.observe (fun n => decide (n < 3)) true)
+def near := fog.observe (fun n => decide (n < 3)) true
+def team := odd.share near
+#guard odd.shareIndexed near == team
 def attacks (_ : Nat) (_ : Nat × Nat) := [0,1]
 def safe (base : Nat) (guards : Nat × Nat) (offset : Nat) :=
   base + offset == guards.1 || base + offset == guards.2
@@ -209,11 +219,13 @@ def plans := [(1,3),(1,2),(2,1)]
 
 #guard odd.secure? attacks safe plans == none
 #guard team.secure? attacks safe plans == some (1,2)
-#guard (team.predict (fun base => [base,base+1])).worlds == [1,2]
+#guard (team.predictIndexed (fun base => [base,base+1])).worlds == [1,2]
 end SystemsExamples.Guards
 ```
 
-Use {name}`Gamelib.Belief.share` for reports about the same instant. After a hidden move, pass the possible destinations to {name}`Gamelib.Belief.predict`. By {name}`Gamelib.Belief.secure?_sound`, the chosen plan handles every listed reply in every remaining world. An empty set of worlds or a world with no legal replies rules out the plan.
+Use {name}`Gamelib.Belief.share` for reports from the same instant. After a hidden move, give {name}`Gamelib.Belief.predict` the possible destinations. For large sets of worlds, use {name}`Gamelib.Belief.shareIndexed` and {name}`Gamelib.Belief.predictIndexed`. These functions require a hash function for each world. They preserve the order and duplicate rules of the list operations.
+
+By {name}`Gamelib.Belief.secure?_sound`, the plan covers each listed reply in each remaining world. The team cannot choose a plan if the reports exclude all worlds. Reject a plan if it permits no replies in a remaining world.
 
 # Assign two guards after noisy reports
 %%%
@@ -376,10 +388,18 @@ def rotate : MetaDynamics Nat := ⟨fun _ i => .certain ((i+1)%3)⟩
 #guard !players.allSettleBy equalize [0,1,2] 0
 #guard players.allSettleBy equalize [0,1,2] 1
 #guard !players.allSettleBy rotate [0,1,2] 20
+#guard players.auditSettlement equalize [0,1,2] 1 65 == .cutoff
+#guard players.auditSettlement equalize [0,1,2] 1 66 == .passed
+#guard players.auditSettlement rotate [0,1,2] 20 1 == .failed [(0,0),(1,0),(2,10)]
+#guard (players.forecastCounts rotate [(0,0),(1,0),(2,10)] 20).result matches .cycle 1 4 _
 end SystemsExamples.Openings
 ```
 
-{name}`Gamelib.Population.allSettleBy` tests whether each allocation reaches a fixed point by the deadline. The compiled check generates one opening at a time and stops at the first failure. A successful check still visits every opening. {name}`Gamelib.Population.allSettleBy_spec` proves that each resulting table persists for every later round. The final table can depend on the opening. A failed check alone cannot distinguish slow convergence from a {ref "systems-strategy-population"}[cycle].
+Use {name}`Gamelib.Population.allSettleBy` to check each opening. The check stops at the first failure. By {name}`Gamelib.Population.allSettleBy_spec`, each final table stays fixed after a successful check. Different openings can give different final tables.
+
+Use {name}`Gamelib.Population.auditSettlement` to limit the work. Set the round budget for each opening. Then set the maximum number of openings. An empty roster gives `.invalidRoster`. A limit of 65 gives `.cutoff` here because one opening remains. Only `.passed` confirms convergence for all openings.
+
+A `.failed` result gives the first opening that missed the deadline. Use {name}`Gamelib.Population.forecastCounts` to inspect that opening. In this example, the table from round 1 returns at round 4. A {ref "systems-strategy-population"}[cycle] of length three prevents convergence.
 
 # Keep two currencies under a shared cap
 %%%

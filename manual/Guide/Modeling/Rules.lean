@@ -45,6 +45,7 @@ def proposal (cost : Nat) : List (Row String) := [
     Requirement Nat) .pending ["combo","blade"]]
 
 def draft := proposal 9
+#guard (impactPaths draft ["cost"]).contains ⟨"pose",2,["combo","cost"]⟩
 #guard coverage draft == ⟨1,1,1,1⟩
 #guard issues draft == [.failed "combo" "Training / veteran" [0]]
 #guard repairs [enough] [("reduce cost",(8,24)),("unchanged",(9,24))] ==
@@ -57,7 +58,13 @@ end ModelingExamples.Strike
 
 {name Gamelib.DesignDoc.requirement}`DesignDoc.requirement` ties a proof to the declared predicate. {name Gamelib.DesignDoc.checked}`DesignDoc.checked` runs the check on the listed inputs. A failed index starts at zero. An empty sample counts as unchecked. {name Gamelib.DesignDoc.repairs}`DesignDoc.repairs` keeps the supplied candidates that pass every listed check.
 
-{name Gamelib.DesignDoc.diff}`DesignDoc.diff` compares snapshots by key. {name Gamelib.DesignDoc.versionedCheck}`DesignDoc.versionedCheck` stores an implementation revision and ordered case encodings. Choose an encoding that distinguishes inputs and change the revision when you edit the rule. {name Gamelib.DesignDoc.impact}`DesignDoc.impact` follows declared dependencies. Unversioned requirements enter the review at distance zero even when their summaries match. Here the pose needs review without a known edit to its row.
+{name Gamelib.DesignDoc.diff}`DesignDoc.diff` compares snapshots by key. {name Gamelib.DesignDoc.versionedCheck}`DesignDoc.versionedCheck` stores an implementation revision and ordered case encodings. Choose an encoding that distinguishes inputs and change the revision when you edit the rule.
+{name Gamelib.DesignDoc.impactPaths}`DesignDoc.impactPaths` shows why a change affects a row.
+The pose depends on the combo. The combo depends on the cost.
+Use {name Gamelib.DesignDoc.impact}`DesignDoc.impact` for distances alone.
+The comparison also selects requirements without a revision at distance zero.
+This includes the pose, even if its row stays the same.
+See {ref "verification-trace-design"}[the shop example] to track Lean definitions without manual revision labels.
 
 # Give content a checked type
 %%%

@@ -101,5 +101,58 @@ theorem firstIssue?_none (inputs : List (Input K)) :
         flow.system.endpoint flow.system.initial pre = some t ∧ flow.check t.1 t.2 = none :=
   flow.system.firstStateIssue?_eq_none _ inputs
 
+/-- Keep one clock across device changes, resizes and complete gestures. -/
+inductive SessionInput (D K : Type) where
+  | select (tick : Nat) (device : D)
+  | resize (tick : Nat) (viewport : Rect)
+  | gesture (device : D) (events : Timeline Nat K)
+  deriving Repr, DecidableEq
+
+structure Session (S D : Type) where
+  screen : S
+  viewport : Rect
+  device : D
+  tick : Nat
+  deriving Repr, DecidableEq
+
+variable {D : Type} [DecidableEq D]
+
+/-- Supply the routes for each device. Only the initial device sets the
+starting screen and viewport. Events at the same tick run in list order.
+Reject input from an inactive device or an earlier tick. -/
+def session (flows : D → ScreenFlow S K I) (initial : D) :
+    System (Session S D) (SessionInput D K) S where
+  initial := ⟨(flows initial).initial,(flows initial).viewport,initial,0⟩
+  step s input := do
+    match input with
+    | .select t d =>
+      guard (s.tick ≤ t)
+      return ⟨{s with device := d,tick := t},[]⟩
+    | .resize t r =>
+      guard (s.tick ≤ t)
+      return ⟨{s with viewport := r,tick := t},[]⟩
+    | .gesture d events =>
+      guard (d = s.device)
+      let first ← events.head?
+      guard (s.tick ≤ first.atTime)
+      let last ← events.getLast?
+      let c ← (flows d).system.step (s.screen,s.viewport) (.gesture events)
+      return ⟨{s with screen := c.state.1,tick := last.atTime},c.signals⟩
+
+/-- Check the current screen with the active device after each input.
+A device change can expose a missing control without a screen transition. -/
+def firstSessionIssue? (flows : D → ScreenFlow S K I) (initial : D)
+    (inputs : List (SessionInput D K)) :=
+  (session flows initial).firstStateIssue?
+    (fun s => (flows s.device).check s.screen s.viewport) inputs
+
+theorem firstSessionIssue?_none (flows : D → ScreenFlow S K I) (initial : D)
+    (inputs : List (SessionInput D K)) :
+    firstSessionIssue? flows initial inputs = none ↔
+      ∀ pre, pre <+: inputs → ∃ s,
+        (session flows initial).endpoint (session flows initial).initial pre = some s ∧
+          (flows s.device).check s.screen s.viewport = none :=
+  (session flows initial).firstStateIssue?_eq_none _ inputs
+
 end ScreenFlow
 end Gamelib

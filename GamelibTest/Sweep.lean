@@ -24,4 +24,17 @@ private def index := SpatialIndex.build 2 walls
     (grid.query q).mergeSort == (walls.filterMap fun (id,w) =>
       if overlaps w.box w.center q.box q.center then some id else none)
 
+private def left : List (MovingPart Nat) :=
+  [⟨1,atZero,(10,0)⟩,⟨2,body 0 4,(5,0)⟩]
+private def right : List (MovingPart String) :=
+  [⟨"A",body 5 4,(-5,0)⟩,⟨"B",body 5 0,(0,0)⟩,⟨"C",body 9 0,(0,0)⟩]
+
+#guard MovingPart.contacts left right ==
+  [(1,"B",3/10,7/10),(1,"C",7/10,1),(2,"A",3/10,7/10)]
+#guard MovingPart.earliest left right == [(1,"B",3/10,7/10),(2,"A",3/10,7/10)]
+#guard MovingPart.earliest right left == [("A",2,3/10,7/10),("B",1,3/10,7/10)]
+#guard (MovingPart.earliest left [⟨0,body 5 2,(0,0)⟩]).isEmpty
+#guard (MovingPart.earliest left [⟨0,body 12 0,(0,0)⟩]).isEmpty
+#guard MovingPart.earliest left [⟨0,atZero,(10,0)⟩] == [(1,0,0,1)]
+
 end GamelibTest.Sweep

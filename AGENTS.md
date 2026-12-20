@@ -24,7 +24,13 @@
 
 ## Documentation
 
-Write documentation, code comments and docstrings in English. Apply `stop-slop` to prose. Lead with the task or result. State the inputs, observed behavior and limits of each check. Distinguish a single trace, a finite sample and a proof about all reachable states. See the [verification guide](manual/Guide/Verification.lean).
+Write documentation, code comments and docstrings in English. Apply `stop-slop` to prose. Use ASD-STE100 as a style guide. Aim for about 80% adherence. This target does not imply certification.
+
+- Use short sentences and active verbs. Use one term for each concept.
+- Give one action per step. Put conditions before the action.
+- Keep Lean names, code, mathematical terms and necessary game terminology. Preserve the exact meaning of each guarantee.
+
+Lead with the task or result. State the inputs, observed behavior and limits of each check. Distinguish a single trace, a finite sample and a proof about all reachable states. See the [verification guide](manual/Guide/Verification.lean).
 
 Update the relevant guide whenever an API or its guarantees change.
 

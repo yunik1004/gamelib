@@ -1,3 +1,9 @@
+import Gamelib.Simulation.StrategyConvergence
+import Gamelib.Verification.LoopRoute.Longest
+import Gamelib.Verification.Modal
+import Gamelib.Verification.Recovery.Analysis
+import Gamelib.Verification.Repair.Rows
+import Gamelib.Verification.Save.Collision
 import Gamelib.Physics.RotationSearch
 import Gamelib.Verification.Branch.Decision
 import Gamelib.Verification.Economy
@@ -135,6 +141,58 @@ def contact : Motion.RotationSearch.Result → Outcome
 theorem contact_conclusive_iff (r : Motion.RotationSearch.Result) :
     (contact r).conclusive ↔ r = .clear ∨ ∃ t, r = .hit t := by
   cases r <;> simp [contact,conclusive]
+
+/-- Ask whether two reachable states collide under the save codec. -/
+def collision : SaveCodec.CollisionResult A → Outcome
+  | .found _ _ => .witness
+  | .unreachable => .excluded
+  | .cutoff => .cutoff
+  | .invalidCertificate => .invalidCertificate
+
+/-- Ask whether callers can stack without bound. -/
+def nesting : NestingResult A → Outcome
+  | .unbounded _ _ => .witness
+  | .bounded _ _ => .excluded
+  | .throughLimit _ _ => .cutoff
+  | .invalidCertificate => .invalidCertificate
+
+/-- Ask whether a qualifying run can continue without bound. -/
+def unboundedRun : RunResult A → Outcome
+  | .unbounded _ _ => .witness
+  | .longest _ _ => .excluded
+  | .cutoff => .cutoff
+  | .invalidCertificate => .invalidCertificate
+
+/-- Ask whether a repair exists, allowing unmet preferences. -/
+def repair : Assignment.RepairResult A D → Outcome
+  | .assigned _ _ _ => .witness
+  | .impossible => .excluded
+  | .invalidRow _ => .invalidInput
+
+/-- Search for a reachable state with no recovery path. -/
+def trap [BEq S] [Hashable S] : RecoveryResult S A → Outcome
+  | .trapped _ => .witness
+  | .safe _ => .excluded
+  | .cutoff => .cutoff
+  | .invalidCertificate => .invalidCertificate
+
+/-- An inactive trigger excludes a triggered trap, but does not witness recovery. -/
+def triggeredTrap [BEq S] [Hashable S] : ConditionalRecovery S A → Outcome
+  | .trapped _ => .witness
+  | .safe _ _ | .inactive => .excluded
+  | .cutoff => .cutoff
+  | .invalidCertificate => .invalidCertificate
+
+theorem triggeredTrap_excluded_iff [BEq S] [Hashable S] (r : ConditionalRecovery S A) :
+    triggeredTrap r = .excluded ↔ r = .inactive ∨ ∃ path distances, r = .safe path distances := by
+  cases r <;> simp [triggeredTrap]
+
+/-- Search for an opening that misses the settlement deadline. -/
+def unsettled : Population.Settlement A → Outcome
+  | .failed _ => .witness
+  | .passed => .excluded
+  | .cutoff => .cutoff
+  | .invalidRoster => .invalidInput
 
 end Outcome
 end Gamelib.Verification

@@ -1,3 +1,5 @@
+import Gamelib.Simulation.Prediction.Confirm
+import Gamelib.Simulation.StreamRecovery
 import Gamelib.Simulation.Prediction
 import Std.Data.HashSet
 
@@ -73,5 +75,73 @@ theorem converge (q : Prediction game) (server : Nat → A)
     · rw [List.getElem?_eq_none (by rw [p.size_after okX]; omega),
         List.getElem?_eq_none (by rw [q.size_after okY]; omega)]
   exact ⟨logs,Option.some.inj (left.replay_eq.symm.trans (logs ▸ right.replay_eq))⟩
+
+/-- A client must supply the server input for each retired serial.
+The game defines the input for a skipped command. -/
+inductive SyncError (A : Type) where
+  | wrongStart (expected received : Nat)
+  | wrongEnd (expected received : Nat)
+  | replay (failure : Failure A)
+  deriving Repr, DecidableEq
+
+/-- Replace the predicted prefix with a trusted server batch. Use one serial
+per simulation tick. Include an idle input for each timeout. Replay the
+remaining predictions and return only the new confirmed signals.
+A batch can extend beyond the forecast. Reject a gap or a stale batch.
+If a correction invalidates a later prediction, return the first rejected
+tick. The client keeps the prior checkpoint and receives no signals. -/
+def reconcile (cursor : StreamRecovery) (first : Nat) (batch : List A) :
+    Except (SyncError A) (Prediction game × List E) :=
+  if first != p.confirmed.size then .error (.wrongStart p.confirmed.size first)
+  else if first + batch.length != cursor.expected then
+    .error (.wrongEnd cursor.expected (first + batch.length))
+  else if batch.isEmpty then .ok (p,[])
+  else
+    match game.predictFrom p.confirmed p.checkpoint p.trusted
+        (batch ++ p.provisional.drop batch.length) with
+    | .error e => .error (.replay e)
+    | .ok q => (q.confirmBefore cursor.expected).mapError SyncError.replay
+
+/-- The client commits exactly the batch. The old checkpoint retains its
+signals. The new forecast starts after the last server input. -/
+theorem reconcile_ok {cursor : StreamRecovery} {first : Nat} {batch : List A}
+    {next : Prediction game} {signals : List E}
+    (ok : p.reconcile cursor first batch = .ok (next,signals)) :
+    first = p.confirmed.size ∧ next.confirmed.size = cursor.expected ∧
+    next.inputs = p.confirmed.toList ++ (batch ++ p.provisional.drop batch.length) ∧
+    game.runFrom p.checkpoint.state batch = some ⟨next.checkpoint.state,signals⟩ ∧
+    next.checkpoint.signals = p.checkpoint.signals ++ signals := by
+  unfold reconcile at ok
+  split at ok
+  · contradiction
+  rename_i start
+  split at ok
+  · contradiction
+  rename_i stop
+  simp at start stop
+  split at ok
+  · rename_i empty
+    simp at empty
+    subst batch
+    cases ok
+    simp [inputs,runFrom,start] at stop ⊢
+    exact stop
+  split at ok
+  · contradiction
+  rename_i q h
+  obtain ⟨base,checkpoint,rest⟩ := predictFrom_ok h
+  cases eq : q.confirmBefore cursor.expected with
+  | error => simp [eq,Except.mapError] at ok
+  | ok pair =>
+    simp [eq,Except.mapError] at ok
+    subst pair
+    obtain ⟨_,sz,inputs,_,step,log,_⟩ := q.confirmBefore_ok eq
+    rw [checkpoint] at log step
+    refine ⟨start,sz,by rw [inputs,Prediction.inputs,base,rest],?_,log⟩
+    have n : cursor.expected - q.confirmed.size = batch.length := by
+      rw [base]
+      omega
+    rw [n] at step
+    simpa [rest] using step
 
 end Gamelib.System.Prediction

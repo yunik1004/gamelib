@@ -4,6 +4,9 @@ Run `lake test` from the repository root. Use `lake build GamelibTest.Navigation
 
 The [test target](../lakefile.toml) includes Lean files in subdirectories. When adding a test, list it under an area it imports directly. Use [Integration](#integration-tests) for tests that import `Gamelib`. Check the index with `(cd manual && lake test)`.
 
+To measure strategy search and team observation costs, run `lake env lean --run GamelibTest/StrategyBenchmark.lean`.
+Use the same machine and toolchain for each comparison. The tests check the results without a time limit.
+
 ## Test index
 
 [AI](#ai-tests) · [Core](#core-tests) · [Integration](#integration-tests) · [Interaction](#interaction-tests) · [Logic](#logic-tests) · [Physics](#physics-tests) · [Presentation](#presentation-tests) · [Simulation](#simulation-tests) · [Space](#space-tests) · [Tactic](#tactic-tests) · [Time](#time-tests) · [Verification](#verification-tests)
@@ -14,7 +17,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
-| [Belief](Belief.lean) | Intersect partial reports, merge repeated destinations and reject plans with missing worlds or replies |
+| [Belief](Belief.lean) | Compare list and index operations with repeated worlds and hash collisions. Check plans against rival replies |
+| [TradeCoalition](TradeCoalition.lean) | Choose escorts from partial reports. Check route fees and the first deficit across repeated trading cycles |
 | [TeamLearning](TeamLearning.lean) | Repeated and contradictory sensor readings, impossible observations, legal joint actions, ties, zero-weight states and 100,000 reward observations |
 | [Flock](Flock.lean) | Simultaneous movement, neighbor radius, speed caps, signed rounding, separation, alignment and one-way visibility |
 | [Perception](Perception.lean) | Cone and range boundaries, invalid directions and angle limits, blocked endpoints and shared sightings |
@@ -85,7 +89,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Buffer](Buffer.lean) | Action deadlines, overflow, cancellation, duplicate requests, 300,000 blocked requests, 300,000 recorded ticks, late timestamp rejection and 3,750 buffer comparisons across capacities and retry times, 20,736 comparisons of tuning ranges against per-input snapshots and 576 pairs of labeled profiles checked against replay. Check indexed fitting on 100,000 actions, repeated recording labels, hash collisions and competing capacity and lifetime conflicts |
 | [Chord](Chord.lean) | Fresh presses, held modifiers, binding locks, weighted preferences and all 1,024 pairs of two-key rules against every held-key set |
 | [Consumption](Consumption.lean) | Equal timestamps, key repeats, early and late presses, held keys, single use, partial rests, 10,240 indexed rest comparisons, 7,168 press assignments, a 4,096-prompt chart and 100,000 rows each for prompts and mixed cues |
-| [ScreenFlow](ScreenFlow.lean) | Gesture length, key order, inclusive timing, backward timestamps, first route, initial layout and failures after a resize |
+| [ScreenFlow](ScreenFlow.lean) | Check gesture timing, route priority and layout errors. Switch devices across three screens on one clock |
 | [SharedInk](SharedInk.lean) | Invalid ranges, exact thresholds and 1,575 comparisons against a discrete ink palette |
 | [Contrast](Contrast.lean) | Shared assets with different inherited opacities and a state-dependent HUD failure |
 | [ContrastBasic](ContrastBasic.lean) | Contrast thresholds, opacity choices, 2,916 opaque and 2,500 translucent grid cases and fade boundaries |
@@ -163,7 +167,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [BodyConstraints](BodyConstraints.lean) | Clamped poses, mid-swing contacts missed at both endpoints, pair order and broken links |
 | [BodyDynamics](BodyDynamics.lean) | Off-center impulses and pin projections across three bodies |
 | [UnitDynamics](UnitDynamics.lean) | Body round trips, off-center impulses, elapsed force, locked bodies, clock offsets, off-grid frames and fade endpoints |
-| [TensorDynamics](TensorDynamics.lean) | Rotated tensors, impulses, coupled rows, singular constraints, a driven hinge and 1,200 rounded steps |
+| [TensorDynamics](TensorDynamics.lean) | Check inertia, constraints and impulses. Compare translation and rotation errors across long sequences |
 | [Shuttle](Shuttle.lean) | Delayed release, pause, rewind, equal timestamps and reversals across multiple legs |
 | [BallisticLanding](BallisticLanding.lean) | Irrational crossing order, closed time endpoints, edge touches, ties and relative velocity |
 | [OrbitContact](OrbitContact.lean) | Initial contact, missed orbits, irrational tangency and bracket widths |
@@ -181,7 +185,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [MovingPlatform](MovingPlatform.lean) | Rising lifts, repeated crossings, platform-relative motion and obstructions |
 | [Ride](Ride.lean) | Fractional boarding, carriage through reversals and walking off either edge |
 | [RideCollision](RideCollision.lean) | Ceiling and wall clearance between boarding and the platform edge |
-| [Sweep](Sweep.lean) | Crossing, tangency, reachable positions and indexed queries against a full scan |
+| [Sweep](Sweep.lean) | Check indexed queries against a full scan. Include tangency and simultaneous contacts between moving parts |
 | [TickMotion](TickMotion.lean) | Repeated reflections, moving corridors, response budgets and resumption |
 | [Trajectory](Trajectory.lean) | Moving boxes, reversals, relative speeds and moving gates at touchdown |
 
@@ -196,7 +200,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [FreeIK](FreeIK.lean) | Reachable targets, inner and outer limits, degenerate links, irrational turns and a 100,000-link chain |
 | [GuidedIK](GuidedIK.lean) | Five links, two irrational joints, inconsistent pins and degenerate poles |
 | [ChainIK](ChainIK.lean) | Three-link targets and fractional pose refinement |
-| [BlendMachine](BlendMachine.lean) | Ordered transitions and independent source and destination clocks |
+| [BlendMachine](BlendMachine.lean) | Check transition order, missing bones and anchor jumps during a fade |
 | [MountSlot](MountSlot.lean) | Check absent slots, broken parent paths, dangling children, duplicate entries, cycles and prepared lookup. |
 | [ParticleInteraction](ParticleInteraction.lean) | Contact endpoints, simultaneous obstacles, expiration, impact effects, direct force comparisons and attraction across 100,000 particles |
 | [RGB](RGB.lean) | All 256 linear gray levels, channel weights and invalid decoder outputs in each channel. Check 1,080 swatch choices against stable sorting, including ties and inclusive distance limits. |
@@ -225,7 +229,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [RoomAudio](RoomAudio.lean) | Empty paths, per-leg losses, silence, approach and recession, and speed limits |
 | [EchoSearch](EchoSearch.lean) | One and two reflections, arrival ties, finite patch bounds, zero gain and blocked paths |
 | [SceneLighting](SceneLighting.lean) | Spotlight edges, wall occlusion, combined illumination, lens projection, blur and exposure |
-| [AssetMetadata](AssetMetadata.lean) | PNG dimensions and color, PCM frame counts, malformed headers and missing files |
+| [AssetMetadata](AssetMetadata.lean) | Check PNG chunk order, checksums and truncated files. Compare PCM levels for 8, 16, 24 and 32 bits |
 | [FluidVolume](FluidVolume.lean) | Chambers, energy bounds, invalid source dye, projection limits, zero divergence, dye conservation and step limits |
 | [FluidGrid](FluidGrid.lean) | Pressure projection, periodic transport, viscosity, dye totals and excessive time steps |
 | [Smoke](Smoke.lean) | Link order, self-links, 10,000 transfers, wind response and wall collisions |
@@ -303,7 +307,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [EconomyStability](EconomyStability.lean) | Both extreme portfolios, exact cap, conversion gains, invalid caps and a bound for all round counts |
 | [CurrencyNetwork](CurrencyNetwork.lean) | Three-currency loop, negative rates and issues, cap boundaries and comparison with the two-currency model |
 | [Population](Population.lean) | Count validation, one-step rounding, cutoff, fixed points and cycle lookups beyond 10^30 rounds |
-| [StrategyConvergence](StrategyConvergence.lean) | All 66 allocations of ten players on three strategies, fixed points, cycles and early failure with ten billion players |
+| [StrategyBenchmark](StrategyBenchmark.lean) | Compare list and indexed world sets. Limit the number of starting allocations |
+| [StrategyConvergence](StrategyConvergence.lean) | Compare limited and exhaustive search. Check the first failure, zero limits and large rosters |
 | [MarketDynamics](MarketDynamics.lean) | Nonlinear damping without a uniform contraction factor, cycles, steady states and drift |
 | [RoundTable](RoundTable.lean) | Repeated keys, empty tables and lookups outside the roster |
 | [MarketConvergence](MarketConvergence.lean) | Signed price response, contraction limits and error bounds |
@@ -343,7 +348,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [PredictionExtend](PredictionExtend.lean) | Compare 6,000 extensions with replay and check absolute rejection ticks, chained appends, a 100,000-tick prefix and 10,000 silent alternatives after a signal burst |
 | [PredictionJournal](PredictionJournal.lean) | Check edits, failed extensions and repeated boundaries. Export 100,000 individually confirmed ticks and verify all 200,000 signals in order. |
 | [PredictionLive](PredictionLive.lean) | Compare full and compact forecasts across five-tick histories, confirm 100,000 ticks individually at a large offset and in one batch and check rejected edits before and after the window |
-| [PredictionRecovery](PredictionRecovery.lean) | Two divergent forecasts, lost and repeated packets, conflicting copies, invalid ticks and rejected inputs |
+| [PredictionRecovery](PredictionRecovery.lean) | Recover lost inputs. Reject stale batches and invalid predictions. Check the signals after a retry |
 | [Prediction](Prediction.lean) | Compare corrected state and signals with full replay across all five prefix lengths of four-tick traces and check rejected inputs. Compare all 324 ordered edit pairs per accepted split with a fresh simulation. Apply 100,000 edits in reverse tick order. Check empty, successful and rejected runs at an initial tick above 2^70, including a rejection on the 100,000th input. |
 | [SlotCraft](SlotCraft.lean) | Reject 6,001 items competing for 6,000 single-item slots. Repacking, backtracking, 32 kinds competing for 31 slots, shared limits, empty bags and large counts. Exhaustive checks cover 35,721 three-slot cases, 900 previews with slot restrictions and 3,125 ingredient shortfall cases. |
 | [StackBag](StackBag.lean) | Indexed packing and settlement with collisions, zero rows, 100,000 kinds and a late shortfall. Per-kind rounding across 4,096 item kinds, slot allocation across 5,120 bags, repeated costs, excluded items, overfull bags and a trillion-unit stack calculation |
@@ -501,7 +506,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Cover](Cover.lean) | Rotated pieces, duplicate cells, illegal placements and incomplete boards. Compare 648 proposed layouts with cell counts. Check saved free cells in a different order and reject duplicate entries. Compare packing and required-cell conflicts with direct enumeration in 32,768 cases and revalidate each returned layout. Place 30 items. Reject 31 items sharing 30 reachable cells on a 31-cell board. Check shared coverage of required cells, a shortage hidden by two extra cells, a piece spanning two regions and combined demand from overlapping domino regions. Isolate competing copies and crossing strips. Exclude invalid footprints from candidate cells. Distinguish incompatible occupancy requirements from failures with every cell optional. |
 | [Cues](Cues.lean) | Trigger IDs across chunk splits, 50,000 diagnostics in reverse order, overlapping windows, repeated sounds, signal mismatches, clock rollback and shortest missing responses |
 | [CueWindow](CueWindow.lean) | First failure positions across 256 recordings with two closing rules and two diagnostic modes, 10,000 paused inputs, minimum elapsed time, input budgets, single-pass timing against full diagnostic reports, filters for simultaneous failures and time ties on the replay frontier, pause caps and repeatable stalls with pending windows, multi-tick inputs, retained window bounds, 1,728 split report comparisons, rolling cue deadlines, duplicate and expired IDs, repeated input loops and closed trace comparisons |
-| [Outcome](Outcome.lean) | Conclusive results, budget exhaustion, incomplete searches, malformed inputs and failed certificates |
+| [Outcome](Outcome.lean) | Distinguish search limits, failures and exclusions for routes, traps, repairs, saves and strategy allocations |
 | [DesignDiff](DesignDiff.lean) | Duplicate and missing keys, reorderings, revision changes, unit-sensitive deltas and unversioned reviews, ordered input changes, a 10,000-link chain and 50,000 direct dependents |
 | [DialogueKnowledge](DialogueKnowledge.lean) | Unknown facts, cutoff, a 10,000-step path through rejoining branches and duplicate keys in menus with over 10,000 distinct alternatives |
 | [Dialogue](Dialogue.lean) | Conditional dialogue, repeated visits, hidden replies, rollback and missing menu inputs |

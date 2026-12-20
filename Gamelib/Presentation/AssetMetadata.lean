@@ -1,5 +1,5 @@
-/-! Read PNG image and PCM WAVE metadata from supplied bytes. These checks
-inspect headers and stream lengths without decoding pixels or samples. -/
+/-! Read PNG image and PCM WAVE metadata from supplied bytes. Inspect headers,
+stream lengths and optional integer sample statistics. -/
 
 namespace Gamelib.AssetMetadata
 
@@ -51,12 +51,19 @@ private def big (a : ByteArray) (i : Nat) :=
 private def tag (a : ByteArray) (i : Nat) (name : String) :=
   a.extract i (i+4) == name.toUTF8
 
-private def crc (a : ByteArray) : UInt32 := Id.run do
-  let mut c : UInt32 := 0xffffffff
-  for i in [12:29] do
-    c := c ^^^ a[i]!.toUInt32
+private def crcTable : Array UInt32 := Id.run do
+  let mut table := #[]
+  for n in [:256] do
+    let mut c := n.toUInt32
     for _ in [:8] do
       c := (c >>> 1) ^^^ (if c &&& 1 == 0 then 0 else 0xedb88320)
+    table := table.push c
+  return table
+
+private def crc (a : ByteArray) (start stop : Nat) : UInt32 := Id.run do
+  let mut c : UInt32 := 0xffffffff
+  for i in [start:stop] do
+    c := (c >>> 8) ^^^ crcTable[((c ^^^ a[i]!.toUInt32) &&& 255).toNat]!
   return c ^^^ 0xffffffff
 
 /-- PNG color type codes as stored in IHDR. -/
@@ -94,8 +101,59 @@ def png (a : ByteArray) : Except Issue Image := do
   if byte a 26 != 0 then throw (.malformed 26 .encoding)
   if byte a 27 != 0 then throw (.malformed 27 .encoding)
   if byte a 28 > 1 then throw (.malformed 28 .encoding)
-  if big a 29 != (crc a).toNat then throw (.malformed 29 .checksum)
+  if big a 29 != (crc a 12 29).toNat then throw (.malformed 29 .checksum)
   return ⟨w,h,d,c,byte a 28 == 1⟩
+
+/-- Check critical PNG chunk order and all checksums. Require a palette for
+indexed color, consecutive image data chunks and a final empty end chunk.
+Check the position, length and count of gamma chunks. Skip other ancillary
+chunk rules. This check does not decompress pixels. -/
+def pngContainer (a : ByteArray) : Except Issue Image := do
+  let image ← png a
+  let mut pos := 33
+  let mut gamma := false
+  let mut palette := false
+  let mut data := false
+  let mut closed := false
+  let mut payload := 0
+  for _ in [:a.size/12+1] do
+    if pos+12 > a.size then throw (.malformed pos .truncated)
+    let n := big a pos
+    let stop := pos+8+n
+    if n > 0x7fffffff || stop+4 > a.size then throw (.malformed pos .length)
+    let name := pos+4
+    for j in [name:name+4] do
+      let b := byte a j
+      if !(65 ≤ b && b ≤ 90 || 97 ≤ b && b ≤ 122 && j != name+2) then
+        throw (.malformed j .header)
+    if (crc a name stop).toNat != big a stop then throw (.malformed stop .checksum)
+    if tag a name "IDAT" then
+      if closed || (image.color == .indexed && !palette) then throw (.malformed name .header)
+      data := true
+      payload := payload+n
+    else
+      if data then closed := true
+      if tag a name "IEND" then
+        if n != 0 || stop+4 != a.size then throw (.malformed pos .length)
+        if payload == 0 then throw (.malformed name .missingData)
+        return image
+      else if tag a name "gAMA" then
+        if gamma then throw (.malformed name .duplicate)
+        if data || palette then throw (.malformed name .header)
+        if n != 4 then throw (.malformed pos .length)
+        if big a (pos+8) == 0 then throw (.malformed (pos+8) .encoding)
+        gamma := true
+      else if tag a name "PLTE" then
+        if palette then throw (.malformed name .duplicate)
+        if data || image.color == .grayscale || image.color == .grayscaleAlpha then
+          throw (.malformed name .color)
+        if n == 0 || n%3 != 0 || n > 768 || (image.color == .indexed && n/3 > 2^image.depth) then
+          throw (.malformed pos .length)
+        palette := true
+      else if tag a name "IHDR" then throw (.malformed name .duplicate)
+      else if byte a name < 97 then throw (.malformed name .encoding)
+    pos := stop+4
+  throw (.malformed pos .truncated)
 
 private def format (a : ByteArray) (i n : Nat) : Except Issue Sound := do
   if n < 16 then throw (.malformed i .header)
@@ -120,17 +178,13 @@ private def format (a : ByteArray) (i n : Nat) : Except Issue Sound := do
   if u32 a (i+8) != rate*block then throw (.malformed (i+8) .byteRate)
   return ⟨channels,rate,bits,0⟩
 
-/-- Read a complete little-endian RIFF/WAVE container. Accept packed integer
-PCM (8, 16, 24 or 32 bits) and extensible PCM with the same valid and
-container bit depths. Require exactly one format chunk followed by one data
-chunk. Skip other chunks, including their even-byte padding. -/
-def wav (a : ByteArray) : Except Issue Sound := do
+private def pcm (a : ByteArray) : Except Issue (Sound × Nat) := do
   if a.size < 12 then throw (.malformed a.size .truncated)
   if !tag a 0 "RIFF" then throw (.malformed 0 .signature)
   if !tag a 8 "WAVE" then throw (.malformed 8 .signature)
   if u32 a 4 + 8 != a.size then throw (.malformed 4 .length)
   let mut header : Option Sound := none
-  let mut seen := false
+  let mut start := 0
   let mut i := 12
   for _ in [:a.size/8+1] do
     if i == a.size then break
@@ -142,16 +196,57 @@ def wav (a : ByteArray) : Except Issue Sound := do
       if header.isSome then throw (.malformed i .duplicate)
       header := some (← format a (i+8) n)
     else if tag a i "data" then
-      if seen then throw (.malformed i .duplicate)
+      if start != 0 then throw (.malformed i .duplicate)
       let some m := header | throw (.malformed i .missingFormat)
       let block := m.channels * (m.bits/8)
       if n%block != 0 then throw (.malformed (i+4) .partialFrame)
       header := some {m with frames := n/block}
-      seen := true
+      start := i+8
     i := next
   let some m := header | throw (.malformed i .missingFormat)
-  if !seen then throw (.malformed i .missingData)
-  return m
+  if start == 0 then throw (.malformed i .missingData)
+  return (m,start)
+
+/-- Read a complete little-endian RIFF/WAVE container. Accept packed integer
+PCM (8, 16, 24 or 32 bits) and extensible PCM with the same valid and
+container bit depths. Require exactly one format chunk followed by one data
+chunk. Skip other chunks, including their even-byte padding. -/
+def wav (a : ByteArray) : Except Issue Sound := (pcm a).map Prod.fst
+
+/-- Statistics across all channels. Peak and mean square use full scale as
+the unit. A rail sample equals the minimum or maximum representable value.
+Rail counts alone cannot establish audible clipping. -/
+structure Levels where
+  sound : Sound
+  peak : Rat
+  meanSquare : Rat
+  rails : Nat
+  deriving Repr, DecidableEq
+
+/-- Scan integer PCM once after validating the container. Center unsigned
+8-bit samples at 128. Interpret wider samples as signed little-endian values.
+An empty clip has zero peak, mean square and rail count. -/
+def levels (a : ByteArray) : Except Issue Levels := do
+  let (sound,start) ← pcm a
+  let size := sound.bits / 8
+  let scale : Nat := 2 ^ (sound.bits - 1)
+  let count := sound.channels * sound.frames
+  let mut peak : Nat := 0
+  let mut squares : Nat := 0
+  let mut rails := 0
+  for i in [:count] do
+    let pos := start + i*size
+    let raw := match size with
+      | 1 => (byte a pos + scale) % (2*scale)
+      | 2 => u16 a pos
+      | 3 => u16 a pos + 65536 * byte a (pos+2)
+      | _ => u32 a pos
+    let mag := if raw < scale then raw else 2*scale - raw
+    peak := max peak mag
+    squares := squares + mag*mag
+    if raw == scale || raw+1 == scale then rails := rails+1
+  return ⟨sound,(peak : Rat)/scale,
+    if count == 0 then 0 else (squares : Rat)/(count*scale*scale : Nat),rails⟩
 
 structure ImageSpec where
   width : Option Nat := none

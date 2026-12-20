@@ -94,3 +94,84 @@ theorem mem_affected (suite : RuleSuite K D) (change : DesignDoc.Comparison K)
   simp [affected]
 
 end Gamelib.RuleSuite
+
+namespace Gamelib.DesignDoc
+open Lean
+
+/-- Declare each value in a separate top-level definition of type `Tracked A`.
+Lean supplies the name. Keep both fields unchanged when you build a review.
+Use a definition without parameters. Arguments can change without a name change. -/
+structure Tracked (A : Type) where
+  private mk ::
+  value : A
+  name : Name
+
+/-- Use `Tracked.of` in a definition of type `Tracked A`. Let Lean supply
+the name of the declaration. To change a value, edit that definition. -/
+def Tracked.of {A : Type} (value : A) (name : Name := by exact decl_name%) : Tracked A :=
+  ⟨value,name⟩
+
+/-- A shared set of named examples for checks in the same domain. -/
+structure Review (D : Type) where
+  rules : List (Tracked (Check D))
+  cases : Tracked (List (String × D))
+
+namespace Review
+
+inductive Error where
+  | capture (issue : CaptureError)
+  | duplicate (name : Name)
+  | invalidRoot (name : Name)
+  | noRules
+  | noCases
+  deriving Repr, DecidableEq
+
+variable {D : Type}
+
+/-- Use the same declaration keys for the executable suite and its dependency graph. -/
+def suite (review : Review D) : RuleSuite String D :=
+  ⟨review.rules.map fun rule => (rule.name.toString,rule.value)⟩
+
+/-- Trace each rule and the sample list. A change to the samples or their
+dependencies selects all rules. Use the same toolchain and namespaces for
+both snapshots. Include all project dependencies in those namespaces.
+Each root must be a definition with an explicit `Tracked` type. -/
+def snapshot (review : Review D) (env : Environment) (scopes : List Name)
+    (budget : Nat := 10000) : Except Error (List Source) := do
+  if review.rules.isEmpty then throw .noRules
+  if review.cases.value.isEmpty then throw .noCases
+  let sample := review.cases.name
+  let roots := review.rules.map (·.name)
+  let mut keys : Std.HashSet String := ∅
+  for n in roots do
+    if n == sample || keys.contains n.toString then throw (.duplicate n)
+    keys := keys.insert n.toString
+  let sources ← (capture env scopes (sample :: roots) budget).mapError Error.capture
+  for n in sample :: roots do
+    let some (.defnInfo info) := env.find? n | throw (.invalidRoot n)
+    unless info.type.isAppOf ``Tracked do throw (.invalidRoot n)
+  return sources.map fun s =>
+    if keys.contains s.key then
+      {s with revision := revisionParts ["rule",sample.toString,s.revision]
+              uses := sample.toString :: s.uses.filter (· != sample.toString)}
+    else s
+
+end Review
+
+/-- Search for definitions and theorems in the specified namespaces.
+Each signature must mention all requested names. Use an empty name list
+to list the namespace. Skip internal names. This search does not unfold
+aliases or inspect bodies. -/
+def findSignatures (env : Environment) (scopes mentions : List Name)
+    (theoremsOnly : Bool := false) : List Name :=
+  let hits := env.constants.fold (init := #[]) fun found n decl => Id.run do
+    unless scopes.any (·.isPrefixOf n) do return found
+    if n.isInternalDetail then return found
+    unless decl.isTheorem || (!theoremsOnly && decl.isDefinition) do return found
+    if !mentions.isEmpty then
+      let used := decl.type.getUsedConstantsAsSet
+      unless mentions.all used.contains do return found
+    return found.push n
+  (hits.qsort Name.lt).toList
+
+end Gamelib.DesignDoc

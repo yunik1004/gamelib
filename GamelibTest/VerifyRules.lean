@@ -31,3 +31,71 @@ run_cmd do
   discard <| shop.guardAffected ⟨[],[("cap",0)]⟩ [("large",6)]
 
 end GamelibTest.VerifyRules
+
+namespace ReviewShop
+open Lean Gamelib Gamelib.DesignDoc
+
+def base := 4
+def limit := base + 1
+def cap : Tracked (Check Nat) := .of ⟨"above limit",fun n => n ≤ limit⟩
+def stock : Tracked (Check Nat) := .of ⟨"out of stock",fun n => n > 0⟩
+def generic (n : Nat) : Tracked (Check Nat) := .of ⟨"limit",fun x => x ≤ n⟩
+def standard := 3
+def sample : Tracked (List (String × Nat)) := .of [("mid",standard),("high",5)]
+def failing : Tracked (List (String × Nat)) := .of [("high",5),("high",6)]
+def review : Review Nat := ⟨[cap,stock],sample⟩
+def bad : Review Nat := ⟨[cap,stock],failing⟩
+
+#guard review.suite.rules.map Prod.fst == ["ReviewShop.cap","ReviewShop.stock"]
+#guard review.suite.audit failing.value == [("high","ReviewShop.cap","above limit")]
+
+run_cmd do
+  let env ← getEnv
+  let scopes := [`ReviewShop]
+  let baseline ← review.guardChanges scopes
+  unless (← review.guardChanges scopes baseline) == baseline do throwError "unstable keys"
+  let .error (.invalidRoot _) := ({review with rules := [generic 4]}).snapshot env scopes
+    | throwError "parameter changes could bypass the review"
+  let .error (.duplicate _) := ({review with rules := [cap,cap]}).snapshot env scopes
+    | throwError "expected duplicate rule"
+  let .error .noCases := ({review with cases := .of []}).snapshot env scopes
+    | throwError "expected empty samples"
+  let .error .noRules := ({review with rules := []}).snapshot env scopes
+    | throwError "expected empty suite"
+  let .error (.capture (.budget _)) := review.snapshot env scopes 3
+    | throwError "expected closure cutoff"
+  let .error (.capture (.outside _)) := review.snapshot env [`ReviewShop.cap]
+    | throwError "expected scope error"
+  let old (key : String) := baseline.map fun s =>
+    if s.key == key then {s with revision := "last"} else s
+  let .ok delta := diff (attach (old "ReviewShop.base")) (attach baseline)
+    | throwError "expected comparison"
+  unless (review.suite.affected delta).rules.map Prod.fst == ["ReviewShop.cap"] do
+    throwError "unrelated rule scheduled"
+  let .ok allRules := diff (attach (old "ReviewShop.standard")) (attach baseline)
+    | throwError "expected sample change"
+  unless (review.suite.affected allRules).rules.length == 2 do
+    throwError "missing sample dependency"
+  let .ok altered := bad.snapshot env scopes | throwError "expected alternate sample"
+  let .ok changed := diff (attach baseline) (attach altered) | throwError "expected delta"
+  unless (bad.suite.affected changed).rules.length == 2 do
+    throwError "changing case definitions must rerun both rules"
+
+/--
+error: case 'high' at index 1 failed rule 'ReviewShop.cap': above limit
+input: 6
+review path: ReviewShop.cap -> ReviewShop.limit -> ReviewShop.base
+-/
+#guard_msgs in
+run_cmd do
+  let .ok current := bad.snapshot (← getEnv) [`ReviewShop] | throwError "trace"
+  let old := current.map fun s =>
+    if s.key == "ReviewShop.base" then {s with revision := "last"} else s
+  discard <| bad.guardChanges [`ReviewShop] old toString
+
+end ReviewShop
+
+/-- error: invalid {...} notation, constructor for `Gamelib.DesignDoc.Tracked` is marked as private -/
+#guard_msgs in
+example : Gamelib.DesignDoc.Tracked (List (String × Nat)) :=
+  {ReviewShop.sample with value := [("mid",0)]}
