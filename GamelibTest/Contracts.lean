@@ -1,6 +1,7 @@
 import Gamelib.Logic.Contract
 import Gamelib.Simulation.Workflow
 import Gamelib.Simulation.Exchange
+import Gamelib.Simulation.Submission
 
 namespace GamelibTest.Contracts
 open Gamelib
@@ -18,6 +19,20 @@ private def submit := collectRound (C := Nat) [1,2] 3
 #guard (submit [⟨2,3,8⟩,⟨9,3,9⟩]).isNone
 #guard (submit [⟨1,3,9⟩]).isNone
 #guard (collectRound [1,1] 3 [⟨1,3,8⟩,⟨1,3,9⟩]).isNone
+
+private def pair := collectRoundWithin (C := Nat) [1,2] 3 id
+private def presses (a b : Nat) : List (Submission Nat Nat) := [⟨2,3,b⟩,⟨1,3,a⟩]
+#guard pair 0 (presses 7 7) == some [(1,7),(2,7)]
+#guard pair 0 (presses 7 8) == none
+#guard pair 2 (presses 9 7) == some [(1,9),(2,7)]
+#guard pair 2 (presses 7 9).reverse == some [(1,7),(2,9)]
+#guard pair 2 (presses 7 10) == none
+#guard pair 2 [⟨2,2,7⟩,⟨1,3,8⟩] == none
+#guard pair 2 [⟨1,3,7⟩,⟨1,3,8⟩] == none
+#guard pair 2 [] == none
+#guard collectRoundWithin (P := Nat) (C := Nat) [] 3 id 0 [] == none
+#guard collectRoundWithin [1] 3 id 0 [⟨1,3,10^40⟩] == some [(1,10^40)]
+#guard collectRoundWithin [1,2,3] 3 id 2 [⟨1,3,6⟩,⟨2,3,4⟩,⟨3,3,8⟩] == none
 
 private def flow : Workflow Nat Nat Nat := [
   Route.batch "spend" (fun _ n => n > 0) fun _ n =>

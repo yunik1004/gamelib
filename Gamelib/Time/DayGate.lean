@@ -1,6 +1,7 @@
 import Std.Time.Date.PlainDate
 
-/-! Store one result for a later calendar day. Supply local day numbers.
+/-! Compare Gregorian dates and times. Store one result for a later calendar day.
+Supply local day numbers for the gate.
 The caller selects the calendar and saves each state with its effects. -/
 
 namespace Gamelib
@@ -25,6 +26,55 @@ def ordinal? (year month day : Nat) : Option Nat := do
       return (date.toEpochDay.toInt + 719163).toNat
     else none
   else none
+
+/-- Read a local Gregorian date encoded as `year * 10000 + month * 100 + day`.
+Use the last two digits for the day and the preceding two for the month.
+Return the same day number as `ordinal?`, or `none` for an invalid date. -/
+def ordinalYmd? (stamp : Nat) : Option Nat :=
+  ordinal? (stamp / 10000) (stamp / 100 % 100) (stamp % 100)
+
+theorem ordinalYmd?_encode (year month day : Nat) (hm : month < 100) (hd : day < 100) :
+    ordinalYmd? (year * 10000 + month * 100 + day) = ordinal? year month day := by
+  unfold ordinalYmd?
+  congr 1 <;> omega
+
+/-- Convert a numeric Gregorian date and minutes since midnight to a minute index.
+Use UTC or one fixed offset. Each day has 1440 minutes. Midnight on day 1
+has index 1440. Reject invalid dates and minutes outside 0 through 1439. -/
+def minuteYmd? (stamp minute : Nat) : Option Nat :=
+  if minute < 1440 then (ordinalYmd? stamp).map (fun d => d * 1440 + minute)
+  else none
+
+theorem minuteYmd?_eq_some_iff {stamp minute tick : Nat} :
+    minuteYmd? stamp minute = some tick ↔
+      minute < 1440 ∧ ∃ day, ordinalYmd? stamp = some day ∧ day * 1440 + minute = tick := by
+  simp [minuteYmd?, Option.map_eq_some_iff]
+
+/-- Compare two valid minute indices by day number first, then by time of day. -/
+theorem minuteYmd?_lt_iff {s t m n x y d e : Nat}
+    (left : minuteYmd? s m = some x) (right : minuteYmd? t n = some y)
+    (start : ordinalYmd? s = some d) (stop : ordinalYmd? t = some e) :
+    x < y ↔ d < e ∨ d = e ∧ m < n := by
+  obtain ⟨_,a,ha,rfl⟩ := minuteYmd?_eq_some_iff.mp left
+  obtain ⟨_,b,hb,rfl⟩ := minuteYmd?_eq_some_iff.mp right
+  rw [start] at ha
+  rw [stop] at hb
+  cases ha
+  cases hb
+  omega
+
+/-- Convert a local date and minute to a UTC minute index.
+Supply the signed offset in minutes east of UTC at that instant.
+Subtract the offset from the index returned by `minuteYmd?`.
+Reject invalid dates and minutes. Accept any integer offset without a time zone lookup. -/
+def utcMinuteYmd? (stamp minute : Nat) (offsetMinutes : Int) : Option Int :=
+  (minuteYmd? stamp minute).map (fun (t : Nat) => (t : Int) - offsetMinutes)
+
+theorem utcMinuteYmd?_eq_some_iff {stamp minute : Nat} {offsetMinutes tick : Int} :
+    utcMinuteYmd? stamp minute offsetMinutes = some tick ↔
+      ∃ localTick, minuteYmd? stamp minute = some localTick ∧
+        (localTick : Int) - offsetMinutes = tick :=
+  Option.map_eq_some_iff
 
 variable {A : Type} (g : DayGate A)
 

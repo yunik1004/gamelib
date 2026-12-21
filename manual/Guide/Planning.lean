@@ -14,15 +14,20 @@ import Gamelib.Presentation.FreeIK
 import Gamelib.Physics.OrbitContact
 import Gamelib.Simulation.Bulletin
 import Gamelib.Simulation.Claims
+import Gamelib.Space.Hex
 import Gamelib.Space.Navigation
 import Gamelib.Space.Network
+import Gamelib.Space.Network.Cost
 import Gamelib.Space.Passage.Dash
 import Gamelib.Space.Passage.Heading
 import Gamelib.Space.Reverse
 import Gamelib.Space.Route
 import Gamelib.Time.Agenda
 import Gamelib.Time.AgendaPlan
+import Gamelib.Time.CycleIndices
 import Gamelib.Time.DayGate
+import Gamelib.Time.Schedule.DateWindow
+import Gamelib.Time.Schedule.Window
 import Gamelib.Verification.CostRoute
 import Gamelib.Verification.Flow
 import Gamelib.Verification.FlowRepair.Indexed
@@ -124,6 +129,38 @@ end PlanningExamples.Targets
 
 For a total, transitive comparator, {name Gamelib.bestBy?_eq_head?_mergeSort}`bestBy?_eq_head?_mergeSort` proves that the scan returns the first entry of a stable sort. {name Gamelib.bestBy?_spec}`bestBy?_spec` proves that a result belongs to the input and wins or ties against every candidate.
 
+# Route around a blocked hex
+%%%
+tag := "planning-hex"
+%%%
+
+Use {name Gamelib.Hex.distance}`Hex.distance` to count steps on an open grid. The two coordinates
+give the position along two axes of the grid. The direct route takes two steps.
+Block the middle tile with {name Gamelib.Hex.network}`Hex.network`. A unit with two moves
+cannot reach the target this turn. A unit with three moves can go around the tile.
+
+Import `Gamelib.Space.Hex`.
+
+```lean
+namespace PlanningExamples.HexRoute
+open Gamelib
+
+def start : Hex := ⟨0, 0⟩
+def target : Hex := ⟨2, 0⟩
+def rock : Hex := ⟨1, 0⟩
+def field := Hex.network (fun tile => tile != rock)
+
+#guard start.distance target == 2
+#guard field.distanceIndexed start target 2 == none
+#guard field.distanceIndexed start target 3 == some 3
+#guard field.distanceIndexed rock rock 0 == some 0
+
+end PlanningExamples.HexRoute
+```
+
+The last check uses no edges. Check the starting tile before the search if a unit
+cannot occupy a blocked tile.
+
 # Check which rooms are beyond a patrol radius
 %%%
 tag := "planning-patrol-radius"
@@ -191,6 +228,12 @@ def isExit (room : Nat) := [5, 6, 7].contains room
 #guard (rooms.route 0 isExit 2).bind (rooms.follow 0) == some 6
 #guard rooms.follow 0 [2, 5] == none
 
+def patrol : Network Nat := ⟨fun n => if n == 0 then [1] else [0]⟩
+#guard patrol.route 0 (· == 0) 2 == some []
+#guard patrol.returnRoute? 0 1 == none
+#guard patrol.returnRoute? 0 2 == some [1, 0]
+#guard rooms.returnRoute? 0 3 == none
+
 example (dst limit : Nat) :
     (rooms.route 0 (· == dst) limit).map List.length = rooms.distance 0 dst limit :=
   rooms.route_length_eq_distance 0 dst limit
@@ -198,9 +241,119 @@ example (dst limit : Nat) :
 end PlanningExamples.NearestExit
 ```
 
+A patrol must move before it can return. Use {name Gamelib.Network.returnRoute?}`returnRoute?`
+to find a shortest trip back to the start with at least one edge.
+The patrol needs two steps. The exit map has no door back to room 0.
+{name Gamelib.Network.returnRoute?_minimal}`returnRoute?_minimal` compares the result with every positive-length walk back to the start.
+{name Gamelib.Network.returnRoute?_none_iff}`returnRoute?_none_iff` rules out such walks within the limit when the search fails.
+
 {name Gamelib.Network.route}`Network.route` counts edges and includes the limit. It uses a hash set to track visited rooms. The steps omit the starting room, so an empty route succeeds when the player already stands at an exit. Pass the start and steps to {name Gamelib.Network.follow}`Network.follow` to check each door. Room 2 has no door to room 5, so that replay fails.
 
 {name Gamelib.Network.route_sound}`route_sound` guarantees that replay reaches a matching room. {name Gamelib.Network.route_le}`route_le` bounds the number of moves by the search limit. {name Gamelib.Network.route_minimal}`route_minimal` rules out a shorter route to any matching room. By {name Gamelib.Network.route_none_iff}`route_none_iff`, a failed search rules out exits within the limit. Use {name Gamelib.Network.follow_walk}`follow_walk` to turn a successful replay into a walk of the same length.
+
+# Compare travel times on proposed routes
+%%%
+tag := "planning-route-cost"
+%%%
+
+A direct trip from the depot to the dock takes nine minutes.
+The two roads through the yard take three minutes each.
+Each list starts with the first stop after the depot.
+
+Import `Gamelib.Space.Network.Cost`.
+
+```lean
+namespace PlanningExamples.Dock
+open Gamelib
+
+def roads : Network Nat := ⟨fun
+  | 0 => [1,2]
+  | 1 => [2]
+  | _ => []⟩
+
+def minutes (a b : Nat) := if a == 0 && b == 2 then 9 else 3
+
+#guard roads.routeCost? 0 [2] minutes == some 9
+#guard roads.routeCost? 0 [2,1] minutes == none
+#guard roads.cheapestRoute? 0 (· == 2) [[2],[1],[1,2]] minutes == some ([1,2],6)
+#guard roads.cheapestRoute? 0 (· == 2) [[1],[2,1]] minutes == none
+end PlanningExamples.Dock
+```
+
+{name Gamelib.Network.routeCost?}`routeCost?` checks each road before it adds the cost.
+{name Gamelib.Network.cheapestRoute?}`cheapestRoute?` also checks the destination.
+It compares only the routes you supply. The first route wins a tie.
+An empty route costs zero and qualifies only if the start meets the destination test.
+
+# Update terrain on a return trip
+%%%
+tag := "planning-track-return"
+%%%
+
+A wheel crosses soft ground between two plots. The first crossing leaves a rut.
+The return trip takes three ticks through the rut. Both directions share the same ground.
+
+Import `Gamelib.Space.Network.Cost`.
+
+```lean
+namespace PlanningExamples.Rut
+open Gamelib
+
+def plots : Network Nat := ⟨fun
+  | 0 => [1]
+  | 1 => [0]
+  | _ => []⟩
+
+structure Ground where
+  rut : Bool := false
+  ticks : Nat := 0
+  deriving BEq
+
+def cross (g : Ground) (_from _to : Nat) : Ground :=
+  ⟨true,g.ticks + if g.rut then 3 else 1⟩
+
+#guard plots.foldRoute? 0 [1,0] {} cross == some (0,⟨true,4⟩)
+#guard plots.foldRoute? 0 [1,2] {} cross == none
+end PlanningExamples.Rut
+```
+
+{name Gamelib.Network.foldRoute?}`foldRoute?` passes the current state and both endpoints to each update.
+A missing edge gives no result. The graph stays fixed during the trip.
+{name Gamelib.Network.foldRoute?_append}`foldRoute?_append` lets you resume with the last node and state.
+{name Gamelib.Network.foldRoute?_fst}`foldRoute?_fst` gives the same destination as ordinary replay.
+
+# Check shared routes against a capacity limit
+%%%
+tag := "planning-shared-routes"
+%%%
+
+Two districts draw power through the same line from node 0 to node 1.
+Each branch can carry its own load. The shared line needs seven units.
+Use {name Gamelib.Network.RouteLoad}`Network.RouteLoad` for each route.
+Give the starting node, the destinations in order and the units per period.
+
+Import `Gamelib.Space.Route`.
+
+```lean
+namespace PlanningExamples.Power
+open Gamelib
+
+def grid : Network Nat := ⟨fun n => match n with
+  | 0 => [1]
+  | 1 => [2,3]
+  | _ => []⟩
+def demand : List (Network.RouteLoad Nat) := [⟨0,[1,2],4⟩,⟨0,[1,3],3⟩]
+#guard Network.edgeLoad demand (0,1) == 7
+#guard grid.failedEdges (fun _ _ => 6) demand == [(0,1)]
+#guard grid.failedEdges (fun _ _ => 7) demand == []
+#guard grid.failedEdges (fun _ _ => 7) [⟨2,[1],1⟩] == [(2,1)]
+end PlanningExamples.Power
+```
+
+{name Gamelib.Network.failedEdges}`Network.failedEdges` lists missing and overloaded edges in first traversal order.
+Each crossing adds the full load, even on a repeated visit. The reverse direction has its own limit.
+{name Gamelib.Network.mem_failedEdges}`Network.mem_failedEdges` gives the failure conditions for one edge.
+Check each period separately. The check evaluates the supplied routes and does not select a new path.
 
 # Reroute after a door closes
 %%%
@@ -2536,6 +2689,126 @@ end PlanningExamples.Orbit
 
 {name}`Gamelib.Motion.OrbitContact.clearThrough` checks the frame through the given time. A negative deadline gives an empty prefix. Deadlines past one cover only the unit frame. The upper endpoint returned by {name}`Gamelib.Motion.OrbitContact.first?` can lie after separation. For spheres with positive radii, use their sum as the contact distance. The second center stays fixed in the orbit frame.
 
+# Compare an action with an uncertain deadline
+%%%
+tag := "planning-uncertain-deadline"
+%%%
+
+A shop closes between ticks 20 and 29. An order must arrive before closing.
+Each window includes its start and excludes its stop. Use the same clock for both events.
+
+Import `Gamelib.Time.Schedule.Window`.
+
+```lean
+namespace PlanningExamples.Closing
+open Gamelib
+
+def closing := Window.mk 20 30
+#guard (Window.mk 18 20).strictlyBefore? closing == some true
+#guard (Window.mk 20 21).strictlyBefore? closing == none
+#guard (Window.mk 29 31).strictlyBefore? closing == some false
+#guard (Window.mk 20 21).strictlyBefore? (Window.mk 20 21) == some false
+
+end PlanningExamples.Closing
+```
+
+At tick 20 the order can arrive before closing or at closing.
+{name Gamelib.Window.strictlyBefore?}`Window.strictlyBefore?` returns `none` when both answers are possible.
+At tick 29 the shop has closed or closes at that tick. A tie fails the strict test.
+The check allows every pair of ticks. If one event determines the other, check their joint trace.
+
+# Check a deadline within a calendar day
+%%%
+tag := "planning-minute-deadline"
+%%%
+
+A shop closes at noon UTC on March 1. A purchase must arrive before noon.
+Use {name Gamelib.DayGate.minuteYmd?}`DayGate.minuteYmd?` with a numeric date and minutes since midnight.
+Supply both times in UTC or with the same fixed offset. The calculation uses 1440 minutes per day.
+
+Import `Gamelib.Time.DayGate`.
+
+```lean
+namespace PlanningExamples.ShopDeadline
+open Gamelib
+
+def accepts (stamp minute : Nat) : Option Bool := do
+  let arrival ← DayGate.minuteYmd? stamp minute
+  let deadline ← DayGate.minuteYmd? 20240301 720
+  return decide (arrival < deadline)
+
+#guard accepts 20240229 1439 == some true
+#guard accepts 20240301 719 == some true
+#guard accepts 20240301 720 == some false
+#guard accepts 20240230 0 == none
+#guard accepts 20240229 1440 == none
+end PlanningExamples.ShopDeadline
+```
+
+The shop rejects a purchase at noon. Invalid dates and minutes outside 0 through 1439 give `none`.
+The theorem {name Gamelib.DayGate.minuteYmd?_lt_iff}`DayGate.minuteYmd?_lt_iff` compares valid results by day number and then by minute.
+
+# Check a reward period across midnight
+%%%
+tag := "planning-reward-period"
+%%%
+
+Players can claim a reward from 23:59 UTC on February 29 until 00:01 UTC
+on March 1. Use dates in YYYYMMDD form and minutes since midnight.
+
+Import `Gamelib.Time.Schedule.DateWindow`.
+
+```lean
+namespace PlanningExamples.RewardPeriod
+open Gamelib
+
+def period := Window.ofYmd? 20240229 1439 20240301 1
+def canClaim (day minute : Nat) :=
+  period.bind fun w => w.activeYmd? day minute
+
+#guard canClaim 20240229 1438 == some false
+#guard canClaim 20240229 1439 == some true
+#guard canClaim 20240301 0 == some true
+#guard canClaim 20240301 1 == some false
+#guard canClaim 20240230 0 == none
+#guard Window.ofYmd? 20240301 1 20240301 1 == none
+end PlanningExamples.RewardPeriod
+```
+
+{name Gamelib.Window.ofYmd?}`Window.ofYmd?` rejects invalid dates, minutes
+above 1439 and periods with no positive duration. Use UTC or the same fixed
+offset throughout. {name Gamelib.Window.activeYmd?}`Window.activeYmd?`
+includes the start minute and excludes the stop minute. An invalid query
+gives `none`. A valid query outside the period gives `some false`.
+
+# Compare one deadline across time zones
+%%%
+tag := "planning-offset-deadline"
+%%%
+
+A tournament closes at 03:00 UTC on September 9.
+The western notice gives 19:00 on September 8. The eastern notice gives 11:00 on September 9.
+Use {name Gamelib.DayGate.utcMinuteYmd?}`DayGate.utcMinuteYmd?` to compare all three notices.
+Pass the local date, minutes since local midnight and signed minutes east of UTC.
+
+Import `Gamelib.Time.DayGate`.
+
+```lean
+namespace PlanningExamples.TournamentDeadline
+open Gamelib
+
+def deadline := DayGate.utcMinuteYmd? 20240909 (3 * 60) 0
+#guard deadline.isSome
+#guard DayGate.utcMinuteYmd? 20240908 (19 * 60) (-480) == deadline
+#guard DayGate.utcMinuteYmd? 20240909 (11 * 60) 480 == deadline
+#guard DayGate.utcMinuteYmd? 20240909 (19 * 60) (-480) != deadline
+#guard DayGate.utcMinuteYmd? 20240908 1440 0 == none
+end PlanningExamples.TournamentDeadline
+```
+
+Check that each timestamp is valid before you compare results. Two invalid inputs can both give `none`.
+Supply the offset in effect on the local date. The function does not look up daylight saving rules.
+
 # Collect one item after a calendar change
 %%%
 tag := "planning-next-day"
@@ -2552,6 +2825,8 @@ open Gamelib
 
 #guard DayGate.ordinal? 2000 2 29 == some 730179
 #guard DayGate.ordinal? 1900 2 29 == none
+#guard DayGate.ordinalYmd? 20240230 == none
+#guard DayGate.ordinalYmd? 20240301 == (DayGate.ordinalYmd? 20240228).map (· + 2)
 
 def start : DayGate String := {latest := 10}
 def collect := do
@@ -2565,5 +2840,52 @@ end PlanningExamples.Parcel
 ```
 
 Use {name Gamelib.DayGate.ordinal?}`DayGate.ordinal?` for Gregorian dates. It rejects invalid dates. Supply day numbers from one calendar. Check saved data with {name Gamelib.DayGate.valid}`DayGate.valid` before use.
+Use {name Gamelib.DayGate.ordinalYmd?}`DayGate.ordinalYmd?` for a numeric date.
+The last four digits give the month and day. In 2024, two days separate
+February 28 and March 1. Subtract the day numbers to find that interval.
 Save the state from {name Gamelib.DayGate.openDay}`DayGate.openDay` with the delivery.
 The theorem {name Gamelib.DayGate.close_open_iff}`DayGate.close_open_iff` gives the first eligible date.
+
+# Claim one reward per reset period
+%%%
+tag := "planning-periodic-claim"
+%%%
+
+The first offer opens on day 3. The shop resets every seven days.
+A player who claims on day 9 can claim again on day 10.
+Use {name Gamelib.Cycle.currentIndex?}`Cycle.currentIndex?` to find the period that contains a day.
+Use {name Gamelib.Cycle.claimIndex?}`Cycle.claimIndex?` to compare it with the last paid period.
+
+For a plan that keeps missed rewards, use {name Gamelib.Cycle.unpaidCount}`Cycle.unpaidCount`.
+The plan below pays at most four installments. The player received the first two.
+On day 31 the player can collect the two payments due on days 17 and 24.
+
+Import `Gamelib.Time.CycleIndices`.
+
+```lean
+namespace PlanningExamples.Offer
+open Gamelib
+
+def offer : Cycle := { first := 3, period := 7 }
+#guard offer.currentIndex? 2 == none
+#guard offer.currentIndex? 9 == some 0
+#guard offer.claimIndex? none 9 == some 0
+#guard offer.claimIndex? (some 0) 10 == some 1
+#guard offer.claimIndex? (some 1) 9 == none
+#guard offer.claimIndex? (some 1) 31 == some 4
+#guard offer.unpaidCount 4 2 31 == 2
+#guard offer.unpaidCount 4 4 31 == 0
+#guard offer.unpaidCount 4 4 17 == 0
+
+end PlanningExamples.Offer
+```
+
+Save the returned index with the reward. Keep the previous index if delivery fails.
+Day 31 gives one reward for period 4. The player missed periods 2 and 3.
+{name Gamelib.Cycle.claimIndex_reject_before_next}`Cycle.claimIndex_reject_before_next` proves that
+the same saved index rejects every tick before the next reset, including earlier periods.
+Use one clock and one schedule for each saved index.
+
+For installments, save the number of successful payments in order from the first one.
+{name Gamelib.Cycle.unpaidCount_after_payment}`Cycle.unpaidCount_after_payment` proves that
+after full payment the same tick and all earlier ticks give zero.

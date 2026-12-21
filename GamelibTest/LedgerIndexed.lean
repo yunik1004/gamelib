@@ -65,6 +65,17 @@ private def replay (before after : List Item) (steps : List (Exchange Item)) :
 private def inventories : List (List Item) :=
   [[],[.ore],[.coal],[.ore,.ore],[.ore,.coal],[.coal,.ore],[.coal,.coal]]
 
+-- The first ore is available. The total ore requirement still takes priority over coal.
+#guard Exchange.firstMissingItem? [Item.ore,.coal,.ore,.ore] [.ore] == some (.ore,2)
+#guard Exchange.firstMissingItem? [Item.coal,.ore,.ore,.ore] [.ore] == some (.coal,1)
+#guard Exchange.firstMissingItem? [Item.ore,.coal,.ore] [.bar,.ore,.ore,.coal] == none
+#guard Exchange.firstMissingItem? [] [Item.ore] == none
+#guard inventories.all fun need => inventories.all fun stock =>
+  let missing := need.findSome? fun k =>
+    let n := need.count k - stock.count k
+    if n == 0 then none else some (k,n)
+  Exchange.firstMissingItem? need stock == missing
+
 private def trades : List (Exchange Item) :=
   [⟨[],[]⟩,smelt,⟨[],[(.ore,2)]⟩,⟨[(.bar,1)],[(.ore,1)]⟩,
    ⟨[(.ore,1)],[(.ore,1)]⟩,⟨[(.coal,1)],[]⟩,⟨[(.coal,0)],[(.ore,1),(.coal,1)]⟩,
@@ -82,6 +93,7 @@ private def distinct (n : Nat) : Bool :=
   let counts := Exchange.readStock (fun _ => 0) totals
   let payout : Exchange Nat := ⟨[],keys.map (fun k => (k,1))⟩
   keys.all (fun k => counts k == 1) && counts n == 0 &&
+    Exchange.firstMissingItem? (keys ++ [n]) keys.reverse == some (n,1) &&
     Exchange.discrepancyIndexed? keys keys.reverse [] == none &&
     Exchange.discrepancyIndexed? [] (keys.take (n-1)) [payout] == some (.count (n-1) 1 0)
 
@@ -90,6 +102,7 @@ private def distinct (n : Nat) : Bool :=
 #guard
   let ore := List.replicate 50000 Item.ore
   let reordered := ore ++ [.coal]
+  Exchange.firstMissingItem? ore (ore.drop 3) == some (.ore,3) &&
   audit (.coal :: ore) reordered [] == none &&
     Exchange.discrepancy? (.coal :: ore) reordered [] == none &&
     audit ore (ore ++ [.ore]) [] == some (.count .ore 50000 50001) &&

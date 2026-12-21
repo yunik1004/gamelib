@@ -45,4 +45,26 @@ private def stress (xs : List Bool) :=
 
 #guard stress ends
 
+private def taps : Gamelib.Quota := ⟨3,⟨2,4,by decide⟩,by decide⟩
+#guard taps.sumViolations id [99,99] == []
+#guard taps.sumViolations id [0,0,2,2,1,0,0] == [2,4]
+#guard taps.sumBlocks id [0,0,2,2,1,0,0] == []
+#guard taps.sumBlocks Prod.snd [("x",1),("y",0),("x",0)] == [0]
+#guard half.sumViolations id (List.replicate 100000 2) == List.range 50001
+
+private def compareSums (xs : List Nat) (q : Gamelib.Quota) :=
+  let fails := fun start =>
+    let total := xs.zipIdx.foldl (fun n (x,i) =>
+      if start ≤ i && i < start + q.width then n + x else n) 0
+    total < q.allowed.first || q.allowed.last < total
+  let windows := (List.range xs.length).filter fun i => i + q.width ≤ xs.length && fails i
+  let starts := (List.range (xs.length / q.width)).map (· * q.width)
+  q.sumViolations id xs == windows && q.sumBlocks id xs == starts.filter fails
+
+private def weights : Nat → List (List Nat)
+  | 0 => [[]]
+  | n+1 => (weights n).flatMap fun tail => [0,1,3].map (· :: tail)
+
+#guard ((List.range 6).flatMap weights).all fun xs => quotas.all (compareSums xs)
+
 end GamelibTest.Quota

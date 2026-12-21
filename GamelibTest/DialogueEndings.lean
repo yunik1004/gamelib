@@ -137,4 +137,55 @@ private def checkAccess : Bool := Id.run do
 
 #guard checkAccess
 
+private def routes : List (Bool × List (Input Bool)) :=
+  [(false,[.advance,.choose false]),(true,[.advance,.choose true])]
+
+#guard flag.endingId? (fun _ s => s) [.advance] == none
+#guard flag.endingId? (fun _ s => s) [.choose true] == none
+#guard flag.auditEndings keys (fun _ s => s) [] 2 == .empty
+#guard flag.auditEndings keys (fun _ s => s) (routes ++ routes) 2 == .duplicate
+#guard flag.auditEndings keys (fun _ s => s) [(true,[.advance,.choose false])] 2 == .mismatch true
+#guard flag.auditEndings keys (fun _ s => s) [(false,[.advance])] 2 == .mismatch false
+#guard flag.auditEndings keys (fun _ s => s) (routes.take 1) 2 ==
+  .counterexample [.advance,.choose true]
+#guard flag.auditEndings [false] (fun _ s => s) routes 2 == .counterexample [.advance]
+#guard flag.auditEndings keys (fun _ s => s) routes 1 == .cutoff
+#guard flag.auditEndings keys (fun _ s => s) routes 2 == .verified
+#guard flag.auditEndings keys (fun _ _ => 0) [(0,[.advance,.choose false])] 2 == .verified
+#guard ({finite with start := 3} : Story).auditEndings [] (fun r _ => r) [(3,[])] 0 == .verified
+#guard optional.auditEndings keys (fun r _ => r)
+  [(3,[.choose false,.choose false,.choose false,.choose true])] 2 == .verified
+
+-- A complete ending list can coexist with a route that never ends.
+#guard trap.auditEndings keys (fun r _ => r) [(3,[.choose true])] 2 == .verified
+
+-- Two menu nodes suffice to witness each ending in at most two choices.
+private def checkLists : Bool := Id.run do
+  for code in [:256] do
+    let next := fun (n : Nat) (a : Bool) => code / 4^(2*n + if a then 1 else 0) % 4
+    let script := story fun n a =>
+      let k := next n a
+      if k < 2 then k else k+1
+    let mut found : List (Nat × List (Input Bool)) := []
+    for a in keys do
+      let n := next 0 a
+      if n ≥ 2 then
+        if !found.any (·.1 == n+1) then found := (n+1,[.choose a])::found
+      else
+        for b in keys do
+          let m := next n b
+          if m ≥ 2 && !found.any (·.1 == m+1) then
+            found := (m+1,[.choose a,.choose b])::found
+    let result := script.auditEndings keys (fun r _ => r) found 2
+    if found.isEmpty then
+      if result != .empty then return false
+    else if result != .verified then return false
+    if let (missing,_)::remaining@(_::_) := found then
+      let .counterexample path := script.auditEndings keys (fun r _ => r) remaining 2
+        | return false
+      if script.endingId? (fun r _ => r) path != some missing then return false
+  return true
+
+#guard checkLists
+
 end GamelibTest.DialogueEndings

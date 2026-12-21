@@ -1,3 +1,4 @@
+import Gamelib.Interaction.Rhythm.Calibration
 import Gamelib.Interaction.Rhythm.Tempo
 import Gamelib.Interaction.Rhythm.Cues
 import Gamelib.Interaction.Rhythm.Playability

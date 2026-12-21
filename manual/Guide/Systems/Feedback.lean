@@ -53,12 +53,19 @@ def frames := [false, false, true, true, false]
 #guard cap.blocks id [false, false, false, true, true, false] == [3]
 #guard cap.violations id [true, false, false, true] == []
 #guard cap.violations id [true, true] == []
+def counts := [0, 0, 1, 2, 0]
+#guard cap.sumViolations id counts == [1, 2]
+#guard cap.sumBlocks id counts == []
 end SystemsExamples.PickupFlash
 ```
 
 {name Gamelib.CueRule.satisfied}`CueRule.satisfied` counts the flash at tick 12 and ignores the late flash at tick 13. The five samples in `frames` cover ticks 10 through 14. The allowed count is the closed interval from zero to one, so either count passes.
 
 Both checks report zero-based start positions. {name Gamelib.Quota.violations}`Quota.violations` checks every complete three-frame window. The windows starting at positions 1 and 2 each contain both flashes. {name Gamelib.Quota.blocks}`Quota.blocks` checks disjoint blocks starting at positions 0, 3 and so on. The first block has one flash, and the last two frames form an incomplete block that the check skips. With six frames, a second complete block can fail at position 3.
+
+A frame can contain more than one flash. Use {name Gamelib.Quota.sumViolations}`Quota.sumViolations` to add the counts in each complete window.
+In `counts`, frame 3 contains two flashes. Both windows that include this frame exceed the limit.
+{name Gamelib.Quota.sumBlocks}`Quota.sumBlocks` checks only the first three frames here. They contain one flash.
 
 # Find the first missing feedback channel
 %%%

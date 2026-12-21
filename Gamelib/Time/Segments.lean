@@ -1,5 +1,100 @@
 import Gamelib.Time.Schedule.Booking
 
+/-! Locate a tick in a sequence of segments and place local bookings on the global clock. -/
+
+namespace Gamelib
+
+section
+variable {α : Type} (duration : α → Nat)
+
+/-- List the start ticks of consecutive segments and the exclusive end tick.
+Start at zero. Empty segments repeat a boundary. An empty list gives `[0]`. -/
+def segmentBoundaries (xs : List α) : List Nat :=
+  (xs.map duration).scanl (· + ·) 0
+
+@[simp] theorem length_segmentBoundaries (xs : List α) :
+    (segmentBoundaries duration xs).length = xs.length + 1 := by
+  simp [segmentBoundaries]
+
+/-- Boundary `i` follows the first `i` segments. The final boundary has index
+`xs.length`. Higher indices have no boundary. -/
+theorem getElem?_segmentBoundaries (xs : List α) (i : Nat) :
+    (segmentBoundaries duration xs)[i]? =
+      if i ≤ xs.length then some (((xs.take i).map duration).sum) else none := by
+  simp [segmentBoundaries,List.getElem?_scanl,List.sum_eq_foldl_nat]
+
+private def seekSegment (index tick : Nat) : List α → Option (Nat × α × Nat)
+  | [] => none
+  | x :: xs =>
+    let length := duration x
+    if tick < length then some (index,x,tick)
+    else seekSegment (index + 1) (tick - length) xs
+
+/-- Read a concatenated timeline from tick zero. Return the original zero-based
+index, the segment and its local tick. A zero duration consumes an index but
+no ticks. Return `none` at or after the total duration. -/
+def segmentAt? (segments : List α) (tick : Nat) : Option (Nat × α × Nat) :=
+  seekSegment duration 0 tick segments
+
+private theorem seekSegment_none (xs : List α) (i t : Nat) :
+    seekSegment duration i t xs = none ↔ (xs.map duration).sum ≤ t := by
+  induction xs generalizing i t with
+  | nil => simp [seekSegment]
+  | cons x xs ih =>
+    simp only [seekSegment, List.map_cons, List.sum_cons]
+    split <;> simp [ih] <;> omega
+
+theorem segmentAt?_eq_none_iff (xs : List α) (t : Nat) :
+    segmentAt? duration xs t = none ↔ (xs.map duration).sum ≤ t :=
+  seekSegment_none duration xs 0 t
+
+private theorem seekSegment_some (xs : List α) (start t i : Nat) (x : α) (offset : Nat) :
+    seekSegment duration start t xs = some (i,x,offset) ↔
+      ∃ before after, xs = before ++ x :: after ∧ i = start + before.length ∧
+        t = (before.map duration).sum + offset ∧ offset < duration x := by
+  induction xs generalizing start t with
+  | nil => simp [seekSegment]
+  | cons y ys ih =>
+    constructor
+    · simp only [seekSegment]
+      split
+      · rintro ⟨⟩
+        exact ⟨[],ys,rfl,rfl,by simp,by assumption⟩
+      · intro h
+        obtain ⟨front,back,hxs,hi,ht,lt⟩ := (ih _ _).mp h
+        refine ⟨y :: front,back,by simp [hxs],?_,?_,lt⟩
+        · simp only [List.length_cons]; omega
+        · simp only [List.map_cons,List.sum_cons]; omega
+    · rintro ⟨_ | ⟨z,zs⟩,back,hxs,hi,ht,lt⟩
+      · simp at hxs hi ht
+        obtain ⟨rfl,rfl⟩ := hxs
+        simp [seekSegment,hi,ht,lt]
+      · simp only [List.cons_append,List.cons.injEq] at hxs
+        obtain ⟨rfl,hys⟩ := hxs
+        simp only [List.length_cons,List.map_cons,List.sum_cons] at hi ht
+        rw [seekSegment,ite_eq_right (by omega)]
+        exact (ih _ _).mpr ⟨zs,back,hys,by omega,by omega,lt⟩
+
+/-- The result identifies an occurrence by its prefix length. Its start tick
+is the sum of the preceding durations. Equal segments can occur more than once. -/
+theorem segmentAt?_eq_some_iff (xs : List α) (t i : Nat) (x : α) (offset : Nat) :
+    segmentAt? duration xs t = some (i,x,offset) ↔
+      ∃ before after, xs = before ++ x :: after ∧ i = before.length ∧
+        t = (before.map duration).sum + offset ∧ offset < duration x := by
+  simp only [segmentAt?,seekSegment_some,Nat.zero_add]
+
+/-- A successful lookup gives the start of that occurrence, even when
+several consecutive segments share a boundary. -/
+theorem segmentAt?_boundary {xs : List α} {t i : Nat} {x : α} {offset : Nat}
+    (found : segmentAt? duration xs t = some (i,x,offset)) :
+    (segmentBoundaries duration xs)[i]? = some (t - offset) := by
+  obtain ⟨before,after,rfl,rfl,rfl,_⟩ := (segmentAt?_eq_some_iff duration xs t i x offset).mp found
+  rw [getElem?_segmentBoundaries]
+  simp
+
+end
+end Gamelib
+
 namespace Gamelib.Booking
 
 /-- Bookings use local time. Only marked bookings may continue after the segment. -/

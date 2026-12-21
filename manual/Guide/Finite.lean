@@ -1,5 +1,6 @@
 import VersoManual
 import Gamelib.Core.CompletionCost
+import Gamelib.Core.Distribution
 import Gamelib.Core.Deck
 import Gamelib.Core.FirstHit
 import Gamelib.Core.Lineup
@@ -816,6 +817,31 @@ Use `checkedResumeWide` when loading a saved trace. Supply the original attempt 
 
 `widthFor_le_iff` proves minimality for a source with at least two possible values. A one-value source cannot reach a larger range, so `runWide` returns `.tooLarge` on those tables. `runWide_eq_run` proves that switching to automatic widths preserves the entire trace when all tables fit one word.
 
+# Check a table of exact probabilities
+%%%
+tag := "finite-audit-rates"
+%%%
+
+A chest gives one reward. Check the rates before you assign ticket weights.
+
+Import `Gamelib.Core.Distribution`.
+
+```lean
+namespace FiniteExamples.RateTable
+open Gamelib
+
+def rates : List (String × Rat) := [("key",1/3),("coin",2/3)]
+#guard (Distribution.auditRates rates).toOption == some ()
+#guard (Distribution.auditRates (rates ++ [("map",1/100)])).toOption == none
+end FiniteExamples.RateTable
+```
+
+{name Gamelib.Distribution.auditRates}`auditRates` checks every row, including repeated keys.
+It reports the first rate below zero or above one. Otherwise, it reports the exact sum if the sum differs from one.
+{name Gamelib.Distribution.auditRates_iff}`auditRates_iff` states both conditions for success.
+Confirm that the events cover all outcomes and cannot occur together.
+A rounded display can give a different sum. A separate bonus draw needs its own table.
+
 # Merge repeated outcomes
 %%%
 tag := "finite-merge-repeated-outcomes"
@@ -946,8 +972,15 @@ example (shown : List (String × String)) :
 def category (item : String) := if item == "coin" then "currency" else "gem"
 
 #guard (bundle.map category).rates == [("gem",1/3),("currency",2/3)]
+def shown : List (String × ProbabilityText.RateLabel) :=
+  [("gem",.rounded 33 100),("coin",.rounded 67 100)]
+#guard ProbabilityText.matchesRates chest.rates shown
+#guard ProbabilityText.matchesRates [("gem",33/100),("coin",67/100)] shown
+#guard !ProbabilityText.matchesRates [("gem",33/100),("coin",2/3)] shown
 end FiniteExamples.CheckDisplayedRewardProbabilities
 ```
+
+Use {name Gamelib.ProbabilityText.matchesRates}`ProbabilityText.matchesRates` when the display rounds probabilities. Give the exact rates and the labels in the same order. Each label specifies an exact fraction or a count and a scale. For example, 33 percent uses a count of 33 and a scale of 100. At the midpoint, use the higher count. Both tables in the first two checks fit the same labels. The last table fails because its exact rates do not sum to one.
 
 Use `rates` for calculations. `mem_rates_iff` identifies each positive outcome with its exact probability. `sum_filter_rates` proves that summing any selection of rows recovers the probability of that event. Use `map` before `rates` to group items by category. `mem_rates_map_iff` relates each group to the corresponding event in the original table.
 
@@ -2124,6 +2157,35 @@ Use `Deck.firstInvalid` to validate a log with just the initial deck size. `deal
 Compiled replay starts with list operations. Once the sum of zero-based tickets exceeds the original deck length, replay indexes the remaining cards if more tickets follow. A log of front draws never builds the index. For N cards and M valid tickets, replay takes O(N + M log(N + 1)) work in the worst case.
 
 `ticketsFor` searches by value. Repeated searches near the end can still take quadratic work. Import `Gamelib.Core.Deck` for both replay and {ref "finite-draw-cards-without-replacement"}[uniform hand probabilities].
+
+## Exchange cards before the first turn
+%%%
+tag := "finite-exchange-hand"
+%%%
+
+Keep card 1. Return cards 2 and 3 in that order. After you remove card 2,
+card 3 moves to position 1. Each ticket starts at zero and refers to the
+cards left in that pile.
+
+Import `Gamelib.Core.Deck.Replay`.
+
+```lean
+namespace FiniteExamples.Exchange
+open Gamelib
+
+def hand : Deck.Deal Nat := ⟨[1,2,3],[4,5,6]⟩
+#guard Deck.redraw? hand [1,1] [2,0] == some ⟨[1,6,4],[5,2,3]⟩
+#guard Deck.redraw? hand [1,2] [2,0] == none
+#guard Deck.redraw? hand [1] [3] == none
+#guard Deck.redraw? hand [1] [] == none
+end FiniteExamples.Exchange
+```
+
+{name Gamelib.Deck.redraw?}`Deck.redraw?` draws replacements before it
+adds returned cards to the reserve. Supply the same number of valid tickets
+for each pile. {name Gamelib.Deck.redraw?_spec}`Deck.redraw?_spec` proves
+that a successful exchange preserves both pile sizes and all card copies.
+Set the exchange limit and shuffle rule in your game.
 
 ## Keep an indexed deck between turns
 %%%

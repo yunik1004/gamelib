@@ -3,12 +3,43 @@ import Gamelib.Interaction.Access.Exposure
 import Gamelib.Interaction.Access.LargestExposure
 import Gamelib.Space.Clearance.LargestSpace
 import Gamelib.Space.Clearance.Region
+import Gamelib.Space.Rect
 
 open Verso.Genre Manual InlineLean
 
 set_option verso.code.warnLineLength 110
 
 #doc (Manual) "Input regions and hit testing" =>
+
+# Map a pointer between viewports
+%%%
+tag := "modeling-map-pointer"
+%%%
+
+A player clicks a scaled preview. Remove the surrounding margins from the
+source rectangle before you map the click to the game screen.
+
+Import `Gamelib.Space.Rect`.
+
+```lean
+namespace ModelingExamples.MapPointer
+open Gamelib
+
+def preview : Rect := ⟨20,10,1920,1080⟩
+def screen : Rect := ⟨0,0,3840,2160⟩
+#guard preview.mapPoint? screen (980,550) == some (1920,1080)
+#guard preview.mapPoint? screen (1940,550) == none
+#guard screen.mapPoint? preview (1,1) == some (20,10)
+#guard screen.mapPoint? preview (3839,2159) == some (1939,1089)
+end ModelingExamples.MapPointer
+```
+
+{name Gamelib.Rect.mapPoint?}`Rect.mapPoint?` uses the top left corner
+of the source pixel. It scales each axis separately and rounds down before
+adding the target offset. An empty rectangle or a point outside the source
+gives `none`. {name Gamelib.Rect.mapPoint?_contains}`Rect.mapPoint?_contains`
+proves that the result lies inside the target. When you reduce the image,
+several pixels can map to the same point.
 
 # Find an exposed input area
 %%%

@@ -120,4 +120,46 @@ theorem collectRound_perm {P C : Type} [DecidableEq P] (players : List P) (turn 
   exact and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
     ⟨fun h => h.trans perm,fun h => h.trans perm.symm⟩
 
+/-- Collect one choice per player in roster order. Require every choice to fall
+within `span` ticks of the earliest choice, including both endpoints.
+Use one clock for all choices. Packet order has no effect. -/
+def collectRoundWithin {P C : Type} [DecidableEq P] (players : List P) (turn : Nat)
+    (tick : C → Nat) (span : Nat) (received : List (Submission P C)) :
+    Option (List (P × C)) := do
+  let orders ← collectRound players turn received
+  let times := orders.map fun order => tick order.2
+  let first ← times.min?
+  guard (times.all (· ≤ first + span))
+  return orders
+
+/-- Every pair of accepted choices meets the time limit, in either order. -/
+theorem collectRoundWithin_iff {P C : Type} [DecidableEq P] (players : List P) (turn : Nat)
+    (tick : C → Nat) (span : Nat) (received : List (Submission P C)) (orders : List (P × C)) :
+    collectRoundWithin players turn tick span received = some orders ↔
+      collectRound players turn received = some orders ∧
+        ∀ a ∈ orders, ∀ b ∈ orders, tick a.2 ≤ tick b.2 + span := by
+  unfold collectRoundWithin
+  cases ok : collectRound players turn received with
+  | none => simp
+  | some xs =>
+    have h := (collectRound_iff _ _ _ _).mp ok
+    have ne : xs ≠ [] := by
+      rintro rfl
+      exact h.1 h.2.2.1.symm
+    cases ht : (xs.map fun x => tick x.2).min? with
+    | none => simp [List.min?_eq_none_iff,ne] at ht
+    | some first =>
+      have bounds := List.min?_eq_some_iff.mp ht
+      obtain ⟨b,hb,eq⟩ := List.mem_map.mp bounds.1
+      have bound (a) (ha : a ∈ xs) : first ≤ tick a.2 :=
+        bounds.2 _ (List.mem_map_of_mem ha)
+      simp [ht,guard,List.all_eq_true,Option.bind_eq_some_iff]
+      constructor
+      · rintro ⟨within,rfl⟩
+        refine ⟨rfl,?_⟩
+        intro p x hx q y hy
+        exact Nat.le_trans (within p x hx) (Nat.add_le_add_right (bound (q,y) hy) _)
+      · rintro ⟨rfl,within⟩
+        exact ⟨fun p x hx => eq ▸ within p x hx b.1 b.2 hb,rfl⟩
+
 end Gamelib

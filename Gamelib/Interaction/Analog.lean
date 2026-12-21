@@ -1,4 +1,5 @@
 import Gamelib.Core.Foundation.Lists
+import Gamelib.Core.Rounding
 import Gamelib.Interaction.TimedRun
 import Gamelib.Interaction.Hold.Input
 
@@ -20,16 +21,12 @@ variable (c : Curve)
 /-- Round positive travel upward so the first sample outside the dead zone registers. -/
 def level (raw : Nat) : Nat :=
   let width := c.full - c.dead
-  (min (raw - c.dead) width * c.peak + (width - 1)) / width
+  Rounding.ceilDiv (min (raw - c.dead) width * c.peak) width (Nat.sub_pos_of_lt c.ordered)
 
 theorem level_le_iff (raw n : Nat) :
     c.level raw ≤ n ↔
       min (raw - c.dead) (c.full - c.dead) * c.peak ≤ n * (c.full - c.dead) := by
-  have pos := Nat.sub_pos_of_lt c.ordered
-  unfold level
-  dsimp only
-  rw [← Nat.lt_succ_iff,Nat.div_lt_iff_lt_mul pos,Nat.succ_mul]
-  omega
+  exact Rounding.ceilDiv_le_iff _ _ _ (Nat.sub_pos_of_lt c.ordered)
 
 theorem level_mono {a b : Nat} (le : a ≤ b) : c.level a ≤ c.level b := by
   rw [level_le_iff]
@@ -93,6 +90,7 @@ structure Gate where
 namespace Gate
 variable (g : Gate)
 
+/-- Press at or above `press`. Release at or below `release`. -/
 def active (held : Bool) (level : Nat) :=
   if held then decide (g.release < level) else decide (g.press ≤ level)
 
@@ -110,6 +108,31 @@ theorem idempotent (held : Bool) (level : Nat) :
     g.active (g.active held level) level = g.active held level := by
   have := g.ordered
   cases held <;> simp [active] <;> omega
+
+private def shifted : Gate :=
+  ⟨g.release,g.press + 1,Nat.lt_succ_of_lt g.ordered⟩
+
+/-- Press at or above `press`. Release only below `release`.
+If `release` is zero, every later reading keeps a pressed gate active. -/
+def activeStrict (held : Bool) (level : Nat) :=
+  g.shifted.active held (level + 1)
+
+theorem activeStrict_press_iff (level : Nat) :
+    g.activeStrict false level ↔ g.press ≤ level := by
+  simp [activeStrict,press_iff,shifted]
+
+theorem activeStrict_release_iff (level : Nat) :
+    g.activeStrict true level = false ↔ level < g.release := by
+  rw [activeStrict,release_iff]
+  rfl
+
+theorem activeStrict_stable {level : Nat} (lo : g.release ≤ level) (hi : level < g.press)
+    (held : Bool) : g.activeStrict held level = held :=
+  g.shifted.stable (Nat.lt_succ_of_le lo) (Nat.succ_lt_succ hi) held
+
+theorem activeStrict_idempotent (held : Bool) (level : Nat) :
+    g.activeStrict (g.activeStrict held level) level = g.activeStrict held level :=
+  g.shifted.idempotent held (level + 1)
 
 end Gate
 

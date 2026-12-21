@@ -50,6 +50,27 @@ theorem endpoint_ofPartial (initial : S) (update : S → A → Option S) (start 
     | none => simp [ofPartial, h]
     | some s => simpa [ofPartial, h] using ih s
 
+/-- Accept each new key once. Prepend it to the history and emit no signals.
+Reject a key already in the history. Keep the supplied history unchanged,
+including any duplicates. Each input scans the history for its key. -/
+def recordOnce (K : Type) [BEq K] (seen : List K := []) : System (List K) K Empty :=
+  ofPartial seen fun ids key => if ids.contains key then none else some (key :: ids)
+
+/-- A branch succeeds exactly when its keys are distinct and absent from
+the starting history. The most recent key comes first in the result. -/
+theorem endpoint_recordOnce_iff [BEq K] [LawfulBEq K] (initial seen inputs result : List K) :
+    (recordOnce K initial).endpoint seen inputs = some result ↔
+      inputs.Nodup ∧ (∀ k ∈ inputs, k ∉ seen) ∧ result = inputs.reverse ++ seen := by
+  induction inputs generalizing seen with
+  | nil => simp [endpoint, eq_comm]
+  | cons k ks ih =>
+    by_cases h : k ∈ seen
+    · simp [endpoint, recordOnce, ofPartial, h]
+    · simp [endpoint, recordOnce, ofPartial, h, List.nodup_cons]
+      specialize ih (k :: seen)
+      unfold recordOnce ofPartial at ih
+      grind
+
 /-- Require acceptance up to the given zero-based index and rejection at
 that index. Ignore later inputs. An out-of-range index fails the test. -/
 def rejectsAtFrom (start : S) (inputs : List A) (index : Nat) : Bool :=

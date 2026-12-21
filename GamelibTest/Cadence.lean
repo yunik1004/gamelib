@@ -1,4 +1,5 @@
 import Gamelib.Time.TrackPeak.Channels
+import Gamelib.Time.CycleIndices
 import Gamelib.Time.Tracks
 
 namespace GamelibTest.Cadence
@@ -16,6 +17,32 @@ private def delayed : Cycle := ⟨3,4,by decide⟩
 #guard delayed.indexAt? 3 == some 0
 #guard delayed.indexAt? 4 == none
 #guard delayed.indexAt? (3 + 4 * 10^30) == some (10^30)
+#guard delayed.currentIndex? 2 == none
+#guard delayed.currentIndex? 3 == some 0
+#guard delayed.currentIndex? 6 == some 0
+#guard delayed.currentIndex? 7 == some 1
+#guard delayed.claimIndex? none 2 == none
+#guard delayed.claimIndex? none 3 == some 0
+#guard delayed.claimIndex? (some 0) 6 == none
+#guard delayed.claimIndex? (some 0) 7 == some 1
+#guard delayed.claimIndex? (some 1) 6 == none
+#guard delayed.claimIndex? (some 1) (6 + 4 * 10^30) == some (10^30)
+#guard delayed.unpaidCount 3 0 2 == 0
+#guard delayed.unpaidCount 3 0 3 == 1
+#guard delayed.unpaidCount 3 1 10 == 1
+#guard delayed.unpaidCount 3 1 11 == 2
+#guard delayed.unpaidCount 3 1 15 == 2
+#guard delayed.unpaidCount 3 3 15 == 0
+#guard delayed.unpaidCount 3 4 15 == 0
+#guard delayed.unpaidCount 0 0 100 == 0
+#guard delayed.unpaidCount 3 2 6 == 0
+#guard delayed.unpaidCount (10^30) 1 (4 + 4 * 10^30) == 10^30 - 1
+#guard (List.range 7).all fun size => (List.range 8).all fun paid =>
+  (List.range 30).all fun t =>
+    delayed.unpaidCount size paid t ==
+      ((List.range size).drop paid |>.filter fun i => delayed.due i ≤ t).length
+#guard (Cycle.mk 0 1 (by decide)).claimIndex? none 0 == some 0
+#guard (Cycle.mk 0 1 (by decide)).claimIndex? (some 0) 1 == some 1
 #guard delayed.indices ⟨3,11,by decide⟩ == [0,1]
 #guard delayed.indices ⟨4,7,by decide⟩ == []
 

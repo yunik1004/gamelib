@@ -1,4 +1,7 @@
 import Gamelib.Simulation.Dynamics.Basic
+
+/-! Apply the first matching row. Check coverage, priority and agreement across inputs. -/
+
 namespace Gamelib
 
 /-- Rows are evaluated in order for transitions, outcomes and event mappings. -/
@@ -21,6 +24,58 @@ def explain (rows : Decision I O) (input : I) : Option (String × O) := do
 
 def run (rows : Decision I O) (input : I) : Option O :=
   (explain rows input).map Prod.snd
+
+/-- The result for a list of possible inputs, in the order supplied.
+A gap or disagreement stops the check at the first witness. -/
+inductive Agreement (I O : Type) where
+  | empty
+  | gap (input : I)
+  | conflict (first : I) (initial : O) (other : I) (result : O)
+  | agreed (result : O)
+  deriving DecidableEq, Repr
+
+private def compareRest [DecidableEq O] (rows : Decision I O) (first : I) (initial : O) :
+    List I → Agreement I O
+  | [] => .agreed initial
+  | x :: xs =>
+    match rows.run x with
+    | none => .gap x
+    | some y => if y = initial then compareRest rows first initial xs
+                else .conflict first initial x y
+
+/-- Apply `run` to each possible input. Return the common output only for a
+nonempty list where every input produces that output. A later gap or different
+output reports the first such input. Overlapping rows retain their priority.
+The caller supplies the possible inputs. This check cannot detect omitted cases. -/
+def agreement [DecidableEq O] (rows : Decision I O) : List I → Agreement I O
+  | [] => .empty
+  | x :: xs =>
+    match rows.run x with
+    | none => .gap x
+    | some y => compareRest rows x y xs
+
+private theorem compareRest_agreed [DecidableEq O] (rows : Decision I O) (first : I)
+    (initial : O) (xs : List I) (result : O) :
+    compareRest rows first initial xs = .agreed result ↔
+      initial = result ∧ ∀ x ∈ xs, rows.run x = some result := by
+  induction xs with
+  | nil => simp [compareRest]
+  | cons x xs ih =>
+    cases h : rows.run x with
+    | none => simp [compareRest,h]
+    | some y =>
+      by_cases e : y = initial
+      · simp [compareRest,h,e,ih]
+      · simp [compareRest,h,e]
+        grind
+
+theorem agreement_agreed_iff [DecidableEq O] (rows : Decision I O) (inputs : List I)
+    (result : O) : rows.agreement inputs = .agreed result ↔
+      inputs ≠ [] ∧ ∀ x ∈ inputs, rows.run x = some result := by
+  cases inputs with
+  | nil => simp [agreement]
+  | cons x xs =>
+    cases h : rows.run x <;> simp [agreement,h,compareRest_agreed]
 
 def allOutputs (rows : Decision I O) (input : I) : List O :=
   rows.filterMap fun r => if r.accepts input then some (r.produce input) else none

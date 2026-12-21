@@ -1,3 +1,5 @@
+/-! Measure distances, test box contact and place attachments in three dimensions. -/
+
 namespace Gamelib
 
 /-- Signed fixed-point coordinates. The project chooses the unit. -/
@@ -13,14 +15,37 @@ instance : Sub Vec3 := ⟨fun a b => ⟨a.x-b.x,a.y-b.y,a.z-b.z⟩⟩
 @[simp] theorem add_x (a b : Vec3) : (a+b).x = a.x+b.x := rfl
 @[simp] theorem add_y (a b : Vec3) : (a+b).y = a.y+b.y := rfl
 @[simp] theorem add_z (a b : Vec3) : (a+b).z = a.z+b.z := rfl
+@[simp] theorem sub_x (a b : Vec3) : (a-b).x = a.x-b.x := rfl
+@[simp] theorem sub_y (a b : Vec3) : (a-b).y = a.y-b.y := rfl
+@[simp] theorem sub_z (a b : Vec3) : (a-b).z = a.z-b.z := rfl
 def lower (a b : Vec3) : Vec3 := ⟨min a.x b.x,min a.y b.y,min a.z b.z⟩
 def upper (a b : Vec3) : Vec3 := ⟨max a.x b.x,max a.y b.y,max a.z b.z⟩
 def before (a b : Vec3) : Prop := a.x ≤ b.x ∧ a.y ≤ b.y ∧ a.z ≤ b.z
 instance (a b : Vec3) : Decidable (a.before b) := by unfold before; infer_instance
+/-- Squared Euclidean distance in the project's coordinate units. -/
 def distanceSq (a b : Vec3) : Nat :=
   let d := a-b
   (d.x*d.x + d.y*d.y + d.z*d.z).toNat
+/-- Include points on the sphere. A zero radius admits only the center. -/
 def within (a b : Vec3) (radius : Nat) : Bool := a.distanceSq b ≤ radius*radius
+
+@[simp] theorem distanceSq_self (a : Vec3) : a.distanceSq a = 0 := by
+  simp [distanceSq]
+
+/-- Coincident endpoints are exactly the segments with zero squared length. -/
+@[simp] theorem distanceSq_eq_zero_iff (a b : Vec3) : a.distanceSq b = 0 ↔ a = b := by
+  cases a
+  cases b
+  simp only [distanceSq, sub_x, sub_y, sub_z]
+  rw [← Int.natAbs_mul_self, ← Int.natAbs_mul_self, ← Int.natAbs_mul_self,
+    ← Int.natCast_add, ← Int.natCast_add, Int.toNat_natCast]
+  simp [Nat.add_eq_zero_iff, Nat.mul_eq_zero, Int.sub_eq_zero, and_assoc]
+
+@[simp] theorem within_self (a : Vec3) (radius : Nat) : a.within a radius = true := by
+  simp [within]
+
+@[simp] theorem within_zero_iff (a b : Vec3) : a.within b 0 ↔ a = b := by
+  simp [within]
 end Vec3
 
 /-- Closed axis-aligned bounds include planar meshes and touching surfaces. -/

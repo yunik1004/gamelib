@@ -14,6 +14,7 @@ structure Interval (Time : Type) [LE Time] where
   first : Time
   last : Time
   ordered : first ≤ last
+  deriving DecidableEq
 
 def Interval.contains {T : Type} [LE T] (i : Interval T) (t : T) : Prop :=
   i.first ≤ t ∧ t ≤ i.last

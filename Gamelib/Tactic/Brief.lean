@@ -94,15 +94,14 @@ def Brief.baseline (row : Brief K) : Brief.Baseline K :=
 def Brief.unsampled (rows : List (Brief K)) : List K :=
   (rows.filter fun row => row.sampleLabels.isEmpty).map (·.key)
 
-/-- Run `guardBrief` against a saved baseline. Keep the same titles and all
-required sample labels per key. Labels must be unique within a row. New
-samples and manual findings can appear in any order. The check compares
-labels only. It cannot detect a change to the expression behind a label. -/
-def guardBriefRevision [DecidableEq K] [ToString K] (saved : List (Brief.Baseline K))
+private def checkSavedRows [DecidableEq K] [ToString K] (saved : List (Brief.Baseline K))
     (rows : List (Brief K)) : Elab.Command.CommandElabM Unit := do
-  guardBrief (saved.map (·.key)) rows
-  for old in saved, row in rows do
+  let mut remaining := rows
+  for old in saved do
     let id := toString old.key
+    let row :: rest := remaining.dropWhile (·.key != old.key) |
+      throwError "baseline row '{id}' is missing or out of order"
+    remaining := rest
     if old.title != row.title then
       throwError "brief row '{id}' expected title '{old.title}', got '{row.title}'"
     let labels := row.sampleLabels
@@ -111,5 +110,60 @@ def guardBriefRevision [DecidableEq K] [ToString K] (saved : List (Brief.Baselin
     for label in old.samples do
       unless labels.contains label do
         throwError "brief row '{id}' lost sample '{label}'"
+
+/-- Run `guardBrief` against a saved baseline. Keep the same titles and all
+required sample labels per key. Labels must be unique within a row. New
+samples and manual findings can appear in any order. The check compares
+labels only. It cannot detect a change to the expression behind a label. -/
+def guardBriefRevision [DecidableEq K] [ToString K] (saved : List (Brief.Baseline K))
+    (rows : List (Brief K)) : Elab.Command.CommandElabM Unit := do
+  guardBrief (saved.map (·.key)) rows
+  checkSavedRows saved rows
+
+/-- Check the full new key list with `guardBrief`. Allow new rows before,
+between or after the saved rows. Keep each saved key in its original relative
+order with its title and sample labels. Supply a nonempty baseline and an
+independent list of all expected keys. This check does not compare expressions,
+links or review instructions across revisions. -/
+def guardBriefExtension [DecidableEq K] [ToString K] (saved : List (Brief.Baseline K))
+    (keys : List K) (rows : List (Brief K)) : Elab.Command.CommandElabM Unit := do
+  if saved.isEmpty then throwError "empty brief baseline"
+  guardBrief keys rows
+  checkSavedRows saved rows
+
+/-- Give the old and new sample labels in one row. State why the label changed. -/
+structure Brief.Correction (K : Type) where
+  key : K
+  before : String
+  after : String
+  reason : String
+  deriving Repr, DecidableEq, ToJson, FromJson
+
+/-- Apply explicit label changes to a saved baseline and check the extension.
+Each change must replace one old label with a new label in the same row.
+Reject blank reasons, repeated changes, merged labels and chains of changes.
+This check does not verify the reason or compare the two expressions. -/
+def guardBriefCorrections [DecidableEq K] [ToString K] (saved : List (Brief.Baseline K))
+    (changes : List (Brief.Correction K)) (keys : List K) (rows : List (Brief K)) :
+    Elab.Command.CommandElabM Unit := do
+  let mut revised := saved
+  for change in changes do
+    let id := toString change.key
+    if Text.isBlank change.reason || Text.isBlank change.before || Text.isBlank change.after then
+      throwError "brief row '{id}' has a blank correction field"
+    let some old := saved.find? (·.key == change.key) |
+      throwError "unknown baseline row '{id}'"
+    if old.samples.eraseDups != old.samples then
+      throwError "baseline row '{id}' has duplicate sample labels"
+    unless old.samples.contains change.before && !old.samples.contains change.after do
+      throwError "brief row '{id}' needs an old label and a new label"
+    if rows.any fun row => row.key == change.key && row.sampleLabels.contains change.before then
+      throwError "brief row '{id}' still has sample '{change.before}'"
+    let next := revised.map fun row =>
+      if row.key != change.key then row
+      else { row with samples := row.samples.replace change.before change.after }
+    if next == revised then throwError "repeated correction in brief row '{id}'"
+    revised := next
+  guardBriefExtension revised keys rows
 
 end Gamelib.DesignDoc

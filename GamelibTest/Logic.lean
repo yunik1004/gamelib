@@ -25,6 +25,22 @@ private def audit := rows.audit [0,1,2,3]
 #guard !(rows.audit [0,2]).unique
 #guard (Decision.audit (rows.take 1) [0,1]).unique
 
+#guard rows.agreement [] == .empty
+#guard rows.agreement [3,0] == .gap 3
+#guard rows.agreement [0,1,3,2] == .gap 3
+#guard rows.agreement [1,0,2,3] == .conflict 1 10 2 30
+#guard rows.agreement [2,0,1] == .conflict 2 30 0 10
+#guard rows.agreement [0,1,1] == .agreed 10
+#guard (Decision.agreement ([] : Decision Nat Nat) [0]) == .gap 0
+#guard (Decision.agreement [onValue "clear" (· == 0) (none : Option Nat)] [0]) ==
+  .agreed none
+#guard rows.agreement (List.replicate 100000 0 ++ [3]) == .gap 3
+
+example {I O : Type} [DecidableEq O] {table : Decision I O} {xs : List I} {v : O}
+    (h : table.agreement xs = .agreed v) {x : I} (hx : x ∈ xs) :
+    table.run x = some v :=
+  ((table.agreement_agreed_iff xs v).mp h).2 x hx
+
 private def graph : Graph Nat Nat Unit := ⟨[0,1], (· == ·), fun n _ m => n + 1 == m⟩
 private def rule := requires (Rule.has 0) () (.has 1)
 example : Valid graph rule := (valid_iff_no_violations graph rule).mpr (by decide)
@@ -53,6 +69,42 @@ example (xs : List Nat) :
 
 #guard bestBy? order [] == none
 #guard bestBy? (preferBy []) ["first","second"] == some "first"
+
+#guard plurality [] [2,2] 0 == []
+#guard plurality [4,2,4] [] == []
+#guard plurality [4,2,4] [9,9] 0 == [4,2]
+#guard plurality [4,2,4] [2] 0 == [2]
+#guard plurality [4,2,4] [2,9,4,9,9,2,4] 2 == [4,2]
+#guard plurality [4,2,4] [2,9,4,9,9,2,4] 3 == []
+#guard plurality ["b","a","b"] ["a","b","a"] == ["a"]
+
+example (eligible votes : List Nat) (a b : Nat)
+    (ha : a ∈ plurality eligible votes) (hb : b ∈ plurality eligible votes) :
+    votes.count a = votes.count b := by
+  obtain ⟨ea,_,topA⟩ := mem_plurality.mp ha
+  obtain ⟨eb,_,topB⟩ := mem_plurality.mp hb
+  exact Nat.le_antisymm (topB a ea) (topA b eb)
+
+private def production := [(1,3),(2,8),(1,5),(3,0),(9,1000)]
+#guard voteWeight production 1 == 8
+#guard weightedPlurality [2,1,2,3] production 8 == [2,1]
+#guard weightedPlurality [2,1,2,3] production 9 == []
+#guard weightedPlurality [1,2] [(1,2),(1,2),(2,5)] == [2]
+#guard weightedPlurality [] production 0 == []
+#guard weightedPlurality [3,4,3] production == []
+#guard weightedPlurality [3,4,3] production 0 == [3,4]
+#guard weightedPlurality [2,1] [(1,10^60),(2,10^60+1)] == [2]
+
+example (eligible : List Nat) (votes : List (Nat × Nat)) (a b : Nat)
+    (ha : a ∈ weightedPlurality eligible votes) (hb : b ∈ weightedPlurality eligible votes) :
+    voteWeight votes a = voteWeight votes b := by
+  obtain ⟨ea,_,topA⟩ := mem_weightedPlurality.mp ha
+  obtain ⟨eb,_,topB⟩ := mem_weightedPlurality.mp hb
+  exact Nat.le_antisymm (topB a ea) (topA b eb)
+
+example (xs ys : List String) (n : Nat) :
+    weightedPlurality xs (ys.map (·,1)) n = plurality xs ys n :=
+  weightedPlurality_ones xs ys n
 
 -- The position distinguishes tied labels without adding a third ranking key.
 private def byLabel : Nat × Nat → Nat × Nat → Bool :=

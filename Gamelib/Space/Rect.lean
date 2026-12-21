@@ -23,8 +23,55 @@ def overlaps (a b : Rect) : Bool :=
   max a.x b.x < min (a.x+a.width) (b.x+b.width) &&
   max a.y b.y < min (a.y+a.height) (b.y+b.height)
 
+/-- Placement order does not affect overlap, including for empty rectangles. -/
+theorem overlaps_comm (a b : Rect) : a.overlaps b = b.overlaps a := by
+  simp [overlaps,Nat.max_comm,Nat.min_comm]
+
 def offset (r : Rect) (p : Point2) : Point2 := (r.x+p.1,r.y+p.2)
 def center (r : Rect) := r.offset (r.width/2,r.height/2)
+
+/-- Map the top-left corner of a source pixel into a destination rectangle.
+Scale each axis independently. Round down before adding the destination origin.
+Reject points outside the half-open source and destinations with zero area.
+Different source pixels can map to the same result. -/
+def mapPoint? (src dst : Rect) (p : Point2) : Option Point2 :=
+  if src.contains p ∧ 0 < dst.width ∧ 0 < dst.height then
+    some (dst.offset ((p.1 - src.x) * dst.width / src.width,
+      (p.2 - src.y) * dst.height / src.height))
+  else none
+
+theorem mapPoint?_isSome (src dst : Rect) (p : Point2) :
+    (src.mapPoint? dst p).isSome ↔ src.contains p ∧ 0 < dst.width ∧ 0 < dst.height := by
+  simp [mapPoint?]
+
+private theorem scaled_lt {start point width target : Nat}
+    (lo : start ≤ point) (hi : point < start + width) (pos : 0 < target) :
+    (point - start) * target / width < target := by
+  rw [Nat.div_lt_iff_lt_mul (by omega : 0 < width), Nat.mul_comm target]
+  exact Nat.mul_lt_mul_of_pos_right (by omega) pos
+
+theorem mapPoint?_contains {src dst : Rect} {p q : Point2}
+    (mapped : src.mapPoint? dst p = some q) : dst.contains q := by
+  unfold mapPoint? at mapped
+  split at mapped
+  · rename_i test
+    obtain ⟨inside,hw,hh⟩ := test
+    simp only [contains,decide_eq_true_eq] at inside
+    obtain ⟨x₀,x₁,y₀,y₁⟩ := inside
+    cases mapped
+    exact decide_eq_true ⟨Nat.le_add_right .., Nat.add_lt_add_left (scaled_lt x₀ x₁ hw) _,
+      Nat.le_add_right .., Nat.add_lt_add_left (scaled_lt y₀ y₁ hh) _⟩
+  · contradiction
+
+theorem mapPoint?_self {r : Rect} {p : Point2} (inside : r.contains p) :
+    r.mapPoint? r p = some p := by
+  have bounds := inside
+  simp only [contains,decide_eq_true_eq] at bounds
+  have hw : 0 < r.width := by omega
+  have hh : 0 < r.height := by omega
+  simp [mapPoint?,inside,hw,hh,offset,Nat.mul_div_cancel _ hw,Nat.mul_div_cancel _ hh,
+    Prod.ext_iff]
+  omega
 
 theorem shared {a b : Rect} {p : Point2} (ha : a.contains p) (hb : b.contains p) :
     a.overlaps b := by

@@ -4,6 +4,7 @@ import Gamelib.Time.Capacity.Overload
 import Gamelib.Time.Capacity.Peak
 import Gamelib.Time.Order
 import Gamelib.Time.Order.Index
+import Gamelib.Time.Runs.Basic
 import Gamelib.Time.Runs.Bookings
 import Gamelib.Time.Runs.Difference
 import Gamelib.Time.Runs.Duration
@@ -365,7 +366,9 @@ tag := "modeling-seek-display-runs"
 
 A replay editor shows the same hint on several layers. The layers hand off at tick 4, so the hint stays visible from tick 1 until tick 6. Prepare the schedule once when the editor will seek through many frames or review windows.
 
-Import `Gamelib.Time.Runs.Index`.
+Use {name}`Gamelib.Window.coveredTicks` to count visible ticks in one review. If two layers show the hint at the same tick, that tick counts once.
+
+Import `Gamelib.Time.Runs.Basic`, `Gamelib.Time.Runs.Index`.
 
 ```lean
 namespace ModelingExamples.SeekDisplayRuns
@@ -374,6 +377,8 @@ open Gamelib
 def hint := Window.prepareRuns [Window.mk 8 12, Window.mk 1 4, Window.mk 4 6]
 def menu := Window.prepareRuns [Window.mk 5 9]
 def review := Window.mk 3 10
+
+#guard review.coveredTicks [Window.mk 8 12, Window.mk 1 5, Window.mk 4 6] == 5
 
 #guard hint.runAt? 4 == some (Window.mk 1 6)
 #guard hint.runAt? 6 == none

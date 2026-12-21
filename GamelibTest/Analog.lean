@@ -1,3 +1,4 @@
+import Gamelib.Interaction.Analog
 import Gamelib.Simulation.Dynamics.Pipe
 import Gamelib.Interaction.StickTuning
 import Gamelib.Interaction.DoubleTap
@@ -22,6 +23,13 @@ example : ((List.range 5).all fun d => (List.range 8).all fun w =>
     (List.range 9).all fun p => (List.range 20).all (checkCurve d w p)) = true := by native_decide
 
 private def threshold (_ : Direction) : Gate := {release := 2,press := 5}
+
+#guard [1,2,4,5].map ((threshold positive).activeStrict false) == [false,false,false,true]
+#guard [1,2,4,5].map ((threshold positive).activeStrict true) == [false,true,true,true]
+#guard [5,2].foldl (threshold positive).activeStrict false
+#guard !([5,2].foldl (threshold positive).active false)
+#guard [0,1,0,0].foldl (Gate.mk 0 1 (by decide)).activeStrict false
+
 private def buttons := Analog.system [positive,negative,positive] threshold Direction.level
 
 #guard (buttons.replay [⟨2,some 5⟩,⟨2,none⟩]).isSome

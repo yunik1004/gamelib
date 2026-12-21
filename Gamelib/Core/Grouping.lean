@@ -4,10 +4,33 @@ import Gamelib.Core.Grouping.FirstConflict
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Grouping.Memo
 import Gamelib.Core.Grouping.Ordered
+import Gamelib.Core.Grouping.Ready
 
-/-! Stable duplicate removal, key grouping, conflict checks and prepared lookups. -/
+/-! Stable duplicate removal, queue selection, key grouping, conflict checks and prepared lookups. -/
 
 namespace Gamelib
+
+/-- One indexed batch gives the same result as scanning for each key. -/
+theorem lookupUniqueMany?_eq_mapM {K V : Type} [BEq K] [LawfulBEq K] [Hashable K]
+    (keys : List K) (rows : List (K × V)) :
+    lookupUniqueMany? keys rows = keys.mapM (lookupUnique? · rows) := by
+  cases keys with
+  | nil => rfl
+  | cons k ks =>
+    simp only [lookupUniqueMany?,List.isEmpty_cons,Bool.false_eq_true,↓reduceIte]
+    apply congrArg (fun f => (k :: ks).mapM f)
+    funext key
+    apply Option.ext
+    intro v
+    rw [groupValuesByKey_lookup,lookupUnique?_eq_some_iff]
+    generalize h : rows.filter (fun p => p.1 == key) = selected
+    cases selected with
+    | nil => simp
+    | cons p ps =>
+      have hp : p ∈ rows.filter (fun p => p.1 == key) := by simp [h]
+      have eq : p.1 = key := by simpa using (List.mem_filter.mp hp).2
+      obtain ⟨x,y⟩ := p
+      cases ps <;> simp_all
 
 variable {K A V : Type} [DecidableEq K] [Hashable K] [DecidableEq V]
   (key : A → K) (value : A → V)

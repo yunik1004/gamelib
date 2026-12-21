@@ -1,4 +1,5 @@
 import Gamelib.Time.Pulse.Search
 import Gamelib.Time.Pulse.Overlap
+import Gamelib.Time.Pulse.Duration
 
-/-! Search for simultaneous activity and count overlapping recurring windows. -/
+/-! Measure active time and find overlaps between recurring windows. -/

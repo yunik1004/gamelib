@@ -129,10 +129,62 @@ theorem transfer_settle {I : Type} [DecidableEq I] (sender recipient : I)
       simp [a,b]
   · rfl
 
+/-- A successful transfer preserves the combined count of the item at both
+endpoints. If both endpoints are the same, both sums count that owner twice. -/
+theorem transfer_total {I : Type} [DecidableEq I] {sender recipient : I}
+    {item : K} {quantity : Nat} {s out : Stock (I × K)}
+    (ok : (transfer sender recipient item quantity).settle s = some out) :
+    out (sender,item) + out (recipient,item) = s (sender,item) + s (recipient,item) := by
+  have debit := balance _ _ _ ok (sender,item)
+  have credit := balance _ _ _ ok (recipient,item)
+  by_cases same : sender = recipient
+  · subst recipient
+    simp [transfer, amount] at debit
+    rw [debit]
+  · simp [transfer, amount, same, Ne.symm same] at debit credit
+    omega
+
+/-- A successful transfer leaves every other owner and item pair unchanged. -/
+theorem transfer_other {I : Type} [DecidableEq I] {sender recipient : I}
+    {item : K} {quantity : Nat} {s out : Stock (I × K)}
+    (ok : (transfer sender recipient item quantity).settle s = some out)
+    (k : I × K) (src : (sender,item) ≠ k) (dst : (recipient,item) ≠ k) :
+    out k = s k := by
+  simpa [transfer, amount, src, dst] using balance _ _ _ ok k
+
 /-- Run the exchanges in order. Each step must be affordable before crediting its outputs. -/
 def run (s : Stock K) : List (Exchange K) → Option (Stock K)
   | [] => some s
   | e::es => (e.settle s).bind fun next => run next es
+
+/-- Send the same quantity through the listed owners in order. Each owner
+receives the items before forwarding them. An empty list gives one direct
+transfer. Keep repeated owners and self-transfers in the event list. -/
+def transferVia {I : Type} (sender recipient : I) (stops : List I)
+    (item : K) (quantity : Nat) : List (Exchange (I × K)) :=
+  match stops with
+  | [] => [transfer sender recipient item quantity]
+  | next :: rest =>
+    transfer sender next item quantity :: transferVia next recipient rest item quantity
+
+/-- Without fees or intervening actions, a route has the same final stock
+and the same funding requirement as a direct transfer. -/
+theorem run_transferVia {I : Type} [DecidableEq I] (sender recipient : I)
+    (stops : List I) (item : K) (quantity : Nat) (s : Stock (I × K)) :
+    run s (transferVia sender recipient stops item quantity) =
+      (transfer sender recipient item quantity).settle s := by
+  induction stops generalizing sender s with
+  | nil => simp [transferVia, run]
+  | cons next rest ih =>
+    rw [transferVia, run]
+    simp only [ih, transfer_settle]
+    split
+    · simp only [Option.bind_some, ite_true]
+      rw [ite_eq_left (by omega)]
+      congr 1
+      funext k
+      by_cases h : (next,item) = k <;> simp [h]
+    · rfl
 
 -- Unread kinds require no arithmetic. Keep earlier exchanges in order so a
 -- later lookup can fold over them without a call stack of stock functions.
@@ -569,6 +621,57 @@ theorem unchanged {s out : Stock K} {steps : List (Exchange K)} {k : K}
       rw [ih h (by simpa only [kinds,List.mem_eraseDups] using outside.2)]
       simpa [c,o] using e.balance _ _ first k
 
-end Exchange
+/-- Missing opening stock for the entire sequence, in order of first cost.
+Each kind appears at most once. An output can pay for later steps only. -/
+def openingShortfalls (s : Stock K) (steps : List (Exchange K)) : List (K × Nat) :=
+  let keys := ((steps.flatMap Exchange.costs).map Prod.fst).eraseDups
+  (keys.map fun k => (k, required steps k - s k)).filter (fun p => 0 < p.2)
 
+private theorem required_absent (steps : List (Exchange K)) (k : K)
+    (h : k ∉ (steps.flatMap Exchange.costs).map Prod.fst) : required steps k = 0 := by
+  induction steps with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [List.flatMap_cons,List.map_append,List.mem_append,not_or] at h
+    have eq : amount e.costs k = 0 :=
+      amount_absent fun x hx he => h.1 (List.mem_map.mpr ⟨x,hx,he⟩)
+    simp [required,eq,ih h.2]
+
+theorem mem_openingShortfalls (s : Stock K) (steps : List (Exchange K)) (k : K) (n : Nat) :
+    (k,n) ∈ openingShortfalls s steps ↔ 0 < n ∧ s k + n = required steps k := by
+  simp only [openingShortfalls,List.mem_filter,List.mem_map,List.mem_eraseDups,
+    Prod.mk.injEq,decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨_,_,rfl,rfl⟩,pos⟩
+    omega
+  · intro h
+    refine ⟨⟨k,?_,rfl,by omega⟩,h.1⟩
+    apply Classical.byContradiction
+    intro absent
+    have := required_absent steps k (by simpa only [List.mem_map] using absent)
+    omega
+
+theorem openingShortfalls_nodup (s : Stock K) (steps : List (Exchange K)) :
+    ((openingShortfalls s steps).map Prod.fst).Nodup := by
+  apply List.Nodup.sublist (List.filter_sublist.map _)
+  simp only [List.map_map,Function.comp_def,List.map_id_fun']
+  exact eraseDups_nodup _
+
+theorem openingShortfalls_nil_iff (s : Stock K) (steps : List (Exchange K)) :
+    openingShortfalls s steps = [] ↔ (run s steps).isSome := by
+  rw [run_iff]
+  constructor
+  · intro empty k
+    by_cases le : required steps k ≤ s k
+    · exact le
+    have h := (mem_openingShortfalls s steps k (required steps k - s k)).mpr (by omega)
+    simp [empty] at h
+  · intro enough
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    rintro ⟨k,n⟩ mem
+    have := (mem_openingShortfalls s steps k n).mp mem
+    specialize enough k
+    omega
+
+end Exchange
 end Gamelib

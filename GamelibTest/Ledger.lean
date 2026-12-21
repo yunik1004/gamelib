@@ -80,6 +80,49 @@ private def compare : Bool := Id.run do
 
 private def move (a b : Nat) := Exchange.transfer a b "gem" 1
 
+private def balances : Stock (Nat × String) := fun k => if k == (0,"gem") then 3 else 1
+
+private def ship (recipient n : Nat) :=
+  ((Exchange.transfer 0 recipient "gem" n).settle balances).map fun out =>
+    [out (0,"gem"), out (1,"gem"), out (2,"gem"), out (0,"coin")]
+
+#guard ship 1 3 == some [0,4,1,1]
+#guard ship 1 4 == none
+#guard ship 1 0 == some [3,1,1,1]
+#guard ship 0 3 == some [3,1,1,1]
+#guard ship 0 4 == none
+
+#guard Exchange.transferVia 0 2 [1,1,0] "gem" 1 ==
+  [move 0 1, move 1 1, move 1 0, move 0 2]
+#guard Exchange.transferVia 0 0 [] "gem" 1 == [move 0 0]
+
+private def routed (dest n : Nat) (stops : List Nat) :=
+  (Exchange.run balances (Exchange.transferVia 0 dest stops "gem" n)).map fun out =>
+    [out (0,"gem"), out (1,"gem"), out (2,"gem"), out (0,"coin")]
+
+#guard routed 2 3 [1] == some [0,1,4,1]
+#guard routed 2 4 [1,0] == none
+#guard routed 0 4 [0] == none
+#guard routed 0 3 [1,2,1] == some [3,1,1,1]
+#guard routed 2 0 [1] == ship 2 0
+
+-- Compare routes with zero, one or two intermediate owners.
+#guard Id.run do
+  let owners := [0,1,2]
+  let paths := [[]] ++ owners.map (fun x => [x]) ++
+    owners.flatMap (fun x => owners.map (fun y => [x,y]))
+  for route in paths do
+    for dest in owners do
+      for n in [:5] do
+        if routed dest n route != ship dest n then return false
+  return true
+
+example (n : Nat) (out : Stock (Nat × String)) (h :
+    (Exchange.transfer 0 1 "gem" n).settle balances = some out) :
+    out (0,"gem") + out (1,"gem") = 4 ∧ out (2,"gem") = 1 ∧ out (0,"coin") = 1 := by
+  exact ⟨Exchange.transfer_total h, Exchange.transfer_other h _ (by decide) (by decide),
+    Exchange.transfer_other h _ (by decide) (by decide)⟩
+
 #guard Exchange.discrepancy? [(0,"gem")] [(2,"gem")] [move 0 1,move 1 2] == none
 #guard Exchange.discrepancy? [(0,"gem")] [(2,"gem")] [move 1 2,move 0 1] ==
   some (.unfunded 0)
@@ -114,6 +157,31 @@ private def move (a b : Nat) := Exchange.transfer a b "gem" 1
               else .count (target,"gem") 0 1
             if issue != some expected then return false
           else if issue.isSome then return false
+  return true
+
+private def forge : Exchange Nat := ⟨[(2,1),(1,2),(2,2)],[(3,1),(1,1)]⟩
+private def finish : Exchange Nat := ⟨[(3,1),(1,2),(4,0)],[(2,3)]⟩
+
+#guard Exchange.openingShortfalls (fun _ => 0) ([] : List (Exchange Nat)) == []
+#guard Exchange.openingShortfalls (fun _ => 0) [gain,spend] == []
+#guard Exchange.openingShortfalls (fun _ => 0) [spend,gain] == [(1,1)]
+#guard Exchange.openingShortfalls (fun _ => 0) [forge,finish] == [(2,3),(1,3)]
+#guard Exchange.openingShortfalls (fun _ => 0) [finish,forge] == [(3,1),(1,4)]
+#guard Exchange.openingShortfalls (fun _ => 2) [forge,finish] == [(2,1),(1,1)]
+#guard Exchange.openingShortfalls (fun _ => 3) [forge,finish] == []
+
+-- Replay each sequence with the listed additions. Removing one unit must stop it.
+#guard Id.run do
+  for steps in [[forge,finish],[finish,forge],[forge,forge,finish],[finish,finish,forge]] do
+    for i in [:125] do
+      let stock : Stock Nat := fun k => if k == 1 then i%5 else if k == 2 then i/5%5 else i/25
+      let missing := Exchange.openingShortfalls stock steps
+      let paid : Stock Nat := fun k => stock k + Exchange.amount missing k
+      if (Exchange.run paid steps).isNone then return false
+      if missing.isEmpty != (Exchange.run stock steps).isSome then return false
+      for (key,_) in missing do
+        if (Exchange.run (fun k => paid k - if k == key then 1 else 0) steps).isSome then
+          return false
   return true
 
 end GamelibTest.Ledger

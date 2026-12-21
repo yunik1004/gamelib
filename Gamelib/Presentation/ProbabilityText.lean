@@ -1,3 +1,4 @@
+import Gamelib.Core.Distribution
 import Gamelib.Core.Probability.Rates
 import Gamelib.Core.Probability.RatesIndexed
 import Gamelib.Core.Tickets.Count
@@ -7,6 +8,56 @@ import Gamelib.Presentation.Localization
 /-! Format exact reward probabilities, check displayed labels and bound text length. -/
 
 namespace Gamelib.ProbabilityText
+
+/-- A displayed probability. For a rounded value, supply the displayed count
+and the number of display units in one whole. For example, 9.5% uses 95 and 1000. -/
+inductive RateLabel where
+  | exact (rate : Rat)
+  | rounded (count scale : Nat)
+  deriving DecidableEq, Repr
+
+/-- Require a probability in the closed unit interval. Round to the nearest
+display unit and round ties up. Reject a zero scale or a count above the scale. -/
+def RateLabel.accepts (label : RateLabel) (p : Rat) : Bool :=
+  0 ≤ p && p ≤ 1 && match label with
+    | .exact q => p == q
+    | .rounded count scale =>
+      let twice := 2 * p.num.toNat * scale
+      0 < scale && count ≤ scale && (twice + p.den) / (2 * p.den) == count
+
+/-- A rounded label includes its lower midpoint and excludes its upper midpoint.
+The inequalities use the numerator and denominator to avoid floating-point error. -/
+theorem RateLabel.rounded_iff (count scale : Nat) (p : Rat) :
+    (rounded count scale).accepts p ↔
+      0 ≤ p ∧ p ≤ 1 ∧ 0 < scale ∧ count ≤ scale ∧
+      count * (2 * p.den) ≤ 2 * p.num.toNat * scale + p.den ∧
+      2 * p.num.toNat * scale + p.den < (count + 1) * (2 * p.den) := by
+  have pos : 0 < 2 * p.den := Nat.mul_pos (by decide) p.den_pos
+  simp only [accepts, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+    ← Nat.le_div_iff_mul_le pos, ← Nat.div_lt_iff_lt_mul pos]
+  grind
+
+/-- For a fixed scale, a probability cannot round to two distinct counts. -/
+theorem RateLabel.rounded_unique {p : Rat} {a b scale : Nat}
+    (ha : (rounded a scale).accepts p) (hb : (rounded b scale).accepts p) : a = b := by
+  simp [accepts] at ha hb
+  grind
+
+/-- Compare one proposed table of disjoint, exhaustive events with its labels.
+Match rows by position and key. Keep duplicate keys separate. Success says
+that this table fits. Other tables can fit the same labels. -/
+def matchesRates {K : Type} [DecidableEq K] (rates : List (K × Rat))
+    (shown : List (K × RateLabel)) : Bool :=
+  rates.length == shown.length && (Distribution.auditRates rates).toOption.isSome &&
+    (rates.zip shown).all fun ((k,p),(id,label)) => k == id && label.accepts p
+
+theorem matchesRates_iff {K : Type} [DecidableEq K] (rates : List (K × Rat))
+    (shown : List (K × RateLabel)) :
+    matchesRates rates shown ↔ rates.length = shown.length ∧
+      Distribution.auditRates rates = .ok () ∧
+      ∀ pair ∈ rates.zip shown, pair.1.1 = pair.2.1 ∧ pair.2.2.accepts pair.1.2 := by
+  unfold matchesRates
+  cases Distribution.auditRates rates <;> simp [Except.toOption]
 
 /-- Maximum character count for a probability with reduced denominator at most
 `limit`. No probability has denominator zero. -/

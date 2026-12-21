@@ -1,5 +1,6 @@
 import VersoManual
 import Gamelib.Core.History
+import Gamelib.Logic.Ranking
 import Gamelib.Logic.Ranking.Ties
 import Gamelib.Logic.Leaderboard.Basic
 import Gamelib.Logic.Leaderboard.Index
@@ -428,6 +429,62 @@ The update sorts the personal bests in the incoming batch. If nobody joins or im
 
 The index keeps one value per player. If a score is revoked or the scoring direction changes, rebuild from the accepted history so earlier attempts can count again.
 
+# Count votes for the next map
+%%%
+tag := "systems-plurality"
+%%%
+
+Players can vote for maps 4 and 2. Map 9 has closed.
+Count repeated votes. List each winning map once, in menu order.
+
+Import `Gamelib.Logic.Ranking`.
+
+```lean
+namespace RankingExamples.Maps
+open Gamelib
+
+def menu := [4,2,4]
+def votes := [2,9,9,4,9]
+def leaders := plurality menu votes
+#guard leaders == [4,2]
+#guard leaders.head? == some 4
+#guard plurality menu votes 2 == []
+#guard plurality menu [] == []
+#guard plurality menu [] 0 == [4,2]
+end RankingExamples.Maps
+```
+
+Use {name Gamelib.plurality}`plurality` to keep all ties. Take the first result if menu order breaks a tie.
+Use a minimum of zero to include all eligible maps when no vote is valid.
+The minimum applies to votes per map. Check voter identities before you count votes if each player has one vote.
+Use {name Gamelib.mem_plurality}`mem_plurality` to prove that a map qualifies.
+
+# Find the largest producers by volume
+%%%
+tag := "systems-producer-volume"
+%%%
+
+Use deliveries from the last twelve months. Each pair gives a producer ID and a quantity in tonnes.
+Producer 4 makes two deliveries. Producer 2 delivers the same total in one trip. Producer 9 is ineligible.
+
+Import `Gamelib.Logic.Ranking`.
+
+```lean
+namespace SystemsExamples.ProducerVolume
+open Gamelib
+
+def deliveries : List (Nat × Nat) := [(4,3),(9,50),(2,8),(4,5)]
+#guard voteWeight deliveries 4 == 8
+#guard weightedPlurality [2,4,2] deliveries 8 == [2,4]
+#guard weightedPlurality [2,4] deliveries 9 == []
+end SystemsExamples.ProducerVolume
+```
+
+Filter by date and product before you call {name Gamelib.weightedPlurality}`weightedPlurality`.
+Each delivery adds its full quantity. The result lists each leader once in eligibility order.
+Use {name Gamelib.mem_weightedPlurality}`mem_weightedPlurality` to prove that a producer qualifies.
+When each row has weight one, {name Gamelib.weightedPlurality_ones}`weightedPlurality_ones` proves that both counts give the same list.
+
 # Rank players by results within a tie
 %%%
 tag := "systems-rank-by-ties"
@@ -459,6 +516,93 @@ Use primary keys with lawful equality. The secondary rule receives all players w
 Use {name Gamelib.rankByTies}`rankByTies` for ascending order. Negate signed scores to put higher values first.
 If both keys match, the players keep their input order.
 
+# Finish before a signal
+%%%
+tag := "systems-before-cutoff"
+%%%
+
+A player must clear the board before a bell rings. Record one pair
+per frame. The first flag marks a clear board. The second marks the bell.
+
+Import `Gamelib.Core.History`.
+
+```lean
+namespace RankingExamples.Bell
+open Gamelib
+
+def award (frames : List (Bool × Bool)) :=
+  beforeCutoff? Prod.fst Prod.snd frames
+
+#guard award [(false, false)] == none
+#guard award [(true, false), (false, true)] == some true
+#guard award [(false, true), (true, false)] == some false
+#guard award [(true, true)] == some false
+end RankingExamples.Bell
+```
+
+Pass frames to {name Gamelib.beforeCutoff?}`beforeCutoff?` in play order.
+Keep simultaneous signals in one frame. The bell wins a tie.
+{name Gamelib.beforeCutoff?_eq_true_iff}`beforeCutoff?_eq_true_iff` compares
+the first matching positions. The player can win before the log contains
+a bell. {name Gamelib.beforeCutoff?_eq_none_iff}`beforeCutoff?_eq_none_iff`
+identifies logs with neither signal. Use
+{name Gamelib.beforeCutoff?_append}`beforeCutoff?_append` to combine two
+batches. Keep the first result unless it is `none`.
+
+# Track the current and best streak
+%%%
+tag := "systems-count-streaks"
+%%%
+
+Count hits in play order. A miss ends the current run. A later hit starts
+a new run. Keep the longest run for the results screen.
+
+Import `Gamelib.Core.History`.
+
+```lean
+namespace RankingExamples.Streaks
+open Gamelib
+
+def counts := streaks (· == "hit") ["hit", "hit", "miss", "hit"]
+#guard counts.current == 1
+#guard counts.best == 2
+#guard counts.step false == ⟨0, 2⟩
+#guard (counts.step true).step true == ⟨3, 3⟩
+
+def points := weightedStreaks Prod.fst Prod.snd
+  [(true, 4), (true, 0), (true, 5), (false, 10), (true, 2)]
+#guard points.current == 2
+#guard points.best == 9
+#guard points.weightedStep true 8 == ⟨10, 10⟩
+
+def attempts := keyStreaks id [some 3, some 3, some 8, none, some 8]
+#guard attempts.counts == ⟨1, 2⟩
+#guard (attempts.step (some 8)).counts == ⟨2, 2⟩
+
+end RankingExamples.Streaks
+```
+
+Use {name Gamelib.keyStreaks}`keyStreaks` to count repeated answers. A new
+answer starts a run at one. A missing answer breaks the run. The two
+answers of 8 in the example are on opposite sides of a break. Use
+{name Gamelib.KeyStreak.step}`KeyStreak.step` to continue with the next answer.
+{name Gamelib.keyStreaks_best_iff}`keyStreaks_best_iff` shows that a positive
+target requires one answer to reach that target on its own.
+
+{name Gamelib.streaks_current}`streaks_current` gives the length of the accepted
+suffix. Use {name Gamelib.streaks_best_iff}`streaks_best_iff` to check whether
+a run reached a target at any point. Both results hold for every finite history.
+
+To add points per hit, use {name Gamelib.weightedStreaks}`weightedStreaks`.
+A hit for zero points keeps the run open. A miss discards its points and ends
+the run. The best total in the example is 9. The next hit adds 8 to the current
+2 points and sets a new record.
+
+{name Gamelib.weightedStreaks_unit}`weightedStreaks_unit` gives the same counts
+as {name Gamelib.streaks}`streaks` when each hit earns one point.
+Use {name Gamelib.weightedStreaks_append}`weightedStreaks_append` to continue
+from the previous totals when another batch arrives.
+
 # Average recent valid times
 %%%
 tag := "systems-recent-mean"
@@ -473,10 +617,46 @@ Import `Gamelib.Core.History`.
 open Gamelib
 namespace RankingExamples.Recent
 def attempts : List (Option Rat) := [some 190, some 145, none, some 150]
+def times := recent 2 (attempts.filterMap id)
+#guard times == [145,150]
+#guard recent 2 (times ++ [148]) == [150,148]
+#guard recent 0 times == []
 #guard recentMean? 2 (attempts.filterMap id) == some (295/2)
 #guard recentMean? 2 [145] == some 145
 #guard recentMean? 2 [] == none
 end RankingExamples.Recent
 ```
 
-Use {name Gamelib.recentMean?}`recentMean?` for an exact mean. A zero limit gives no result.
+Use {name Gamelib.recent}`recent` to keep the latest results in time order.
+It keeps repeated values. A zero limit gives an empty list.
+With a fixed limit, you can discard older results before you add the next batch.
+See {name Gamelib.recent_append}`recent_append`.
+
+Use {name Gamelib.recentMean?}`recentMean?` for an exact mean.
+A zero limit or an empty list gives no result.
+
+# Keep replay blocks within a memory budget
+%%%
+tag := "systems-recent-within"
+%%%
+
+Store one block per minute, oldest first. Each value gives the block size in bytes.
+Keep at most three minutes. Then apply a budget of seven bytes.
+
+Import `Gamelib.Core.History`.
+
+```lean
+open Gamelib
+namespace RankingExamples.Replay
+def blocks := recent 3 [1,2,3,4]
+#guard recentWithin id 7 blocks == [3,4]
+#guard recentWithin id 6 blocks == [4]
+#guard recentWithin id 3 blocks == []
+#guard recentWithin id 0 [2,0,0] == [0,0]
+end RankingExamples.Replay
+```
+
+At six bytes, you cannot skip the three-byte block to fit the older one.
+At zero bytes, you can still keep trailing entries with no cost.
+{name Gamelib.recentWithin_le}`recentWithin_le` proves the cost bound.
+{name Gamelib.recentWithin_maximal}`recentWithin_maximal` proves that the result contains every suffix that fits.

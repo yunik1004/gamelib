@@ -91,4 +91,64 @@ run_cmd guardBriefRevision [⟨1,"Price",["cost","cost"]⟩] [sale]
 /-- error: brief row '1' failed sample 'cost' -/
 #guard_msgs in
 run_cmd guardBriefRevision saved [{sale with findings := [.sample "cost" false]},audio]
+
+private def extra := {sale with key := 3, title := "Refund"}
+run_cmd guardBriefExtension saved [1,2] [sale,audio]
+run_cmd guardBriefExtension saved [3,1,2] [extra,sale,audio]
+run_cmd guardBriefExtension saved [1,3,2] [sale,extra,audio]
+run_cmd guardBriefExtension saved [1,2,3] [sale,audio,extra]
+/-- error: unexpected brief row '3' -/
+#guard_msgs in
+run_cmd guardBriefRevision saved [sale,audio,extra]
+/-- error: empty brief baseline -/
+#guard_msgs in
+run_cmd guardBriefExtension [] [1] [sale]
+/-- error: baseline row '2' is missing or out of order -/
+#guard_msgs in
+run_cmd guardBriefExtension saved [1,3] [sale,extra]
+/-- error: baseline row '2' is missing or out of order -/
+#guard_msgs in
+run_cmd guardBriefExtension saved [2,3,1] [audio,extra,sale]
+/-- error: missing brief row '3' -/
+#guard_msgs in
+run_cmd guardBriefExtension saved [1,2,3] [sale,audio]
+/-- error: brief row '1' lost sample 'cost' -/
+#guard_msgs in
+run_cmd guardBriefExtension saved [3,1,2] [extra,{sale with findings := [.review "cost"]},audio]
+/-- error: brief row '3' failed sample 'refund' -/
+#guard_msgs in
+run_cmd guardBriefExtension saved [1,2,3] [sale,audio,{extra with findings := [.sample "refund" false]}]
+/-- error: baseline row '1' is missing or out of order -/
+#guard_msgs in
+run_cmd guardBriefExtension [sale.baseline,sale.baseline] [1,2] [sale,audio]
+
+private def renamed := {sale with findings := [.sample "unit cost" (price == 4)]}
+private def change : Brief.Correction Nat := ⟨1,"cost","unit cost","Specify the unit."⟩
+run_cmd guardBriefCorrections saved [] [1,2] [sale,audio]
+run_cmd guardBriefCorrections saved [change] [3,1,2] [extra,renamed,audio]
+/-- error: brief row '1' has a blank correction field -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [{change with reason := " "}] [1,2] [renamed,audio]
+/-- error: unknown baseline row '3' -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [{change with key := 3}] [1,2] [renamed,audio]
+/-- error: brief row '1' still has sample 'cost' -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [change] [1,2] [sale,audio]
+/-- error: repeated correction in brief row '1' -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [change,change] [1,2] [renamed,audio]
+/-- error: brief row '1' needs an old label and a new label -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [change,⟨1,"unit cost","price","Shorten."⟩] [1,2] [renamed,audio]
+private def two : List (Brief.Baseline Nat) := [⟨1,"Price",["cost","fee"]⟩,audio.baseline]
+/-- error: baseline row '1' has duplicate sample labels -/
+#guard_msgs in
+run_cmd guardBriefCorrections two [change,{change with before := "fee"}] [1,2] [renamed,audio]
+/-- error: brief row '1' lost sample 'fee' -/
+#guard_msgs in
+run_cmd guardBriefCorrections two [change] [1,2] [renamed,audio]
+/-- error: brief row '1' failed sample 'unit cost' -/
+#guard_msgs in
+run_cmd guardBriefCorrections saved [change] [1,2] [{renamed with findings := [.sample "unit cost" false]},audio]
 end GamelibTest.Brief

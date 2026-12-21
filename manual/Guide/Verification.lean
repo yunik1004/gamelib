@@ -85,6 +85,37 @@ end VerificationExamples.FindOverlappingRules
 
 A result of `unique = true` means each input in the sample matches exactly one row and all row names are distinct. This example covers 9, 10 and 11. Check `unused` for rows the sample never selects.
 
+## Check a result with incomplete input
+%%%
+tag := "verification-input-agreement"
+%%%
+
+A replay records a score range. The exact score is missing. Test the
+possible scores against the reward table before you assign a medal.
+
+Import `Gamelib.Logic.Decision`.
+
+```lean
+namespace VerificationExamples.InputAgreement
+open Gamelib
+
+def medals : Decision Nat String := [
+  onValue "silver" (fun n => 80 ≤ n && n < 90) "silver",
+  onValue "gold" (· ≥ 90) "gold"]
+
+#guard medals.agreement [90,91,92] == .agreed "gold"
+#guard medals.agreement [89,90,91] == .conflict 89 "silver" 90 "gold"
+#guard medals.agreement [80,79,90] == .gap 79
+#guard medals.agreement [] == .empty
+end VerificationExamples.InputAgreement
+```
+
+{name Gamelib.Decision.agreement}`Decision.agreement` uses the first matching row for each input.
+It stops at the first missing result or disagreement. A conflict shows the
+first input and the first input with a different result.
+{name Gamelib.Decision.agreement_agreed_iff}`Decision.agreement_agreed_iff` applies to the supplied list.
+Check that the list includes all possible scores for the replay.
+
 ## Find a playable route to a choice
 %%%
 tag := "verification-find-a-playable-route-to-a-choice"
@@ -1544,6 +1575,35 @@ end VerificationExamples.PairedTimers
 
 Use a {ref "verification-read-clock-and-input-signals-together"}[clock observer] to emit signals for elapsed time. The optional clock parameter on `System.Recording` defaults to `Clock.idle`, preserving the behavior of `game.recording`.
 
+## Add time before a countdown expires
+%%%
+tag := "verification-countdown-refills"
+%%%
+
+Start a race with six ticks. Each checkpoint adds time up to a limit of ten ticks.
+Pass the elapsed ticks since the previous checkpoint and the bonus as a pair.
+For the first checkpoint, measure the delay from the start.
+Use zero bonus ticks for the final stretch.
+
+Import `Gamelib.Simulation.Clock`.
+
+```lean
+namespace VerificationExamples.CountdownRefills
+open Gamelib.System
+
+#guard Clock.countdownWithRefills? 10 6 [(5,4),(4,0)] == some 1
+#guard Clock.countdownWithRefills? 10 6 [(6,4)] == none
+#guard Clock.countdownWithRefills? 10 6 [(1,8),(9,0)] == some 1
+#guard Clock.countdownWithRefills? 10 11 [] == none
+end VerificationExamples.CountdownRefills
+```
+
+If the delay uses the last tick, the timer expires before the bonus.
+{name Gamelib.System.Clock.countdownWithRefills?}`Clock.countdownWithRefills?` also rejects a start outside the range from one to the limit.
+{name Gamelib.System.Clock.countdownWithRefills?_bounds}`Clock.countdownWithRefills?_bounds` proves that each successful result stays in this range.
+To resume, use the remaining time as the next start and keep the same limit.
+{name Gamelib.System.Clock.countdownWithRefills?_append}`Clock.countdownWithRefills?_append` proves that this gives the same result as one run.
+
 ## Read clock and input signals together
 %%%
 tag := "verification-read-clock-and-input-signals-together"
@@ -2165,6 +2225,13 @@ run_cmd guardBrief [1,2] rows
 def previous : List (Brief.Baseline Nat) :=
   [⟨1,"Cue delay",["100 ms limit"]⟩, ⟨2,"Sound",[]⟩]
 run_cmd guardBriefRevision previous rows
+def expanded := rows ++ [⟨3,"Caption",[``chime],[.sample "Text present" (!chime.isEmpty)]⟩]
+run_cmd guardBriefExtension previous [1,2,3] expanded
+def corrected : List (Brief Nat) :=
+  [⟨1,"Cue delay",[``cueDelay],[.sample "At most 100 ms" (cueDelay ≤ 100)]⟩] ++ expanded.tail
+def edits : List (Brief.Correction Nat) :=
+  [⟨1,"100 ms limit","At most 100 ms","Include the upper endpoint."⟩]
+run_cmd guardBriefCorrections previous edits [1,2,3] corrected
 #guard Brief.outstanding rows == [(2,.review "Listen for the bell during speech")]
 def questions := Brief.designReviews rows fun row index => s!"{row}-{index}"
 #guard questions.map (·.key) == ["2-0"]
@@ -2188,11 +2255,64 @@ Save each {name Gamelib.DesignDoc.Brief.baseline}`Brief.baseline` after review. 
 In this example, the previous sound row had no sample.
 {name Gamelib.DesignDoc.guardBriefRevision}`guardBriefRevision` accepts the new sound check.
 It rejects a missing delay check, a changed title or a repeated label in one row.
+To add a caption row, use {name Gamelib.DesignDoc.guardBriefExtension}`guardBriefExtension`.
+Give it the old baseline and the full new list of expected keys.
+The old rows must stay in the same relative order. The new row can go anywhere in the list.
+Keep the expected keys separate from the rows so a missing row fails the check.
+To change a sample label, use {name Gamelib.DesignDoc.guardBriefCorrections}`guardBriefCorrections`.
+Give the key, both labels and the reason. Each old label needs a separate replacement.
+The check rejects a blank reason. It cannot verify the reason.
 Compare the Lean expressions separately. Two tests can have the same label and different limits.
 
 Keep alternatives under `.option` and incompatible conditions under `.conflict`.
 Use {name Lean.toJson}`Lean.toJson` to export the rows for review. Keep the Lean file to rerun the checks.
 Set `requireSamplesOnly` to true if each finding must be a passing sample.
+
+# Find missing topics in a brief
+%%%
+tag := "verification-brief-topics"
+%%%
+
+Before you write the rows, list the topics you need to cover.
+Use {name Gamelib.DesignDoc.Brief.auditTopics}`Brief.auditTopics` to compare
+that list with the assignments. Give each row one or more topics in brief order.
+
+Import `Gamelib.Tactic.Brief.Trace`.
+
+```lean
+namespace VerificationExamples.Topics
+open Gamelib.DesignDoc
+def ready (charges : Nat) : Bool := charges > 0
+def rows : List (Brief Nat) := [
+  ⟨1,"Use a charge",[``ready],[.sample "last charge" (ready 1)]⟩,
+  ⟨2,"Empty signal",[``ready],[.review "Listen for the warning"]⟩]
+run_cmd guardBrief [1,2] rows
+def topics := ["combat","sound","recovery"]
+def result := Brief.auditTopics rows topics [(1,["combat"]),(2,["combat","sound"])]
+#guard result.toOption == some [
+  ⟨"combat",[1,2],[2],[(2,.review "Listen for the warning")]⟩,
+  ⟨"sound",[2],[2],[(2,.review "Listen for the warning")]⟩,
+  ⟨"recovery",[],[],[]⟩]
+
+def revised := rows.take 1 ++ [
+  ⟨2,"Empty signal",[``ready],[.sample "empty" (!ready 0),.review "Listen for the warning"]⟩,
+  ⟨3,"Recharge",[``ready],[.sample "one more charge" (ready (0 + 1))]⟩]
+run_cmd guardBrief [1,2,3] revised
+run_cmd guardBriefTopics revised topics [(1,["combat"]),(2,["combat","sound"]),(3,["recovery"])]
+end VerificationExamples.Topics
+```
+
+The report follows the topic list. For each topic, read the row keys, the keys
+without samples and the outstanding findings. Row 2 needs an audio check.
+Recovery has no row. A failed sample counts as a sample and stays in the
+findings. Check the assignments separately. The report cannot tell whether
+a sample tests the rule you intended.
+
+The revised brief adds a sample to row 2 and a row for recovery.
+Use {name Gamelib.DesignDoc.guardBriefTopics}`guardBriefTopics` with a nonempty
+checklist. It lists missing topics and rows without samples. Run
+{name Gamelib.DesignDoc.guardBrief}`guardBrief` to check the sample results.
+The empty gauge check leaves the sound review open.
 
 # Detect a weaker timing check
 %%%
@@ -2223,6 +2343,11 @@ The proof covers all natural numbers. For a finite domain, use
 Keep a record of the brief definition and local helpers. Include the display label
 even when the check uses only the delay.
 
+Use {name Gamelib.DesignDoc.Brief.rowsCitingOnly}`Brief.rowsCitingOnly` to find rows
+that rely on one source or a group of locations. The cue row cites two sources.
+The first filter rejects it. The second accepts both sources. The assumption
+and the question do not affect either result.
+
 Import `Gamelib.Tactic.Brief.Trace`.
 
 ```lean
@@ -2233,6 +2358,35 @@ def display := "Bell"
 def rows : List (Brief Nat) :=
   [⟨1,"Cue",[``display],[.sample "timing" (delay ≤ 100)]⟩]
 #guard (Brief.auditCitations rows [20,35,42] [(1,[20,42])]).toOption == some [35]
+def sources := [(20,"Cue sheet"), (35,"Sketch"), (42,"Audio brief")]
+def notes : List (Nat × List (Brief.Note Nat)) := [(1,[
+  .reported 20 "Opening" "Start at 80 ms",
+  .reported 42 "Bell" "Start at 90 ms",
+  .dispute 20 42 "Start time" (some "Use the cue sheet for this test"),
+  .assumed "One clock drives both cues", .unknown "Which clock does the mixer use?"])]
+#guard (Brief.auditNotes rows sources notes).toOption == some [35]
+#guard Brief.rowsCitingOnly notes (fun id _ => id == 20) == []
+#guard Brief.rowsCitingOnly notes (fun id _ => [20,42].contains id) == [1]
+#guard Brief.rowsByLocation notes [(20,"Opening"), (20,"Ending"), (42,"Bell")] ==
+  [((20,"Opening"),[1]), ((20,"Ending"),[]), ((42,"Bell"),[1])]
+#guard Brief.rowsByReportGroup notes (fun id loc => some (id,loc))
+  [[(20,"Opening"),(42,"Bell")],[(20,"Ending"),(42,"Bell")]] == [[1],[]]
+#guard Brief.missingReports notes [(1,20,"Opening"), (1,20,"Ending")] == [(1,20,"Ending")]
+#guard Brief.unexpectedReports notes 20 [(1,"Opening")] == []
+#guard Brief.unexpectedReports notes 20 [(1,"Ending")] == [(1,"Opening")]
+#guard Brief.missingRelatedReports notes
+    [((20,"Opening"),(42,"Bell")), ((20,"Opening"),(42,"Fade"))] == [(1,42,"Fade")]
+def ending := ((20,"Ending"),(42,"Bell"))
+def fade := ((20,"Opening"),(42,"Fade"))
+#guard Brief.missingCitationPairs notes [ending,fade] == [(none,ending),(some 1,fade)]
+run_cmd guardBriefNotes rows (sources.filter fun s => s.1 != 35) notes
+#guard Brief.openNotes notes == [(1,.unknown "Which clock does the mixer use?")]
+def inconsistent : List (Brief.Note Nat) := [
+  .reported 20 "Opening" "Start at 80 ms", .reported 20 "Opening" "Start at 90 ms",
+  .disputeWithin 20 "Start time" none]
+#guard (Brief.auditNotes rows sources [(1,inconsistent)]).toOption == some [35,42]
+#guard Brief.conflictKeys rows notes == []
+#guard Brief.conflictKeys rows [(1,inconsistent)] == [1]
 run_cmd do
   let scopes := [`VerificationExamples.CueTrace]
   let .ok saved := Brief.snapshotOf (← Lean.getEnv) scopes ``rows |
@@ -2245,6 +2399,39 @@ end VerificationExamples.CueTrace
 Give {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations` an independent list of source IDs.
 The cue cites sections 20 and 42. Section 35 still needs review.
 The check reports an unknown ID or a missing citation list. It cannot verify the meaning of the text.
+
+Use {name Gamelib.DesignDoc.Brief.Note}`Brief.Note` to record what each source says.
+Here, the sources disagree. The test uses the cue sheet.
+{name Gamelib.DesignDoc.Brief.auditNotes}`Brief.auditNotes` requires a statement from each disputed source in that row.
+A local decision, assumption or question cannot replace a source statement.
+Use {name Gamelib.DesignDoc.Brief.rowsByLocation}`Brief.rowsByLocation` to check individual sections.
+Row 1 cites the opening of the cue sheet. The empty list for the ending shows that
+no row reports a statement from that section. Source IDs and section names must match exactly.
+Use {name Gamelib.DesignDoc.Brief.rowsByReportGroup}`Brief.rowsByReportGroup` to find rows that cite several sections together.
+The example uses the source ID and section name as the key. Row 1 cites both the opening and the bell.
+No row cites both the ending and the bell. Check the sample separately to see which cues it compares.
+Use {name Gamelib.DesignDoc.Brief.missingReports}`Brief.missingReports` to check each required row.
+The example returns the missing citation for row 1. A citation in another row cannot satisfy it.
+You can change the wording of a statement without changing this result.
+Use {name Gamelib.DesignDoc.Brief.unexpectedReports}`Brief.unexpectedReports` to find extra citations from one source.
+If the cue sheet permits only the ending in row 1, the check returns the opening.
+It ignores the bell because that citation uses source 42.
+Use {name Gamelib.DesignDoc.Brief.missingRelatedReports}`Brief.missingRelatedReports` when one citation requires another.
+Each row that cites the opening must cite both the bell and the fade.
+Row 1 lacks the fade. A row that does not cite the opening has no such requirement.
+Use {name Gamelib.DesignDoc.Brief.missingCitationPairs}`Brief.missingCitationPairs` when each first location must appear.
+The result keeps each pair. The key is `none` when no row cites the ending.
+The key is `some 1` when row 1 cites the opening but omits the fade.
+Use {name Gamelib.DesignDoc.guardBriefNotes}`guardBriefNotes` when every source must have a citation.
+The example limits the catalog to the two sources for the cue.
+With the full catalog, Lean reports unused ID 35. Note indices start at zero.
+Use {name Gamelib.DesignDoc.Brief.openNotes}`Brief.openNotes` to list open questions and disputes that have no decision.
+Use {name Gamelib.DesignDoc.Brief.conflictKeys}`Brief.conflictKeys` to count affected rows.
+The cue has a decision in the first example. The question about the clock stays open.
+The second example has two start times and no decision, so row 1 needs review.
+A separate conflict finding keeps the row in the result even after a local decision.
+Use {name Gamelib.DesignDoc.Brief.Note.disputeWithin}`disputeWithin` when both statements come from one source.
+Keep the two statements in the same row. The check rejects a repeated statement with a new locator.
 
 Pass a quoted definition name to {name Gamelib.DesignDoc.Brief.snapshotOf}`Brief.snapshotOf`.
 Give the definition an explicit type of `List (Brief K)` and no parameters.

@@ -17,10 +17,7 @@ private def extra (duration : Nat) : Pulse :=
 private theorem base_mono (duration : Nat) {a b : Nat} (le : a ≤ b) :
     c.baseLoad duration a ≤ c.baseLoad duration b := by
   unfold baseLoad
-  by_cases leCount : c.count a ≤ c.count b
-  · omega
-  have bad := Nat.lt_of_not_ge leCount
-  have := (c.lt_count _ b).mpr (Nat.le_trans ((c.lt_count _ a).mp bad) le)
+  have := c.count_mono le
   omega
 
 private theorem base_ready (duration t u : Nat) (h : c.first + duration ≤ u) :

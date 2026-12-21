@@ -86,10 +86,10 @@ Import `Gamelib.Verification.Cover.Placements`, `Gamelib.Verification.Cover.Sear
 namespace ModelingExamples.PackAnInventoryWithSpareCells
 open Gamelib Gamelib.Motion
 
-def bag : List Point := [(0,0),(1,0),(2,0),(0,1),(1,1),(2,1)]
+def bag := Cover.rectangle 3 2
 def options (rotate : Bool) :=
   Cover.placements bag bag (if rotate then [.identity,.left] else [.identity])
-    [(0,0),(1,0)]
+    (Cover.rectangle 2 1)
 
 #guard (Cover.pack? options bag [false,false]).map (·.free.length) == some 2
 #guard (Cover.pack? options bag [false,false,false]).isNone
@@ -101,6 +101,9 @@ def spare (cell : Point) := cell.1 != 2
 #guard (Cover.pack? options bag [true] spare).isSome
 end ModelingExamples.PackAnInventoryWithSpareCells
 ```
+
+{name Gamelib.Cover.rectangle}`Cover.rectangle` takes the width first and the height second.
+It lists cells from left to right in each row, starting at the origin. A zero dimension gives an empty list.
 
 `pack?` tries footprints in order and backtracks when a later item cannot fit. It stops at the first solution. `footprints` follows input order, so repeated item values still occupy separate cells. `free` lists the unused cells. Remove blocked cells from the board before generating placements. A duplicate board cell invalidates the board.
 

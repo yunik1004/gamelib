@@ -62,6 +62,10 @@ private def turn : Circular := {period := 1}
 #guard degrees.delta 0 180 == -180
 #guard degrees.delta 180 0 == -180
 #guard turn.delta (9/10) (1/10) == 1/5
+#guard degrees.advance 350 10 == 0
+#guard degrees.advance 10 (-740) == 350
+#guard degrees.delta (degrees.advance 0 270) (degrees.advance 180 270) == -180
+#guard degrees.delta (degrees.advance 350 20) 10 != degrees.delta 350 10
 
 private def rotation (a b base : Rat) (mode : Blend) (sampling : Sampling)
     (fade : Fade := {}) : Option (List (Rat × Rat)) := do
@@ -93,7 +97,8 @@ private def compareArc (n : Nat) : Bool :=
   let d := turn.delta a b
   let options := (List.range 13).map fun (k : Nat) => b-a+((k : Rat)-6)
   options.contains d && options.all (fun v => decide (d.abs ≤ v.abs)) &&
-    decide (d < 1/2) && turn.wrap (a+d) == turn.wrap b
+    decide (d < 1/2) && turn.wrap (a+d) == turn.wrap b &&
+    turn.delta (turn.advance a (-7/3)) (turn.advance b (-7/3)) == d
 
 #guard (List.range 1681).all compareArc
 

@@ -73,4 +73,24 @@ private def check (offset len start extra : Nat) (carry : Bool) :=
   | .error e => e == ⟨100042,1,1,1⟩
   | .ok _ => false
 
+#guard segmentBoundaries id [] == [0]
+#guard segmentBoundaries id [0,3,0,0,3,0] == [0,0,3,3,3,6,6]
+#guard (segmentBoundaries id [2,2])[3]? == none
+#guard segmentBoundaries Prod.snd [("a",2),("b",1),("a",2)] == [0,2,3,5]
+
+private def durations : Nat → List (List Nat)
+  | 0 => [[]]
+  | n+1 => (durations n).flatMap fun tail => [0,1,2,3].map (· :: tail)
+
+#guard ((List.range 7).flatMap durations).all fun ds =>
+  let boundaries := segmentBoundaries id ds
+  boundaries == (List.range (ds.length+1)).map (fun i => (ds.take i).sum) &&
+    (List.range (ds.sum+1)).all fun t =>
+      match segmentAt? id ds t with
+      | none => t == ds.sum
+      | some (i,len,localTick) =>
+        boundaries[i]? == some (t-localTick) && boundaries[i+1]? == some (t-localTick+len)
+
+#guard segmentBoundaries id (List.replicate 100000 1) == List.range 100001
+
 end GamelibTest.Segments

@@ -10,6 +10,11 @@ private def layers : List Window :=
 
 #guard (Window.runs layers).map (fun w => (w.start,w.stop)) == [(0,5),(6,7),(8,10)]
 #guard Window.onsets layers == [0,6,8]
+#guard (Window.mk 1 9).coveredTicks layers == 6
+#guard (Window.mk 1 9).coveredTicks layers.reverse == 6
+#guard (Window.mk 5 6).coveredTicks layers == 0
+#guard (Window.mk 0 10).coveredTicks [] == 0
+#guard (Window.mk 0 10).coveredTicks layers != Window.totalTicks layers
 #guard Window.recentOnsets layers 8 8 == [6,8]
 #guard Window.recentOnsets layers 9 8 == [0,6,8]
 #guard (Window.onsetOverloads layers 0 0).isEmpty
@@ -20,6 +25,7 @@ private def layers : List Window :=
 
 private def sparse : List Window :=
   [⟨10^12,10^12+4,by decide⟩,⟨0,1,by decide⟩]
+#guard (Window.mk 0 (10^12+2)).coveredTicks sparse == 3
 #guard (Window.onsetOverloads sparse (10^12+1) 1).map (fun (w,_) => (w.start,w.stop)) ==
   [(10^12,10^12+1)]
 

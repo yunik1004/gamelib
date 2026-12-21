@@ -1,7 +1,33 @@
 import Gamelib.Simulation.Dynamics.Basic
 import Gamelib.Time.Spacetime.Basic
+import Gamelib.Time.Schedule.Window
 
 namespace Gamelib.InputBuffer
+
+/-- A press stays live through its deadline. A release cancels it before
+the check at that tick. Extend only the end of the availability window. -/
+def Eligible (window : Window) (pressed lifetime grace : Nat) (release : Option Nat) (t : Nat) : Prop :=
+  pressed ≤ t ∧ t ≤ pressed + lifetime ∧ window.start ≤ t ∧ t < window.stop + grace ∧
+    ∀ r, release = some r → t < r
+
+/-- Earliest possible tick for one request and one availability window.
+Use the same clock for all inputs. Omit the release if the action needs no hold.
+This check assumes a dispatch on every tick and no competing requests. -/
+def firstEligible? (window : Window) (pressed lifetime grace : Nat)
+    (release : Option Nat := none) : Option Nat :=
+  let t := max pressed window.start
+  if t ≤ pressed + lifetime && t < window.stop + grace && release.all (t < ·)
+  then some t else none
+
+/-- A successful result is the least eligible tick. Failure excludes all ticks. -/
+theorem firstEligible_spec (window : Window) (pressed lifetime grace : Nat) (release : Option Nat) :
+    match firstEligible? window pressed lifetime grace release with
+    | some t => Eligible window pressed lifetime grace release t ∧
+        ∀ u, Eligible window pressed lifetime grace release u → t ≤ u
+    | none => ∀ u, ¬ Eligible window pressed lifetime grace release u := by
+  unfold firstEligible?
+  dsimp only
+  split <;> cases release <;> simp_all [Eligible] <;> (try constructor) <;> intros <;> omega
 
 inductive Input (A : Type) where
   | submit (action : A)

@@ -1,4 +1,5 @@
 import VersoManual
+import Gamelib.Interaction.Rhythm.Calibration
 import Gamelib.Interaction.Consumption
 import Gamelib.Interaction.Rhythm.Cues
 import Gamelib.Interaction.Rhythm.Playability
@@ -62,6 +63,35 @@ end ModelingExamples.JudgeInputsInBeats
 `Tempo` uses a constant BPM and zero-based beats. Set `origin` to the signed tick position of beat zero. For a 48 kHz sample clock use 2,880,000 ticks per minute. `Tempo.ofBpm?` rejects nonpositive tempos and zero resolution. `timeAt` returns the exact rational tick position. `due` rounds up once at the requested beat and clips negative results to zero.
 
 `window?` converts a closed beat span to the nonnegative ticks inside it. Use the result with `KeyChange.quiet` for a rest. A span between samples or entirely before tick zero yields `none`. `prompt?` also rejects targets that extend outside the observation span. Check for `none` when loading a chart so an invalid cue cannot silently disappear. `prompt_iff` proves these acceptance conditions and `prompt_spec` relates both tick ranges to the original beat spans.
+
+# Calibrate recorded hits
+%%%
+tag := "modeling-calibrate-recorded-hits"
+%%%
+
+Pair each press with its target before you adjust the timing. Add the same
+offset to each recorded tick. The first press needs a correction of −4 through −2
+ticks. The second press leaves only −2. The third press requires a positive offset.
+
+Import `Gamelib.Interaction.Rhythm.Calibration`.
+
+```lean
+namespace ModelingExamples.Calibration
+open Gamelib
+
+def settings : Interval Int := ⟨-5, 5, by decide⟩
+def first : TimingSample := ⟨104, ⟨100, 102, by decide⟩⟩
+def second : TimingSample := ⟨202, ⟨200, 201, by decide⟩⟩
+def third : TimingSample := ⟨299, ⟨300, 302, by decide⟩⟩
+#guard TimingSample.offsets? [first, second] settings == some ⟨-2, -2, by decide⟩
+#guard TimingSample.offsets? [first, second, third] settings == none
+
+end ModelingExamples.Calibration
+```
+
+{name Gamelib.TimingSample.offsets?_iff}`TimingSample.offsets?_iff` proves that the range contains every setting
+that fits all pairs and excludes every setting that fails a pair or exceeds the limits.
+If the offset changes which press a prompt consumes, check the new recording again.
 
 # Change tempo inside a judgment window
 %%%

@@ -64,4 +64,20 @@ def ledger := Gamelib.System.ofPartial 5 debit
 example (s : Nat) (ns : List Nat) : ledger.endpoint s ns = ns.foldlM debit s :=
   Gamelib.System.endpoint_ofPartial 5 debit s ns
 
+private def medals := Gamelib.System.recordOnce Nat [7,3]
+#guard (Gamelib.System.recordOnce Nat).endpoint [] [] == some []
+#guard (medals.replay [4,9]).any (fun c => c.state == [9,4,7,3] && c.signals.isEmpty)
+#guard medals.rejectsLast [3]
+#guard medals.rejectsLast [4,9,4]
+#guard medals.rejectsAt [4,7,4] 1
+#guard !medals.rejectsLast [4,7,4]
+-- A saved history replaces the initial list. Duplicate old entries stay in place.
+#guard medals.endpoint [4,4] [7,3] == some [3,7,4,4]
+#guard medals.rejectsAtFrom [4,4] [7,4] 1
+#guard medals.checkSteps Change.state
+  [⟨1,7,none⟩,⟨2,4,some [4,7,3]⟩,⟨3,4,none⟩] matches .ok [4,7,3]
+example (seen inputs : List Nat) (ok : inputs.Nodup) (fresh : ∀ k ∈ inputs, k ∉ seen) :
+    medals.endpoint seen inputs = some (inputs.reverse ++ seen) :=
+  (Gamelib.System.endpoint_recordOnce_iff [7,3] seen inputs _).mpr ⟨ok, fresh, rfl⟩
+
 end GamelibTest.StepCheck

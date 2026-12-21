@@ -1,4 +1,5 @@
 import Gamelib.Verification.Economy
+import Gamelib.Core.Budget
 
 namespace GamelibTest.Economy
 open Gamelib
@@ -12,6 +13,23 @@ open Gamelib
 #guard Budget.closing? 5 [-2,-3,6] == some 6
 #guard Budget.closing? 4 [-2,-3,6] == none
 #guard Budget.closing? 4 [-2,6,-3] == some 5
+
+#guard Budget.statement? (-1) [5] == none
+#guard Budget.statement? 0 [] == some ⟨0,0,0⟩
+#guard Budget.statement? 8 [0,-8,8] == some ⟨8,8,8⟩
+#guard Budget.statement? 5 [-6,10] == none
+#guard Budget.statement? 5 [10,-6] == some ⟨9,10,6⟩
+#guard Budget.statement? 5 [10,-15] == some ⟨0,10,15⟩
+#guard (Budget.statement? 5 [10,-15]).bind (·.apply? [-1,2]) == none
+#guard (Budget.statement? 5 [10,-15]).bind (·.apply? [2,-1]) == some ⟨1,12,16⟩
+#guard Budget.statement? 0 (List.replicate 100000 1 ++ [-100000]) == some ⟨0,100000,100000⟩
+
+#guard (List.range 5).all fun cash =>
+  (List.range 7).all fun i => (List.range 7).all fun j =>
+    let xs : List Int := [(i : Int)-3,(j : Int)-3]
+    let expected := (Budget.closing? cash xs).map fun b =>
+      Budget.Statement.mk b ((i-3)+(j-3)) ((3-i)+(3-j))
+    Budget.statement? cash xs == expected
 
 private def shop : Gamelib.System Nat Nat Int :=
   ⟨0,fun s a => match s,a with

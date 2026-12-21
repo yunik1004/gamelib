@@ -1,4 +1,4 @@
-/-! Exact interpolation over rational time and clamped fractions for tick samples. -/
+/-! Check proportions and interpolate over rational time with clamped tick fractions. -/
 
 namespace Gamelib
 
@@ -88,4 +88,46 @@ theorem sample_ticks (r : Ramp) {duration : Nat} (h : r.duration = duration) (el
     fraction_of_pos (Rat.natCast_pos.mp pos),Nat.min_eq_left (by omega)]
 
 end Ramp
+
+/-- Return the exact share of a count. Reject a zero total or a part above the total. -/
+def proportion? (part total : Nat) : Option Rat :=
+  if 0 < total ∧ part ≤ total then some (Ramp.fraction total part) else none
+
+theorem proportion?_of_le {part total : Nat} (positive : 0 < total) (le : part ≤ total) :
+    proportion? part total = some ((part : Rat) / total) := by
+  rw [proportion?, ite_eq_left ⟨positive,le⟩, Ramp.fraction_of_pos positive, Nat.min_eq_left le]
+
+@[simp] theorem proportion?_none_iff (part total : Nat) :
+    proportion? part total = none ↔ total = 0 ∨ total < part := by
+  unfold proportion?
+  split <;> simp <;> omega
+
+theorem proportion?_bounds {part total : Nat} {value : Rat}
+    (found : proportion? part total = some value) : 0 ≤ value ∧ value ≤ 1 := by
+  unfold proportion? at found
+  split at found
+  · cases found
+    exact Ramp.fraction_bounds _ _
+  · contradiction
+
+theorem proportion?_one_iff (part total : Nat) :
+    proportion? part total = some 1 ↔ 0 < total ∧ part = total := by
+  unfold proportion?
+  split <;> simp [Ramp.fraction_eq_one_iff] <;> omega
+
+theorem proportion?_zero_iff (part total : Nat) :
+    proportion? part total = some 0 ↔ 0 < total ∧ part = 0 := by
+  by_cases valid : 0 < total ∧ part ≤ total
+  · rw [proportion?_of_le valid.1 valid.2, Option.some.injEq, and_iff_right valid.1]
+    constructor
+    · intro h
+      have eq := congrArg (· * (total : Rat)) h
+      rw [Rat.div_mul_cancel (Rat.ne_of_gt (Rat.natCast_pos.mpr valid.1)), Rat.zero_mul] at eq
+      exact_mod_cast eq
+    · rintro rfl
+      simp [Rat.div_def]
+  · rw [proportion?, ite_eq_right valid]
+    simp
+    omega
+
 end Gamelib

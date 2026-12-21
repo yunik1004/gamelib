@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Space.Network
 import Std.Data.HashSet
@@ -334,5 +335,108 @@ theorem route_length_eq_distance (src dst : S) (limit : Nat) :
     subst t
     exact ((g.distance_eq_some_iff src dst limit xs.length).mpr
       ⟨g.route_le h, g.follow_walk follow, fun _ w => g.route_minimal h w (by simp)⟩).symm
+
+/-- Find a shortest nonempty return to the start within the inclusive edge limit.
+The route lists each destination, including the final start node. A self-loop
+costs one edge. Ties follow neighbor order. -/
+def returnRoute? (start : S) : Nat → Option (List S)
+  | 0 => none
+  | k+1 => (g.route start (fun t => decide (start ∈ g.neighbors t)) k).map (· ++ [start])
+
+private theorem returnRoute?_hit (h : g.returnRoute? start limit = some steps) :
+    steps ≠ [] ∧ g.follow start steps = some start ∧ steps.length ≤ limit ∧
+      ∀ k, g.Walk start start (k+1) → steps.length ≤ k+1 := by
+  cases limit with
+  | zero => simp [returnRoute?] at h
+  | succ k =>
+    rw [returnRoute?,Option.map_eq_some_iff] at h
+    obtain ⟨xs,route,rfl⟩ := h
+    obtain ⟨t,follow,edge⟩ := g.route_sound route
+    have back := of_decide_eq_true edge
+    refine ⟨by simp, by simp [follow_append,follow,Network.follow,back], ?_, ?_⟩
+    · simpa using g.route_le route
+    · intro n walk
+      cases walk with
+      | snoc path closing =>
+        simpa using g.route_minimal route path (decide_eq_true closing)
+
+/-- A successful return traverses at least one edge and ends at the start. -/
+theorem returnRoute?_sound (h : g.returnRoute? start limit = some steps) :
+    steps ≠ [] ∧ g.follow start steps = some start :=
+  ⟨(g.returnRoute?_hit h).1,(g.returnRoute?_hit h).2.1⟩
+
+theorem returnRoute?_le (h : g.returnRoute? start limit = some steps) :
+    steps.length ≤ limit := (g.returnRoute?_hit h).2.2.1
+
+theorem returnRoute?_minimal (h : g.returnRoute? start limit = some steps)
+    (walk : g.Walk start start n) (positive : 0 < n) : steps.length ≤ n := by
+  cases n with
+  | zero => exact False.elim (Nat.lt_irrefl _ positive)
+  | succ k => exact (g.returnRoute?_hit h).2.2.2 k walk
+
+/-- Failure excludes all positive-length returns within the edge limit. -/
+theorem returnRoute?_none_iff (start : S) (limit : Nat) :
+    g.returnRoute? start limit = none ↔
+      ∀ n, g.Walk start start n → 0 < n → limit < n := by
+  constructor
+  · intro h n walk positive
+    cases limit with
+    | zero => exact positive
+    | succ k =>
+      simp only [returnRoute?,Option.map_eq_none_iff] at h
+      cases walk with
+      | here => omega
+      | @snoc t _ m path edge =>
+        apply Nat.lt_of_not_le
+        intro le
+        have miss := (g.route_none_iff ..).mp h t m path (by omega)
+        simp [edge] at miss
+  · intro miss
+    cases h : g.returnRoute? start limit with
+    | none => rfl
+    | some xs =>
+      obtain ⟨ne,back⟩ := g.returnRoute?_sound h
+      exact False.elim (Nat.not_le_of_lt (miss _ (g.follow_walk back) (List.length_pos_iff.mpr ne))
+        (g.returnRoute?_le h))
+
+/-- A fixed route and the number of units sent along it in one accounting period.
+As in `follow`, omit the starting node from the steps. -/
+structure RouteLoad (Node : Type) where
+  start : Node
+  steps : List Node
+  units : Nat
+  deriving DecidableEq, Repr
+
+/-- Count every crossing. A route with no steps uses no capacity. -/
+def RouteLoad.crossings (r : RouteLoad S) : List ((S × S) × Nat) :=
+  ((r.start :: r.steps).zip r.steps).map (·, r.units)
+
+/-- All units assigned to a directed edge, including repeated traversals. -/
+def edgeLoad (routes : List (RouteLoad S)) (edge : S × S) : Nat :=
+  (((routes.flatMap RouteLoad.crossings).filter (·.1 == edge)).map Prod.snd).sum
+
+/-- Report each missing or overloaded edge once, in first traversal order.
+A missing edge fails even for a zero load. Capacity applies separately to each
+direction. Check one period at a time. This does not search for other routes. -/
+def failedEdges (capacity : S → S → Nat) (routes : List (RouteLoad S)) :
+    List (S × S) :=
+  let rows := routes.flatMap RouteLoad.crossings
+  let grouped := groupValuesByKey Prod.fst Prod.snd rows
+  (distinctFirst (rows.map Prod.fst)).filter fun edge =>
+    !(g.neighbors edge.1).contains edge.2 ||
+      (grouped.getD edge []).sum > capacity edge.1 edge.2
+
+theorem mem_failedEdges (capacity : S → S → Nat) (routes : List (RouteLoad S))
+    (edge : S × S) :
+    edge ∈ g.failedEdges capacity routes ↔
+      edge ∈ (routes.flatMap RouteLoad.crossings).map Prod.fst ∧
+      (edge.2 ∉ g.neighbors edge.1 ∨ capacity edge.1 edge.2 < edgeLoad routes edge) := by
+  simp only [failedEdges, List.mem_filter, distinctFirst_eq, List.mem_eraseDups,
+    groupValuesByKey_lookup, edgeLoad, Bool.or_eq_true, Bool.not_eq_true',
+    ← Bool.not_eq_true, List.contains_iff_mem, decide_eq_true_eq, gt_iff_lt]
+
+theorem failedEdges_nodup (capacity : S → S → Nat) (routes : List (RouteLoad S)) :
+    (g.failedEdges capacity routes).Nodup := by
+  exact (distinctFirst_nodup _).filter _
 
 end Gamelib.Network

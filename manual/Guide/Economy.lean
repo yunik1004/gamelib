@@ -2,6 +2,7 @@ import VersoManual
 import Gamelib.Time.Wave
 import Gamelib.Core.Frontier
 import Gamelib.Core.Budget
+import Gamelib.Core.Rounding
 import Gamelib.Simulation.Exchange.Batch
 import Gamelib.Simulation.SlotBag
 import Gamelib.Simulation.SlotCraft.Preview
@@ -24,6 +25,34 @@ set_option verso.code.warnLineLength 110
 tag := "economy"
 %%%
 
+# Count batches for an order
+%%%
+tag := "economy-count-batches"
+%%%
+
+A furnace produces four tiles per batch. Twelve tiles need three batches.
+One more tile requires a fourth batch. Use {name Gamelib.Rounding.ceilDiv?}`Rounding.ceilDiv?`
+if the player can select a recipe with an unknown yield.
+
+Import `Gamelib.Core.Rounding`.
+
+```lean
+namespace EconomyExamples.Batches
+open Gamelib
+
+#guard Rounding.ceilDiv 12 4 == 3
+#guard Rounding.ceilDiv 13 4 == 4
+#guard Rounding.ceilDiv? 0 4 == some 0
+#guard Rounding.ceilDiv? 0 0 == none
+
+example (tiles batches : Nat) : Rounding.ceilDiv tiles 4 ≤ batches ↔ tiles ≤ batches * 4 :=
+  Rounding.ceilDiv_le_iff tiles 4 batches (by decide)
+end EconomyExamples.Batches
+```
+
+The size must be positive. {name Gamelib.Rounding.ceilDiv?_eq_some}`Rounding.ceilDiv?_eq_some`
+proves that the returned count covers the order and that every smaller count falls short.
+
 # Fund a sequence of payments
 %%%
 tag := "economy-fund-a-sequence-of-payments"
@@ -41,6 +70,9 @@ def order : List Int := [-4, 2, -3, 6]
 #guard Budget.required order == 5
 #guard Budget.closing? 5 order == some 6
 #guard Budget.closing? 4 order == none
+#guard Budget.statement? 5 order == some ⟨6,8,7⟩
+#guard (Budget.statement? 5 [-4,2]).bind (·.apply? [-3,6]) == some ⟨6,8,7⟩
+#guard Budget.statement? 4 order == none
 #guard Budget.required ([5, -2] ++ [-6]) == 3
 #guard Budget.required ([-6] ++ [5, -2]) == 6
 #guard Budget.required [6, -4, 2, -3] == 0
@@ -55,6 +87,12 @@ example : ¬ Budget.solvent 4 order := by
   decide
 end EconomyExamples.Workshop
 ```
+
+Use {name Gamelib.Budget.statement?}`Budget.statement?` to track a reward that depends on total receipts or spending.
+The workshop starts with five coins. It receives eight, spends seven and ends with six.
+The starting coins do not count toward either total. A positive refund counts as a receipt.
+Use {name Gamelib.Budget.Statement.apply?}`Statement.apply?` to continue with another batch.
+{name Gamelib.Budget.Statement.apply_append}`Statement.apply_append` proves that splitting the order preserves the result.
 
 {name Gamelib.Budget.solvent_iff}`Budget.solvent_iff` covers the opening balance and every settlement. {name Gamelib.Budget.closing?}`Budget.closing?` computes the final balance in one pass. With 4 coins the balance falls to −1 before the payment of 6 arrives. `Budget.closing_isSome` proves that the calculation succeeds exactly when the order stays solvent. Moving the final payment to the start lets the workshop accept the order with no reserve.
 
@@ -96,12 +134,21 @@ def book : Ledger Nat String String where
 #guard Exchange.discrepancy? [] [] [credit,debit] == none
 #guard Exchange.discrepancy? [] [] [debit,credit] == some (.unfunded 0)
 #guard (book.auditIndexed []).diagnose rewards [(),()] == some (.count "token" 1 2)
+#guard Exchange.firstMissingItem? ["gem","coin","gem"] ["gem"] == some ("gem",1)
+#guard Exchange.firstMissingItem? ["gem","gem"] ["coin","gem","gem"] == none
 #guard Exchange.discrepancyIndexed? ["gem","gem","coin"] ["coin","coin"] [] ==
   some (.count "gem" 2 0)
 #guard Exchange.discrepancyIndexed? ["coin","gem","gem"] ["coin","coin"] [] ==
   some (.count "coin" 1 2)
 end EconomyExamples.ReconcileItemCountsWithEvents
 ```
+
+Use {name Gamelib.Exchange.firstMissingItem?}`Exchange.firstMissingItem?` to check a recipe.
+Pass the required items first and the available items second. Each entry counts as one unit.
+The first recipe needs two gems and a coin. Only one gem is available. The check reports
+the missing gem because gems appear first in the recipe. The second recipe permits the extra coin. An empty recipe also passes.
+Use {name Gamelib.Exchange.firstMissingItem_eq_none_iff}`Exchange.firstMissingItem_eq_none_iff`
+to relate a successful check to the count of each kind.
 
 Each list entry represents one item. Order does not affect counts. `entries` turns each emitted event into zero or more exchanges. The ledger applies them in order and charges costs before crediting outputs. It checks inventory after every accepted action. `Ledger.findIssue` uses the observed opening inventory as its starting balance. Use `book.audit opening` to require specific opening counts. This check can {ref "verification-search-several-checks-in-one-pass"}[run alongside other audits].
 
@@ -135,10 +182,36 @@ def handoff (moved : Bool) : System Bool Unit Unit :=
 #guard trade.diagnose (handoff true) [()] == none
 #guard trade.diagnose (handoff false) [()] == some (.count ("Ada","gem") 0 1)
 #guard trade.diagnose (handoff true) [(),()] == some (.unfunded 0)
+
+example (s out : Stock (String × String)) (n : Nat)
+    (paid : (Exchange.transfer "Ada" "Bo" "gem" n).settle s = some out) :
+    out ("Ada","gem") + out ("Bo","gem") = s ("Ada","gem") + s ("Bo","gem") ∧
+      out ("Ada","coin") = s ("Ada","coin") :=
+  ⟨Exchange.transfer_total paid, Exchange.transfer_other paid _ (by decide) (by decide)⟩
+
+def shipment := Exchange.transferVia "Ada" "Bo" ["Depot"] "gem" 1
+#guard shipment == [.transfer "Ada" "Depot" "gem" 1, .transfer "Depot" "Bo" "gem" 1]
+#guard Exchange.discrepancy? [("Ada","gem")] [("Bo","gem")] shipment == none
+#guard Exchange.discrepancy? [] [] shipment == some (.unfunded 0)
 end EconomyExamples.VerifyTheSenderAndRecipient
 ```
 
-`Exchange.transfer` charges the sender before crediting the recipient. A transfer to the same owner still requires enough stock. For grants and costs, use `(owner,item)` as the exchange key. The ledger compares counts after each accepted action. It checks affordability in event order, so a recipient can pass an item on within that action.
+{name Gamelib.Exchange.transfer}`Exchange.transfer` charges the sender before it credits the recipient.
+A transfer to the same owner still requires enough stock.
+For every successful transfer, {name Gamelib.Exchange.transfer_total}`Exchange.transfer_total`
+proves that both owners together keep the same number of gems.
+{name Gamelib.Exchange.transfer_other}`Exchange.transfer_other` proves that Ada keeps her coins.
+
+Use {name Gamelib.Exchange.transferVia}`Exchange.transferVia` to record each handoff.
+The depot receives the gem before it sends the gem to Bo.
+{name Gamelib.Exchange.run_transferVia}`Exchange.run_transferVia` proves that a route
+and a direct transfer give the same final balances or both fail.
+The theorem assumes that each stop forwards the full quantity.
+Record fees and other actions as separate exchanges.
+
+For grants and costs, use `(owner,item)` as the exchange key. The ledger compares counts
+after each accepted action. It checks affordability in event order, so a recipient
+can pass an item on within that action.
 
 `Ledger.byOwner_stock` gives each listed owner's count and zero for anyone outside the list. Repeating a name does not double the balance. The roster determines which holdings you observe. Check membership separately if the rules forbid temporary transfers through unlisted owners. For mounted items, see {ref "assets-check-inventory-across-several-characters"}[character inventories].
 
@@ -397,6 +470,8 @@ def stock : Stock Material := fun k => match k with
 #guard Exchange.canPay smelt.costs stock
 #guard !Exchange.canPay [(ore,2),(tool,1),(ore,2)] stock
 #guard [ore,tool,bar].map (Exchange.required [smelt,salvage]) == [3,1,0]
+#guard Exchange.openingShortfalls stock [smelt,smelt] == [(ore,3)]
+#guard Exchange.openingShortfalls stock [smelt,salvage,smelt] == []
 def firstUnpaid (steps : List (Exchange Material)) : Option Nat :=
   match Exchange.runChecked stock steps with
   | .ok _ => none
@@ -432,6 +507,8 @@ Returning the tool lets the player gain one ore per cycle forever. Consuming it 
 {name Gamelib.Exchange.runChecked}`Exchange.runChecked` returns the final inventory on success. Smelting twice without salvaging fails at index 1 because the first smelt spends all three ore. `runChecked_error` proves that every exchange before the reported index succeeds and the next one fails. `runChecked_toOption` recovers the result of `Exchange.run` when the index is unnecessary.
 
 Use `Exchange.required` to calculate the minimum opening inventory for a fixed sequence. `run_iff` proves that the sequence succeeds exactly when the player has enough of each kind. Duplicate costs add together. A returned tool still counts toward the opening requirement.
+
+Use {name}`Gamelib.Exchange.openingShortfalls` to list the missing units in order of first cost. Two smelts need three more ore. Salvage between the smelts supplies enough ore for the second one. {name}`Gamelib.Exchange.openingShortfalls_nil_iff` proves that the list is empty exactly when the sequence can run. This check has no inventory capacity limit.
 
 Use `Exchange.requiredFor goal steps` when the player must keep specific items after the last step. To find the steps, call `Exchange.plan rules stock goal limit`. The first smelt uses all three ore. Salvaging the bar gives four ore, so the second smelt leaves one ore alongside the tool and bar.
 

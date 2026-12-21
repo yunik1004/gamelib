@@ -1,6 +1,6 @@
 import Gamelib.Space.Rigid
 
-/-! Split linear gain across two channels along the listener’s local X axis. -/
+/-! Split linear gain across a stereo pair or front and rear stereo pairs. -/
 
 namespace Gamelib
 
@@ -11,6 +11,19 @@ structure StereoGain where
   deriving DecidableEq, Repr
 
 def StereoGain.total (g : StereoGain) := g.left + g.right
+
+/-- Linear gains for four outputs. Each pair uses the listener's left and right. -/
+structure QuadGain where
+  front : StereoGain
+  rear : StereoGain
+  deriving DecidableEq, Repr
+
+/-- Add the two left outputs and the two right outputs without attenuation. -/
+def QuadGain.stereo (g : QuadGain) : StereoGain :=
+  ⟨g.front.left + g.rear.left, g.front.right + g.rear.right⟩
+
+/-- Sum all four linear gains. This sum does not measure acoustic power. -/
+def QuadGain.total (g : QuadGain) := g.front.total + g.rear.total
 
 /-- Constant-sum panning along the listener's local X axis. At a lateral
 distance of `width` or more, one channel carries the entire signal. -/
@@ -77,6 +90,32 @@ theorem split_mirror (x gain : Rat) :
     pan.splitGain (-x) gain = ⟨(pan.splitGain x gain).right,(pan.splitGain x gain).left⟩ := by
   simp only [splitGain,mirror,StereoGain.mk.injEq]
   grind
+
+/-- Pan across four outputs. Positive X points right and positive Z points rearward.
+Use the same length unit for each offset and its corresponding width.
+At or beyond either width, all gain on that axis goes to one side. -/
+def splitQuad (depth : StereoPan) (x z gain : Rat) : QuadGain :=
+  let pairs := depth.splitGain z gain
+  ⟨pan.splitGain x pairs.left, pan.splitGain x pairs.right⟩
+
+theorem splitQuad_stereo (depth : StereoPan) (x z gain : Rat) :
+    (pan.splitQuad depth x z gain).stereo = pan.splitGain x gain := by
+  have sum := depth.split_total z gain
+  unfold StereoGain.total at sum
+  simp only [splitQuad, QuadGain.stereo, splitGain, ← Rat.add_mul]
+  simp only [splitGain] at sum
+  rw [sum]
+
+theorem splitQuad_total (depth : StereoPan) (x z gain : Rat) :
+    (pan.splitQuad depth x z gain).total = gain := by
+  simp only [splitQuad, QuadGain.total, split_total]
+  exact depth.split_total z gain
+
+theorem splitQuad_nonneg (depth : StereoPan) (x z gain : Rat) (lo : 0 ≤ gain) :
+    let g := pan.splitQuad depth x z gain
+    (0 ≤ g.front.left ∧ 0 ≤ g.front.right) ∧ (0 ≤ g.rear.left ∧ 0 ≤ g.rear.right) := by
+  obtain ⟨front, rear⟩ := depth.split_nonneg z gain lo
+  exact ⟨pan.split_nonneg x _ front, pan.split_nonneg x _ rear⟩
 
 /-- The source is in world coordinates. The listening point is local to
 the listener pose. Positive local X points right. -/

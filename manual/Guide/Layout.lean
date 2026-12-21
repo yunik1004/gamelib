@@ -110,6 +110,12 @@ def parent : Rect := ⟨6,0,10,6⟩
 def cropped := child.clip parent
 
 #guard child.viewport.intersection parent == ⟨6,0,2,6⟩
+#guard parent.fits cropped.viewport
+#guard !cropped.viewport.fits parent
+#guard !parent.fits ⟨6,0,0,6⟩
+#guard child.viewport.overlaps parent
+#guard !child.viewport.overlaps ⟨8,0,1,6⟩
+example (a b : Rect) : a.overlaps b = b.overlaps a := Rect.overlaps_comm a b
 #guard cropped.hit () (5,2) == none
 #guard cropped.binding.resolve () ⟨(),(),(6,2)⟩ == some (6,2)
 #guard cropped.hit () (8,2) == none
@@ -121,6 +127,12 @@ example (pt : Point2) :
   child.clip_hit parent () pt
 end LayoutExamples.ClipPanel
 ```
+
+Pass the outer rectangle first to {name Gamelib.Rect.fits}`fits`.
+In `parent.fits cropped.viewport`, the cropped area must lie inside the parent.
+Their edges can coincide. An inner rectangle with zero width or height fails.
+
+{name Gamelib.Rect.overlaps_comm}`overlaps_comm` proves that swapping the two rectangles preserves the result. Touching edges share no pixel. An empty rectangle cannot overlap another rectangle.
 
 Clipping changes the viewport alone. `Panel.valid` requires every frame to fit inside that viewport. Check the original panel for layout errors when you intend to crop a frame. `Panel.conflicts` still compares the full frames.
 

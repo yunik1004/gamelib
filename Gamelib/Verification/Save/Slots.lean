@@ -1,3 +1,4 @@
+import Gamelib.Logic.Ranking
 import Gamelib.Verification.Save.Storage
 
 /-! Keep independent save records for caller-defined slot keys. -/
@@ -17,6 +18,55 @@ def restart : SaveSlots K D := ⟨fun key => (slots.get key).restart⟩
 
 @[simp] theorem get_restart (key : K) :
     slots.restart.get key = (slots.get key).restart := rfl
+
+/-- Select the newest visible record that passes `valid`. Keep the first key on ties.
+If a temporary record fails, skip its key. The durable copy stays hidden.
+Return `none` if no visible record passes. -/
+def latestValid? (keys : List K) (valid : D → Bool) (timestamp : D → Nat) : Option (K × D) :=
+  bestBy? (fun a b => decide (timestamp b.2 ≤ timestamp a.2))
+    (keys.filterMap fun k => ((slots.get k).read.filter valid).map (k, ·))
+
+/-- The selected record passes the test. No other visible record that passes is newer. -/
+theorem latestValid?_spec {keys : List K} {valid : D → Bool} {timestamp : D → Nat}
+    {key : K} {data : D} (found : slots.latestValid? keys valid timestamp = some (key, data)) :
+    key ∈ keys ∧ (slots.get key).read = some data ∧ valid data ∧
+      ∀ k ∈ keys, ∀ d, (slots.get k).read = some d → valid d → timestamp d ≤ timestamp data := by
+  unfold latestValid? at found
+  obtain ⟨mem, best⟩ := bestBy?_spec
+    (by intros; simp_all only [decide_eq_true_eq]; omega)
+    (by intros; simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) found
+  simp only [List.mem_filterMap, Option.map_eq_some_iff, Option.filter_eq_some_iff,
+    Prod.mk.injEq] at mem
+  obtain ⟨k, hk, d, ⟨hd, pass⟩, rfl, rfl⟩ := mem
+  refine ⟨hk, hd, pass, ?_⟩
+  intro other ho value hv accept
+  exact of_decide_eq_true (best (other, value) (List.mem_filterMap.mpr
+    ⟨other, ho, by simp [hv, accept]⟩))
+
+/-- Selection fails exactly when every listed slot is empty or its visible record fails. -/
+theorem latestValid?_eq_none_iff (keys : List K) (valid : D → Bool) (timestamp : D → Nat) :
+    slots.latestValid? keys valid timestamp = none ↔
+      ∀ k ∈ keys, ∀ d, (slots.get k).read = some d → valid d = false := by
+  unfold latestValid?
+  rw [bestBy?_eq_head?_mergeSort
+    (by intros; simp_all only [decide_eq_true_eq]; omega)
+    (by intros; simp only [Bool.or_eq_true, decide_eq_true_eq]; omega)]
+  rw [List.head?_eq_none_iff, ← List.length_eq_zero_iff, List.length_mergeSort,
+    List.length_eq_zero_iff]
+  simp
+
+/-- Select the visible record with the greatest timestamp in caller units.
+Keep the first key on ties. Skip empty slots and return `none` if all are empty. -/
+def latest? (keys : List K) (timestamp : D → Nat) : Option (K × D) :=
+  slots.latestValid? keys (fun _ => true) timestamp
+
+/-- The selected record is visible at a listed key. No listed record is newer. -/
+theorem latest?_spec {keys : List K} {timestamp : D → Nat} {key : K} {data : D}
+    (found : slots.latest? keys timestamp = some (key, data)) :
+    key ∈ keys ∧ (slots.get key).read = some data ∧
+      ∀ k ∈ keys, ∀ d, (slots.get k).read = some d → timestamp d ≤ timestamp data := by
+  unfold latest? at found
+  simpa using slots.latestValid?_spec found
 
 variable [DecidableEq K]
 

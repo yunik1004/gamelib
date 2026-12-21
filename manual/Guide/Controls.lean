@@ -12,6 +12,7 @@ import Gamelib.Interaction.BeamFocus
 import Gamelib.Interaction.Buffer
 import Gamelib.Interaction.BufferTuning.Indexed
 import Gamelib.Interaction.Chord
+import Gamelib.Interaction.ControlMode
 import Gamelib.Interaction.DoubleTap
 import Gamelib.Interaction.DoubleTapTracks.Indexed
 import Gamelib.Interaction.DoubleTapTuning
@@ -105,6 +106,27 @@ end ControlsExamples.TurnAnalogReadingsIntoButtonPresses
 `Curve.level` takes a nonnegative distance from neutral. Distances through `dead` give zero. The remaining travel scales linearly to `peak` at `full`, rounding positive fractions up. Values beyond full travel saturate. For a trigger, use one curve directly. For a signed axis, `Axis.read` combines two curves. Here the neutral range includes every raw value from 8 through 13. Each axis has its own dead zone.
 
 `Gate.active` presses an idle button at or above `press` and releases a held button at or below `release`. Between them, it keeps the previous state. The example presses at 5, stays active at 3 and releases at 2. `opposite_exclusive` proves that the two directions of one signed reading cannot both be active.
+
+Use {name Gamelib.Analog.Gate.activeStrict}`activeStrict` to release only below the lower threshold.
+For example, pause production when stock reaches five units. Keep it paused at two units.
+Resume at one unit. If the lower threshold is zero, no natural number can release the gate.
+
+Import `Gamelib.Interaction.Analog`.
+
+```lean
+namespace ControlsExamples.StockLimit
+open Gamelib.Analog
+
+def limit : Gate := {release := 2, press := 5}
+#guard limit.activeStrict false 5
+#guard limit.activeStrict true 2
+#guard !limit.activeStrict true 1
+#guard !limit.active true 2
+#guard (Gate.mk 0 5 (by decide)).activeStrict true 0
+end ControlsExamples.StockLimit
+```
+
+This example calls the gate directly. {name Gamelib.Analog.system}`Analog.system` uses the inclusive release rule.
 
 Give `Analog.system` a list of buttons, a gate per button and a function that reads one button's level from a complete device sample. Repeated button IDs count once. Each `some sample` releases old buttons before pressing new ones, then sends a tick to process holds and repeats. `repeat_sample` proves that an identical sample produces only the tick. Use `none` on focus loss to clear the held buttons and send a cancellation. Backward timestamps reject the step.
 
@@ -223,6 +245,41 @@ end ControlsExamples.FitADirectionMarginToRecordedInputs
 The stop is exclusive, so margins from 19 through 35 work. `Stick.closest` returns a `Fin 101` you can pass directly to `Stick.system`. The second recording starts with east held and requires a switch at the same point where the first recording keeps east. IDs 1 and 3 identify the incompatible transitions. An impossible transition, such as pressing east inside the dead zone, can conflict with itself.
 
 Start a new recording with `none` after focus loss. Concatenate the resulting rows to fit one margin across recordings. `Stick.limits_iff` proves that a margin satisfies every row exactly when replaying the raw readings from the given initial button produces every requested button state. This check covers button states in order. Use `Stick.system` with timestamps to test the timing of holds and repeats.
+
+## Hold or toggle a continuous action
+%%%
+tag := "controls-hold-or-toggle"
+%%%
+
+A player can hold a button to paint or click it once to start and again to stop.
+Select a {name}`Gamelib.ControlMode` for each action. Keep a separate state for each key and mode.
+Pass key changes or repeated samples to {name}`Gamelib.ControlMode.run`.
+A press starts when the key changes from up to down.
+
+Import `Gamelib.Interaction.ControlMode`.
+
+```lean
+namespace ControlsExamples.HoldOrToggle
+open Gamelib Gamelib.ControlMode
+
+def press : Hold.Input Nat := .key ⟨1,true⟩
+def release : Hold.Input Nat := .key ⟨1,false⟩
+
+#guard !(hold.run 1 [press,release]).active
+#guard (toggle.run 1 [press,press,release]).active
+#guard !(toggle.run 1 [press,release,press]).active
+
+def stopped := toggle.run 1 [press,.cancel]
+#guard stopped.down && !stopped.active
+#guard !(toggle.run 1 [press] stopped).active
+#guard (toggle.run 1 [release,press] stopped).active
+end ControlsExamples.HoldOrToggle
+```
+
+If focus moves to a menu, send `.cancel` to stop painting. A key that was down
+must return to the up state before it can start the action again.
+If you miss the release, send an up sample when the device reports that the key is up.
+{name}`Gamelib.ControlMode.cancel_until_release` proves this rule for both modes and any input sequence.
 
 ## Distinguish a tap from a held button
 %%%
@@ -1012,13 +1069,35 @@ def movement : System Nat (Timed Nat String) Nat where
 
 def controls := InputBuffer.system movement (fun _ => 2) 1
 
+def ground : Interval Nat := ⟨10,12,by decide⟩
+def contact := ground.toWindow
+#guard contact.stop == 13 && contact.toInterval.last == 12
+#guard InputBuffer.firstEligible? contact 8 2 0 (some 11) == some 10
+#guard InputBuffer.firstEligible? contact 8 2 0 (some 10) == none
+#guard InputBuffer.firstEligible? contact 13 0 1 == some 13
+
 #guard (controls.replay [⟨8,.submit "jump"⟩,⟨10,.tick⟩]).any fun out =>
   out.state.game == 15 && out.state.pending.isEmpty &&
     out.signals.map (·.outcome) == [.executed [10]]
 #guard (controls.replay [⟨8,.submit "jump"⟩,⟨11,.tick⟩]).any fun out =>
   out.state.game == 10 && out.signals.map (·.outcome) == [.expired]
+def contactWindow (start : Nat) (assist : Bool) :=
+  Window.ofBounds? start (if assist then 14 else 10)
+#guard (contactWindow 10 false).isNone
+#guard (contactWindow 10 true).map (·.active 13) == some true
 end ControlsExamples.BufferAnActionUntilItBecomesAvailable
 ```
+
+Use {name Gamelib.Window.ofBounds?}`Window.ofBounds?` for bounds from settings or input.
+The stop tick is exclusive. A stop at or before the start gives no window.
+Use {name Gamelib.Interval.toWindow}`Interval.toWindow` to keep the last contact tick.
+Here, tick 12 counts as contact and tick 13 needs grace.
+{name Gamelib.Window.toInterval}`Window.toInterval` restores the closed bounds.
+For one press, use {name Gamelib.InputBuffer.firstEligible?}`InputBuffer.firstEligible?` to find the earliest eligible tick.
+The lifetime includes its last tick. A release cancels the action at the release tick.
+The last example extends contact by one tick.
+{name Gamelib.InputBuffer.firstEligible_spec}`InputBuffer.firstEligible_spec` proves that no earlier tick qualifies.
+The queue still needs a dispatch at that tick.
 
 The game receives the time of each attempt. Returning `none` leaves the action blocked. Supply an inclusive lifetime per action and a maximum number of waiting requests. Each `.submit` or `.tick` does three things in order.
 

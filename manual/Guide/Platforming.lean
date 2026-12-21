@@ -10,6 +10,7 @@ import Gamelib.Physics.JointImpact
 import Gamelib.Physics.Jump
 import Gamelib.Physics.Landing
 import Gamelib.Physics.MovingPlatform
+import Gamelib.Physics.PID
 import Gamelib.Physics.Ride
 import Gamelib.Physics.RideCollision
 import Gamelib.Physics.TickMotion
@@ -426,6 +427,43 @@ end PlatformingExamples.Ferry
 ```
 
 {name Gamelib.InputClock.system}`InputClock.system` rejects backward times and gameplay input during a pause. It sends active timestamps to the game. Use {name Gamelib.InputClock.controls}`InputClock.controls` for device sample counts. {name Gamelib.Motion.Shuttle.legs?}`Shuttle.legs?` splits the flight window at turns. {name Gamelib.Motion.Shuttle.landing?}`Shuttle.landing?` returns the first crossing on this platform. For competing surfaces, pass all legs to {name Gamelib.Motion.Flight.first?}`Flight.first?`.
+
+# Limit a platform motor command
+%%%
+tag := "platforming-pid"
+%%%
+
+Set a target speed of six metres per second. The first reading is four.
+Use a proportional, integral and derivative (PID) controller.
+The motor accepts commands from zero to two.
+
+Import `Gamelib.Physics.PID`.
+
+```lean
+namespace PlatformingExamples.Motor
+open Gamelib
+
+def drive : PID := ⟨1,1/2,1/4⟩
+def limits : Interval Rat := ⟨0,2,by decide⟩
+def start := drive.step {} 6 4 1
+def nextReading := drive.step start.state 6 5 (1/2)
+
+#guard start.output == 3
+#guard start.command limits == 2
+#guard nextReading.command limits == 7/4
+#guard (drive.step? start.state 6 5 0).isNone
+end PlatformingExamples.Motor
+```
+
+{name Gamelib.PID.step}`PID.step` subtracts the measured speed from the target.
+It adds the current error times elapsed seconds to the integral.
+The first reading has no previous error, so the derivative is zero.
+The second reading comes half a second later. The error falls by one.
+Use {name Gamelib.PID.step?}`PID.step?` to reject zero or negative durations.
+
+{name Gamelib.PID.Sample.command_bounds}`PID.Sample.command_bounds` proves that the command stays within the limits.
+Clipping leaves the integral unchanged. It can grow while the motor runs at its limit.
+The bound gives no guarantee that the platform reaches its target speed.
 
 # Bound rounding in a rigid body step
 %%%

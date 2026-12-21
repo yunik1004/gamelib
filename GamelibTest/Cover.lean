@@ -20,6 +20,14 @@ private def choices := Gamelib.Cover.placements board board [.identity,.left,.ha
 #guard (Gamelib.Cover.placements board board [.identity] [(0,0),(0,0)]).isEmpty
 
 private def bag : List Point := [(0,0),(1,0),(2,0),(0,1),(1,1),(2,1)]
+#guard Gamelib.Cover.rectangle 3 2 == bag
+#guard Gamelib.Cover.rectangle 0 (10^12) == []
+#guard Gamelib.Cover.rectangle (10^12) 0 == []
+#guard Gamelib.Cover.rectangle 1 1 == [(0,0)]
+#guard !(Gamelib.Cover.rectangle 3 2).contains (-1,0)
+#guard !(Gamelib.Cover.rectangle 3 2).contains (3,1)
+#guard !(Gamelib.Cover.rectangle 3 2).contains (2,2)
+#guard Gamelib.Cover.placements board board [.identity,.left] (Gamelib.Cover.rectangle 3 1) == []
 private def space (turns : List Rotation) :=
   Gamelib.Cover.placements bag bag turns [(0,0),(1,0)]
 #guard (Gamelib.Cover.pack? (fun _ => space [.identity]) bag [0,1,2]).isNone

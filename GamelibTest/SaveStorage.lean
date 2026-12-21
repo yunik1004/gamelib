@@ -59,4 +59,19 @@ private def compare (xs : List Action) :=
 
 #guard ((List.range 6).flatMap traces).all compare
 
+private def destination : SaveSlot String := {}
+private def upgrade (room : Nat) := if room == 1 then some "hall" else none
+#guard destination.importIfEmpty? empty upgrade .persisted == none
+#guard destination.importIfEmpty? draft upgrade .persisted == none
+#guard destination.importIfEmpty? draft.restart upgrade .persisted ==
+  some {durable := some "hall"}
+#guard destination.importIfEmpty? base upgrade .failed == some destination
+#guard destination.importIfEmpty? base upgrade .sessionOnly ==
+  some {temporary := some "hall"}
+#guard base.importIfEmpty? draft some .persisted == none
+#guard draft.importIfEmpty? base some .persisted == none
+#guard (empty.write 0 .sessionOnly).importIfEmpty? base some .failed == none
+#guard ({durable := some none} : SaveSlot (Option Nat)).importIfEmpty?
+  base (fun n => some (some n)) .persisted == none
+
 end GamelibTest.SaveStorage

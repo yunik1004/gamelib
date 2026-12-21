@@ -1,7 +1,58 @@
 import Gamelib.Interaction.BufferTuning.Indexed
+import Gamelib.Time.Schedule.Window
 
 namespace BufferTest
 open Gamelib Gamelib.InputBuffer
+
+private def landing : Window := ⟨3,5,by decide⟩
+private def extended (extra : Nat) := Window.mk 4 (7 + extra)
+#guard (extended 0).active 6 && !(extended 0).active 7
+#guard (extended 1).active 7 && !(extended 1).active 8
+private def assisted (enabled : Bool) := Window.mk 3 (if enabled then 9 else 7)
+#guard !(assisted false).active 7 && (assisted true).active 7 && !(assisted true).active 9
+example (start : Nat) (enabled : Bool) :
+    (Window.mk start (if enabled then start + 2 else start + 1)).active (start + 1) = enabled := by
+  cases enabled <;> simp [Window.active]
+example (start extra : Nat) : (Window.mk start (start + extra + 1)).active (start + extra) := by
+  simp [Window.active]
+
+#guard Window.ofBounds? 3 5 == some landing
+#guard (Window.ofBounds? 3 3).isNone
+#guard (Window.ofBounds? 4 3).isNone
+#guard (Window.ofBounds? 0 1).map (·.active 1) == some false
+#guard (List.range 12).all fun start => (List.range 12).all fun stop =>
+  (List.range 13).all fun t =>
+    (Window.ofBounds? start stop).any (·.active t) == (start ≤ t && t < stop)
+private def beat : Interval Nat := ⟨3,4,by decide⟩
+#guard beat.toWindow == landing
+#guard beat.toWindow.active 4 && !beat.toWindow.active 5
+#guard firstEligible? beat.toWindow 4 0 0 == some 4
+#guard firstEligible? beat.toWindow 5 0 0 == none
+#guard (Interval.toWindow ⟨0,0,by decide⟩).stop == 1
+#guard (Window.toInterval ⟨0,1,by decide⟩).last == 0
+#guard firstEligible? landing 1 2 0 == some 3
+#guard firstEligible? landing 0 2 0 == none
+#guard firstEligible? landing 1 2 0 (some 3) == none
+#guard firstEligible? landing 1 2 0 (some 4) == some 3
+#guard firstEligible? landing 5 0 0 == none
+#guard firstEligible? landing 5 0 1 == some 5
+#guard firstEligible? landing 6 0 1 == none
+#guard firstEligible? ⟨0,1,by decide⟩ 0 0 0 == some 0
+
+-- Scan each tick independently, including releases before the press.
+private def agreesWithScan : Bool := Id.run do
+  for w in ([⟨0,1,by decide⟩,landing,⟨5,9,by decide⟩] : List Window) do
+    for press in [:11] do
+      for life in [:5] do
+        for grace in [:4] do
+          for release in none :: (List.range 13).map some do
+            let expected := (List.range (w.stop + grace)).find? fun t =>
+              (w.active t || w.stop ≤ t) && press ≤ t && t - press ≤ life &&
+                release.all (fun r => t < r)
+            if firstEligible? w press life grace release != expected then return false
+  return true
+
+#guard agreesWithScan
 
 -- Each action becomes available at its own tick. It then takes one tick.
 private def game : System Nat (Timed Nat Nat) Nat where

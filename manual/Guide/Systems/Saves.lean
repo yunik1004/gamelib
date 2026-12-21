@@ -50,6 +50,11 @@ def failed := attempt fallback.1 6 .failed
 #guard failed.1.read == some 5
 #guard failed.1.restart.read == some 4
 
+def resumed := failed.1.consume
+#guard resumed.1 == some 5
+#guard resumed.2.consume.1 == none
+#guard resumed.2.restart.read == none
+
 def retry := attempt failed.1 6 .persisted
 #guard retry.2 == ["Saved"]
 #guard retry.1.temporary == none
@@ -59,6 +64,11 @@ def retry := attempt failed.1 6 .persisted
 #guard fallback.1.checkWrite 6 some fun outcome live restored =>
   live == some (if outcome == .failed then 5 else 6) &&
   restored == some (if outcome == .persisted then 6 else 4)
+
+def target : SaveSlot Nat := {}
+#guard target.importIfEmpty? failed.1.restart some .persisted == some saved.1
+#guard saved.1.importIfEmpty? failed.1 some .persisted == none
+#guard target.importIfEmpty? failed.1 some .failed == some target
 end SystemsExamples.SaveSlotRestart
 ```
 
@@ -70,6 +80,15 @@ Only a durable write makes room 6 available after restart.
 With the `confirm` rule, {name Gamelib.respond}`respond` emits “Saved” only for `.persisted`.
 The caller supplies each write outcome. This example checks the fallback policy without writing to disk.
 
+Use {name Gamelib.SaveSlot.importIfEmpty?}`importIfEmpty?` to copy a record into an empty slot.
+The example uses `restart` to select room 4 and `some` to accept any room.
+An occupied target blocks the import. A failed write leaves the empty target available for a retry.
+
+For a suspend record that can resume only once, call {name Gamelib.SaveSlot.consume}`consume`.
+The first result holds room 5. Use the second result as the next slot.
+It has neither the temporary copy of room 5 nor the durable copy of room 4.
+If a regular checkpoint must survive, store it in a separate slot.
+
 # Recover a prebattle save without changing the regular save
 %%%
 tag := "systems-recover-prebattle-save"
@@ -77,6 +96,7 @@ tag := "systems-recover-prebattle-save"
 
 The player saved in room 4 and reached a battle in room 7.
 Keep the prebattle checkpoint in a separate slot. A later session copy contains room 0, outside the campaign's range of 1 through 10.
+For Continue, compare the save times in ticks. Put the regular slot first to prefer it on ties.
 
 Import `Gamelib.Verification.Save.Index`, `Gamelib.Verification.Save.Slots`, `Gamelib.Verification.Save.Recovery`, `Gamelib.Verification.Save.Basic`.
 
@@ -97,6 +117,17 @@ def start : SaveSlots Slot Nat := {}
 def regular := start.write .regular 4 .persisted
 def battle := regular.write .prebattle 7 .persisted
 def damaged := battle.write .prebattle 0 .sessionOnly
+
+def timed := ({} : SaveSlots Slot (Nat × Nat)).writes
+  [(.regular, (10, 4), .persisted), (.prebattle, (11, 7), .sessionOnly)]
+#guard timed.latest? [.regular, .prebattle] Prod.fst == some (.prebattle, (11, 7))
+#guard timed.restart.latest? [.regular, .prebattle] Prod.fst == some (.regular, (10, 4))
+
+def onMap (record : Nat × Nat) := (decodeRoom record.2).toOption.isSome
+def moved := timed.write .prebattle (12, 11) .sessionOnly
+#guard moved.latest? [.regular, .prebattle] Prod.fst == some (.prebattle, (12, 11))
+#guard moved.latestValid? [.regular, .prebattle] onMap Prod.fst == some (.regular, (10, 4))
+#guard moved.latestValid? [.prebattle] onMap Prod.fst == none
 
 #guard (regular.get .prebattle).recover decodeRoom == .empty
 #guard damaged.get .regular == regular.get .regular
@@ -120,6 +151,10 @@ def indexed := battle.index.write .prebattle 0 .sessionOnly
 #guard (indexed.restart.get .regular).read == some 4
 end SystemsExamples.PreBattleSave
 ```
+
+The newest save in `moved` points to room 11. The map ends at room 10.
+{name Gamelib.SaveSlots.latestValid?}`latestValid?` skips that save and selects room 4.
+If you list only the prebattle slot, no visible save passes the test.
 
 {name Gamelib.SaveSlot.read}`read` returns the raw session value.
 When that value fails validation, {name Gamelib.SaveSlot.recover}`recover` tries the durable copy in the same slot and keeps the session error in the result. It leaves both copies untouched.

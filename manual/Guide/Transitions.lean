@@ -1,5 +1,7 @@
 import VersoManual
 import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Hashed
+import Gamelib.Core.Grouping.Ready
 import Gamelib.Interaction.Loop
 import Gamelib.Interaction.Rhythm.Resources
 import Gamelib.Time.Acquisition
@@ -205,6 +207,7 @@ def requests := [("menu",5),("font",3),("menu",2),("font",7)]
 def kept := distinctFirstBy Prod.fst requests
 
 #guard kept == [("menu",5),("font",3)]
+#guard takeDistinctBy Prod.fst 1 requests == [("menu",5)]
 #guard distinctFirst (requests.map Prod.fst) == ["menu","font"]
 #guard kept.find? (fun r => r.1 == "menu") == some ("menu",5)
 #guard requests.find? (fun r => r.2 == 2) == some ("menu",2)
@@ -218,9 +221,397 @@ example (rest : List (String × Nat)) :
 end TransitionsExamples.FirstRequest
 ```
 
+Use {name Gamelib.takeDistinctBy}`takeDistinctBy` when the loader has a slot limit.
+The scan stops when each slot has a different texture or the list ends.
+{name Gamelib.takeDistinctBy_eq}`takeDistinctBy_eq` proves that the result equals
+the first rows of the list from {name Gamelib.distinctFirstBy}`distinctFirstBy`.
+
 {name Gamelib.distinctFirstBy_cons}`distinctFirstBy_cons` lets you split off the first menu request and ignore later requests for that texture. `distinctFirstBy_sublist` proves that retained rows stay in input order. `find_distinctFirstBy` proves that a search based only on the key finds the same first row before and after removing duplicates. A deadline search can lose a match, as the last two checks show.
 
 Use `distinctFirst` when the entire value serves as the key. With lawful equality, `distinctFirst_eq` proves agreement with `List.eraseDups`. `distinctFirst` and `distinctFirstBy` use a hash set.
+
+## Sum damage per turn
+%%%
+tag := "transitions-turn-damage"
+%%%
+
+A player earns a bonus for 100 damage in one turn.
+Each hit records the battle ID, turn number and damage.
+Use both IDs as the key because turn numbers repeat across battles.
+
+Import `Gamelib.Core.Grouping.Hashed`.
+
+```lean
+namespace TransitionsExamples.TurnDamage
+open Gamelib
+
+def hits := [((1,1),50), ((2,1),60), ((1,1),50), ((2,2),0)]
+def totals := sumByKey Prod.fst Prod.snd hits
+
+#guard totals[(1,1)]? == some 100
+#guard totals[(2,1)]? == some 60
+#guard totals[(2,2)]? == some 0
+#guard totals[(2,3)]? == none
+end TransitionsExamples.TurnDamage
+```
+
+{name Gamelib.sumByKey}`sumByKey` counts both hits in battle 1.
+In battle 2, turn 2 has a recorded hit with zero damage. Turn 3 has no record.
+Use the optional lookup to keep this distinction.
+
+## Count distinct items in each set
+%%%
+tag := "transitions-set-pieces"
+%%%
+
+Two different pieces activate a set bonus. A second record of the same
+piece must not activate it. Each set uses its own piece names.
+
+Import `Gamelib.Core.Grouping.Hashed`.
+
+```lean
+namespace TransitionsExamples.Pieces
+open Gamelib
+
+def equipped := [("ice","ring"),("fire","ring"),("ice","ring"),("fire","boots")]
+def pieces := countDistinctByKey Prod.fst Prod.snd equipped
+def bonus (family : String) := decide (2 ≤ pieces[family]?.getD 0)
+#guard !bonus "ice"
+#guard bonus "fire"
+#guard !bonus "wind"
+end TransitionsExamples.Pieces
+```
+
+{name Gamelib.countDistinctByKey}`countDistinctByKey` counts the ring once in each set.
+The fire set also has boots. Choose a piece ID that distinguishes the items
+that can contribute to the bonus. Check slot conflicts separately.
+
+## Find missing objectives before a scene change
+%%%
+tag := "transitions-missing-objectives"
+%%%
+
+The exit needs a key, a map and a pass. The log contains two key pickups
+and an optional coin. Counting three pickups would open the exit too soon.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Objectives
+open Gamelib
+
+def required := ["key", "map", "pass", "map"]
+def pickups := ["key", "coin", "key"]
+#guard countDistinct pickups == 2
+#guard countDistinct (pickups.filter required.contains) == 1
+#guard completionRatio? required pickups == some (1/3)
+#guard completionRatio? required (pickups ++ ["pass", "map"]) == some 1
+#guard completionRatio? [] pickups == none
+#guard missingDistinct required pickups == ["map", "pass"]
+#guard !completedAll required pickups
+#guard completedAll required (pickups ++ ["pass", "map"])
+#guard missingDistinct [] pickups == []
+#guard !completedAll [] pickups
+end TransitionsExamples.Objectives
+```
+
+{name Gamelib.countDistinct}`countDistinct` counts two different pickups.
+Filter the log by the required IDs first to count only the key.
+
+Use {name Gamelib.completionRatio?}`completionRatio?` to show progress.
+The key satisfies one of three distinct requirements. The coin adds no credit.
+An empty list of requirements gives no fraction.
+{name Gamelib.completionRatio?_one_iff}`completionRatio?_one_iff` shows that
+a fraction of one means exactly that all requirements passed.
+
+Use {name Gamelib.missingDistinct}`missingDistinct` to show each missing ID once
+in the order of its first requirement. Use {name Gamelib.completedAll}`completedAll`
+to require a nonempty list of objectives. For a route with no prerequisites,
+check whether the missing list is empty. Use a quantity check if a recipe
+requires two copies of the same item.
+
+## Check a catalog with hidden objectives
+%%%
+tag := "transitions-catalog-size"
+%%%
+
+The reward requires three objectives. The first list shows only two IDs.
+Wait for the third ID before you decide whether to issue the reward.
+Exclude the reward itself from the total and the list.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Catalog
+open Gamelib
+
+def visible := [7, 8, 7]
+def full := visible ++ [9]
+#guard completedCatalog? 3 visible [7,8] == none
+#guard completedCatalog? 3 full [7,8] == some false
+#guard completedCatalog? 3 full [9,8,7,7] == some true
+end TransitionsExamples.Catalog
+```
+
+{name Gamelib.completedCatalog?}`completedCatalog?` returns `none` for a zero total
+or a count mismatch. A matching count cannot identify an ID from a different edition.
+Verify the source of the list before you use it.
+
+## Count missions with at least one win
+%%%
+tag := "transitions-count-wins"
+%%%
+
+Each row contains a mission ID and a result. Mission 7 has a loss
+and two wins. Give it one credit. Mission 9 has no win.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Wins
+open Gamelib
+
+def attempts := [(7,false),(7,true),(9,false),(7,true),(3,true)]
+#guard countDistinctWhere Prod.snd Prod.fst attempts == 2
+#guard countDistinctWhere Prod.snd Prod.fst attempts.reverse == 2
+#guard countDistinctWhere Prod.snd Prod.fst [(9,false)] == 0
+end TransitionsExamples.Wins
+```
+
+{name Gamelib.countDistinctWhere}`countDistinctWhere` checks each row before
+it records the ID. A later loss cannot remove a win. With lawful equality
+and a compatible hash, {name Gamelib.countDistinctWhere_eq}`countDistinctWhere_eq`
+proves that filtering the rows, extracting their keys and counting distinct
+keys gives the same result.
+
+## Complete every objective in one run
+%%%
+tag := "transitions-run-objectives"
+%%%
+
+Each row records a run ID and a completed objective ID. The reward requires
+both objectives in one run. A replay of objective 7 cannot replace objective 9.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.RunObjectives
+open Gamelib
+
+def events := [(1,7),(1,7),(2,9),(2,7),(2,12)]
+#guard !completedAllWhere [7,9] (·.1 == 1) Prod.snd events
+#guard completedAllWhere [7,9] (·.1 == 2) Prod.snd events
+#guard !completedAllWhere [] (·.1 == 2) Prod.snd events
+end TransitionsExamples.RunObjectives
+```
+
+{name Gamelib.completedAllWhere}`completedAllWhere` requires at least one
+objective. It stores only the IDs from accepted rows. With lawful equality
+and a compatible hash, {name Gamelib.completedAllWhere_iff}`completedAllWhere_iff`
+gives an accepted row for each required ID.
+
+## Check a delivery manifest
+%%%
+tag := "transitions-check-manifest"
+%%%
+
+Each crate has a unique ID. Two drivers can unload in either order.
+Check both loads together before you complete the delivery.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Manifest
+open Gamelib
+
+def manifest := [7, 8, 9]
+#guard matchesDistinct manifest ([9] ++ [8, 7])
+#guard !matchesDistinct manifest ([9] ++ [8, 9])
+#guard !matchesDistinct manifest ([9] ++ [8, 7, 10])
+#guard !matchesDistinct ([] : List Nat) []
+end TransitionsExamples.Manifest
+```
+
+{name Gamelib.matchesDistinct}`matchesDistinct` rejects missing, extra and duplicate IDs.
+{name Gamelib.matchesDistinct_iff}`matchesDistinct_iff` proves that the manifest must
+be nonempty and contain each ID once. The received list must be a permutation of it.
+Use lawful equality and a compatible hash for the IDs.
+
+## Award first place only to a sole winner
+%%%
+tag := "transitions-unique-winner"
+%%%
+
+Use one row per finish. Put the time in the first field and the racer ID
+in the second field. A lower time wins. A tie for first place leaves
+the prize open. A later racer can still beat both times.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Winner
+open Gamelib
+
+def times : List (Nat × String) := [(9, "A"), (9, "B"), (8, "C")]
+def faster (a b : Nat) := decide (a < b)
+#guard uniqueBest? faster (times.take 2) == none
+#guard uniqueBest? faster times == some "C"
+#guard uniqueBest? faster (times ++ [(8, "C")]) == none
+#guard uniqueBest? (fun a b => a > b) times == none
+end TransitionsExamples.Winner
+```
+
+Give {name Gamelib.uniqueBest?}`uniqueBest?` a strict weak order.
+For example, use a smaller time or a higher score. Two rows tie when
+neither key beats the other. Even two identical rows count as a tie.
+An empty list gives {name Option.none}`none`.
+{name Gamelib.uniqueBest?_eq_some_iff}`uniqueBest?_eq_some_iff` shows
+that the winning row must beat every other row.
+
+## Restore a checkpoint when the newest copies agree
+%%%
+tag := "transitions-agreed-checkpoint"
+%%%
+
+Use one revision number per save. Compare copies of the same profile.
+Here revision 3 contains two different checkpoints. Both copies of
+revision 4 give the same checkpoint.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.CheckpointCopies
+open Gamelib
+
+def newer (a b : Nat) := decide (a > b)
+def copies := [(3, "hall"), (3, "gate"), (4, "tower"), (4, "tower")]
+
+#guard agreedBest? newer (copies.take 2) == none
+#guard agreedBest? newer copies == some "tower"
+#guard agreedBest? newer (copies ++ [(4, "dock")]) == none
+end TransitionsExamples.CheckpointCopies
+```
+
+Give {name Gamelib.agreedBest?}`agreedBest?` a strict weak order on keys.
+Use lawful equality for the checkpoint values.
+{name Gamelib.agreedBest?_eq_some_iff}`agreedBest?_eq_some_iff` requires
+at least one row. All rows tied for first place must give the same value.
+This check assumes that the devices use the same revision sequence.
+
+## Take eligible rows from a queue
+%%%
+tag := "transitions-ready"
+%%%
+
+Each entry gives a player ID and the first tick for rescue.
+At tick 4, two players can return. Leave the others in line.
+The queue order decides who returns first.
+
+Import `Gamelib.Core.Grouping.Ready`.
+
+```lean
+namespace TransitionsExamples.Rescue
+open Gamelib
+
+def waiting := [(1,6), (2,4), (3,7), (4,2), (5,1)]
+def atTick (tick : Nat) (entry : Nat × Nat) : Bool := entry.2 ≤ tick
+def first := extractReady (atTick 4) 2 waiting
+#guard first == ([(2,4),(4,2)], [(1,6),(3,7),(5,1)])
+#guard extractReady (atTick 6) 1 first.2 == ([(1,6)], [(3,7),(5,1)])
+end TransitionsExamples.Rescue
+```
+
+{name Gamelib.extractReady_fst}`extractReady_fst` proves that selection takes the first eligible rows up to the limit.
+{name Gamelib.extractReady_sublist}`extractReady_sublist` proves that the other rows stay in order.
+{name Gamelib.extractReady_perm}`extractReady_perm` proves that both lists together preserve all occurrences.
+Repeated IDs can use more than one slot.
+
+## Load one checkpoint per profile
+%%%
+tag := "transitions-unique-checkpoint"
+%%%
+
+A save can contain rows for several profiles. Load a checkpoint only if
+exactly one row names the selected profile. Reject a duplicate even when
+both rows point to the same checkpoint.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Checkpoint
+open Gamelib
+
+def saves := [(1, "dock"), (2, "tower"), (2, "gate")]
+#guard lookupUnique? 1 saves == some "dock"
+#guard lookupUnique? 2 saves == none
+#guard lookupUnique? 3 saves == none
+#guard lookupUnique? 1 ((1, "dock") :: saves) == none
+end TransitionsExamples.Checkpoint
+```
+
+{name Gamelib.lookupUnique?}`lookupUnique?` compares only the keys.
+With lawful key equality, {name Gamelib.lookupUnique?_eq_some_iff}`lookupUnique?_eq_some_iff`
+proves that a successful lookup leaves exactly one row when you filter by key.
+The result `none` covers both missing and repeated keys.
+
+## Check who controls a device
+%%%
+tag := "transitions-exclusive-controller"
+%%%
+
+Before you resume play, check the selected player's controller.
+Two players share the blue controller. Only player 3 can resume.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.Controller
+open Gamelib
+
+def devices := [(1, "blue"), (2, "blue"), (3, "red")]
+#guard lookupUnique? 1 devices == some "blue"
+#guard lookupExclusive? 1 devices == none
+#guard lookupExclusive? 3 devices == some "red"
+#guard lookupExclusive? 3 ((3, "green") :: devices) == none
+end TransitionsExamples.Controller
+```
+
+{name Gamelib.lookupExclusive?}`lookupExclusive?` checks one assignment.
+Other players can have conflicting assignments. With lawful equality for both
+types, {name Gamelib.lookupExclusive?_eq_some_iff}`lookupExclusive?_eq_some_iff`
+proves that filtering by player and filtering by controller each give the
+same single row on success.
+
+## Load scores in roster order
+%%%
+tag := "transitions-roster-scores"
+%%%
+
+The results screen shows each player with exactly one score. The team
+header requests scores in roster order and repeats the captain's score.
+
+Import `Gamelib.Core.Grouping.Hashed`.
+
+```lean
+namespace TransitionsExamples.RosterScores
+open Gamelib
+
+def scores := [(1, 9), (2, 4), (3, 5), (2, 4)]
+#guard uniqueRowsBy Prod.fst scores == [(1, 9), (3, 5)]
+#guard lookupUniqueMany? [3, 1, 3] scores == some [5, 9, 5]
+#guard lookupUniqueMany? [1, 2] scores == none
+#guard lookupUniqueMany? [1, 4] scores == none
+#guard lookupUniqueMany? [] scores == some []
+end TransitionsExamples.RosterScores
+```
+
+{name Gamelib.uniqueRowsBy}`uniqueRowsBy` counts each player ID and keeps the
+rows with a count of one. The rows stay in input order. Both rows for player 2
+drop out, even though the scores agree.
+
+{name Gamelib.lookupUniqueMany?}`lookupUniqueMany?` builds one index for a nonempty request.
+Player 2 has two identical rows. Player 4 has no row.
+Either player causes the whole request to fail. The function compares only the keys.
 
 ## Minimize peak memory across loading windows
 %%%

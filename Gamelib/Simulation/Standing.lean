@@ -16,6 +16,40 @@ structure Standing (Cause : Type) where
 
 namespace Standing
 
+section Shared
+variable {Actor : Type} [LE Actor] [DecidableLE Actor]
+
+/-- Use one history for both directions of a relationship. Supply a linear
+order on actor IDs. Return the smaller ID first, or none for a self-pair.
+Use the same order when you save and load the history. -/
+def sharedKey? [Std.IsLinearOrder Actor] (a b : Actor) : Option (Actor × Actor) :=
+  if a ≤ b then (if b ≤ a then none else some (a,b)) else some (b,a)
+
+variable [Std.IsLinearOrder Actor]
+
+theorem sharedKey?_comm (a b : Actor) : sharedKey? a b = sharedKey? b a := by
+  have h : a ≤ b ∨ b ≤ a := Std.le_total
+  unfold sharedKey?
+  grind
+
+@[simp] theorem sharedKey?_eq_none {a b : Actor} : sharedKey? a b = none ↔ a = b := by
+  constructor
+  · have e : a ≤ b → b ≤ a → a = b := fun u v => Std.le_antisymm u v
+    grind [sharedKey?]
+  · rintro rfl
+    simp [sharedKey?, Std.le_refl]
+
+/-- A saved pair identifies exactly the two actors that supplied the key. -/
+theorem sharedKey?_eq_some {a b x y : Actor} :
+    sharedKey? a b = some (x,y) ↔
+      x ≤ y ∧ x ≠ y ∧ ((a = x ∧ b = y) ∨ (a = y ∧ b = x)) := by
+  have h : a ≤ b ∨ b ≤ a := Std.le_total
+  have e : a ≤ b → b ≤ a → a = b := fun u v => Std.le_antisymm u v
+  unfold sharedKey?
+  grind
+
+end Shared
+
 structure Entry (C : Type) where
   level : Int
   seen : List C := []

@@ -3,6 +3,19 @@ import Gamelib.Core.Distribution
 namespace GamelibTest.Distribution
 open Gamelib
 
+private def rateIssue (xs : List (Nat × Rat)) : Option (Distribution.RateError Nat) :=
+  match Distribution.auditRates xs with
+  | .ok _ => none
+  | .error issue => some issue
+
+#guard rateIssue [] == some (.wrongTotal 0)
+#guard rateIssue [(1,0),(2,1)] == none
+#guard rateIssue [(1,1/3),(1,1/6),(2,1/2)] == none
+#guard rateIssue [(1,1/3),(2,1/3)] == some (.wrongTotal (2/3))
+#guard rateIssue [(1,1),(2,1/500000)] == some (.wrongTotal (500001/500000))
+#guard rateIssue [(1,-1/3),(2,4/3)] == some (.outOfRange 1 (-1/3))
+#guard rateIssue [(1,4/3),(2,-1/3)] == some (.outOfRange 1 (4/3))
+
 private def score (x : Nat) : Rat := if x == 1 then -5/3 else 7/4
 private def event (x : Nat) := x == 1
 

@@ -45,6 +45,21 @@ theorem delta_shift (a b : Rat) (m n : Int) :
   unfold delta
   rw [eq,wrap_shift]
 
+/-- Move a point by a signed offset and return its position in [0, period). -/
+def advance (x offset : Rat) := c.wrap (x + offset)
+
+/-- Moving both points by the same offset preserves the signed shortest
+displacement, including the negative direction at half a turn. -/
+theorem delta_advance (a b offset : Rat) :
+    c.delta (c.advance a offset) (c.advance b offset) = c.delta a b := by
+  have eq (x : Rat) : c.advance x offset =
+      x + offset + ((-((x + offset) / c.period).floor : Int) : Rat) * c.period := by
+    rw [advance,wrap,Rat.intCast_neg,Rat.neg_mul,Rat.sub_eq_add_neg]
+  rw [eq,eq,delta_shift]
+  have sub : b + offset - (a + offset) = b - a := by grind
+  unfold delta
+  rw [sub]
+
 theorem delta_bounds (a b : Rat) :
     -c.period ≤ c.delta a b + c.delta a b ∧ c.delta a b + c.delta a b < c.period := by
   have := c.wrap_bounds (b-a)

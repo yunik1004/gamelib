@@ -16,6 +16,26 @@ private def nodes := [0, 1, 2]
 private def graph (mask : Nat) : Network Nat :=
   ⟨fun u => nodes.filter fun v => mask.testBit (3 * u + v)⟩
 
+private def loads : List (Network.RouteLoad Nat) :=
+  [⟨0,[1,2],3⟩,⟨0,[1,0,1],2⟩,⟨2,[],100⟩]
+
+#guard Network.edgeLoad loads (0,1) == 7
+#guard Network.edgeLoad loads (1,0) == 2
+#guard Network.edgeLoad loads (2,2) == 0
+#guard (graph 511).failedEdges (fun _ _ => 7) loads == []
+#guard (graph 511).failedEdges (fun _ _ => 2) loads == [(0,1),(1,2)]
+#guard (graph 0).failedEdges (fun _ _ => 7) loads == [(0,1),(1,2),(1,0)]
+#guard (graph 0).failedEdges (fun _ _ => 0) [⟨1,[1],0⟩] == [(1,1)]
+#guard (graph 511).failedEdges (fun _ _ => 0) [⟨1,[1],0⟩] == []
+#guard (graph 0).failedEdges (fun _ _ => 0) [] == []
+
+-- Use the known traversal totals on every three-node graph.
+#guard (List.range 512).all fun mask =>
+  (List.range 9).all fun cap =>
+    let expected := [((0,1),7),((1,2),3),((1,0),2)].filter fun ((a,b),n) =>
+      !mask.testBit (3*a+b) || cap < n
+    (graph mask).failedEdges (fun _ _ => cap) loads == expected.map Prod.fst
+
 -- Enumerate walks without pruning or sharing the implementation's visited set.
 private def walks (net : Network Nat) (src : Nat) : Nat → List Nat
   | 0 => [src]
@@ -53,6 +73,44 @@ private def routesOfLength (net : Network Nat) (src : Nat) : Nat → List (List 
   | 0 => [([],src)]
   | n+1 => (net.neighbors src).flatMap fun next =>
     (routesOfLength net next n).map fun (steps,last) => (next :: steps,last)
+
+-- Enumerate only positive lengths. A stationary path cannot close a circuit.
+private def checkReturn (net : Network Nat) (src limit : Nat) : Bool :=
+  let candidates := (List.range' 1 limit).flatMap (routesOfLength net src)
+  net.returnRoute? src limit == (candidates.find? (·.2 == src)).map Prod.fst
+
+example : (List.range 512).all (fun mask =>
+    nodes.all fun src => (List.range 4).all (checkReturn (graph mask) src)) = true := by
+  native_decide
+
+private def loopChoice : Network Nat := ⟨fun n => match n with
+  | 0 => [2,2,1]
+  | 1 | 2 => [0]
+  | 3 => [0]
+  | _ => []⟩
+
+#guard (graph 511).returnRoute? 0 0 == none
+#guard (graph 511).returnRoute? 0 1 == some [0]
+#guard loopChoice.returnRoute? 0 1 == none
+#guard loopChoice.returnRoute? 0 2 == some [2,0]
+#guard loopChoice.returnRoute? 3 10 == none
+
+example (net : Network Nat) (src limit : Nat) (steps : List Nat)
+    (h : net.returnRoute? src limit = some steps) :
+    steps ≠ [] ∧ net.follow src steps = some src ∧ steps.length ≤ limit := by
+  obtain ⟨ne,back⟩ := net.returnRoute?_sound h
+  exact ⟨ne, back, net.returnRoute?_le h⟩
+
+example (net : Network Nat) (src limit : Nat) (steps : List Nat)
+    (h : net.returnRoute? src limit = some steps) (edge : src ∈ net.neighbors src) :
+    steps.length = 1 := by
+  have upper := net.returnRoute?_minimal h (.snoc .here edge) (by decide)
+  have lower := List.length_pos_iff.mpr (net.returnRoute?_sound h).1
+  omega
+
+example (net : Network Nat) (src limit : Nat) (h : net.returnRoute? src limit = none)
+    (walk : net.Walk src src 3) : limit < 3 :=
+  (net.returnRoute?_none_iff src limit).mp h 3 walk (by decide)
 
 private def checkRoutes (net : Network Nat) (src limit : Nat) : Bool :=
   let candidates := (List.range (limit+1)).flatMap (routesOfLength net src)

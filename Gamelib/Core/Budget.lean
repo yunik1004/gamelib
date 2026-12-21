@@ -91,6 +91,67 @@ theorem closing_append (cash : Int) (xs ys : List Int) :
     simp only [List.cons_append, closing?]
     split <;> simp [ih]
 
+/-- Closing balance and gross flows in one unit. The opening balance contributes
+to neither flow. Keep refunds separate if they must not count as receipts. -/
+structure Statement where
+  balance : Int
+  received : Nat
+  spent : Nat
+  deriving Repr, DecidableEq
+
+/-- Apply signed changes in order. Stop at the first negative balance.
+A zero change leaves all totals unchanged. -/
+def Statement.apply? (s : Statement) : List Int → Option Statement
+  | [] => if s.balance < 0 then none else some s
+  | d :: ds => if s.balance < 0 then none else
+      Statement.apply? ⟨s.balance + d, s.received + d.toNat, s.spent + (-d).toNat⟩ ds
+
+/-- Start a statement with no prior receipts or spending. -/
+def statement? (cash : Int) (xs : List Int) : Option Statement :=
+  Statement.apply? ⟨cash,0,0⟩ xs
+
+theorem Statement.balance_apply (s : Statement) (xs : List Int) :
+    (s.apply? xs).map Statement.balance = closing? s.balance xs := by
+  induction xs generalizing s with
+  | nil => simp [apply?,closing?]; split <;> rfl
+  | cons d ds ih =>
+    simp only [apply?,closing?]
+    split
+    · rfl
+    · exact ih _
+
+theorem Statement.apply_append (s : Statement) (xs ys : List Int) :
+    s.apply? (xs ++ ys) = (s.apply? xs).bind (·.apply? ys) := by
+  induction xs generalizing s with
+  | nil =>
+    simp only [List.nil_append, apply?]
+    split
+    · cases ys <;> simp_all [apply?]
+    · rfl
+  | cons d ds ih =>
+    simp only [List.cons_append,apply?]
+    split
+    · rfl
+    · exact ih _
+
+theorem Statement.totals {s t : Statement} {xs : List Int} (h : s.apply? xs = some t) :
+    t.received = s.received + (xs.map Int.toNat).sum ∧
+    t.spent = s.spent + (xs.map fun d => (-d).toNat).sum ∧
+    s.balance + t.received + s.spent = t.balance + t.spent + s.received := by
+  induction xs generalizing s with
+  | nil =>
+    simp [apply?] at h
+    obtain ⟨_,rfl⟩ := h
+    simp
+    omega
+  | cons d ds ih =>
+    rw [apply?] at h
+    split at h
+    · contradiction
+    · have step := ih h
+      simp only [List.map_cons,List.sum_cons] at *
+      omega
+
 /-- One funding source. The limit applies to one bill. Use the same unit
 for the bill, the balance and the limit. Each row has a separate balance. -/
 structure Fund (K : Type) where

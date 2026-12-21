@@ -2,6 +2,7 @@ import Gamelib.Core.Foundation.Types
 import Gamelib.Interaction.TapPlan.Basic
 import Gamelib.Time.Coverage
 import Gamelib.Time.PausePlan
+import Gamelib.Time.Schedule.Window
 
 namespace Gamelib.InputCue
 
@@ -14,7 +15,7 @@ abbrev Blocks (K : Type) := K → List Window
 def rests (cs : List (InputCue K)) : Blocks K := fun k =>
   cs.filterMap fun
     | .press _ => none
-    | .rest key s => if key = k then some ⟨s.first,s.last+1,by have := s.ordered; omega⟩ else none
+    | .rest key s => if key = k then some s.toWindow else none
 
 def Free (bs : Blocks K) (xs : Timeline Nat K) : Prop :=
   ∀ x ∈ xs, ∀ w ∈ bs x.event, ¬w.active x.atTime
@@ -23,11 +24,10 @@ theorem free_rests (cs : List (InputCue K)) (xs : Timeline Nat K) :
     Free (rests cs) xs ↔ ∀ x ∈ xs, ∀ s, rest x.event s ∈ cs → ¬s.contains x.atTime := by
   constructor
   · intro free x mem s row hit
-    have := s.ordered
-    let w : Window := ⟨s.first,s.last+1,by omega⟩
+    let w := s.toWindow
     have inList : w ∈ rests cs x.event := List.mem_filterMap.mpr
       ⟨.rest x.event s,row,by simp [w]⟩
-    exact free x mem w inList (by simpa [w,Window.active,Interval.contains,Nat.lt_succ_iff] using hit)
+    exact free x mem w inList ((s.toWindow_active _).mpr hit)
   · intro legal x mem w hw active
     obtain ⟨c,row,eq⟩ := List.mem_filterMap.mp hw
     cases c with
@@ -38,7 +38,7 @@ theorem free_rests (cs : List (InputCue K)) (xs : Timeline Nat K) :
       rename_i h
       subst key
       cases eq
-      exact legal x mem s row (by simpa [Window.active,Interval.contains,Nat.lt_succ_iff] using active)
+      exact legal x mem s row ((s.toWindow_active _).mp active)
 
 end TapPlan.Internal
 

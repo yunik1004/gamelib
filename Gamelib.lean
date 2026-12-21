@@ -66,6 +66,7 @@ import Gamelib.Interaction.BufferTuning.Indexed
 import Gamelib.Interaction.ChartIndex
 import Gamelib.Interaction.Chord
 import Gamelib.Interaction.Consumption
+import Gamelib.Interaction.ControlMode
 import Gamelib.Interaction.TapPlan
 import Gamelib.Interaction.TapReplay
 import Gamelib.Interaction.Timing
@@ -154,6 +155,7 @@ import Gamelib.Physics.Jump
 import Gamelib.Physics.Landing
 import Gamelib.Physics.Motion
 import Gamelib.Physics.MovingPlatform
+import Gamelib.Physics.PID
 import Gamelib.Physics.Ride
 import Gamelib.Physics.RideCollision
 import Gamelib.Physics.Sweep
@@ -236,6 +238,7 @@ import Gamelib.Presentation.Template
 import Gamelib.Presentation.SlotBatch
 import Gamelib.Presentation.Wrapping
 import Gamelib.Simulation.RoundTable
+import Gamelib.Simulation.ScoreRace
 import Gamelib.Simulation.MarketConvergence
 import Gamelib.Simulation.MarketDynamics
 import Gamelib.Simulation.Prediction.Snapshot
@@ -264,6 +267,7 @@ import Gamelib.Simulation.LagCompensation
 import Gamelib.Simulation.Matchmaking
 import Gamelib.Simulation.MetaDynamics
 import Gamelib.Simulation.Milestone
+import Gamelib.Simulation.Milestone.Tally
 import Gamelib.Simulation.Outbox
 import Gamelib.Simulation.Policy
 import Gamelib.Simulation.Prediction
@@ -290,9 +294,13 @@ import Gamelib.Simulation.StateAudit
 import Gamelib.Simulation.StepCheck
 import Gamelib.Simulation.StockAttempt
 import Gamelib.Simulation.Strategy
+import Gamelib.Simulation.TeamRoster
+import Gamelib.Simulation.Undo
 import Gamelib.Simulation.Workflow
 import Gamelib.Space.Basic
+import Gamelib.Space.Hex
 import Gamelib.Space.Itinerary
+import Gamelib.Space.Network.Cost
 import Gamelib.Space.Rect
 import Gamelib.Space.Rows
 import Gamelib.Space.Region
@@ -369,6 +377,9 @@ import Gamelib.Time.TrackPeak
 import Gamelib.Time.Transition
 import Gamelib.Time.TrialClock
 import Gamelib.Time.Schedule
+import Gamelib.Time.Schedule.DateWindow
+import Gamelib.Time.Schedule.Distinct
+import Gamelib.Time.Schedule.Streak
 import Gamelib.Time.SnapshotLog
 import Gamelib.Time.Partition
 import Gamelib.Time.Settings

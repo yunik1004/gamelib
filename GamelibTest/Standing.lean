@@ -26,6 +26,20 @@ private def game := Standing.system fun _ : Key => track
 private def first := [(trust,0),(esteem,1),(trust,1),(reverseTrust,0),(esteem,1)]
 private def second := [(trust,1),(trust,2),(reverseTrust,0)]
 
+#guard Standing.sharedKey? 2 1 == some (1,2)
+#guard Standing.sharedKey? 1 2 == some (1,2)
+#guard (Standing.sharedKey? "solo" "solo").isNone
+#guard Standing.sharedKey? "west" "east" == some ("east","west")
+
+-- A repeated cause from the other actor must not trigger a second award.
+#guard match Standing.sharedKey? 2 1, Standing.sharedKey? 1 2, Standing.sharedKey? 1 3 with
+  | some a, some b, some other =>
+    let shared := Standing.system fun _ : Nat × Nat => track
+    match shared.replay [[(a,2)],[(b,2),(other,2)]] with
+    | some c => c.state b == ⟨1,[2]⟩ && c.state other == ⟨1,[2]⟩ && c.signals.length == 2
+    | none => false
+  | _, _, _ => false
+
 #guard match game.replay [first,second,first] with
   | none => false
   | some c =>

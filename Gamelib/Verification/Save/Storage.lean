@@ -28,7 +28,41 @@ def write (data : D) (result : Outcome) : SaveSlot D :=
 
 def read := slot.temporary.or slot.durable
 
+@[simp] theorem read_empty : ({} : SaveSlot D).read = none := rfl
+
 def restart : SaveSlot D := {slot with temporary := none}
+
+/-- Try to import the visible source record into this empty destination.
+Return `none` if the destination has either copy, the source is empty or
+the conversion rejects the record. Otherwise return the destination after
+the supplied write outcome. A failed write returns `some` of the empty slot.
+Use `source.restart` to read only durable data. The source stays intact. -/
+def importIfEmpty? {S : Type} (source : SaveSlot S) (convert : S → Option D)
+    (result : Outcome) : Option (SaveSlot D) := do
+  if slot.read.isSome then none else
+    let record ← source.read
+    let data ← convert record
+    return slot.write data result
+
+theorem importIfEmpty?_eq_some_iff {S : Type} (source : SaveSlot S)
+    (convert : S → Option D) (result : Outcome) (next : SaveSlot D) :
+    slot.importIfEmpty? source convert result = some next ↔
+      slot.read = none ∧ ∃ record data, source.read = some record ∧
+        convert record = some data ∧ slot.write data result = next := by
+  cases h : slot.read <;> simp [importIfEmpty?, h, Option.bind_eq_some_iff]
+
+/-- Return the visible record and an empty slot. This pure transition always
+clears both copies, even if a temporary record hides the durable one.
+It performs no storage I/O. Use the returned slot for subsequent reads. -/
+def consume : Option D × SaveSlot D := (slot.read, {})
+
+@[simp] theorem consume_fst : slot.consume.1 = slot.read := rfl
+
+@[simp] theorem consume_snd : slot.consume.2 = {} := rfl
+
+theorem consume_once : slot.consume.2.consume.1 = none := rfl
+
+theorem read_restart_consume : slot.consume.2.restart.read = none := rfl
 
 @[simp] theorem read_restart : slot.restart.read = slot.durable := rfl
 

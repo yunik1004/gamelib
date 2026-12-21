@@ -10,6 +10,39 @@ structure Distribution (Outcome : Type) where
 namespace Distribution
 variable {O : Type}
 
+/-- A rate outside the unit interval or the exact sum of a non-unit table. -/
+inductive RateError (O : Type) where
+  | outOfRange (outcome : O) (rate : Rat)
+  | wrongTotal (total : Rat)
+  deriving Repr, DecidableEq
+
+/-- Check exact probabilities for one exhaustive list of disjoint events.
+Report the first invalid row before checking the sum. Repeated keys contribute
+separately. The caller must establish that the events are disjoint. -/
+def auditRates (xs : List (O × Rat)) : Except (RateError O) Unit :=
+  match xs.find? (fun row => decide (row.2 < 0 ∨ 1 < row.2)) with
+  | some (o,p) => .error (.outOfRange o p)
+  | none =>
+    let total := (xs.map Prod.snd).sum
+    if total == 1 then .ok () else .error (.wrongTotal total)
+
+theorem auditRates_iff (xs : List (O × Rat)) :
+    auditRates xs = .ok () ↔
+      (∀ row ∈ xs, 0 ≤ row.2 ∧ row.2 ≤ 1) ∧ (xs.map Prod.snd).sum = 1 := by
+  unfold auditRates
+  cases h : xs.find? (fun row => decide (row.2 < 0 ∨ 1 < row.2)) with
+  | none =>
+    have bounds := List.find?_eq_none.mp h
+    simp at bounds
+    simp
+    grind
+  | some row =>
+    have bad := List.find?_some h
+    have mem := List.mem_of_find?_eq_some h
+    simp at bad
+    simp
+    grind
+
 /-- The number of tickets represented by raw rows, including repeated outcomes.
 An empty table has zero tickets. -/
 def totalWeight (xs : List (O × Nat)) := (xs.map Prod.snd).sum

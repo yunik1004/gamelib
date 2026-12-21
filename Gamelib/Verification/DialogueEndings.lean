@@ -421,4 +421,94 @@ theorem lost_alternative {limit : Nat} {path alternative : List (Input A)}
       exact lost rest ⟨final,h,goal⟩
 
 end Script
+
+/-- Check a nonempty list of ending IDs and example paths. A counterexample
+reaches a menu problem or an ending outside the list. -/
+inductive EndingAudit (Id A : Type) where
+  | empty
+  | duplicate
+  | mismatch (id : Id)
+  | counterexample (path : List (Input A))
+  | verified
+  | cutoff
+  | invalidCertificate
+  deriving Repr, DecidableEq
+
+namespace Script
+variable {N S A P K R E Id : Type} [DecidableEq A] [DecidableEq Id]
+  (d : Script N S A P K R E) (actions : List A) (identify : R → S → Id)
+
+/-- Replay a path and read the ending ID. Invalid and unfinished paths give none. -/
+def endingId? (path : List (Input A)) : Option Id := do
+  let c ← d.system.replay path
+  let r ← d.ending? c.state.1
+  return identify r c.state.2
+
+private def outside (ids : List Id) (s : N × S) :=
+  (d.problem? actions s).isSome ||
+    d.matchesEnding (fun r state => decide (identify r state ∉ ids)) s
+
+variable [BEq N] [Hashable N] [BEq S] [Hashable S]
+  (cases : List (Id × List (Input A)))
+
+/-- Check the list and replay its examples in order. Then search once for a
+shortest path to a menu error or an unlisted ending. The limit applies to
+discovery, not to the supplied paths. Only `.verified` confirms the list. -/
+def auditEndings (limit : Nat) : EndingAudit Id A :=
+  let ids := cases.map Prod.fst
+  if ids.isEmpty then .empty
+  else if ¬ ids.Nodup then .duplicate
+  else match cases.find? (fun p => decide (d.endingId? identify p.2 ≠ some p.1)) with
+    | some p => .mismatch p.1
+    | none =>
+      match d.system.findRoute (inputs actions) limit (d.outside actions identify ids) with
+      | .found path => .counterexample path
+      | .unreachable => .verified
+      | .cutoff => .cutoff
+      | .invalidCertificate => .invalidCertificate
+
+/-- A verified list gives one valid example for every reachable ending ID.
+This says nothing about whether all conversations terminate. -/
+theorem auditEndings_verified [LawfulBEq N] [LawfulBEq S] {limit : Nat}
+    (ok : d.auditEndings actions identify cases limit = .verified) :
+    cases ≠ [] ∧ (cases.map Prod.fst).Nodup ∧
+    (∀ p ∈ cases, d.endingId? identify p.2 = some p.1) ∧
+    (∀ id, id ∈ cases.map Prod.fst ↔ ∃ path, d.endingId? identify path = some id) := by
+  unfold auditEndings at ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  next nonempty =>
+    split at ok
+    · contradiction
+    next unique =>
+      split at ok
+      · contradiction
+      next replay =>
+        have valid : ∀ p ∈ cases, d.endingId? identify p.2 = some p.1 := by
+          simpa [List.find?_eq_none] using replay
+        refine ⟨by intro h; simp [h] at nonempty, Classical.byContradiction unique,valid,?_⟩
+        have spec := d.auditWhere_spec actions limit (d.outside actions identify (cases.map Prod.fst))
+          (by intro s h; simp [outside,h])
+        split at ok <;> try contradiction
+        next closed =>
+          rw [closed] at spec
+          intro id
+          constructor
+          · intro mem
+            obtain ⟨p,hp,rfl⟩ := List.mem_map.mp mem
+            exact ⟨_,valid p hp⟩
+          · rintro ⟨path,h⟩
+            apply Classical.byContradiction
+            intro absent
+            cases run : d.system.replay path with
+            | none => simp [endingId?,run] at h
+            | some c =>
+              cases last : d.ending? c.state.1 with
+              | none => simp [endingId?,run,last] at h
+              | some r =>
+                simp [endingId?,run,last] at h
+                exact spec path ⟨c,run,by simp [outside,matchesEnding,last,h,absent]⟩
+
+end Script
 end Gamelib.Dialogue

@@ -3,6 +3,7 @@ import Gamelib.Logic.Unlock
 import Gamelib.Presentation.Markers.Seek
 import Gamelib.Simulation.Claims
 import Gamelib.Simulation.Milestone
+import Gamelib.Simulation.Milestone.Tally
 import Gamelib.Simulation.StackBag.Pickup
 import Gamelib.Simulation.Standing
 import Gamelib.Simulation.StandingIndex
@@ -31,14 +32,18 @@ tag := "systems-settle-relationship-changes-at-scene-boundaries"
 
 Give each relationship a key. Here `(1,2,.trust)` means actor 1 trusts actor 2.
 The reverse direction and the rapport axis each have their own level and
-history. For a symmetric relationship, normalize the actor pair before
-submitting it and use the same key for lookups.
+history. For a shared relationship, use {name Gamelib.Standing.sharedKey?}`Standing.sharedKey?`
+for updates and lookups. It puts the smaller ID first and rejects equal IDs.
+Keep the same order on IDs when you restore a save.
 
 Import `Gamelib.Simulation.Standing`.
 
 ```lean
 namespace SystemsExamples.SettleRelationshipChangesAtSceneBoundaries
 open Gamelib
+
+#guard Standing.sharedKey? 2 1 == some (1,2)
+#guard (Standing.sharedKey? 1 1).isNone
 
 inductive Axis where
   | trust | rapport
@@ -154,6 +159,45 @@ form a list without duplicates after the initial keys are deduplicated.
 `Milestone.project` recovers the original run, including rejection and
 signal order. The game decides how to deliver a reward in response to an
 event.
+
+# Check a reward with missing results
+%%%
+tag := "systems-missing-results"
+%%%
+
+A bonus requires three of four trials. Two trials passed. One failed.
+The fourth result can still change the decision.
+
+Import `Gamelib.Simulation.Milestone.Tally`.
+
+```lean
+namespace ProgressExamples.Trials
+open Gamelib.Milestone
+
+def results := [(1,true),(2,true),(3,false)]
+#guard tally? 4 results == some ⟨2,1⟩
+#guard (tally? 4 results).map (·.meets? 2) == some (some true)
+#guard (tally? 4 results).map (·.meets? 3) == some none
+#guard (tally? 4 results).map (·.meets? 4) == some (some false)
+#guard tally? 4 (results ++ [(1,true)]) == none
+#guard tallyFor? [1,2,3,4] results == some ⟨2,1⟩
+#guard tallyFor? [1,2,4,5] results == none
+end ProgressExamples.Trials
+```
+
+Give {name Gamelib.Milestone.tally?}`tally?` the total number of eligible trials.
+Exclude the bonus itself. Check that each key belongs to the trial set.
+Omit results you do not know. A failure uses one slot.
+Duplicate keys or more observations than slots give an outer `none`.
+
+Use {name Gamelib.Milestone.tallyFor?}`tallyFor?` when you have a list of eligible keys.
+The second list excludes trial 3. The check rejects its result even though both lists have four slots.
+The check also rejects a repeated key in the list of eligible trials.
+
+{name Gamelib.Milestone.Tally.meets?}`Tally.meets?` returns an inner `none` when the outcome can change.
+{name Gamelib.Milestone.Tally.meets?_none_iff}`meets?_none_iff` compares the two extreme counts.
+This check allows each missing trial to pass or fail independently.
+It does not establish which combinations are reachable in a game.
 
 # Cancel a purchase if delivery fails
 %%%
@@ -624,6 +668,105 @@ The first eligible producer for each fact wins. The plan omits unrelated facts s
 A shorter route can exist.
 
 Facts persist. Each producer requires all its prerequisites, and multiple producers for one fact offer alternatives. For consumable keys, model the inventory with a `System` instead. In the proof above, the empty set contains the starting facts and remains closed under every producer.
+
+# Check saved rewards after an upgrade
+%%%
+tag := "systems-saved-rewards"
+%%%
+
+The trial records a map and a cave key. The player can use only the map.
+The full edition also permits the cave key and a compass.
+
+Import `Gamelib.Logic.Unlock`.
+
+```lean
+namespace SystemsExamples.SavedRewards
+open Gamelib
+
+def earned := ["map","key"]
+def trial (item : String) := item == "map"
+def full (item : String) := ["map","key","compass"].contains item
+
+#guard Unlock.availability earned trial "key" == .deferred
+#guard Unlock.availability earned full "key" == .usable
+#guard Unlock.availability earned full "compass" == .locked
+#guard Unlock.newlyUsable earned trial full == ["key"]
+
+end SystemsExamples.SavedRewards
+```
+
+Pass the saved grants to {name Gamelib.Unlock.availability}`Unlock.availability`.
+Use {name Gamelib.Unlock.newlyUsable}`Unlock.newlyUsable` to list each new usable item once in grant order.
+The policy change gives no compass to a player who has yet to earn it.
+This check assumes that the same grants reach both editions.
+
+# Check a submitted unlock order
+%%%
+tag := "systems-check-unlock-order"
+%%%
+
+An add-on requires a map. The map requires the base pack.
+Supply the authorized rules separately from the submitted steps.
+
+Import `Gamelib.Logic.Unlock`.
+
+```lean
+namespace SystemsExamples.CheckUnlockOrder
+open Gamelib
+
+def mapPack : Unlock String := ⟨["base"], "map"⟩
+def addOn : Unlock String := ⟨["map"], "add-on"⟩
+def rules := [addOn, mapPack]
+
+#guard (Unlock.replay rules ["base"] [mapPack, addOn]).toOption ==
+  some ["base", "map", "add-on"]
+
+def failure (steps : List (Unlock String)) :=
+  match Unlock.replay rules ["base"] steps with
+  | .ok _ => none
+  | .error issue => some issue
+
+#guard failure [addOn, mapPack] == some (.missing 0 "add-on" ["map"])
+#guard failure [mapPack, mapPack] == some (.repeated 1 "map")
+#guard failure [⟨[], "add-on"⟩] == some (.unauthorized 0 "add-on")
+
+end SystemsExamples.CheckUnlockOrder
+```
+
+{name Gamelib.Unlock.replay}`Unlock.replay` checks each step in order.
+First it checks the entire rule, including prerequisite order and repetitions.
+Then it rejects an existing grant or reports missing prerequisites.
+{name Gamelib.Unlock.ReplayIssue}`Unlock.ReplayIssue` gives the first failing index, starting at zero.
+
+On success, {name Gamelib.Unlock.replay_spec}`Unlock.replay_spec` proves that every step belongs to the authorized list.
+Each returned fact follows from the seed and those rules.
+An empty plan returns the seed unchanged. Check that the result contains the desired fact.
+
+If the trace stores rule indices, use {name Gamelib.Unlock.replayIndices}`Unlock.replayIndices`.
+Rule zero is the add-on. Rule one is the map. The trace must put the map first.
+
+Continue in the same file.
+
+```lean
+namespace SystemsExamples.CheckUnlockOrder
+open Gamelib
+
+def byIndex (ids : List Nat) := Unlock.replayIndices rules ["base"] ids
+def firstIssue (ids : List Nat) :=
+  match byIndex ids with
+  | .ok _ => none
+  | .error issue => some issue
+
+#guard (byIndex [1,0]).toOption == some ["base", "map", "add-on"]
+#guard firstIssue [1,2,0] == some (.unknownIndex 1 2)
+#guard firstIssue [0,2] == some (.missing 0 "add-on" ["map"])
+
+end SystemsExamples.CheckUnlockOrder
+```
+
+In the second trace, step one refers to rule two, which does not exist.
+In the last trace, the missing map stops replay before the unknown rule.
+{name Gamelib.Unlock.replayIndices_spec}`Unlock.replayIndices_spec` proves that every index in a successful trace resolves and the steps pass ordinary replay.
 
 # Check deadlines and eventual progress
 %%%

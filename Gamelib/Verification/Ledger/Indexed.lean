@@ -31,6 +31,37 @@ theorem inventoryCounts_eq (items : List K) :
   cases h : (countItems (∅ : Balances K) items)[k]? <;> simp [h] at count ⊢ <;> assumption
 
 
+/-- Count one unit per list entry. Return the first kind in requirement order
+whose total exceeds the available count, with the number of units missing.
+Extra items are allowed. An empty requirement list always returns `none`. -/
+def firstMissingItem? (required available : List K) : Option (K × Nat) :=
+  let need := readStock (fun _ => 0) (inventoryCounts required)
+  let haveItems := readStock (fun _ => 0) (inventoryCounts available)
+  (required.find? fun k => haveItems k < need k).map fun k => (k, need k - haveItems k)
+
+/-- A clear result means every required copy is available, in any order. -/
+theorem firstMissingItem_eq_none_iff (required available : List K) :
+    firstMissingItem? required available = none ↔ ∀ k, required.count k ≤ available.count k := by
+  simp only [firstMissingItem?, inventoryCounts_eq, inventory, Option.map_eq_none_iff,
+    List.find?_eq_none, decide_eq_true_eq, Nat.not_lt]
+  constructor
+  · intro h k
+    by_cases hk : k ∈ required
+    · exact h k hk
+    · simp [List.count_eq_zero_of_not_mem hk]
+  · exact fun h k _ => h k
+
+/-- A reported amount is positive and fills the entire deficit of its kind. -/
+theorem firstMissingItem_spec {required available : List K} {k : K} {n : Nat}
+    (h : firstMissingItem? required available = some (k,n)) :
+    0 < n ∧ available.count k + n = required.count k := by
+  simp only [firstMissingItem?, inventoryCounts_eq, inventory, Option.map_eq_some_iff,
+    Prod.mk.injEq] at h
+  obtain ⟨j, found, rfl, rfl⟩ := h
+  have lt := List.find?_some found
+  simp only [decide_eq_true_eq] at lt
+  omega
+
 -- Follow the supplied order without flattening the exchange rows or enumerating map keys.
 omit [Hashable K] [DecidableEq K] in
 private def firstMismatch (before after : List K) (es : List (Exchange K)) (p : K → Bool) :=

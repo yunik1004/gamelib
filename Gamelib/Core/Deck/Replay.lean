@@ -1,6 +1,6 @@
 import Gamelib.Core.Deck.Index
 
-/-! Replay draws by remaining position and encode requested card sequences. -/
+/-! Replay draws and redraws by remaining position. Encode requested card sequences. -/
 
 namespace Gamelib.Deck
 
@@ -107,6 +107,44 @@ theorem firstInvalid_spec {size i t : Nat} {tickets : List Nat}
   simp [List.getElem_zipIdx] at ok
   obtain ⟨_,rfl⟩ := List.getElem?_eq_some_iff.mp get
   exact ok
+
+/-- Exchange cards between the hand (`drawn`) and the reserve (`remaining`).
+Each zero-based ticket selects a position in its shrinking pile. Keep unselected
+cards in order. Append replacements to the hand in draw order. Then append the
+returned cards to the reserve in return order. Reject unequal counts or invalid
+tickets. The caller controls reshuffling and the number of exchanges. -/
+def redraw? (hand : Deal A) (returns draws : List Nat) : Option (Deal A) := do
+  guard (returns.length = draws.length)
+  let back ← deal hand.drawn returns
+  let fresh ← deal hand.remaining draws
+  return ⟨back.remaining ++ fresh.drawn, fresh.remaining ++ back.drawn⟩
+
+/-- Check both ticket logs against their initial piles before an exchange. -/
+theorem redraw?_iff (hand : Deal A) (returns draws : List Nat) :
+    (redraw? hand returns draws).isSome ↔ returns.length = draws.length ∧
+      firstInvalid hand.drawn.length returns = none ∧
+      firstInvalid hand.remaining.length draws = none := by
+  rw [firstInvalid_none_iff,firstInvalid_none_iff]
+  by_cases h : returns.length = draws.length
+  · cases a : deal hand.drawn returns <;> cases b : deal hand.remaining draws <;>
+      simp [redraw?,guard,h,a,b]
+  · simp [redraw?,guard,h]
+
+/-- Every successful exchange preserves both pile sizes and every card occurrence. -/
+theorem redraw?_spec {hand result : Deal A} {returns draws : List Nat}
+    (hit : redraw? hand returns draws = some result) :
+    result.drawn.length = hand.drawn.length ∧ result.remaining.length = hand.remaining.length ∧
+      (result.drawn ++ result.remaining).Perm (hand.drawn ++ hand.remaining) := by
+  have eq := ((redraw?_iff hand returns draws).mp (Option.isSome_of_eq_some hit)).1
+  simp [redraw?,guard,eq,Option.bind_eq_some_iff] at hit
+  obtain ⟨back,a,fresh,b,rfl⟩ := hit
+  obtain ⟨p,_,r,s⟩ := deal_spec a
+  obtain ⟨q,_,t,u⟩ := deal_spec b
+  refine ⟨by simp [t,← eq,s], by simp [r,eq,u], ?_⟩
+  change ((back.remaining ++ fresh.drawn) ++ (fresh.remaining ++ back.drawn)).Perm _
+  rw [← List.append_assoc]
+  apply List.perm_append_comm.trans
+  simpa only [List.append_assoc] using p.append q
 
 /-- Encode a requested order. With equal values, choose the first remaining copy. -/
 def ticketsFor [DecidableEq A] (xs : List A) : List A → Option (List Nat)

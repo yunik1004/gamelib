@@ -14,6 +14,12 @@ theorem lt_count (i t : Nat) : i < c.count t ↔ c.due i ≤ t := by
   · rw [Nat.lt_succ_iff,Nat.le_div_iff_mul_le c.positive]
     omega
 
+theorem count_mono {a b : Nat} (le : a ≤ b) : c.count a ≤ c.count b := by
+  apply Nat.le_of_not_gt
+  intro bad
+  have due := (c.lt_count _ a).mp bad
+  exact Nat.lt_irrefl _ ((c.lt_count _ b).mpr (Nat.le_trans due le))
+
 /-- Number of events strictly before a tick, including a possible event at zero. -/
 def before (t : Nat) := if t = 0 then 0 else c.count (t-1)
 
@@ -83,6 +89,60 @@ theorem indexAt_eq_some_iff (t i : Nat) : c.indexAt? t = some i ↔ t = c.due i 
 theorem indexAt_eq_none_iff (t : Nat) : c.indexAt? t = none ↔ ¬ ∃ i, t = c.due i := by
   simp only [← c.indexAt_eq_some_iff]
   cases c.indexAt? t <;> simp
+
+/-- Return the zero-based period that contains the tick. The first period
+starts at `first`. Each reset tick belongs to the new period. -/
+def currentIndex? (t : Nat) : Option Nat :=
+  match c.count t with
+  | 0 => none
+  | i + 1 => some i
+
+theorem currentIndex_eq_some_iff (t i : Nat) :
+    c.currentIndex? t = some i ↔ c.due i ≤ t ∧ t < c.due (i+1) := by
+  have := c.lt_count i t
+  have := c.lt_count (i+1) t
+  unfold currentIndex?
+  split <;> simp <;> omega
+
+/-- Count unpaid installments through tick `t` in a plan with `size` installments.
+The first `paid` installments have been delivered. Missed installments remain
+due. A clock rollback or a paid count above the cap gives zero. -/
+def unpaidCount (size paid t : Nat) : Nat := min size (c.count t) - paid
+
+/-- Offset zero refers to the first unpaid installment. -/
+theorem lt_unpaidCount (size paid t offset : Nat) :
+    offset < c.unpaidCount size paid t ↔
+      paid + offset < size ∧ c.due (paid + offset) ≤ t := by
+  rw [← c.lt_count]
+  unfold unpaidCount
+  omega
+
+/-- After full delivery, replaying the tick or an earlier tick pays nothing. -/
+theorem unpaidCount_after_payment (size paid : Nat) {t u : Nat} (le : u ≤ t) :
+    c.unpaidCount size (paid + c.unpaidCount size paid t) u = 0 := by
+  have := c.count_mono le
+  unfold unpaidCount
+  omega
+
+/-- Return the current period only if it follows the last successful claim.
+Pass `none` for a new account. Keep the old index on rejection or failed
+delivery. A gap grants no credit for periods that the player skipped. -/
+def claimIndex? (last : Option Nat) (t : Nat) : Option Nat :=
+  (c.currentIndex? t).filter fun i => last.all (· < i)
+
+theorem claimIndex_eq_some_iff (last : Option Nat) (t i : Nat) :
+    c.claimIndex? last t = some i ↔
+      c.due i ≤ t ∧ t < c.due (i+1) ∧ ∀ j ∈ last, j < i := by
+  cases last <;> simp [claimIndex?, Option.filter_eq_some_iff, currentIndex_eq_some_iff, and_assoc]
+
+/-- With the successful index saved, no tick before the next reset can pay again. -/
+theorem claimIndex_reject_before_next (i t : Nat) (early : t < c.due (i+1)) :
+    c.claimIndex? (some i) t = none := by
+  cases h : c.claimIndex? (some i) t with
+  | none => rfl
+  | some j =>
+    obtain ⟨lo, _, newer⟩ := (c.claimIndex_eq_some_iff _ _ _).mp h
+    exact False.elim (Nat.not_le_of_lt early (Nat.le_trans (c.due_mono (newer i rfl)) lo))
 
 open scoped Classical in
 theorem filter_due (w : Window) (t : Nat) :

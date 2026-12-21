@@ -1668,6 +1668,36 @@ A booking must start before the end of its own segment. A start at the boundary 
 
 `compile_iff` characterizes successful compilation. `compile_length` and `compile_at` prove that every booking keeps its position in concatenated input order, including bookings on other buses. `place_active` relates global playback windows to local ticks and the exit rule.
 
+### Find the clip at a playback tick
+%%%
+tag := "audio-find-clip"
+%%%
+
+A playlist contains two copies of a cue. An empty slot separates them.
+Use {name Gamelib.segmentAt?}`segmentAt?` to find the slot, the clip and its local tick.
+The first argument reads the duration from each clip.
+
+Import `Gamelib.Time.Segments`.
+
+```lean
+namespace AudioExamples.FindClip
+open Gamelib
+
+def playlist : List (String × Nat) := [("intro",3),("marker",0),("intro",3)]
+#guard segmentBoundaries Prod.snd playlist == [0,3,3,6]
+#guard segmentAt? Prod.snd playlist 2 == some (0,("intro",3),2)
+#guard segmentAt? Prod.snd playlist 3 == some (2,("intro",3),0)
+#guard segmentAt? Prod.snd playlist 6 == none
+
+end AudioExamples.FindClip
+```
+
+Use {name Gamelib.segmentBoundaries}`segmentBoundaries` for all start ticks and the exclusive end.
+The marker and the following clip both start at tick 3.
+Slots and ticks start at zero. The marker keeps its slot and consumes no time.
+At tick 3, the second copy starts. The playlist ends before tick 6.
+This lookup covers consecutive clips. Use {ref "audio-crossfade-two-clips"}[overlapping bookings] for a crossfade.
+
 ### Crossfade two clips
 %%%
 tag := "audio-crossfade-two-clips"
@@ -2714,6 +2744,39 @@ end AudioExamples.Turn
 {name Gamelib.StereoPan}`StereoPan` uses the source's lateral offset from the listening point along the listener's local X axis. Positive X points right. A centered source splits evenly. At or beyond the positive width, the entire signal goes right. Set the width in the same length unit as the model coordinates.
 
 {name Gamelib.SpatialAudio.stereo}`SpatialAudio.stereo` applies {ref "audio-barriers"}[distance and barrier attenuation] before panning. {name Gamelib.SpatialAudio.stereo_total}`stereo_total` proves the two linear gains sum to the mono multiplier. The model omits differences in arrival time. The sum of squared gains can vary with position.
+
+## Check four outputs and the stereo mix
+%%%
+tag := "audio-four-outputs"
+%%%
+
+A bell sounds two metres to the right and one metre behind the listener.
+The side limit is four metres. The depth limit is two metres.
+Each axis sends three quarters of the gain toward the bell.
+
+Import `Gamelib.Presentation.SpatialAudio.Pan`.
+
+```lean
+namespace AudioExamples.FourOutputs
+open Gamelib
+
+def lateral : StereoPan := {width := 4}
+def depth : StereoPan := {width := 2}
+def bell := lateral.splitQuad depth 2 1 (1/2)
+
+#guard bell.front == ⟨1/32,3/32⟩
+#guard bell.rear == ⟨3/32,9/32⟩
+#guard bell.total == 1/2
+#guard bell.stereo == lateral.splitGain 2 (1/2)
+
+end AudioExamples.FourOutputs
+```
+
+{name Gamelib.StereoPan.splitQuad}`StereoPan.splitQuad` takes listener offsets in X and Z, then a linear gain.
+Positive X points right. Positive Z points rearward. At either limit the opposite side gets zero gain.
+{name Gamelib.QuadGain.stereo}`QuadGain.stereo` adds the front and rear outputs on each side.
+{name Gamelib.StereoPan.splitQuad_stereo}`StereoPan.splitQuad_stereo` proves that this sum matches direct stereo panning at every depth.
+The model excludes speaker calibration, phase and arrival delays.
 
 ## Schedule sound arrivals at both ears
 %%%

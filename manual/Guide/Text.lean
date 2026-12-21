@@ -266,8 +266,25 @@ def replies := [ReplyId.leave, .copy]
 #guard archive.endingAccess replies (fun r _ => r == 7) 2 ==
   .available [.advance, .choose .leave]
 #guard archive.endingAccess replies (fun r _ => r == 8) 2 == .impossible
+
+def examples : List (Bool × List (Input ReplyId)) :=
+  [(false,[.advance,.choose .leave]), (true,[.advance,.choose .copy])]
+#guard archive.auditEndings replies (fun _ copied => copied) examples 2 == .verified
+#guard archive.auditEndings replies (fun _ copied => copied) (examples.take 1) 2 ==
+  .counterexample [.advance,.choose .copy]
+#guard archive.endingId? (fun _ copied => copied) [.advance,.choose .copy] == some true
 end TextExamples.FindTheChoiceThatClosesARoute
 ```
+
+Use {name}`Gamelib.Dialogue.Script.auditEndings` to check a list of ending IDs.
+Give one path per ID. Both examples end on page 2. The copy flag makes
+their IDs different. Remove the second example and the search returns
+the missing route. Use {name}`Gamelib.Dialogue.Script.endingId?` to read
+its ID. An invalid or unfinished path gives `none`.
+
+Only `.verified` confirms the list. {name}`Gamelib.Dialogue.Script.auditEndings_verified`
+proves that each listed path gives the stated ID and every reachable
+ending has a listed ID. A conversation can still loop or get stuck.
 
 For `.lost path alternative`, replay `path.dropLast` and then `alternative`. This gives a shortest way to reach an accepted ending from the last decision. Taking the final input of `path` instead rules out every accepted ending, even if another ending remains possible.
 

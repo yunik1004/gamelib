@@ -394,8 +394,14 @@ def headings : Option (List Rat) := do
 #guard headings == some [350,355,0,5,10]
 #guard degrees.delta 10 350 == -20
 #guard degrees.delta 0 180 == -180
+#guard [350,10].map (degrees.advance · 20) == [10,30]
+example (a b offset : Rat) :
+    degrees.delta (degrees.advance a offset) (degrees.advance b offset) =
+      degrees.delta a b := degrees.delta_advance a b offset
 end AssetsExamples.RotateAcrossZeroOrKeepFullTurns
 ```
+
+Move both markers by 20 degrees with {name}`Gamelib.Circular.advance`. The first marker crosses zero. The signed gap stays at 20 degrees. {name}`Gamelib.Circular.delta_advance` proves this for any common offset.
 
 Linear sampling takes the shortest arc between successive keys. A weighted override also takes the shortest arc from the current pose to the sampled target. At exactly half a turn, `Circular.delta` chooses the negative direction. `Circular.shortest` compares the displacement with every whole-turn shift of the target.
 

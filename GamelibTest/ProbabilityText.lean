@@ -4,6 +4,36 @@ namespace GamelibTest.ProbabilityText
 open Gamelib
 open Gamelib.ProbabilityText
 
+#guard (RateLabel.rounded 0 100).accepts 0
+#guard !(RateLabel.rounded 0 100).accepts (1/200)
+#guard (RateLabel.rounded 1 100).accepts (1/200)
+#guard !(RateLabel.rounded 1 100).accepts (3/200)
+#guard (RateLabel.rounded 100 100).accepts (199/200)
+#guard (RateLabel.rounded 100 100).accepts 1
+#guard !(RateLabel.rounded 0 0).accepts 0
+#guard !(RateLabel.rounded 101 100).accepts 1
+#guard !(RateLabel.exact (-1/10)).accepts (-1/10)
+#guard !(RateLabel.rounded 1 1).accepts (11/10)
+
+-- Compare integer rounding with rational midpoints on a finite grid.
+#guard (List.range 101).all fun n =>
+  (List.range 11).all fun k =>
+    let p : Rat := n / 100
+    (RateLabel.rounded k 10).accepts p ==
+      (decide ((k : Rat) - 1/2 ≤ 10*p ∧ 10*p < (k : Rat) + 1/2))
+
+private def splitRates : List (Nat × Rat) := [(1,1/3),(1,1/6),(2,1/2)]
+private def roundedRows : List (Nat × RateLabel) :=
+  [(1,.rounded 33 100),(1,.rounded 17 100),(2,.exact (1/2))]
+#guard matchesRates splitRates roundedRows
+#guard !matchesRates splitRates roundedRows.reverse
+#guard !matchesRates splitRates roundedRows.tail
+#guard !matchesRates splitRates (roundedRows ++ [(3,.exact 0)])
+#guard !matchesRates [(1,1/3),(1,1/6),(3,1/2)] roundedRows
+#guard !matchesRates [(1,33/100),(1,17/100),(2,49/100)]
+  [(1,.rounded 33 100),(1,.rounded 17 100),(2,.exact (49/100))]
+#guard !matchesRates (K := Nat) [] []
+
 #guard [0,1,2,9,10,11,99,100,101,999,1000].map budget ==
   [0,1,3,3,4,5,5,6,7,7,8]
 #guard budget (10^100) == 202

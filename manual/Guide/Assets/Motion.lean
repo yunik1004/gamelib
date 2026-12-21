@@ -11,6 +11,7 @@ import Gamelib.Presentation.FluidVolume
 import Gamelib.Presentation.MotionChain
 import Gamelib.Presentation.ParticleInteraction
 import Gamelib.Presentation.Skinning
+import Gamelib.Space.Space3
 
 open Verso.Genre Manual InlineLean
 
@@ -69,7 +70,7 @@ Three unit links start along the positive x axis. Turn the second joint
 by ninety degrees to put the tip at (1, 2, 0). The cuff follows that
 joint with three quarters of its weight. The sleeve keeps the rest.
 
-Import `Gamelib.Physics.BodyConstraints`, `Gamelib.Presentation.MotionChain`, `Gamelib.Presentation.ParticleInteraction`, `Gamelib.Presentation.Skinning`.
+Import `Gamelib.Physics.BodyConstraints`, `Gamelib.Presentation.MotionChain`, `Gamelib.Presentation.ParticleInteraction`, `Gamelib.Presentation.Skinning`, `Gamelib.Space.Space3`.
 
 ```lean
 namespace AssetsExamples.Sleeve
@@ -101,6 +102,10 @@ def contacts := Motion.contactsAt swing ⟨{},{}⟩ [blade] [plate]
 def spark : Particle.Body String :=
   ⟨"spark",{origin := (swing.atTime (1/2)).point blade.center, velocity := ⟨4,0,0⟩},2⟩
 def wall : Box3 := ⟨⟨3,0,0⟩,⟨3,4,0⟩⟩
+#guard wall.lo.distanceSq wall.hi == 16
+example : wall.lo ≠ wall.hi := by
+  rw [Ne, ← Vec3.distanceSq_eq_zero_iff]
+  decide
 #guard Particle.Body.step [spark] 0 [(0,wall)]
     (fun _ hit => [⟨"flash",{origin := hit.position},1⟩]) ==
   [⟨"flash",{origin := ⟨3,2,0⟩},1⟩]
@@ -117,7 +122,10 @@ the sleeve and cuff each declare one matching weave parameter.
 {name Gamelib.Motion.contactsAt}`Motion.contactsAt` checks only the requested
 instant. The blade touches the shield halfway through the arc and clears it
 at both ends. {name Gamelib.Particle.Body.step}`Particle.Body.step` checks
-the entire straight path after updating velocity. The spark reaches the wall
+the entire straight path after updating velocity.
+The wall has zero thickness, but its endpoints are four units apart.
+{name Gamelib.Vec3.distanceSq_eq_zero_iff}`Vec3.distanceSq_eq_zero_iff` tests
+whether two integer points coincide. The spark reaches the wall
 three quarters of the way through the tick. The new flash starts moving next tick.
 A positive pull strength attracts live particles toward one another.
 A negative strength pushes them apart.

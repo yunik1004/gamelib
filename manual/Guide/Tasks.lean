@@ -38,6 +38,9 @@ tag := "tasks-rules-and-verification"
   * {ref "modeling-bind-runtime-slots"}[Bind runtime asset IDs to their channels and locate the first rejected request]
   * {name}`Catalog.bindSlot`, {name}`Catalog.bindSlots`, {name}`Catalog.bindSlots_ok_iff`, {name}`Catalog.bindSlots_error_iff`, {name}`Catalog.bindSlots_error_at`
 *
+  * {ref "modeling-record-once"}[Record a reward once]
+  * {name Gamelib.System.recordOnce}`System.recordOnce`, {name Gamelib.System.endpoint_recordOnce_iff}`System.endpoint_recordOnce_iff`
+*
   * {ref "modeling-check-steps"}[Check a rejected input and continue the same session]
   * {name Gamelib.System.checkSteps}`System.checkSteps`, {name}`System.rejectsAt`, {name}`System.rejectsAtFrom`, {name}`System.rejectsLast`, {name}`System.ofPartial`, {name Gamelib.System.guardSteps}`System.guardSteps`, {name Gamelib.System.checkSteps_error}`System.checkSteps_error`, {name Gamelib.StepCheck.accepted}`StepCheck.accepted`
 *
@@ -47,11 +50,14 @@ tag := "tasks-rules-and-verification"
   * {ref "verification-evaluation"}[Evaluate an artifact with external observations]
   * {name Gamelib.Evaluation.Request.task}`Request.task`, {name Gamelib.Evaluation.Request.responseSchema}`Request.responseSchema`, {name Gamelib.Evaluation.Request.evaluateJson}`Request.evaluateJson`, {name Gamelib.Evaluation.Request.evaluate}`Request.evaluate`, {name Gamelib.Evaluation.Review.route}`Review.route`, {name Gamelib.Evaluation.Report.agreementDistribution}`Report.agreementDistribution`, {name Gamelib.Evaluation.MusicDirection.missingFields}`MusicDirection.missingFields`
 *
-  * {ref "verification-brief"}[Check a source brief and list manual checks]
-  * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`
+  * {ref "verification-brief"}[Check a source brief, filter citations and list manual checks]
+  * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`, {name Gamelib.DesignDoc.guardBriefExtension}`DesignDoc.guardBriefExtension`, {name Gamelib.DesignDoc.guardBriefCorrections}`DesignDoc.guardBriefCorrections`
+*
+  * {ref "verification-brief-topics"}[Find missing topics in a brief]
+  * {name Gamelib.DesignDoc.Brief.auditTopics}`Brief.auditTopics`, {name Gamelib.DesignDoc.Brief.TopicReport}`Brief.TopicReport`, {name Gamelib.DesignDoc.guardBriefTopics}`DesignDoc.guardBriefTopics`
 *
   * {ref "verification-check-revision"}[Detect a weaker timing check and track its dependencies]
-  * {name}`Check.newlyAccepted`, {name}`Check.Refines`, {name Gamelib.DesignDoc.Brief.snapshotOf}`Brief.snapshotOf`, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`, {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations`
+  * {name}`Check.newlyAccepted`, {name}`Check.Refines`, {name Gamelib.DesignDoc.Brief.snapshotOf}`Brief.snapshotOf`, {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`, {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations`, {name Gamelib.DesignDoc.Brief.conflictKeys}`Brief.conflictKeys`, {name Gamelib.DesignDoc.Brief.rowsByLocation}`Brief.rowsByLocation`, {name Gamelib.DesignDoc.Brief.rowsByReportGroup}`Brief.rowsByReportGroup`, {name Gamelib.DesignDoc.Brief.missingReports}`Brief.missingReports`, {name Gamelib.DesignDoc.Brief.unexpectedReports}`Brief.unexpectedReports`, {name Gamelib.DesignDoc.Brief.missingRelatedReports}`Brief.missingRelatedReports`, {name Gamelib.DesignDoc.Brief.missingCitationPairs}`Brief.missingCitationPairs`
 *
   * {ref "verification-trace-design"}[Find rules affected by changes to Lean declarations]
   * {name Gamelib.DesignDoc.capture}`DesignDoc.capture`, {name Gamelib.DesignDoc.attach}`DesignDoc.attach`, {name Gamelib.RuleSuite.guardAffected}`RuleSuite.guardAffected`, {name Gamelib.RuleSuite.affected}`RuleSuite.affected`, {name Gamelib.DesignDoc.Review.guardChanges}`DesignDoc.Review.guardChanges`, {name Gamelib.DesignDoc.findSignatures}`DesignDoc.findSignatures`
@@ -161,6 +167,9 @@ tag := "tasks-rules-and-verification"
   * {ref "verification-1-find-overlapping-rules"}[Find inputs that match multiple rows]
   * {name}`Decision.labels`, {name}`Decision.audit`
 *
+  * {ref "verification-input-agreement"}[Check a result with incomplete input]
+  * {name}`Decision.agreement`, {name}`Decision.agreement_agreed_iff`
+*
   * {ref "verification-find-a-playable-route-to-a-choice"}[Find a path that selects a row or explain why it never wins]
   * {name}`Decision.branch`, {name}`Decision.blocker`, {name}`System.findTransition`
 *
@@ -220,6 +229,9 @@ tag := "tasks-rules-and-verification"
 *
   * {ref "verification-advance-time-between-recorded-inputs"}[Advance time between inputs]
   * {name}`System.clockedRecording`, {name}`System.Clock.byTick`, {name}`System.Clock.pair`, {name Gamelib.System.Recording.prepare}`Recording.prepare`
+*
+  * {ref "verification-countdown-refills"}[Add time before a countdown expires]
+  * {name Gamelib.System.Clock.countdownWithRefills?}`Clock.countdownWithRefills?`
 *
   * {ref "verification-seek-and-branch-a-gameplay-recording"}[Seek and branch a gameplay recording]
   * {name}`System.recording`, {name Gamelib.System.Recording.resume}`Recording.resume`, {name Gamelib.System.Recording.resume_error_input}`Recording.resume_error_input`, {name Gamelib.System.Recording.Reader.resume}`Reader.resume`, {name Gamelib.System.Recording.Reader.forkIndexed?}`Reader.forkIndexed?`
@@ -332,6 +344,9 @@ tag := "tasks-routes-and-ai"
   * {ref "platforming-compound-sweep"}[Find all moving parts that make first contact]
   * {name Gamelib.Motion.MovingPart.contacts}`Motion.MovingPart.contacts`, {name Gamelib.Motion.MovingPart.earliest}`Motion.MovingPart.earliest`
 *
+  * {ref "platforming-pid"}[Limit a platform motor command]
+  * {name Gamelib.PID.step}`PID.step`, {name Gamelib.PID.step?}`PID.step?`, {name Gamelib.PID.Sample.command}`PID.Sample.command`, {name Gamelib.PID.Sample.command_bounds}`PID.Sample.command_bounds`
+*
   * {ref "platforming-rounded-tensor"}[Bound rounding in a rigid body step]
   * {name Gamelib.Precision.round}`Precision.round`, {name Gamelib.Precision.round_error}`Precision.round_error`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?}`Motion.UnitTensorBody.advanceRounded?`, {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`Motion.UnitTensorBody.advanceRounded?_spec`
 *
@@ -401,11 +416,20 @@ tag := "tasks-routes-and-ai"
   * {ref "planning-hear-signal"}[Choose a sound for a guard to investigate before it expires]
   * {name}`Stimulus`, {name}`perceive`, {name}`perceive_eq_none_iff`, {name}`perceive_spec`, {name}`perceiveIndexed`, {name}`perceiveIndexed_eq`, {name}`Network.distance_restrict`, {name}`Memory.recall`, {name}`Memory.recall_eq_none_iff`, {name}`Gate.opened`, {name}`Gate.opened_iff`
 *
+  * {ref "planning-hex"}[Route around a blocked hex]
+  * {name}`Hex.distance`, {name}`Hex.network`, {name}`Hex.distance_le_walk`
+*
   * {ref "planning-patrol-radius"}[Check which rooms are beyond a patrol radius]
   * {name}`Network.Walk`, {name}`Network.distance_eq_some_iff`, {name}`Network.distance_eq_none_iff`, {name}`Network.distanceIndexed`, {name}`Network.distanceIndexed_eq`, {name}`Network.unreachableIndexed`, {name}`Network.unreachableIndexed_eq`, {name}`Network.unreachable_eq_filter`
 *
   * {ref "planning-nearest-exit"}[Find the nearest exit and replay the route]
-  * {name}`Network.route`, {name}`Network.follow`, {name}`Network.route_sound`, {name}`Network.route_le`, {name}`Network.route_length_eq_distance`, {name}`Network.route_minimal`, {name}`Network.route_none_iff`, {name}`Network.follow_walk`
+  * {name}`Network.route`, {name}`Network.returnRoute?`, {name}`Network.follow`, {name}`Network.route_sound`, {name}`Network.route_le`, {name}`Network.route_length_eq_distance`, {name}`Network.route_minimal`, {name}`Network.route_none_iff`, {name}`Network.follow_walk`
+*
+  * {ref "planning-route-cost"}[Compare travel times on proposed routes]
+  * {name Gamelib.Network.routeCost?}`Network.routeCost?`, {name Gamelib.Network.cheapestRoute?}`Network.cheapestRoute?`
+*
+  * {ref "planning-track-return"}[Update terrain on a return trip]
+  * {name Gamelib.Network.foldRoute?}`Network.foldRoute?`, {name Gamelib.Network.foldRoute?_append}`Network.foldRoute?_append`
 *
   * {ref "verification-ballistic-landing"}[Find the first moving platform under a jump]
   * {name Gamelib.Motion.Flight.first?}`Motion.Flight.first?`, {name Gamelib.Motion.Flight.crossing?}`Motion.Flight.crossing?`, {name Gamelib.Motion.LandingTime.before}`Motion.LandingTime.before`, {name Gamelib.Motion.LandingTime.bounds?}`Motion.LandingTime.bounds?`
@@ -415,6 +439,9 @@ tag := "tasks-routes-and-ai"
 *
   * {ref "verification-itinerary"}[Check every route through shared exits]
   * {name Gamelib.Network.itinerary?}`Network.itinerary?`, {name Gamelib.Network.itinerary?_spec}`Network.itinerary?_spec`
+*
+  * {ref "planning-shared-routes"}[Check shared routes against a capacity limit]
+  * {name Gamelib.Network.RouteLoad}`Network.RouteLoad`, {name Gamelib.Network.edgeLoad}`Network.edgeLoad`, {name Gamelib.Network.failedEdges}`Network.failedEdges`, {name Gamelib.Network.mem_failedEdges}`Network.mem_failedEdges`
 *
   * {ref "planning-blocked-route"}[Reroute after a door closes]
   * {name}`Network.BlockedEdge`, {name}`Network.followChecked`, {name}`Network.followChecked_ok_iff`, {name}`Network.followChecked_error_iff`, {name}`Network.follow_append`, {name}`Network.follow_replace`, {name}`Network.route`
@@ -707,7 +734,7 @@ tag := "tasks-routes-and-ai"
   * {name}`Cover.validate?`, {name}`Cover.Fits`, {name}`Cover.validate_iff`, {name}`Cover.pack_iff_validate`
 *
   * {ref "modeling-pack-an-inventory-with-spare-cells"}[Pack multi-cell items with optional rotation and required cells]
-  * {name}`Cover.pack?`, {name}`Cover.pack_iff`
+  * {name}`Cover.rectangle`, {name}`Cover.pack?`, {name}`Cover.pack_iff`
 *
   * {ref "planning-grid-dash"}[Stop a grid dash before a wall or map edge]
   * {name}`FloorPlan.dash`, {name Gamelib.FloorPlan.dashHeading}`FloorPlan.dashHeading`, {name}`FloorPlan.dash_spec`, {name}`FloorPlan.dash_full_iff`
@@ -763,6 +790,18 @@ tag := "tasks-economy-and-strategy"
   * {ref "modeling-find-the-first-time-a-total-reaches-a-target"}[Find the earliest cumulative target crossing]
   * {name}`TimedEffect.timeTo?`, {name}`Capacity.firstTotal?`, {name}`Capacity.FirstTotal.by_deadline`
 *
+  * {ref "modeling-event-burst"}[Find when three events earn a bonus]
+  * {name}`Window.firstBurst?`
+*
+  * {ref "modeling-timed-streak"}[Count consecutive hits before a deadline]
+  * {name}`Window.streakTicks`, {name}`Window.firstStreak?`, {name}`Window.firstStreak?_by`, {name}`Window.firstStreak?_eq_some`
+*
+  * {ref "modeling-distinct-burst"}[Count different actions in a rolling window or overlapping intervals]
+  * {name}`Window.firstDistinctBurst?`, {name}`Window.firstDistinctBurst?_first`, {name}`Window.firstDistinctOverlap?`, {name}`Window.firstDistinctOverlap?_first`
+*
+  * {ref "modeling-distinct-hold"}[Check which participants stay active together]
+  * {name}`Window.firstDistinctHold?`, {name}`Window.firstDistinctHold?_first`
+*
   * {ref "modeling-spawn-tick"}[Choose a low-cost spawn tick and identify overlapping events]
   * {name}`NatRange.minCost?`, {name}`NatRange.minCost_spec`, {name}`indicesWhere`, {name}`indicesWhere_eq`, {name}`Window.active`
 *
@@ -796,11 +835,11 @@ tag := "tasks-economy-and-strategy"
   * {ref "economy-replay-recorded-payouts"}[Replay recorded payouts and check the final inventory]
   * {name}`FirstHit.replayStock`, {name}`FirstHit.replayStock_spec`
 *
-  * {ref "economy-verify-the-sender-and-recipient"}[Check transfers against individual balances]
-  * {name}`Ledger.byOwner`, {name}`Exchange.transfer`
+  * {ref "economy-verify-the-sender-and-recipient"}[Check direct transfers and routes through intermediate owners]
+  * {name}`Ledger.byOwner`, {name}`Exchange.transfer`, {name}`Exchange.transferVia`, {name}`Exchange.run_transferVia`, {name}`Exchange.transfer_total`, {name}`Exchange.transfer_other`
 *
   * {ref "economy-reconcile-item-counts-with-events"}[Reconcile inventory snapshots with ordered grants and costs]
-  * {name}`Ledger.findIssue`, {name}`Exchange.discrepancy?`, {name}`Ledger.auditIndexed`, {name}`Exchange.discrepancyIndexed?`, {name}`Exchange.inventoryCounts`
+  * {name}`Ledger.findIssue`, {name}`Exchange.discrepancy?`, {name}`Ledger.auditIndexed`, {name}`Exchange.discrepancyIndexed?`, {name}`Exchange.inventoryCounts`, {name}`Exchange.firstMissingItem?`
 *
   * {ref "economy-track-balances-when-payouts-vary-by-outcome"}[Track balances when payouts vary by outcome]
   * {name}`FirstHit.stockOutcomes`, {name}`FirstHit.PayoutAttempt`
@@ -907,7 +946,10 @@ tag := "tasks-economy-and-strategy"
   * {name}`Distribution.totalVariation`, {name}`Distribution.increases`, {name}`Distribution.totalVariation_bind_le`
 *
   * {ref "finite-check-displayed-reward-probabilities"}[Check displayed reward probabilities against the draw table]
-  * {name Gamelib.Distribution.rates}`Distribution.rates`, {name Gamelib.Distribution.sum_filter_rates}`Distribution.sum_filter_rates`, {name Gamelib.ProbabilityText.labels}`ProbabilityText.labels`, {name Gamelib.ProbabilityText.labelsIndexed}`ProbabilityText.labelsIndexed`, {name Gamelib.ProbabilityText.labelsIndexed_eq}`ProbabilityText.labelsIndexed_eq`, {name Gamelib.ProbabilityText.audit}`ProbabilityText.audit`, {name Gamelib.ProbabilityText.auditOrdered}`ProbabilityText.auditOrdered`, {name Gamelib.ProbabilityText.auditOrdered_perm}`ProbabilityText.auditOrdered_perm`, {name Gamelib.TableAudit.diagnoseOrdered}`TableAudit.diagnoseOrdered`
+  * {name Gamelib.Distribution.rates}`Distribution.rates`, {name Gamelib.Distribution.sum_filter_rates}`Distribution.sum_filter_rates`, {name Gamelib.ProbabilityText.labels}`ProbabilityText.labels`, {name Gamelib.ProbabilityText.labelsIndexed}`ProbabilityText.labelsIndexed`, {name Gamelib.ProbabilityText.labelsIndexed_eq}`ProbabilityText.labelsIndexed_eq`, {name Gamelib.ProbabilityText.audit}`ProbabilityText.audit`, {name Gamelib.ProbabilityText.auditOrdered}`ProbabilityText.auditOrdered`, {name Gamelib.ProbabilityText.auditOrdered_perm}`ProbabilityText.auditOrdered_perm`, {name Gamelib.TableAudit.diagnoseOrdered}`TableAudit.diagnoseOrdered`, {name Gamelib.ProbabilityText.matchesRates}`ProbabilityText.matchesRates`, {name Gamelib.ProbabilityText.RateLabel.rounded_iff}`RateLabel.rounded_iff`
+*
+  * {ref "finite-audit-rates"}[Check a table of exact probabilities]
+  * {name}`Distribution.auditRates`, {name}`Distribution.auditRates_iff`
 *
   * {ref "finite-merge-repeated-outcomes"}[Merge repeated outcomes and preserve probabilities]
   * {name}`Distribution.ofEntries?`, {name}`Distribution.totalWeight`, {name}`Distribution.compact`, {name}`Distribution.compactIndexed`, {name}`Distribution.ratesIndexed`, {name}`Distribution.ratesIndexed_eq`, {name}`Distribution.probability_compact`
@@ -969,6 +1011,9 @@ tag := "tasks-economy-and-strategy"
   * {ref "finite-replay-an-ordered-draw"}[Replay card draws and recover tickets from original positions]
   * {name}`Deck.deal`, {name}`Deck.recover_tickets`
 *
+  * {ref "finite-exchange-hand"}[Exchange cards before the first turn]
+  * {name}`Deck.redraw?`, {name}`Deck.redraw?_iff`, {name}`Deck.redraw?_spec`
+*
   * {ref "finite-replay-an-ordered-draw"}[Report the first invalid ticket while replaying a draw log]
   * {name}`Deck.dealChecked`, {name}`Deck.firstInvalid`, {name}`Deck.dealChecked_error_iff`
 *
@@ -995,8 +1040,11 @@ tag := "tasks-economy-and-strategy"
   * {ref "systems-cover-a-bill"}[Pay a bill from several funds in order]
   * {name Gamelib.Budget.cover}`Budget.cover`, {name Gamelib.Budget.cover_shortfall}`Budget.cover_shortfall`, {name Gamelib.Budget.cover_conservation}`Budget.cover_conservation`, {name Gamelib.Budget.cover_length}`Budget.cover_length`
 *
+  * {ref "economy-count-batches"}[Count whole batches for an order]
+  * {name Gamelib.Rounding.ceilDiv}`Rounding.ceilDiv`, {name Gamelib.Rounding.ceilDiv?}`Rounding.ceilDiv?`, {name Gamelib.Rounding.ceilDiv_le_iff}`Rounding.ceilDiv_le_iff`
+*
   * {ref "economy-fund-a-sequence-of-payments"}[Compute the starting reserve for a plan]
-  * {name}`Budget.required`, {name}`Budget.required_append`, {name}`Budget.closing?`, {name}`Budget.closing_append`, {name}`Budget.solvent_iff`
+  * {name}`Budget.required`, {name}`Budget.required_append`, {name}`Budget.closing?`, {name}`Budget.closing_append`, {name}`Budget.solvent_iff`, {name Gamelib.Budget.statement?}`Budget.statement?`, {name Gamelib.Budget.Statement.apply?}`Statement.apply?`, {name Gamelib.Budget.Statement.totals}`Statement.totals`
 *
   * {ref "economy-sum-production-and-consumption-over-many-cycles"}[Sum resource changes over repeated cycles]
   * {name}`Orbit.Table.totals`, {name}`Orbit.Totals.get?`
@@ -1109,13 +1157,22 @@ tag := "tasks-saves-and-sessions"
   * {name}`Reaction`, {name}`System.react`
 *
   * {ref "systems-settle-relationship-changes-at-scene-boundaries"}[Combine relationship changes and suppress duplicate rewards]
-  * {name}`Standing.settle`, {name}`Standing.system`, {name}`Standing.signal_keys`
+  * {name}`Standing.settle`, {name}`Standing.system`, {name}`Standing.signal_keys`, {name Gamelib.Standing.sharedKey?}`Standing.sharedKey?`
 *
   * {ref "systems-diagnose-circular-prerequisites"}[Identify unlocks blocked by circular prerequisites]
   * {name Gamelib.Unlock.plan?}`Unlock.plan?`, {name}`Unlock.blocked`, {name}`Unlock.unreachable`
 *
+  * {ref "systems-saved-rewards"}[Check saved rewards after an upgrade]
+  * {name}`Unlock.availability`, {name}`Unlock.newlyUsable`, {name}`Unlock.mem_newlyUsable`
+*
+  * {ref "systems-check-unlock-order"}[Check a submitted unlock order]
+  * {name}`Unlock.replay`, {name}`Unlock.replayIndices`, {name}`Unlock.ReplayIssue`, {name}`Unlock.replay_spec`
+*
   * {ref "systems-grant-a-reward-once-and-track-re-entry"}[Distinguish first rewards, lost access and re-entry]
   * {name}`Milestone.system`, {name}`Milestone.activeKeys`, {name}`Milestone.replay_rewards`
+*
+  * {ref "systems-missing-results"}[Check a reward with missing results]
+  * {name Gamelib.Milestone.tally?}`Milestone.tally?`, {name Gamelib.Milestone.tallyFor?}`Milestone.tallyFor?`, {name Gamelib.Milestone.Tally.meets?}`Milestone.Tally.meets?`
 *
   * {ref "systems-batch-purchase"}[Cancel payment and receipts if delivery fails]
   * {name}`Effect.batch`, {name}`Effect.batch_append`, {name}`Effect.batch_flatten`
@@ -1126,8 +1183,26 @@ tag := "tasks-saves-and-sessions"
   * {ref "systems-quest-parcel-proof"}[Prove delivery and cue behavior for every starting quantity]
   * {name}`StackBag.occupancy_ok_iff`, {name}`StackBag.stacks_le_iff`, {name}`Animation.Layer.eventSlice_eq`
 *
+  * {ref "planning-periodic-claim"}[Claim one reward per reset period]
+  * {name Gamelib.Cycle.currentIndex?}`Cycle.currentIndex?`, {name Gamelib.Cycle.claimIndex?}`Cycle.claimIndex?`, {name Gamelib.Cycle.claimIndex_reject_before_next}`Cycle.claimIndex_reject_before_next`
+*
+  * {ref "planning-periodic-claim"}[Collect missed installments up to a limit]
+  * {name Gamelib.Cycle.unpaidCount}`Cycle.unpaidCount`, {name Gamelib.Cycle.lt_unpaidCount}`Cycle.lt_unpaidCount`, {name Gamelib.Cycle.unpaidCount_after_payment}`Cycle.unpaidCount_after_payment`
+*
+  * {ref "planning-uncertain-deadline"}[Compare an action with an uncertain deadline]
+  * {name Gamelib.Window.strictlyBefore?}`Window.strictlyBefore?`
+*
+  * {ref "planning-minute-deadline"}[Check a deadline within a calendar day]
+  * {name Gamelib.DayGate.minuteYmd?}`DayGate.minuteYmd?`, {name Gamelib.DayGate.minuteYmd?_lt_iff}`DayGate.minuteYmd?_lt_iff`
+*
+  * {ref "planning-reward-period"}[Check a reward period across midnight]
+  * {name Gamelib.Window.ofYmd?}`Window.ofYmd?`, {name Gamelib.Window.activeYmd?}`Window.activeYmd?`
+*
+  * {ref "planning-offset-deadline"}[Compare one deadline across time zones]
+  * {name Gamelib.DayGate.utcMinuteYmd?}`DayGate.utcMinuteYmd?`
+*
   * {ref "planning-next-day"}[Deliver one item after a calendar change]
-  * {name Gamelib.DayGate.valid}`DayGate.valid`, {name Gamelib.DayGate.close?}`DayGate.close?`, {name Gamelib.DayGate.openDay}`DayGate.openDay`, {name Gamelib.DayGate.close_open_iff}`DayGate.close_open_iff`, {name Gamelib.DayGate.ordinal?}`DayGate.ordinal?`
+  * {name Gamelib.DayGate.valid}`DayGate.valid`, {name Gamelib.DayGate.close?}`DayGate.close?`, {name Gamelib.DayGate.openDay}`DayGate.openDay`, {name Gamelib.DayGate.close_open_iff}`DayGate.close_open_iff`, {name Gamelib.DayGate.ordinal?}`DayGate.ordinal?`, {name Gamelib.DayGate.ordinalYmd?}`DayGate.ordinalYmd?`
 *
   * {ref "systems-retry-a-reward-when-inventory-is-full"}[Retry blocked rewards and prevent duplicate claims]
   * {name}`Claims.system`, {name}`Claims.request`, {name}`System.run_receipts`
@@ -1180,8 +1255,23 @@ tag := "tasks-saves-and-sessions"
   * {ref "systems-reuse-a-leaderboard-across-player-queries"}[Page through standings and center the display on a player]
   * {name Gamelib.Leaderboard.Direction.higher}`Leaderboard.higher`, {name}`Leaderboard.index`, {name Gamelib.Leaderboard.Index.page}`Index.page`, {name Gamelib.Leaderboard.Index.around}`Index.around`
 *
-  * {ref "systems-recent-mean"}[Average recent times after you remove false starts]
-  * {name Gamelib.recentMean?}`recentMean?`
+  * {ref "systems-before-cutoff"}[Finish before a signal]
+  * {name Gamelib.beforeCutoff?}`beforeCutoff?`, {name Gamelib.beforeCutoff?_append}`beforeCutoff?_append`
+*
+  * {ref "systems-count-streaks"}[Track the current and best streak]
+  * {name Gamelib.streaks}`streaks`, {name Gamelib.StreakCount.step}`StreakCount.step`, {name Gamelib.weightedStreaks}`weightedStreaks`, {name Gamelib.keyStreaks}`keyStreaks`
+*
+  * {ref "systems-recent-mean"}[Keep recent entries and average valid times]
+  * {name Gamelib.recent}`recent`, {name Gamelib.recentMean?}`recentMean?`
+*
+  * {ref "systems-recent-within"}[Keep replay blocks within a memory budget]
+  * {name Gamelib.recentWithin}`recentWithin`, {name Gamelib.recentWithin_append}`recentWithin_append`
+*
+  * {ref "systems-plurality"}[Count votes for the next map]
+  * {name Gamelib.plurality}`plurality`, {name Gamelib.mem_plurality}`mem_plurality`
+*
+  * {ref "systems-producer-volume"}[Find the largest producers by volume]
+  * {name Gamelib.weightedPlurality}`weightedPlurality`, {name Gamelib.voteWeight}`voteWeight`
 *
   * {ref "systems-rank-by-ties"}[Rank a tied group by its head-to-head results]
   * {name Gamelib.tieKeys}`tieKeys`, {name Gamelib.rankByTies}`rankByTies`
@@ -1202,10 +1292,10 @@ tag := "tasks-saves-and-sessions"
   * {name Gamelib.TableAudit.diagnose}`TableAudit.diagnose`, {name Gamelib.TableAudit.diagnoseOrdered}`TableAudit.diagnoseOrdered`, {name Gamelib.Standing.Index.rebuild}`Standing.Index.rebuild`, {name Gamelib.Standing.Index.saveSorted}`Standing.Index.saveSorted`, {name Gamelib.Standing.Index.saveSorted_perm}`Standing.Index.saveSorted_perm`, {name Gamelib.Standing.Index.load_saveSorted}`Standing.Index.load_saveSorted`, {name Gamelib.Standing.Index.resume_sorted_eq}`Standing.Index.resume_sorted_eq`
 *
   * {ref "systems-save-slot-restart"}[Check which save survives a failed write and a restart]
-  * {name}`SaveSlot.write`, {name}`SaveSlot.checkWrite`, {name}`SaveSlot.Outcome`, {name}`SaveSlot.read`, {name}`SaveSlot.restart`, {name}`respond`
+  * {name}`SaveSlot.write`, {name}`SaveSlot.consume`, {name}`SaveSlot.importIfEmpty?`, {name}`SaveSlot.checkWrite`, {name}`SaveSlot.Outcome`, {name}`SaveSlot.read`, {name}`SaveSlot.restart`, {name}`respond`
 *
   * {ref "systems-recover-prebattle-save"}[Recover a damaged prebattle save without changing the regular save]
-  * {name}`SaveSlots.write`, {name}`SaveSlots.index`, {name}`SaveSlots.get`, {name}`SaveSlots.restart`, {name}`SaveSlot.recover`, {name}`SaveSlot.Recovery`, {name}`SaveCodec.readChecked`
+  * {name}`SaveSlots.latest?`, {name}`SaveSlots.latestValid?`, {name}`SaveSlots.write`, {name}`SaveSlots.index`, {name}`SaveSlots.get`, {name}`SaveSlots.restart`, {name}`SaveSlot.recover`, {name}`SaveSlot.Recovery`, {name}`SaveCodec.readChecked`
 *
   * {ref "systems-save-envelope"}[Check the version and checksum before decoding a save]
   * {name}`SaveCodec.enveloped`, {name}`SaveCodec.readEnvelope`, {name}`SaveCodec.enveloped_restores_iff`, {name}`SaveCodec.checkExact`
@@ -1236,6 +1326,30 @@ tag := "tasks-saves-and-sessions"
 *
   * {ref "systems-check-saves-across-game-versions"}[Check save compatibility across releases]
   * {name}`Migration.findFailure`, {name}`Migration.resume`
+*
+  * {ref "modeling-undo-edits"}[Limit undo and redo in an editor]
+  * {name}`Undo.start`, {name}`Undo.record`, {name}`Undo.recordIfChanged`, {name}`Undo.undo?`, {name}`Undo.redo?`, {name}`Undo.bounded`
+*
+  * {ref "modeling-team-assignments"}[Check team assignments and scores]
+  * {name}`TeamRoster.partyFits`, {name}`TeamRoster.partyFits_iff`, {name}`TeamRoster.partyFits_iff_fitsWithin`, {name}`TeamRoster.fits`, {name}`TeamRoster.fitsWithin`, {name}`TeamRoster.totals`, {name}`TeamRoster.sum_totals`
+*
+  * {ref "modeling-party-substitution"}[Replace a player in the same seat]
+  * {name}`TeamRoster.substitute?`
+*
+  * {ref "modeling-winning-margin"}[Check the winning margin]
+  * {name}`ScoreRace.winner`, {name}`ScoreRace.game`, {name}`ScoreRace.award`, {name}`ScoreRace.weightedGame`, {name}`ScoreRace.first_terminal`, {name}`ScoreRace.rejects_after_win`
+*
+  * {ref "modeling-score-series"}[Check a series of sets]
+  * {name}`ScoreRace.complete?`, {name}`ScoreRace.series`, {name}`ScoreRace.series_step_eq_none_iff`, {name}`ScoreRace.series_endpoint`, {name}`ScoreRace.series_rejects_after_win`
+*
+  * {ref "modeling-win-rate"}[Check a win rate]
+  * {name}`proportion?`, {name}`proportion?_of_le`, {name}`proportion?_bounds`, {name}`proportion?_none_iff`
+*
+  * {ref "modeling-night-hours"}[Count night hours across sessions]
+  * {name}`Cycle.Pulse.activeTicks`, {name}`Cycle.Pulse.activeTicks_eq_countP`
+*
+  * {ref "modeling-cooperative-inputs"}[Check the time between cooperative inputs]
+  * {name}`collectRoundWithin`, {name}`collectRoundWithin_iff`
 *
   * {ref "modeling-rematch"}[Wait for distinct rematch votes and connected players]
   * {name}`ReadyCheck.submit`, {name}`ReadyCheck.missing`, {name}`ReadyCheck.advance`
@@ -1790,6 +1904,45 @@ tag := "tasks-loading-and-scene-transitions"
   * {ref "transitions-first-request"}[Keep the first request for each asset]
   * {name}`distinctFirstBy`, {name}`distinctFirstBy_cons`, {name}`distinctFirst`, {name}`find_distinctFirstBy`
 *
+  * {ref "transitions-check-manifest"}[Check a delivery manifest]
+  * {name}`matchesDistinct`, {name}`matchesDistinct_iff`
+*
+  * {ref "transitions-unique-winner"}[Award first place only to a sole winner]
+  * {name}`uniqueBest?`, {name}`uniqueBest?_eq_some_iff`
+*
+  * {ref "transitions-agreed-checkpoint"}[Restore a checkpoint when the newest copies agree]
+  * {name}`agreedBest?`, {name}`agreedBest?_eq_some_iff`
+*
+  * {ref "transitions-ready"}[Take eligible rows from a queue]
+  * {name}`extractReady`, {name}`extractReady_fst`, {name}`extractReady_sublist`, {name}`extractReady_perm`
+*
+  * {ref "transitions-unique-checkpoint"}[Load one checkpoint per profile]
+  * {name}`lookupUnique?`, {name}`lookupUnique?_eq_some_iff`
+*
+  * {ref "transitions-exclusive-controller"}[Check who controls a device]
+  * {name}`lookupExclusive?`, {name}`lookupExclusive?_eq_some_iff`
+*
+  * {ref "transitions-roster-scores"}[Keep players with one score or load scores in roster order]
+  * {name}`lookupUniqueMany?`
+*
+  * {ref "transitions-turn-damage"}[Sum damage per turn]
+  * {name}`sumByKey`, {name}`sumByKey_lookup`, {name}`mem_sumByKey`
+*
+  * {ref "transitions-set-pieces"}[Count distinct items in each set]
+  * {name}`countDistinctByKey`, {name}`countDistinctByKey_lookup`
+*
+  * {ref "transitions-missing-objectives"}[Find missing objectives before a scene change]
+  * {name}`countDistinct`, {name}`completionRatio?`, {name}`missingDistinct`, {name}`completedAll`
+*
+  * {ref "transitions-catalog-size"}[Check a catalog with hidden objectives]
+  * {name}`completedCatalog?`, {name}`completedCatalog?_none_iff`, {name}`completedCatalog?_some_iff`, {name}`completedCatalog?_true_iff`
+*
+  * {ref "transitions-count-wins"}[Count missions with at least one win]
+  * {name}`countDistinctWhere`, {name}`countDistinctWhere_eq`
+*
+  * {ref "transitions-run-objectives"}[Complete every objective in one run]
+  * {name}`completedAllWhere`, {name}`completedAllWhere_eq`, {name}`completedAllWhere_iff`
+*
   * {ref "transitions-keep-a-musical-cut-within-the-resource-budget"}[Keep a musical cut within the resource budget]
   * {name Gamelib.TransitionRule.Resources.cutRule}`Resources.cutRule`, {name Gamelib.TransitionRule.Resources.planOnGrid?}`Resources.planOnGrid?`, {name Gamelib.TransitionRule.Resources.minimumHoldOnGrid?}`Resources.minimumHoldOnGrid?`, {name Gamelib.TransitionRule.Resources.minimumLimitOnGrid?}`Resources.minimumLimitOnGrid?`, {name Gamelib.TransitionRule.Resources.frontierOnGrid}`Resources.frontierOnGrid`
 *
@@ -1813,7 +1966,7 @@ tag := "tasks-controls-and-focus"
   * {name}`Prompt.judge`
 *
   * {ref "controls-turn-analog-readings-into-button-presses"}[Turn analog readings into button presses]
-  * {name}`Analog.Axis.read`, {name}`Analog.Gate.active`, {name}`Analog.system`, {name}`Analog.replay_isSome`
+  * {name}`Analog.Axis.read`, {name}`Analog.Gate.active`, {name}`Analog.Gate.activeStrict`, {name}`Analog.system`, {name}`Analog.replay_isSome`
 *
   * {ref "controls-read-a-stick-with-a-circular-dead-zone"}[Read a stick with a circular dead zone]
   * {name}`Analog.Stick.read`, {name Gamelib.Analog.Stick.heading}`Stick.heading`, {name Gamelib.Analog.Stick.level}`Stick.level`
@@ -1829,6 +1982,9 @@ tag := "tasks-controls-and-focus"
 *
   * {ref "controls-hold-to-confirm-a-menu-action"}[Hold to confirm a menu action]
   * {name}`HoldConfirm.system`, {name}`HoldConfirm.replay_isSome`, {name}`HoldConfirm.panelFrame`, {name}`Panel.hit`
+*
+  * {ref "controls-hold-or-toggle"}[Choose hold or toggle for a continuous action]
+  * {name Gamelib.ControlMode.step}`ControlMode.step`, {name Gamelib.ControlMode.run}`ControlMode.run`, {name Gamelib.ControlMode.run_append}`ControlMode.run_append`
 *
   * {ref "controls-schedule-a-segmented-hold-indicator"}[Schedule a segmented hold indicator]
   * {name}`HoldConfirm.progress_pending`, {name}`HoldConfirm.indicator`, {name}`Hold.filled`, {name}`Hold.nextSample`
@@ -1885,7 +2041,7 @@ tag := "tasks-controls-and-focus"
   * {name}`DoubleTap.KeyTrack.fit`, {name}`DoubleTap.KeyTrack.fitIndexed`, {name}`DoubleTap.KeyTrack.fitIndexed_eq`, {name Gamelib.DoubleTap.KeyTrack.fit_exists_iff}`fit_exists_iff`, {name Gamelib.DoubleTap.KeyTrack.fit_iff}`fit_iff`, {name Gamelib.DoubleTap.KeyTrack.play_track}`play_track`, {name Gamelib.DoubleTap.KeyTrack.audit_eq_of_fits}`audit_eq_of_fits`
 *
   * {ref "controls-buffer-an-action-until-it-becomes-available"}[Buffer an action until it becomes available]
-  * {name}`InputBuffer.system`, {name}`InputBuffer.replay_correct`
+  * {name}`InputBuffer.system`, {name}`InputBuffer.replay_correct`, {name Gamelib.Window.ofBounds?}`Window.ofBounds?`, {name Gamelib.InputBuffer.firstEligible?}`InputBuffer.firstEligible?`
 *
   * {ref "controls-tune-a-buffer-without-changing-a-replay"}[Tune a buffer without changing a replay]
   * {name}`InputBuffer.profile`, {name}`InputBuffer.Bounds.combine`
@@ -1986,7 +2142,7 @@ tag := "tasks-controls-and-focus"
   * {name Gamelib.Breakpoint.select?}`Breakpoint.select?`, {name Gamelib.Breakpoint.place}`Breakpoint.place`, {name Gamelib.VisualState.transition}`VisualState.transition`
 *
   * {ref "layout-place-widgets-inside-a-safe-area"}[Place widgets and check screen margins]
-  * {name}`Rect.inset`, {name}`FrameSpec.place`, {name}`FrameSpec.minimum`, {name}`Panel.outsideSafe`, {name}`Rect.intersection`, {name}`Panel.clip`, {name}`Panel.clip_hit`, {name}`Panel.trimToViewport`, {name}`Panel.trimToViewport_hit`
+  * {name}`Rect.inset`, {name}`FrameSpec.place`, {name}`FrameSpec.minimum`, {name}`Panel.outsideSafe`, {name}`Rect.fits`, {name}`Rect.intersection`, {name}`Rect.overlaps_comm`, {name}`Panel.clip`, {name}`Panel.clip_hit`, {name}`Panel.trimToViewport`, {name}`Panel.trimToViewport_hit`
 *
   * {ref "layout-check-proposed-slots"}[Check proposed notice slots and list safe alternatives]
   * {name}`TimedLayout.fits`, {name}`TimedLayout.choices`, {name}`TimedLayout.mem_choices`, {name}`MovingLayout.fits`, {name}`MovingLayout.choices`, {name}`MovingLayout.mem_choices`
@@ -2078,6 +2234,9 @@ tag := "tasks-controls-and-focus"
 *
   * {ref "layout-pointer-aim"}[Measure click tolerance around a fixed point]
   * {name}`RegionPanel.aimRadius?`, {name}`RegionPanel.aimIssue`, {name}`RegionPanel.aimRadius?_spec`
+*
+  * {ref "modeling-map-pointer"}[Map a pointer between viewports]
+  * {name}`Rect.mapPoint?`, {name}`Rect.mapPoint?_isSome`, {name}`Rect.mapPoint?_contains`, {name}`Rect.mapPoint?_self`
 *
   * {ref "modeling-find-an-exposed-input-area"}[Find focus candidates with insufficient pointer area]
   * {name}`Panel.pointerGaps`, {name}`Panel.prepareExposure`, {name}`Panel.prepareExposures`, {name}`Panel.ExposureIndex.exposed`, {name}`Panel.ExposureIndex.largestExposed`, {name}`Panel.exposed_iff`, {name}`Rect.largestSpace`, {name}`Rect.largestSpace_spec`
@@ -2246,8 +2405,8 @@ tag := "tasks-text-and-accessibility"
   * {ref "text-check-whether-every-conversation-ends"}[Find a dialogue trap, replay a loop or bound every conversation]
   * {name}`Dialogue.Script.completion`
 *
-  * {ref "text-find-the-choice-that-closes-a-route"}[Identify a choice that blocks a specific ending and find a shortest alternative]
-  * {name}`Dialogue.Script.endingAccess`
+  * {ref "text-find-the-choice-that-closes-a-route"}[Check an ending list or find a choice that blocks an ending and a shortest alternative]
+  * {name}`Dialogue.Script.endingAccess`, {name}`Dialogue.Script.auditEndings`, {name}`Dialogue.Script.endingId?`
 *
   * {ref "text-show-an-exact-fraction"}[Display a reduced fraction in localized text]
   * {name}`TextPart.format`
@@ -2514,6 +2673,9 @@ tag := "tasks-audio-timing-and-rhythm"
   * {ref "modeling-judge-inputs-in-beats"}[Judge inputs and rests in beats]
   * {name}`Tempo.due`, {name}`Tempo.window?`, {name}`Tempo.prompt?`
 *
+  * {ref "modeling-calibrate-recorded-hits"}[Calibrate recorded hits]
+  * {name}`TimingSample.offsets?`, {name}`TimingSample.accepts`
+*
   * {ref "audio-align-a-scene-change-with-musical-beats"}[Align a scene change with musical beats]
   * {name}`TransitionRule.earliestOn?`, {name}`TransitionRule.earliestAligned?`, {name}`TransitionRule.onCycle`
 *
@@ -2631,6 +2793,9 @@ tag := "tasks-audio-channels-and-mixing"
   * {ref "audio-stereo-pan"}[Pan a sound as the listener turns]
   * {name}`StereoPan`, {name}`StereoGain`, {name}`SpatialAudio.stereo`, {name}`SpatialAudio.stereo_total`
 *
+  * {ref "audio-four-outputs"}[Check four outputs and the stereo mix]
+  * {name}`StereoPan.splitQuad`, {name}`QuadGain.stereo`, {name}`StereoPan.splitQuad_stereo`
+*
   * {ref "audio-ear-arrivals"}[Schedule the first arrival at each ear]
   * {name}`SoundTravel.delay`, {name}`SoundTravel.arrivals`, {name}`SpatialAudio.arrivals`
 *
@@ -2702,6 +2867,9 @@ tag := "tasks-audio-channels-and-mixing"
 *
   * {ref "audio-crossfade-looping-scenes"}[Budget an overlap between two looping scenes]
   * {name}`LoopScene.crossfade`, {name}`LoopMix.sample`, {name}`LoopMix.fits_iff`
+*
+  * {ref "audio-find-clip"}[Find the clip at a playback tick]
+  * {name Gamelib.segmentAt?}`segmentAt?`, {name Gamelib.segmentBoundaries}`segmentBoundaries`
 *
   * {ref "audio-crossfade-two-clips"}[Crossfade two clips]
   * {name}`Ramp.fraction`, {name}`Fade.progress_eq_fraction`, {name}`Fade.crossfade`, {name}`Fade.above`, {name}`VoicePool.gains`, {name}`VoicePool.PlaybackIndex.gains`
@@ -2874,7 +3042,7 @@ tag := "tasks-feedback-timing-and-playback"
   * {name}`CuePlan.firstOffsetIssue?`, {name}`CueRule.firstLagIssue?`, {name}`CuePlan.minimumOffsetSlack?`, {name}`CuePlan.minimumOffsetSlack?_spec`
 *
   * {ref "systems-check-response-delays-and-repeated-flashes"}[Check flash timing and compare rolling windows with disjoint blocks]
-  * {name}`CueRule.satisfied`, {name}`Quota.violations`, {name}`Quota.blocks`
+  * {name}`CueRule.satisfied`, {name}`Quota.violations`, {name}`Quota.blocks`, {name}`Quota.sumViolations`, {name}`Quota.sumBlocks`
 *
   * {ref "systems-assign-each-cue-to-one-trigger"}[Assign one recorded output to one trigger]
   * {name}`CuePlan.assign`

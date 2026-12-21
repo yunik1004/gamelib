@@ -152,6 +152,28 @@ private def pan : StereoPan := {width := 4}
 #guard pan.splitGain 0 1 == ⟨1/2,1/2⟩
 #guard pan.splitGain 4 (3/5) == ⟨0,3/5⟩
 #guard pan.splitGain (-5) (3/5) == ⟨3/5,0⟩
+
+private def depth : StereoPan := {width := 2}
+#guard pan.splitQuad depth 0 0 1 == ⟨⟨1/4,1/4⟩,⟨1/4,1/4⟩⟩
+#guard pan.splitQuad depth (-4) (-2) 1 == ⟨⟨1,0⟩,⟨0,0⟩⟩
+#guard pan.splitQuad depth 4 2 (3/5) == ⟨⟨0,0⟩,⟨0,3/5⟩⟩
+#guard pan.splitQuad depth 9 (-8) 1 == ⟨⟨0,1⟩,⟨0,0⟩⟩
+#guard pan.splitQuad depth (-5) 3 1 == ⟨⟨0,0⟩,⟨1,0⟩⟩
+#guard pan.splitQuad depth 2 1 0 == ⟨⟨0,0⟩,⟨0,0⟩⟩
+#guard pan.splitQuad depth 2 1 (1/2) == ⟨⟨1/32,3/32⟩,⟨3/32,9/32⟩⟩
+#guard (pan.splitQuad depth 2 1 (1/2)).stereo == ⟨1/8,3/8⟩
+#guard (pan.splitQuad depth 2 1 (1/2)).total == 1/2
+#guard (pan.splitQuad depth 2 1 (1/2)).front != (pan.splitQuad depth 2 (-1) (1/2)).front
+
+example (x z gain : Rat) (h : 0 ≤ gain) :
+    0 ≤ (pan.splitQuad depth x z gain).rear.left :=
+  (pan.splitQuad_nonneg depth x z gain h).2.1
+
+example (x z gain : Rat) :
+    (pan.splitQuad depth x z gain).stereo = pan.splitGain x gain ∧
+    (pan.splitQuad depth x z gain).total = gain :=
+  ⟨pan.splitQuad_stereo depth x z gain, pan.splitQuad_total depth x z gain⟩
+
 #guard pan.atPoint ⟨1,0,0⟩ {} ⟨3,0,0⟩ 1 == ⟨3/4,1/4⟩
 #guard (path.stereo scene "map" (Assembly.slideFrames (move 2 2 0) 0) {} [sheet] pan).toOption
   == some ⟨5/48,5/16⟩

@@ -275,6 +275,36 @@ from the first failing prefix. Removing any one of those three rules resolves th
 {name Gamelib.VisualRule.singleColorRepairs?}`VisualRule.singleColorRepairs?` checks the full list.
 Once the bronze requirement appears, no single deletion suffices. Recoloring leaves the blade's steel material intact.
 
+# Record a reward once
+%%%
+tag := "modeling-record-once"
+%%%
+
+A save contains reward 7. Let the player collect rewards 2 and 3.
+Reject a request for 7 or a second request for 2.
+
+Import `Gamelib.Simulation.StepCheck`.
+
+```lean
+namespace ModelingExamples.Rewards
+open Gamelib
+
+def rewards := Gamelib.System.recordOnce Nat [7]
+#guard rewards.rejectsAt [2, 7, 3] 1
+#guard rewards.rejectsLast [2, 3, 2]
+#guard rewards.endpoint [7] [2, 3] == some [3, 2, 7]
+#guard rewards.endpoint [7] [2, 7] == none
+#guard rewards.endpoint [] [7] == some [7]
+end ModelingExamples.Rewards
+```
+
+{name Gamelib.System.recordOnce}`System.recordOnce` adds each new key
+at the front of the list. The rejection checks use the initial list.
+The endpoint uses the list you supply to that call.
+With lawful equality, {name Gamelib.System.endpoint_recordOnce_iff}`System.endpoint_recordOnce_iff`
+requires distinct inputs and excludes keys already in the supplied list.
+The result keeps the old list after the new keys in reverse input order.
+
 # Check an input sequence with an expected rejection
 %%%
 tag := "modeling-check-steps"

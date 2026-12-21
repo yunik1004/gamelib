@@ -12,6 +12,8 @@ import Gamelib.Tactic.Core
 import Gamelib.Tactic.Space
 import Gamelib.Time.BoundedRate
 import Gamelib.Time.BoundedRate.Basic
+import Gamelib.Time.Schedule.Distinct
+import Gamelib.Time.Schedule.Streak
 import Gamelib.Time.Schedule.Window
 import Gamelib.Time.TimedModifier.Admission
 import Gamelib.Time.TimedModifier.Audit
@@ -68,6 +70,148 @@ Each stage selects one alternative independently. Put mutually exclusive options
 `Modifier.bounds` keeps two attainable results per stage. Each choice preserves or reverses order, so applying it to both endpoints suffices even for negative multipliers. `bounds_spec` proves both extremes occur in `Modifier.outcomes` and enclose every outcome. Intermediate values can be unreachable. Use `outcomes` to enumerate small tables and `outcomes_trace` to verify each step of a returned path.
 
 `Tuning.validWith_iff` checks the base and every final result against the inclusive limits and requires a choice at every stage. Temporary values may exceed the limits, as the speed of 18 does here.
+
+# Find when three events earn a bonus
+%%%
+tag := "modeling-event-burst"
+%%%
+
+Award a bonus for three hits less than six ticks apart from first to last.
+Pass the width, required count and hit times to {name Gamelib.Window.firstBurst?}`Window.firstBurst?`.
+The function sorts the times and counts hits at the same tick separately.
+
+Import `Gamelib.Time.Schedule.Window`.
+
+```lean
+open Gamelib
+
+#guard Window.firstBurst? 6 3 [9,3,8] == none
+#guard Window.firstBurst? 6 3 [9,3,8,8] == some 8
+#guard Window.firstBurst? 1 2 [7,7] == some 7
+#guard Window.firstBurst? 0 2 [7,7] == none
+#guard Window.firstBurst? 6 0 [7] == none
+```
+
+Ticks 3 and 9 are exactly six ticks apart. The first check excludes this pair.
+In the second check, the two hits at tick 8 complete the count with the hit
+at tick 3. A zero width or count gives no result.
+
+Use {name Gamelib.Window.firstBurst?_eq_some}`Window.firstBurst?_eq_some`
+to prove that a result is the earliest qualifying tick. Use
+{name Gamelib.Window.firstBurst?_by}`Window.firstBurst?_by` when you only
+need to know if the count reaches the target by a deadline.
+
+# Count consecutive hits before a deadline
+%%%
+tag := "modeling-timed-streak"
+%%%
+
+Award a bonus for ten consecutive parries in one minute or less.
+Use one tick per second. The first and last parry can be 60 ticks apart.
+Pass a width of 61 to include both endpoints.
+
+Import `Gamelib.Time.Schedule.Streak`.
+
+```lean
+namespace ModelingExamples.TimedStreak
+open Gamelib
+
+def opening := (List.range 9).map (fun i => (i * 7,true))
+def success := opening ++ [(60,true)]
+
+#guard Window.firstStreak? 61 10 success == some 60
+#guard Window.firstStreak? 61 10 (opening ++ [(61,true)]) == none
+#guard Window.firstStreak? 61 10 ((27,false) :: success) == none
+#guard Window.firstStreak? 1 2 [(5,true),(5,false),(5,true)] == none
+#guard Window.firstStreak? 1 2 [(5,true),(5,true),(5,false)] == some 5
+end ModelingExamples.TimedStreak
+```
+
+{name Gamelib.Window.streakTicks}`Window.streakTicks` sorts attempts by tick.
+It preserves the order of attempts at the same tick. Each miss starts a new run.
+{name Gamelib.Window.firstStreak?}`Window.firstStreak?` checks the width within each run.
+It returns the earliest qualifying tick. A zero count or width gives no result.
+
+Use {name Gamelib.Window.firstStreak?_by}`Window.firstStreak?_by` for an inclusive deadline.
+Use {name Gamelib.Window.firstStreak?_eq_some}`Window.firstStreak?_eq_some` to show that every run falls short at earlier ticks.
+
+# Count different actions in a rolling window
+%%%
+tag := "modeling-distinct-burst"
+%%%
+
+Award a bonus for two different actions in three ticks.
+Pass pairs of ticks and action names to {name Gamelib.Window.firstDistinctBurst?}`Window.firstDistinctBurst?`.
+The current tick counts. Each name counts once, even if the player repeats it.
+
+Import `Gamelib.Time.Schedule.Distinct`.
+
+```lean
+open Gamelib
+
+#guard Window.firstDistinctBurst? 3 2 [(5,"dash"),(6,"dash")] == none
+#guard Window.firstDistinctBurst? 3 2 [(5,"dash"),(8,"jump")] == none
+#guard Window.firstDistinctBurst? 3 2 [(8,"jump"),(5,"dash"),(6,"dash")] == some 8
+```
+
+At tick 8, the window covers ticks 6 through 8.
+The dash at tick 5 has expired. The dash at tick 6 still counts.
+Use {name Gamelib.Window.firstDistinctBurst?_first}`Window.firstDistinctBurst?_first`
+to prove that a result is the first qualifying tick or that no tick qualifies.
+
+If each effect has its own duration, use
+{name Gamelib.Window.firstDistinctOverlap?}`Window.firstDistinctOverlap?`.
+Supply a half-open window and a label for each effect.
+
+Continue in the same file.
+
+```lean
+def effects : List (Window × String) :=
+  [({start := 7, stop := 9},"shield"),
+   ({start := 1, stop := 8},"speed"),
+   ({start := 3, stop := 4},"speed")]
+
+#guard Window.firstDistinctOverlap? 2 effects == some 7
+#guard Window.firstDistinctOverlap? 3 effects == none
+```
+
+The two speed effects count once. The shorter effect does not cancel the longer one.
+The shield and speed effects first overlap at tick 7.
+Use {name Gamelib.Window.firstDistinctOverlap?_first}`Window.firstDistinctOverlap?_first`
+for the first-tick guarantee. Both searches return `none` for a zero count.
+
+# Hold two controls with the same players
+%%%
+tag := "modeling-distinct-hold"
+%%%
+
+Two players must hold a gate open for four ticks.
+Pass each control interval and its player ID to
+{name Gamelib.Window.firstDistinctHold?}`Window.firstDistinctHold?`.
+Supply the duration first and the number of players second.
+
+Import `Gamelib.Time.Schedule.Distinct`.
+
+```lean
+open Gamelib
+
+def gateHolds : List (Window × String) :=
+  [({start := 2, stop := 6},"A"), ({start := 2, stop := 4},"B")]
+
+#guard Window.firstDistinctHold? 4 2 (({start := 4, stop := 6},"B") :: gateHolds) == some 2
+#guard Window.firstDistinctHold? 4 2 (({start := 4, stop := 6},"C") :: gateHolds) == none
+#guard Window.firstDistinctHold? 4 2 (({start := 5, stop := 6},"B") :: gateHolds) == none
+```
+
+In the first check, A and B hold the gate from tick 2 through tick 5.
+The result gives the start tick. Adjacent or overlapping intervals for B form one hold.
+In the second check, C replaces B. In the third check, B misses tick 4.
+Both attempts fail. If each release must end the hold, use a separate ID per grip.
+This counts grips. It counts players only if each player has at most one active grip.
+
+Zero duration or zero players gives `none`.
+{name Gamelib.Window.firstDistinctHold?_first}`Window.firstDistinctHold?_first`
+proves that the result is the earliest valid start or that no start qualifies.
 
 # Pick a spawn tick around other events
 %%%
