@@ -107,6 +107,18 @@ variable {A B P : Type}
 def dead [DecidableEq A] (choices : List A) (cases_ : List B) (value : A → B → Rat) (margin : Rat := 0) : List (A × A) :=
   choices.filterMap fun a => (choices.find? fun b => a ≠ b && !cases_.isEmpty && cases_.all fun c => value a c + margin < value b c).map (a,·)
 
+/-- Pairs of a choice and a situation in which the choice is worse than `basis` by more than `margin`. Use the rate of a player who
+chooses by chance as the basis. `dead` misses a choice that fails for only one hero. This check finds it. -/
+def trap (choices : List A) (cases_ : List B) (value : A → B → Rat) (basis : B → Rat) (margin : Rat := 0) : List (A × B) :=
+  choices.flatMap fun a => (cases_.filter fun c => value a c + margin < basis c).map (a,·)
+
+theorem trap_nil {choices : List A} {cases_ : List B} {value : A → B → Rat} {basis : B → Rat} {margin : Rat}
+    (h : trap choices cases_ value basis margin = []) {a : A} {c : B} (ha : a ∈ choices) (hc : c ∈ cases_) :
+    basis c ≤ value a c + margin := by
+  have := List.map_eq_nil_iff.mp (List.flatMap_eq_nil_iff.mp h a ha)
+  have := List.filter_eq_nil_iff.mp this c hc
+  exact Rat.not_lt.mp (by simpa using this)
+
 /-- Choices that are the best by more than `margin` in every situation. Then the choice is no decision. -/
 def dominant [DecidableEq A] (choices : List A) (cases_ : List B) (value : A → B → Rat) (margin : Rat := 0) : List A :=
   if cases_.isEmpty || choices.length < 2 then [] else
@@ -150,12 +162,16 @@ def corners (knobs : List (Knob P)) (p : P) : List (String × P) :=
   ("design",p) :: (knobs.flatMap fun k => [(k.name ++ " low",k.set p k.low),(k.name ++ " high",k.set p k.high)]) ++
     [("all low",knobs.foldl (fun p k => k.set p k.low) p),("all high",knobs.foldl (fun p k => k.set p k.high) p)]
 
-/-- Corners that break a rule, for example a fight without an end or a price of zero. -/
+/-- Corners that break a rule, for example a fight without an end or a price of zero. An empty list of knobs tests no corner, so
+the answer names it. -/
 def stress (knobs : List (Knob P)) (p : P) (ok : P → Bool) : List String :=
-  ((corners knobs p).filter fun c => !ok c.2).map (·.1)
+  if knobs.isEmpty then ["no knobs"] else ((corners knobs p).filter fun c => !ok c.2).map (·.1)
 
 theorem stress_nil {knobs : List (Knob P)} {p : P} {ok : P → Bool} (h : stress knobs p ok = []) {name : String} {q : P}
     (mem : (name,q) ∈ corners knobs p) : ok q = true := by
+  unfold stress at h
+  split at h
+  · cases h
   have := List.filter_eq_nil_iff.mp (List.map_eq_nil_iff.mp h) _ mem
   simpa using this
 
@@ -292,11 +308,32 @@ structure Mark where
   slack : Rat := 0
   deriving Repr, DecidableEq
 
-/-- Results that moved by more than their slack, with the old and the new value, and names without a result. Update the marks
-only after a review of these changes. -/
-def moved (marks : List Mark) (now : List (String × Rat)) : List (String × Rat × Option Rat) :=
+/-- Results that differ from the marks, with the old and the new value. A result that moved by more than its slack has both values. A mark without
+a result has no new value. A result without a mark has no old value, so a new hero or item cannot enter without a review.
+Update the marks only after a review of these changes. -/
+def moved (marks : List Mark) (now : List (String × Rat)) : List (String × Option Rat × Option Rat) :=
   (marks.filterMap fun m => match now.lookup m.name with
-    | some v => if m.slack < (v - m.value).abs then some (m.name,m.value,some v) else none
-    | none => some (m.name,m.value,none))
+    | some v => if m.slack < (v - m.value).abs then some (m.name,some m.value,some v) else none
+    | none => some (m.name,some m.value,none)) ++
+  now.filterMap fun (name,v) => if marks.any (·.name == name) then none else some (name,none,some v)
+
+/-- Without a listed change, each result has a mark. -/
+theorem moved_nil {marks : List Mark} {now : List (String × Rat)} (h : moved marks now = []) {name : String} {v : Rat}
+    (mem : (name,v) ∈ now) : marks.any (·.name == name) = true := by
+  have := List.filterMap_eq_nil_iff.mp (List.append_eq_nil_iff.mp h).2 _ mem
+  simpa using this
+
+/-! ## Comparison with real players -/
+
+/-- The share of pairs of items that a prediction puts in the same order as the record. Each entry holds a predicted and a recorded
+number. Pairs with equal records do not count, and an equal prediction counts as half. A prediction by chance gets one half.
+The answer is `none` without a pair to compare. -/
+def agree (l : List (Rat × Rat)) : Option Rat :=
+  let pairs := (l.zipIdx.flatMap fun (a,i) => (l.drop (i+1)).map (a,·)).filter fun (a,b) => a.2 != b.2
+  if pairs.isEmpty then none else
+    some ((pairs.map fun (a,b) => if a.1 = b.1 then (1/2 : Rat) else if (a.1 < b.1) = (a.2 < b.2) then 1 else 0).sum/pairs.length)
+
+/-- The mean distance between prediction and record, or zero without an entry. -/
+def drift (l : List (Rat × Rat)) : Rat := (l.map fun (a,b) => (a-b).abs).sum/l.length
 
 end Gamelib.Lab

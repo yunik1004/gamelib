@@ -1,5 +1,6 @@
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Slope Hollow | A side-view course with real slopes
@@ -230,6 +231,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 8) rows
+  guardBriefSamples rows ``brief (tries := 200)
+    (tools := [``hunt,``best,``novices,``steepest,``measures])
   guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Solids",[1,7]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   guardBriefFlow aims 8 flow measures

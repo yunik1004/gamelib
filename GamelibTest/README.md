@@ -437,11 +437,11 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
-| [BriefAims](BriefAims.lean) | List samples without a basis and reviews without a play entry as unconfirmed. Check assumed and fitted limits, outdated and failed play tests, gaps and rows that a brief hides |
+| [BriefAims](BriefAims.lean) | List samples without a basis and reviews without a play entry as unconfirmed. Check assumed and fitted limits, outdated and failed play tests, gaps and rows that a brief hides. Keep AI opinions apart from proofs, samples and play tests |
 | [BriefFlow](BriefFlow.lean) | Skills without a lesson or a test, limits of strain, reward and rest, missing story and art, incomplete beats and hidden gaps. Compare times and strain with measures at the limits |
 | [BriefMaps](BriefMaps.lean) | Reject a brief without a map, a missing row, a topic without a sample, an unknown topic and an empty list |
 | [BriefMeasure](BriefMeasure.lean) | Parts of a course, a run that all players finish, a gap that nobody crosses and a measure without computer players. Compare patient bots with others at a ferry and at a dead end |
-| [Balance.LanternDescent](Balance/LanternDescent.lean) | A complete brief for the balance of a run through eight floors with three heroes, seven relics and four plans. Show the faults of the first version, then check the corrected one and compare it with saved results |
+| [Balance.LanternDescent](Balance/LanternDescent.lean) | A complete brief for the balance of a run through eight floors with three heroes, seven relics and four plans. Show the faults of the first version, then check the corrected one, the value of each relic at early and late offers and the saved results |
 | [Maps.CloudIsles](Maps/CloudIsles.lean) | A complete brief with a world map and five side-view courses in meters: clouds, a tower, a garden with water and a vine, a cave, and a gate with a ferry and a lift. Check runs, a secret exit, marks, enemies and weak bots. Prove that nobody passes the drafts without each device. Each skill has a practice place and a later test. No measured time contradicts the flow |
 | [Maps.EmberRidge](Maps/EmberRidge.lean) | A complete brief for a side-view course with a thrown shell, an animal and a flight over a canyon. Each of them has a practice place. Prove that nobody passes the wall, the hedge and the canyon without them |
 | [Maps.NightConservatory](Maps/NightConservatory.lean) | A complete brief with 23 rooms on one plan in meters, locks, health, a chase, a vault with cupboards and three endings. Compare the walls with the links. Check dead ends, clues before puzzles, lost health, late escapes and hiding. Check the lessons for hiding, wounds and running. Keep the rejected drafts |
@@ -453,6 +453,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Checked](Checked.lean) | Invalid declarations, content generation and combined core and spatial simplification rules |
 | [Specification](Specification.lean) | Logic simplification rules, composed requirements, empty history samples and coverage proofs |
 | [Tactic](Tactic.lean) | Registration of all 31 `game_simps` rules under the full import and a proof that validated footprints share no cells |
+| [BriefProbe](BriefProbe.lean) | Samples that read nothing, compare a number with itself or test only their own settings. Check lists, truth values, broken versions and changes without an answer in time |
 | [BriefTrace](BriefTrace.lean) | Detect a changed limit when the label and sample outcome stay the same. Check key types, named roots, local links, scope and budget. Check topic assignments, missing topics and rows without samples. Include shared rows, reviews and failed samples. Check rows with only selected sources, mixed reports and no reports. Check shared citations, separate rows, skipped reports and empty groups. Match exact source locations across rows and repeated requests. Detect missing and extra citations by row, source and location. Check optional and required pairs, repeated requests, missing first locations and missing companion citations. Count conflict rows once across notes and findings. Check citation errors, unused IDs, row order, blank notes, open questions and disputes within and across sources. |
 | [Brief](Brief.lean) | Check source order, blank or duplicate keys, missing links, failed samples, manual review, title changes, inserted rows, lost or reordered baseline keys and sample labels within each row. Check explicit label changes and reject repeated or merged corrections |
 | [DesignTrace](DesignTrace.lean) | Check constructor positions, duplicate source keys after attaching evidence, repeated roots, scope and budget errors, JSON round trips and indirect dependencies |
@@ -550,6 +551,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | Test module | Coverage |
 |---|---|
 | [BalanceLab](BalanceLab.lean) | Independent dice for neighboring seeds, targets with too few runs, useless and dominant choices, combinations, corners of parameters, a search, money trouble and saved results |
+| [Balance.OpeningFights](Balance/OpeningFights.lean) | Play eight real fights of a card game with fixed policies and compare the lost health with public records of about 150,000 fights each |
 | [StorySession](StorySession.lean) | Replay quest branches with knowledge checks, restore saves and reject repeated rewards |
 | [ActivationBudget](ActivationBudget.lean) | Opening failures, exact limits, missing actions and 30 comparisons with shortest distances |
 | [Activation](Activation.lean) | Conditional dialogue replies, missing keys, focus restoration, direct shortcuts, shortest action sequences, swapped actions, missing and reordered cues, wrong game states, unexpected focus targets and 2,500 key outcomes across 625 bindings |
@@ -581,7 +583,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Economy](Economy.lean) | Receipts and spending on 245 short cases, a 100,001-entry statement, settlement order across 100,002 cash flows, exact reserves, unlock fees, maximum balances and 1,875 two-state cash audits |
 | [Evaluation](Evaluation.lean) | Design ratings, hidden answers, task identity, invisible fields and report JSON |
 | [VerificationBoundaries](VerificationBoundaries.lean) | Check range intersections, finite searches, relocation diagnostics and replay limits |
-| [EvaluationBrief](EvaluationBrief.lean) | Stable keys, local checks, music direction and repeated reviews |
+| [EvaluationBrief](EvaluationBrief.lean) | Stable keys, local checks, music direction, repeated reviews and questions about weak limits with decoys, and stored or outdated opinions |
 | [EvaluationJson](EvaluationJson.lean) | Request and response schemas, decoding and invalid fields |
 | [EvaluationPolicy](EvaluationPolicy.lean) | Quorums, abstentions, conflicts, duplicate votes, indexed results and agreement counts |
 | [Generation](Generation.lean) | Softlocks, duplicate rows and messages, zero weights, reused screens and 765 comparisons with explicit ticket pairs. Screen 100,000 zero-weight rows and audit repeated positive rows. |

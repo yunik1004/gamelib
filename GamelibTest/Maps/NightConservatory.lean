@@ -1,4 +1,5 @@
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # The Night Conservatory | Rooms, clues and three endings
@@ -271,6 +272,27 @@ def measures : List Flow.Measure := [
   {beat := "Vault of the gardener", best := some
     ((vaultRun door [(door,5),(seedSpot,0)]).time + (vaultRun seedSpot [(seedSpot,25),(⟨-7.5,38,0⟩,12),(door,0)]).time)}]
 
+/-! Broken versions. A sample that passes for them too would test nothing. -/
+
+/-- All conditions of the doors or of the finds are gone. -/
+def unlocked (doors finds : Bool) : AreaMap Room Clue := {museum with
+  doors := if doors then museum.doors.map fun d => {d with needs := [],without := []} else museum.doors
+  finds := if finds then museum.finds.map fun f => {f with needs := [],without := []} else museum.finds}
+def broken : List (String × Bool) := [
+  ("Two people must open the gate to the ember wing",
+    never (unlocked true false) fun s => s.place == emberLanding && !s.held.contains finch),
+  ("A door that ignores the seed leaves the player stuck",!noTrap museum),
+  ("The player holds the clue before each puzzle opens",
+    [(tag,drained),(book,mothGone),(finch,gave)].any fun (clue,puzzle) =>
+      never (unlocked true true) fun s => s.held.contains puzzle && !s.held.contains clue),
+  ("One visit never shows two endings",never (unlocked true true) fun s => 1 < (endings.filter s.held.contains).length),
+  ("The name needs the stub and the keepsake",never (unlocked true true) fun s => s.held.contains remembered &&
+    !(s.held.contains stub && s.held.contains keepsake)),
+  ("Two petals are not enough",!survives museum (flower 3 vases)),
+  ("Without the vase in the cellar four petals are not enough",!survives museum (flower 4 vases)),
+  ("Two-way corridor doors let the player lose every petal",!survives museum (flower 3 vases)),
+  ("The nursery is out of reach once the flame burns",never (unlocked true false) fun s => s.place == nursery && s.held.contains flame)]
+
 def brief : List (Brief Nat) := [
   ⟨1,"Room plans",[``house,``walked],[
     .sample "No rooms overlap and each door joins two rooms" (house.issues == []),
@@ -378,6 +400,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 11) rows
+  guardBriefSamples rows ``brief (broken := broken)
+    (tools := [``never,``finishes,``noTrap,``survives,``measures])
   guardBriefMap rows (Brief.MapTopic.rooms ++ Brief.MapTopic.danger ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Room plan",[1]),("Links and locks",[2]),
     ("Complete route",[3]),("Dead ends",[4]),("Clues before puzzles",[5]),("Endings",[6]),("Health",[7]),("Chase",[8,10]),("Hiding",[9,10])]
   guardBriefFlow aims 11 flow measures

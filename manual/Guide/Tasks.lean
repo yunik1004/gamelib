@@ -370,6 +370,12 @@ tag := "tasks-routes-and-ai"
 *
   * {ref "maps-aims"}[State aims and record play tests]
   * {name Gamelib.DesignDoc.guardBriefAims}`DesignDoc.guardBriefAims`, {name Gamelib.DesignDoc.Brief.unconfirmed}`Brief.unconfirmed`, {name Gamelib.DesignDoc.Brief.version}`Brief.version`
+*
+  * {ref "maps-aims"}[Keep AI opinions apart from proofs, samples and play tests]
+  * {name Gamelib.DesignDoc.Brief.standing}`Brief.standing`, {name Gamelib.DesignDoc.Brief.Opinion}`Brief.Opinion`, {name Gamelib.DesignDoc.Brief.hear}`Brief.hear`
+*
+  * {ref "maps-probe"}[Reject samples that pass whatever the design says]
+  * {name Gamelib.DesignDoc.guardBriefSamples}`DesignDoc.guardBriefSamples`
 :::
 
 *Movement, route search and AI*

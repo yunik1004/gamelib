@@ -1,4 +1,5 @@
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Timber Cup | Six rounds with real bodies
@@ -260,7 +261,9 @@ def brief : List (Brief Nat) := [
     .sample "In the raft lobby nobody falls, and both players reach the badge"
       (let r := raftTry; r.falls == [] && r.out == [] && r.places.length == 2 && r.places.all fun p => p.flat.length < 1.2)]⟩,
   ⟨3,"Moving solids",[``roller,``beam,``plate],[
-    .sample "The end of the beam knocks players down" ((yard.runner).sturdy < radians 80 * 10),
+    .sample "The end of the beam knocks players down" (match beam 4 110 with
+      | {shape := .capsule _ length, drive := .spin _ rate, ..} => (yard.runner).sturdy < radians rate * length/2
+      | _ => false),
     .review "Show each plate shaking for two seconds before it disappears."]⟩,
   ⟨4,"Fish Yard",[``haul,``yards],[
     .sample "Over three rounds both boats get nearly the same number of fish"
@@ -329,6 +332,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 9) rows
+  guardBriefSamples rows ``brief (tries := 200)
+    (tools := [``fish,``soccerTotals,``climbers,``raftTry,``firstPoint,``yards,``measures])
   guardBriefMap rows (Brief.MapTopic.arenas ++ Brief.MapTopic.direction) [("Flow of play",[9]),("Rounds",[1]),("Solids",[2]),("Moving solids",[3,6,7]),
     ("Team round",[4,8]),("Survival round",[5])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.

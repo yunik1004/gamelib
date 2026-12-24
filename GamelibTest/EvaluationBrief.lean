@@ -81,4 +81,58 @@ private def plan : ReviewPlan :=
 #guard (Review.route [{delay with kind := .executable false},fields]).toOption.any
   fun p => p.criteria.isEmpty && !p.localPassed && p.executable == [("delay",false)]
 
+/-! Weak limits -/
+private def limits : List (Brief Nat) := [
+  ⟨1,"Jump",[``Nat.add],[.sample "Far" true,.sample "High" true]⟩,⟨2,"Fall",[``Nat.add],[.sample "Deep" true]⟩]
+private def reasons : List (Brief.Aim Nat) := [
+  ⟨1,"Trusts the jump.",[.limit "Far" (.assumed "a guess"),.limit "High" (.derived [``Nat.add] "sum")],[]⟩,⟨2,"Fears the pit.",[.limit "Deep" (.fitted "the result")],[]⟩]
+private def far : Brief.LimitCase Nat := {key := 1,sample := "Far",context := "A race.",limit := "The jump covers 4 m.",decoys := ["The jump covers 1 cm."]}
+private def deep : Brief.LimitCase Nat := {key := 2,sample := "Deep",context := "A race."}
+private def error? {A : Type} : Except String A → Option String | .error e => some e | .ok _ => none
+#guard Brief.weakLimits limits reasons == [(1,"Far"),(2,"Deep")]
+-- A sample without a basis needs a basis before a question.
+#guard Brief.weakLimits limits [⟨1,"Trusts the jump.",[],[]⟩] == []
+#guard match Brief.limitQuestions limits reasons [far,deep] with
+  | .ok l => l.length == 3 && l.map (·.criterion.key) == ["q1","q2","q3"] && valid (l.map (·.criterion)) &&
+      (l.filter (·.decoy)).map (·.passage) == ["Game: A race.\nAim for the player: Trusts the jump.\nLimit: The jump covers 1 cm."] &&
+      -- The order of the cases does not matter, and the criterion does not show a decoy.
+      ((Brief.limitQuestions limits reasons [deep,far]).toOption == some l) &&
+      (l.map (·.criterion.question)).eraseDups.length == 1 &&
+      -- An evaluator who accepts everything or answers nothing misses the decoy.
+      (Brief.missedDecoys l (l.map fun q => (q.criterion.key,"fits"))).length == 1 && (Brief.missedDecoys l []).length == 1 &&
+      Brief.missedDecoys l (l.map fun q => (q.criterion.key,"too strict")) == []
+  | .error _ => false
+-- Related limits stand before the limit in question.
+#guard (Brief.limitQuestions limits reasons [{far with decoys := [],related := ["No gap is wider than 3 m."]},deep]).toOption.any fun l =>
+  l.any (·.passage == "Game: A race.\nAim for the player: Trusts the jump.\nOther limits that the design meets: No gap is wider than 3 m.\nLimit: The jump covers 4 m.")
+#guard error? (Brief.limitQuestions limits reasons [{far with related := [""]},deep]) == some "blank text for 'Far'"
+#guard error? (Brief.limitQuestions limits reasons [far]) == some "weak limit 'Deep' of row '2' has no case"
+#guard (Brief.limitQuestions limits reasons [far] [(2,"Deep","The physics engine sets it.")]).isOk
+#guard error? (Brief.limitQuestions limits reasons [far] [(2,"Deep"," ")]) == some "skipped limit 'Deep' needs a reason"
+#guard error? (Brief.limitQuestions limits reasons [far,deep,{far with sample := "High"}]) == some "'High' is no weak limit of row '1'"
+#guard error? (Brief.limitQuestions limits reasons [far,far,deep]) == some "repeated limit"
+#guard error? (Brief.limitQuestions limits reasons [far,{deep with context := ""}]) == some "blank text for 'Deep'"
+#guard error? (Brief.limitQuestions limits reasons [far,{deep with decoys := ["Deep"]}]) == some "a decoy of 'Deep' equals the limit"
+#guard error? (Brief.limitQuestions limits [] []) == some "rows and aims differ"
+
+/-! Stored opinions -/
+private def asked (context : String := "A race.") : List (Brief.LimitQuestion Nat) :=
+  (Brief.limitQuestions limits reasons [{far with context},deep]).toOption.getD []
+private def replies (decoy : String) : List (String × String × String) :=
+  asked.map fun q => (q.criterion.key,if q.decoy then decoy else "fits","It is clear.")
+private def kept : List (Nat × String × Brief.Opinion) := (Brief.opinions asked "judge 1" "2026-12-24" (replies "too loose")).toOption.getD []
+#guard kept.map (fun o => (o.1,o.2.1)) |>.isPerm [(1,"Far"),(2,"Deep")]
+#guard error? (Brief.opinions (asked.filter (!·.decoy)) "judge 1" "2026-12-24" []) == some "no decoy tests the evaluator"
+#guard (error? (Brief.opinions asked "judge 1" "2026-12-24" (replies "fits"))).any (·.startsWith "'judge 1' accepted the decoys")
+#guard error? (Brief.hear reasons [(3,"Far",⟨"a","b","c","d","e"⟩)]) == some "opinion on 'Far' names unknown row '3'"
+-- Two evaluators share one entry, and the weak limits stay weak.
+#guard (Brief.hear reasons (kept ++ kept.map fun (k,s,o) => (k,s,{o with evaluator := "judge 2"}))).toOption.any fun l =>
+  l.map (·.evidence.length) == [3,2] && Brief.weakLimits limits l == Brief.weakLimits limits reasons
+-- A change of the text makes the old answers outdated.
+run_cmd do
+  let env ← Lean.getEnv
+  let .ok now := Brief.hear reasons kept | throwError "unknown row"
+  let count (q : List (Brief.LimitQuestion Nat)) := (Brief.standing env limits now "v" (Brief.askedNow q)).map fun s => (s.opinions.length,s.outdated.length)
+  unless count asked == [(1,0),(1,0)] && count (asked "A longer race.") == [(0,1),(1,0)] do throwError "{count asked}"
+
 end GamelibTest.EvaluationBrief

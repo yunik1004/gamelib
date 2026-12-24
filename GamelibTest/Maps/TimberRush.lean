@@ -1,4 +1,5 @@
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Timber Rush | A race over logs that really turn and roll
@@ -174,6 +175,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 7) rows
+  guardBriefSamples rows ``brief (tries := 200)
+    (tools := [``best,``bots,``novices,``crowd,``measures])
   guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.

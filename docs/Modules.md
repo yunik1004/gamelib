@@ -1299,8 +1299,9 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Attr](../Gamelib/Tactic/Attr.lean) | Register the empty `game_simps` set |
 | [Core](../Gamelib/Tactic/Core.lean) | Inventory limits, validation, rate composition and budget solvency |
 | [Brief](../Gamelib/Tactic/Brief.lean) | Match source keys to Lean declarations. Keep manual checks, alternatives and conflicts visible |
+| [Brief.Probe](../Gamelib/Tactic/Brief/Probe.lean) | Change the design in many small ways and reject samples that pass every time |
 | [Brief.Trace](../Gamelib/Tactic/Brief/Trace.lean) | Track the brief definition, linked local names and their dependencies |
-| [Brief.Aims](../Gamelib/Tactic/Brief/Aims.lean) | State what each row is for, give a basis for each limit and record play tests. Reject a brief that hides an unconfirmed row |
+| [Brief.Aims](../Gamelib/Tactic/Brief/Aims.lean) | State what each row is for, give a basis for each limit and record play tests. Keep AI opinions apart from other evidence. Reject a brief that hides an unconfirmed row |
 | [Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) | Write the beats of play as data. Find skills without a lesson, sudden strain, long stretches without a reward or a rest, and missing story or art |
 | [Brief.Maps](../Gamelib/Tactic/Brief/Maps.lean) | Require map topics in a brief. Reject a brief that links no solids, links or travel rules |
 | [Brief.Measure](../Gamelib/Tactic/Brief/Measure.lean) | Measure the time and the falls of a beat with a search and with computer players |
@@ -1708,7 +1709,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Economy](../Gamelib/Verification/Economy.lean) | Funded setup paths, unbounded gains and attainable balance ceilings |
 | [Evaluation](../Gamelib/Verification/Evaluation.lean) | Prepare questions and compute a report from external observations |
 | [Evaluation.Basic](../Gamelib/Verification/Evaluation/Basic.lean) | Check criteria, evaluator IDs, revisions and evidence |
-| [Evaluation.Brief](../Gamelib/Verification/Evaluation/Brief.lean) | Turn each review in a source brief into a separate prediction |
+| [Evaluation.Brief](../Gamelib/Verification/Evaluation/Brief.lean) | Turn each review in a source brief into a separate prediction. Turn weak limits into short questions with decoys |
 | [Evaluation.Json](../Gamelib/Verification/Evaluation/Json.lean) | Decode requests and responses and generate JSON schemas |
 | [Evaluation.Policy](../Gamelib/Verification/Evaluation/Policy.lean) | Apply a quorum and prove when observations pass, fail or conflict |
 | [Flow](../Gamelib/Verification/Flow.lean) | First-match replay, reachable states, duplicate actions, undeclared states and proofs that accepted traces can reach a goal when the stranded list is empty |
@@ -1900,6 +1901,8 @@ Use `Gamelib.Verification.Search.Trace` for bounded counterexamples and replay p
 `Gamelib.Verification.Economy` uses `Balance.Cash` for profitable cycles. `Gamelib.Tactic.Verification` uses `Balance.Growth` for reward limits. Import `Gamelib.Verification.Balance` to get both, strategy dominance and the full search API. Import `Gamelib.Verification.Balance.Lab` separately for simulations. For standard collection helpers beyond lookup and updates, import the relevant `Std.Data.HashMap` or `Std.Data.HashSet` module directly.
 
 `Balance.Lab` plays the function that you supply, so its answers are only as good as your rules and your plans for the player. `Band.judge` answers `unsure` if the runs do not separate the rate from an end of the target. The other answers can still be wrong for a small share of samples. `tune_le` proves that a search never returns a larger loss than its start. The search can stop at a poor design, and it fits the seeds of the loss. Test its result with other seeds through the `first` argument of `trial`. `stress` tries each knob at both ends, then all low ends and all high ends. It does not try other mixtures. The default limits of `Health` and `combos` are starting points, not laws. Set your own.
+
+`moved` lists results that changed, results that disappeared and new results without a mark. `trap` finds a choice that is worse than chance in a single situation, which `dead` misses. `agree` and `drift` compare a prediction with records of real players. In [the comparison with eight real fights](../GamelibTest/Balance/OpeningFights.lean) a player with a plan put 24 of 28 pairs of fights into the right order. The exact values were off by 1.7 points of health on average. A player who chose by chance lost more than twice as much health as real players. Trust the order more than the values, and do not take a random player for a new player.
 
 `Gamelib.Verification.LinearTime` now uses `Model.Shortest` for paths. Add `Gamelib.Verification.Model.CTL` for `Model.holds` and `Model.satisfying`, or `Gamelib.Verification.Witness` for avoidance witnesses.
 
@@ -2275,8 +2278,10 @@ The command checks declaration names and Boolean samples. A reviewer must check 
 | Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. Keep the same ordered keys and titles. Preserve all sample labels. |
 | Add rows to a brief | `guardBriefExtension` | Supply a nonempty baseline and the full new key list. Keep old keys in relative order with their titles and sample labels. |
 | Correct a sample label | `guardBriefCorrections` | Give the row key, old label, new label and reason. Each change replaces one label in the same row. Other saved labels must stay. The check cannot verify the reason or compare expressions. |
+| Reject samples that test nothing | `guardBriefSamples` | Write the samples in the named brief. Name definitions with test settings in `tools`. For a sample that needs a special change, give the statement about a broken version in `broken` or a reason in `fixed`. The check reads one file, skips recursive definitions and tries a limited number of changes. A sample that fails once can still be weak. The check stops waiting after `patience` seconds. Then it reports the sample as not decided, never as empty. |
 | State aims and record play tests | `guardBriefAims` | Supply one `Brief.Aim` per row. Each sample needs a limit with a `Brief.Basis`, and each review needs a play entry. List the unconfirmed rows in `admitted`. The check rejects a list that hides a row or keeps a confirmed one. It cannot read an aim or judge a reason. |
-| List what is not confirmed | `Brief.unconfirmed` | Each row gives its assumed limits, limits fitted to a result, missing or outdated play tests and known gaps. |
+| List what is not confirmed | `Brief.unconfirmed` | Each row gives its assumed limits, limits that follow an AI opinion, limits fitted to a result, missing or outdated play tests and known gaps. |
+| Separate the kinds of evidence | `Brief.standing` | Each row lists linked theorems, passed samples, play tests, AI opinions, outdated opinions and items without support. An AI opinion never removes an item from the last list. |
 | Make old play tests outdated | `Brief.version` | Pass all values that a play test depends on. A changed value gives a new version. The version uses the printed form, so a value that prints the same does not count as a change. |
 | Find uncited sections | `Brief.auditCitations` | Supply source IDs and one list of references per row in brief order. The result lists uncited IDs in source order. |
 | Separate statements from assumptions | `Brief.auditNotes` | Give each source an ID and a nonblank location. Supply one list of notes per brief row in order. The result lists unused IDs. |
@@ -2353,6 +2358,9 @@ Check executable results and missing fields locally.
 `MusicDirection.missingFields` checks the scene, mood, transition and cue or reason for silence.
 
 For a written design, use `Criterion.designReview` to ask about one decision, reward or cue.
+Use `Brief.limitQuestions` to ask whether an assumed, an advised or a fitted limit fits its aim. Each passage holds only the context, the aim, the limit and the `related` limits that you name, so the brief stays local. Send the passages with `--excerpts`. Add wrong limits as `decoys`, and do not trust an evaluator with an entry in `Brief.missedDecoys`. The answers are opinions. They do not change the `Brief.Basis` of a limit and do not replace a play test.
+
+After an evaluation, call `Brief.opinions` once and write its result into the brief. It refuses the answers of an evaluator that accepted a decoy. `Brief.hear` adds the stored opinions to the aims, and `Brief.standing` with `Brief.askedNow` lists opinions about an older text as outdated. If you change a limit because of an opinion, give it the basis `advised`. `guardBriefAims` rejects a `reported` limit whose source has the name of an evaluator with a stored opinion on that sample. It cannot recognize an evaluator under another name.
 Only `favorable` meets the criterion. Inspect the reasons for `mixed` and `unfavorable` ratings.
 Use `missing` when the text gives no basis for a prediction. A prediction cannot establish how players responded.
 

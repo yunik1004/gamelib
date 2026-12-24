@@ -1,5 +1,6 @@
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Cloud Isles | A world map and five side-view courses
@@ -289,6 +290,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 11) rows
+  guardBriefSamples rows ``brief (tries := 200)
+    (tools := [``hunt,``best,``rush,``novices,``measures,``part])
   guardBriefMap rows (Brief.MapTopic.courses ++ Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [
     ("World map",[1]),("Dead ends",[1,5]),("Optional route",[7]),("Solids",[2]),("Moving solids",[9]),("Player body",[3]),
     ("Complete run",[4,8,10]),("Checkpoints",[5]),("Crowd and hard places",[6]),("Flow of play",[11])]

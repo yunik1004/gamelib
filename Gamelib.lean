@@ -346,6 +346,7 @@ import Gamelib.Tactic.Brief.Aims
 import Gamelib.Tactic.Brief.Flow
 import Gamelib.Tactic.Brief.Maps
 import Gamelib.Tactic.Brief.Measure
+import Gamelib.Tactic.Brief.Probe
 import Gamelib.Time.UnitPlayback
 import Gamelib.Time.InputClock
 import Gamelib.Time.UnitClock

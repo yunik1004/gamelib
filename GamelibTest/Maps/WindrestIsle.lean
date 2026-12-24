@@ -1,5 +1,6 @@
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Windrest Isle | An open island with real slopes and heights
@@ -279,6 +280,19 @@ def measures : List Flow.Measure := [
   {beat := "Shrine in the wind", best := time toShrine},{beat := "Swim to the islet", best := time toIslet},
   {beat := "Glide to the plateau", best := time glideDown},{beat := "Golem", best := bout golem summit}]
 
+/-! Broken versions. A sample that passes for them too would test nothing. -/
+
+/-- The island without any condition on the ways between its regions. -/
+def unlocked : AreaMap Region String :=
+  let m := regions
+  {m with doors := m.doors.map fun d => {d with needs := [],without := []}}
+def broken : List (String × Bool) := [
+  ("A weak wind does not",fails trek toShrine),
+  ("The tunnel hides it",!visible meadow),
+  ("Nobody reaches the plateau with a silent bell",
+    bells.any fun b => unlocked.walkthrough .beach (fun s => s.place == .plateau && !s.held.contains b) 40 == .unreachable),
+  ("Without the glider the wind does not help",fails (gear ["glider"]) toShrine)]
+
 def brief : List (Brief Nat) := [
   ⟨1,"Land and buildings",[``isle,``land,``tunnel,``plateau],[
     .sample "The solids are valid" (isle.issues == []),
@@ -434,6 +448,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 11) rows
+  guardBriefSamples rows ``brief (tries := 200) (broken := broken)
+    (tools := [``noticed,``go,``measures,``noTrap])
   guardBriefMap rows (Brief.MapTopic.expedition ++ Brief.MapTopic.openWorld ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Region order",[9]),("Dead ends",[9]),("Spread of places",[10]),("Land",[1]),("Travel rules",[2]),("Journeys",[3,5]),
     ("Closed places",[4]),("Sightlines",[6]),("Guards",[7]),("Chases and fights",[8])]
   guardBriefFlow aims 11 flow measures

@@ -1,4 +1,5 @@
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 /-!
 # Paper Gallery | Five dark rooms with a hunter
@@ -179,6 +180,8 @@ def aims : List (Brief.Aim Nat) := [
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 8) rows
+  guardBriefSamples rows ``brief (tries := 200)
+    (tools := [``play,``measures])
   guardBriefMap rows (Brief.MapTopic.scene ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Rooms",[1]),("Doors",[2]),("Player",[3]),("Way through",[4]),
     ("Hunter",[5,7]),("Hiding places",[6,7])]
   guardBriefFlow aims 8 flow measures

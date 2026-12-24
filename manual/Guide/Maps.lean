@@ -4,6 +4,7 @@ import Gamelib.Space.AreaMap.Vital
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Probe
 
 open Verso.Genre Manual InlineLean
 
@@ -451,9 +452,61 @@ def test : Brief.Play := ⟨version,"2026-12-23","tester 1",true,"The player res
 run_cmd guardBriefAims rows (aims [test]) version
 #guard Brief.unconfirmed rows (aims [{ test with version := "old" }]) version ==
   [(1,[.outdated "Watch a new player at the cliff."])]
+
+-- An AI evaluator found the limit good. The row is still not confirmed.
+def answer : Brief.Opinion := ⟨"evaluator 1","2026-12-24","text 1","fits","The player sees why to rest."⟩
+def heard : List (Brief.Aim Nat) := (aims []).map fun a =>
+  { a with evidence := a.evidence ++ [Brief.Evidence.opinion "One climb is too short" [answer]] }
+run_cmd guardBriefAims rows heard version (admitted := [1])
+run_cmd do
+  let now := Brief.standing (← Lean.getEnv) rows heard version [(1,"One climb is too short","text 1")]
+  unless now.all fun s => s.calculated == ["One climb is too short"] && s.opinions.length == 1 &&
+    s.played == [] && s.unsupported == ["Watch a new player at the cliff."] do throwError "wrong kinds"
 end MapExamples.Aims
 ```
 
 Admit each row that nobody has confirmed. The check fails if the list hides a row. Mark a limit as `fitted` if you
 set it after you saw the result. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
 old play tests become outdated. The check cannot tell whether an aim is good or a reason is true.
+
+Store the answers of AI evaluators as {name Gamelib.DesignDoc.Brief.Opinion}`Brief.Opinion`. They confirm nothing.
+{name Gamelib.DesignDoc.Brief.standing}`Brief.standing` lists proofs, passed samples, play tests and opinions
+separately. An opinion about an older text goes into `outdated`. If you change a limit because of an opinion, give it
+the basis `advised`.
+
+# Reject samples that test nothing
+%%%
+tag := "maps-probe"
+%%%
+
+A sample such as `gap == gap` passes whatever the design says. {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples`
+changes the design in many small ways and runs each sample again. It reports a sample that never fails.
+
+Import `Gamelib.Tactic.Brief.Probe`.
+
+```lean
+namespace MapExamples.Probe
+open Gamelib.DesignDoc
+
+def jump : Nat := 4
+def gap : Nat := 3
+def doors : List String := ["hall","cellar"]
+def good : List (Brief Nat) := [⟨1,"Gap",[``gap],[
+  .sample "A jump crosses the gap" (gap < jump),
+  .sample "The cellar has a door" (doors.contains "cellar")]⟩]
+run_cmd guardBriefSamples good ``good
+
+def empty : List (Brief Nat) := [⟨1,"Gap",[``gap],[.sample "The gap is right" (gap == gap)]⟩]
+/-- error: sample 'The gap is right' passed after 2 changes of the design -/
+#guard_msgs in run_cmd guardBriefSamples empty ``empty
+end MapExamples.Probe
+```
+
+1. Write all samples in the definition of the brief.
+2. List definitions with settings of the test, such as the number of runs, in `tools`. A test with zero runs fails for no
+   useful reason.
+3. If a sample needs a special change, such as a lock that disappears, write its statement about a broken version in
+   `broken`. The check fails if the broken version passes too.
+4. If nothing can break a sample, remove it. Name it in `fixed` only for a good reason.
+
+A sample that fails once can still be weak. The check does not judge whether a limit is the right one.

@@ -324,6 +324,8 @@ end EconomyExamples.BalanceLab
 5. Use {name Gamelib.Lab.tune}`tune` to search for values. If each search stops at the same miss, change a rule instead of a number. Test the result with seeds that the search did not use.
 6. Save the results as `Mark`s. After each change of a character, an item or a number, `moved` lists the results that changed. `Trial.flips` lists the runs that a change turned into a loss or a win.
 
+Use {name Gamelib.Lab.trap}`trap` to find a plan that is worse than chance for a single hero. Use {name Gamelib.Lab.agree}`agree` and `drift` to compare predictions with records of real players. [A comparison with eight real fights](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/OpeningFights.lean) found most of the order and missed the exact values.
+
 The simulation shows what your plans do. It does not show what people do or whether they enjoy it. [Lantern Descent](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/LanternDescent.lean) applies all steps to a run through eight floors.
 
 ## Bound cash over any number of trades
