@@ -2292,6 +2292,10 @@ end VerificationExamples.SourceBrief
 ```
 
 {name Gamelib.DesignDoc.Brief.designReviews}`Brief.designReviews` makes one question for each review.
+{name Gamelib.DesignDoc.Brief.limitQuestions}`Brief.limitQuestions` asks whether an assumed, an advised or a fitted limit fits its aim. It sends a few lines in place of the brief.
+{name Gamelib.DesignDoc.Brief.opinions}`Brief.opinions` turns the answers into opinions for the brief.
+It refuses an evaluator that accepted a decoy. Call it once and store the result.
+{name Gamelib.DesignDoc.Brief.hear}`Brief.hear` adds the stored opinions to the aims.
 Use the row key and the review index to make a unique key. Each row starts at index zero.
 A prediction leaves the original review open.
 

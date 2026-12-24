@@ -48,6 +48,36 @@ row '1' has a limit for unknown 'Speed'
 #guard_msgs in run_cmd guardBriefAims (rows.take 1) [⟨1," ",[.limit "Speed" good],[]⟩] v [1]
 #guard Brief.unconfirmed (rows.take 1) [⟨1,"Learns to rest.",[],[]⟩] v ==
   [(1,[.unstated "One climb is too short",.unplayed "Watch a new player at the cliff."])]
+
+/-! AI opinions stay apart from all other evidence. -/
+private def said : Brief.Opinion := ⟨"judge 1","2026-12-24","text 1","fits","The gap is clear."⟩
+private def heard (basis : Brief.Basis) (l : List Brief.Opinion) : List (Brief.Aim Nat) :=
+  (aims basis []).map fun a => if a.key == 1 then {a with evidence := a.evidence ++ [.opinion "One climb is too short" l]} else a
+-- A good opinion removes no doubt, and a limit that follows an opinion still needs support.
+#guard Brief.unconfirmed rows (heard (.assumed "a guess") [said]) v == Brief.unconfirmed rows (aims (.assumed "a guess") []) v
+#guard (Brief.unconfirmed rows (heard (.advised "judge 1 asked for it") [said]) v).head? ==
+  some (1,[.advised "One climb is too short",.unplayed "Watch a new player at the cliff."])
+/-- error: row '1' is not confirmed -/
+#guard_msgs in run_cmd guardBriefAims rows (heard good [said]) v [2]
+/-- error: row '1' has an incomplete opinion on 'One climb is too short' -/
+#guard_msgs in run_cmd guardBriefAims rows (heard good [{said with asked := ""}]) v [1,2]
+/-- error: row '1' reports the AI evaluator 'judge 1' as a source for 'One climb is too short' -/
+#guard_msgs in run_cmd guardBriefAims rows (heard (.reported "judge 1" "It fits.") [said]) v [1,2]
+
+private theorem higher : climb < cliff := by decide
+run_cmd do
+  let linked := rows.map fun r => if r.key == 1 then {r with links := [``cliff,``higher]} else r
+  let now := Brief.standing (← Lean.getEnv) linked (heard (.assumed "a guess") [said,{said with asked := "text 0",value := "too loose"}]) v
+    [(1,"One climb is too short","text 1")]
+  let expected : Brief.Standing Nat := {
+    key := 1, proved := [``higher], calculated := ["One climb is too short"]
+    opinions := [("One climb is too short","judge 1","fits")]
+    outdated := [("One climb is too short","judge 1","too loose")]
+    unsupported := ["One climb is too short","Watch a new player at the cliff."] }
+  unless now.head? == some expected do throwError "{repr now}"
+  let played := Brief.standing (← Lean.getEnv) rows (aims good [seen v]) v
+  unless played.map (fun s => (s.played,s.unsupported)) == [(["Watch a new player at the cliff."],[]),([],[])] do throwError "{repr played}"
+
 /-- error: blank design version -/
 #guard_msgs in run_cmd guardBriefAims rows (aims good []) "" [1,2]
 end GamelibTest.BriefAims

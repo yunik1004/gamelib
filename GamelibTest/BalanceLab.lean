@@ -43,6 +43,11 @@ def value : Nat → Nat → Rat := fun a c => ([[3,1],[2,2],[1,0]].getD a []).ge
 #guard dominant [0,1,2] [0,1] value == []
 #guard dominant [0,1,2] [0] value == [0]
 #guard dominant [0] [0] value == [] && dominant [0,1] [] value == [] && dead [0,1] [] value == []
+-- Choice 0 is good in one case and worse than chance in the other one. `dead` does not find it.
+def split : Nat → Nat → Rat := fun a c => ([[3,0],[2,2]].getD a []).getD c 0
+#guard dead [0,1] [0,1] split == [] && trap [0,1] [0,1] split (fun _ => 1) == [(0,1)]
+#guard trap [0,1] [0,1] split (fun _ => 1) 1 == []
+example (h : trap [0,1] [0,1] split (fun _ => 1) = []) : 1 ≤ split 0 1 + 0 := trap_nil h (by simp) (by simp)
 example {b : Nat} (h : 0 ∈ dominant [0,1,2] [0] value) (hb : b ∈ [0,1,2]) (other : 0 ≠ b) : value b 0 + 0 < value 0 0 :=
   dominant_sound h hb other (by simp)
 
@@ -61,6 +66,7 @@ def knobs : List (Knob (Int × Int)) := [⟨"a",(·.1),fun p v => (v,p.2),0,10�
 #guard (corners knobs (5,50)).map (·.2) == [(5,50),(0,50),(10,50),(5,0),(5,100),(0,0),(10,100)]
 #guard stress knobs (5,50) (fun p => p.1 != 0) == ["a low","all low"]
 #guard stress knobs (5,50) (fun p => p.1 + p.2 < 110) == ["all high"]
+#guard stress ([] : List (Knob Nat)) 3 (fun _ => true) == ["no knobs"]
 #guard outside knobs (11,100) == ["a"]
 def measure (p : Int × Int) : Rat := p.1 + (p.2 : Rat)/100
 #guard sway knobs (5,50) measure == [("a",1),("b",1/50)]
@@ -83,6 +89,19 @@ def health : Health := {}
 #guard health.check [] == []
 #guard health.check [0] == []
 
+/-! Real players -/
+#guard agree [(1,10),(2,20),(3,30)] == some 1
+#guard agree [(3,10),(2,20),(1,30)] == some 0
+#guard agree [(1,10),(1,20),(2,20)] == some (3/4)
+#guard agree [(1,10)] == none && agree [(1,10),(2,10)] == none
+#guard drift [(1,2),(5,2)] == 2 && drift [] == 0
+
 /-! Saved results -/
-#guard moved [⟨"a",1/2,1/50⟩,⟨"b",1/2,1/50⟩,⟨"c",1,0⟩] [("a",51/100),("b",3/5)] == [("b",1/2,some (3/5)),("c",1,none)]
+#guard moved [⟨"a",1/2,1/50⟩,⟨"b",1/2,1/50⟩,⟨"c",1,0⟩] [("a",51/100),("b",3/5)] ==
+  [("b",some (1/2),some (3/5)),("c",some 1,none)]
+-- A new result needs a mark.
+#guard moved [⟨"a",1,0⟩] [("a",1),("d",5)] == [("d",none,some 5)]
+#guard moved [] [("a",1)] == [("a",none,some 1)]
+example {marks : List Mark} {v : Rat} (h : moved marks [("a",v)] = []) : marks.any (·.name == "a") = true :=
+  moved_nil (v := v) h (by simp)
 end GamelibTest.BalanceLab

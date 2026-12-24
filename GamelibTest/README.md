@@ -437,13 +437,14 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
-| [BriefAims](BriefAims.lean) | List samples without a basis and reviews without a play entry as unconfirmed. Check assumed and fitted limits, outdated and failed play tests, gaps and rows that a brief hides |
+| [BriefAims](BriefAims.lean) | List samples without a basis and reviews without a play entry as unconfirmed. Check assumed and fitted limits, outdated and failed play tests, gaps and rows that a brief hides. Keep AI opinions apart from proofs, samples and play tests |
 | [BriefFlow](BriefFlow.lean) | Skills without a lesson or a test, limits of strain, reward and rest, missing story and art, incomplete beats and hidden gaps. Compare times and strain with measures at the limits |
 | [BriefMaps](BriefMaps.lean) | Reject a brief without a map, a missing row, a topic without a sample, an unknown topic and an empty list |
 | [BriefMeasure](BriefMeasure.lean) | Parts of a course, a run that all players finish, a gap that nobody crosses and a measure without computer players. Compare patient bots with others at a ferry and at a dead end |
 | [Checked](Checked.lean) | Invalid declarations, content generation and combined core and spatial simplification rules |
 | [Specification](Specification.lean) | Logic simplification rules, composed requirements, empty history samples and coverage proofs |
 | [Tactic](Tactic.lean) | Registration of all 31 `game_simps` rules under the full import and a proof that validated footprints share no cells |
+| [BriefProbe](BriefProbe.lean) | Samples that read nothing, compare a number with itself or test only their own settings. Check lists, truth values, broken versions and changes without an answer in time |
 | [BriefTrace](BriefTrace.lean) | Detect a changed limit when the label and sample outcome stay the same. Check key types, named roots, local links, scope and budget. Check topic assignments, missing topics and rows without samples. Include shared rows, reviews and failed samples. Check rows with only selected sources, mixed reports and no reports. Check shared citations, separate rows, skipped reports and empty groups. Match exact source locations across rows and repeated requests. Detect missing and extra citations by row, source and location. Check optional and required pairs, repeated requests, missing first locations and missing companion citations. Count conflict rows once across notes and findings. Check citation errors, unused IDs, row order, blank notes, open questions and disputes within and across sources. |
 | [Brief](Brief.lean) | Check source order, blank or duplicate keys, missing links, failed samples, manual review, title changes, inserted rows, lost or reordered baseline keys and sample labels within each row. Check explicit label changes and reject repeated or merged corrections |
 | [DesignTrace](DesignTrace.lean) | Check constructor positions, duplicate source keys after attaching evidence, repeated roots, scope and budget errors, JSON round trips and indirect dependencies |
@@ -572,7 +573,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Economy](Economy.lean) | Receipts and spending on 245 short cases, a 100,001-entry statement, settlement order across 100,002 cash flows, exact reserves, unlock fees, maximum balances and 1,875 two-state cash audits |
 | [Evaluation](Evaluation.lean) | Design ratings, hidden answers, task identity, invisible fields and report JSON |
 | [VerificationBoundaries](VerificationBoundaries.lean) | Check range intersections, finite searches, relocation diagnostics and replay limits |
-| [EvaluationBrief](EvaluationBrief.lean) | Stable keys, local checks, music direction and repeated reviews |
+| [EvaluationBrief](EvaluationBrief.lean) | Stable keys, local checks, music direction, repeated reviews and questions about weak limits with decoys, and stored or outdated opinions |
 | [EvaluationJson](EvaluationJson.lean) | Request and response schemas, decoding and invalid fields |
 | [EvaluationPolicy](EvaluationPolicy.lean) | Quorums, abstentions, conflicts, duplicate votes, indexed results and agreement counts |
 | [Generation](Generation.lean) | Softlocks, duplicate rows and messages, zero weights, reused screens and 765 comparisons with explicit ticket pairs. Screen 100,000 zero-weight rows and audit repeated positive rows. |

@@ -325,6 +325,7 @@ end EconomyExamples.BalanceLab
 6. Save the results as `Mark`s. After each change of a character, an item or a number, `moved` lists the results that changed. `Trial.flips` lists the runs that a change turned into a loss or a win.
 
 
+
 ## Bound cash over any number of trades
 %%%
 tag := "economy-bound-cash-over-any-number-of-trades"
