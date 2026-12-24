@@ -89,6 +89,34 @@ The first result holds room 5. Use the second result as the next slot.
 It has neither the temporary copy of room 5 nor the durable copy of room 4.
 If a regular checkpoint must survive, store it in a separate slot.
 
+# Load a save only for its owner
+%%%
+tag := "systems-save-owner"
+%%%
+
+Player 1 has a durable save at room 4. Player 2 then plays on the same device and
+keeps a session copy at room 7. Each record stores the player first.
+
+Import `Gamelib.Verification.Save.Storage`.
+
+```lean
+namespace SystemsExamples.SaveOwner
+open Gamelib
+
+def slot : SaveSlot (Nat × Nat) :=
+  (({} : SaveSlot (Nat × Nat)).write (1, 4) .persisted).write (2, 7) .sessionOnly
+
+#guard slot.readOwned? 2 == some 7
+#guard slot.readOwned? 1 == none
+#guard slot.restart.readOwned? 1 == some 4
+#guard slot.restart.readOwned? 2 == none
+end SystemsExamples.SaveOwner
+```
+
+{name Gamelib.SaveSlot.readOwned?}`SaveSlot.readOwned?` checks the visible record. The session copy of player 2 hides
+the save of player 1 until a restart. The result `none` covers an empty slot and another owner.
+Use a separate slot for each player to keep both records visible.
+
 # Recover a prebattle save without changing the regular save
 %%%
 tag := "systems-recover-prebattle-save"

@@ -17,6 +17,15 @@ private def check (seed : List Nat) (steps : List (Unlock Nat)) :=
 #guard ((Unlock.plan? rules [1] 3).bind fun plan => (check [1] plan).toOption) == some [1,2,3]
 #guard (check [1] [gate,permit]).toOption.isNone
 
+#guard Unlock.chain [0,1,2,3] == [⟨[0],1⟩,⟨[1],2⟩,⟨[2],3⟩]
+#guard Unlock.chain [5] == []
+#guard Unlock.chain ([] : List Nat) == []
+#guard Unlock.closure (Unlock.chain [0,1,2,3]) [0] == [0,1,2,3]
+#guard Unlock.closure (Unlock.chain [0,1,2,3]) [2] == [2,3]
+#guard Unlock.closure (Unlock.chain [0,1,2,3]) [] == []
+-- A repeated fact makes a later stage open the first one again.
+#guard Unlock.chain [1,2,1] == [⟨[1],2⟩,⟨[2],1⟩]
+
 private def issue (seed : List Nat) (steps : List (Unlock Nat)) :=
   match check seed steps with
   | .ok _ => none

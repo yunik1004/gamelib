@@ -1,0 +1,459 @@
+import VersoManual
+import Gamelib.Simulation.Knockout
+import Gamelib.Space.AreaMap.Vital
+import Gamelib.Space.Blockout.Limits
+import Gamelib.Space.Blockout.Plan
+import Gamelib.Tactic.Brief.Maps
+
+open Verso.Genre Manual InlineLean
+
+set_option verso.code.warnLineLength 110
+
+#doc (Manual) "Levels and maps" =>
+%%%
+tag := "maps"
+%%%
+
+Build maps from rooms, solids and land in meters. Then test them. Complete briefs show the full process:
+
+* [Cloud Isles](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/CloudIsles.lean) has a world map and five side-view courses with clouds, enemies, a spring, water, a ferry and a lift.
+* [The Night Conservatory](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightConservatory.lean) has 23 rooms on one plan, health, a chase, hiding places and three endings.
+* [Paper Gallery](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/PaperGallery.lean) has three rooms in meters with a hunter and a closet.
+* [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/TimberRush.lean) has turning logs, seesaws and loose logs with real sizes and weights.
+* [Timber Cup](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/TimberCup.lean) has rising slime, false doors, a ball round, a
+  team round and a raft whose plates disappear.
+* [Ember Ridge](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EmberRidge.lean) needs a thrown shell, an animal and a flight.
+* [Slope Hollow](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SlopeHollow.lean) is a side-view course with round hills, stomps and an icy slide.
+* [Windrest Isle](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/WindrestIsle.lean) has smooth hills, a village, three bells, a storm, a cliff and a floating shrine.
+
+# Plan rooms and find a dead end
+%%%
+tag := "maps-rooms"
+%%%
+
+Give each room a corner and a size in meters. Place each door in a wall that two rooms share.
+{name Gamelib.Plan.links}`Plan.links` gives the links of the area map, and
+{name Gamelib.Plan.solids}`Plan.solids` gives the walls and the shut doors. Write conditions only for the locked doors.
+
+Import `Gamelib.Space.Blockout.Plan`.
+
+```lean
+namespace MapExamples.Rooms
+open Gamelib
+
+inductive Room where | hall | study | attic | exit
+  deriving DecidableEq, Repr, Hashable
+open Room
+
+def plan (into : Option Room) : Plan Room String := {
+  rooms := [⟨hall,⟨0,6,0⟩,⟨8,6,3⟩⟩,⟨study,⟨8,6,0⟩,⟨8,6,3⟩⟩,⟨attic,⟨0,0,0⟩,⟨8,6,3⟩⟩,⟨exit,⟨8,0,0⟩,⟨8,6,3⟩⟩]
+  doors := [{at_ := ⟨8,9,0⟩, width := 2},{at_ := ⟨4,6,0⟩, width := 2, into},
+    {at_ := ⟨12,6,0⟩, width := 2, needs := ["key"]}] }
+#guard (plan none).issues == []
+
+def house (into : Option Room) : AreaMap Room String := {
+  places := [hall,study,attic,exit], doors := (plan into).links, finds := [⟨study,"key",[],[]⟩] }
+def won (s : AreaMap.Spot Room String) : Bool := s.place == exit
+
+def safe := house none
+#guard safe.issues == []
+#guard safe.walkthrough hall won 9 == .found [.go study,.take "key",.go exit]
+def trap (m : AreaMap Room String) : Option (List (AreaMap.Act Room String)) :=
+  match m.softlock hall won 9 with
+  | .safe _ => none
+  | .trapped path => some path
+  | _ => some []
+#guard trap safe == none
+
+def draft := house (some attic)
+#guard trap draft == some [.go attic]
+
+/-- Walk from the hall on the floors between the walls. -/
+def walk (held : List String) : List Room :=
+  (plan none).reached {solids := ((plan none).solids held).toArray} hall
+#guard walk [] == [hall,study,attic] && walk ["key"] == [hall,study,attic,exit]
+end MapExamples.Rooms
+```
+
+In the draft, the attic door opens only inward. {name Gamelib.AreaMap.softlock}`AreaMap.softlock`
+returns the moves that lead to the trap. A `safe` result covers every sequence of moves in this model.
+The helper gives an empty list if the limit is too small.
+Facts are permanent. {name Gamelib.Plan.reached}`Plan.reached` walks on the real floors, so it also finds an opening
+that is too narrow. The next section adds health. See {ref "maps-clash"}[chases and fights] for hunters.
+
+# Check that lost health cannot trap the player
+%%%
+tag := "maps-vital"
+%%%
+
+Give the damage and the cure of each action. {name Gamelib.AreaMap.Vital.softlock}`Vital.softlock` searches
+rooms, items and health together.
+
+Import `Gamelib.Space.AreaMap.Vital`.
+
+```lean
+namespace MapExamples.Petals
+open Gamelib AreaMap
+
+def halls : AreaMap Nat String := {
+  places := [0,1,2,3], doors := both 0 1 ++ both 1 2 ++ both 2 3 ["key"], finds := [⟨2,"key",[],[]⟩] }
+def flower (vase : Nat) : Vital Nat String where
+  most := 3
+  cost _ a := if a = .go 2 then 1 else 0
+  cure _ a := if a = .go 1 then vase else 0
+def safe (v : Vital Nat String) : Bool :=
+  match v.softlock halls 0 3 (fun s => s.1.place == 3) 30 with
+  | .safe _ => true
+  | _ => false
+
+#guard safe (flower 3)
+#guard !safe (flower 0)
+end MapExamples.Petals
+```
+
+Room 2 hurts the player. Without the vase in room 1, repeated visits use all the health.
+
+# Build a level from solid bodies
+%%%
+tag := "maps-blockout"
+%%%
+
+Use {name}`Gamelib.Blockout` if angles, curves or weight matter. Place solids in meters. The third axis points up.
+A {name Gamelib.Blockout.Drive}`Drive` turns a solid, moves it or gives it a weight.
+
+Import `Gamelib.Space.Blockout.Play`.
+
+```lean
+namespace MapExamples.Logs
+open Gamelib Blockout
+
+def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
+def log (rate : Float) : Solid :=
+  { name := "log", shape := .cylinder 1.2 8, at_ := ⟨6.4,0,-1.2⟩
+    turns := [(⟨1,0,0⟩,90)], drive := .spin ⟨0,1,0⟩ rate }
+def level (middle : List Solid) : Blockout :=
+  { solids := (box "start" ⟨0,0,-0.5⟩ ⟨8,8,1⟩ :: box "end" ⟨13,0,-0.5⟩ ⟨8,8,1⟩ :: middle).toArray }
+def trail (middle : List Solid) : Trail :=
+  { level := level middle, start := ⟨-2,0,0⟩, finish := ⟨⟨14,0,1⟩,⟨4,8,2⟩⟩ }
+def passes (t : Trail) : Bool := (t.run?).script?.any (t.confirms ·)
+
+#guard (level [log 40]).issues == []
+#guard passes (trail [log 40])
+#guard !passes (trail [])
+
+-- The key opens the door. A key behind its own door is useless. The door is higher and
+-- wider than the floor, because the player also jumps over a low door and around a narrow one.
+def door : Solid := { box "door" ⟨2,0,2⟩ ⟨0.4,16,4⟩ with needs := ["key"] }
+def key (x : Float) : Solid := { name := "key", shape := .ball 0.3, at_ := ⟨x,3,0.6⟩, kind := .item }
+def locked (x : Float) : Trail :=
+  { trail [log 40,door,key x] with marks := [⟨x,3,0⟩], near := 1, takes := ["key"] }
+#guard passes (locked 0) && !passes (locked 13)
+end MapExamples.Logs
+```
+
+The log turns around its own axis and carries the player on its surface. Without the log the gap is too wide.
+{name Gamelib.Blockout.Trail.run?}`Trail.run?` returns `stuck` with the last position if it finds no run. This result
+is not a proof. See {ref "maps-limits"}[the next section] for a proof. A {name Gamelib.Blockout.Kind}`Kind` makes an item, a cloud, a vine or a warp from a solid. Solids can also break after a
+touch or move players like a conveyor. A solid with `toss` can be carried and thrown. Use {name Gamelib.Blockout.keeps}`Blockout.keeps` to find checkpoints that a solid can hit, and
+{name Gamelib.Blockout.Trail.race}`Trail.race` to see where a crowd falls.
+
+# Prove that nobody gets past an obstacle
+%%%
+tag := "maps-limits"
+%%%
+
+A search that finds no way can miss one. {name Gamelib.Blockout.Trail.bars}`Trail.bars` covers all inputs. It
+computes limits for the speed, the jumps and the gravity, and then searches every movement within them.
+
+Import `Gamelib.Space.Blockout.Limits`.
+
+```lean
+namespace MapExamples.Barrier
+open Gamelib Blockout
+
+def ground (name : String) (x0 x1 : Float) : Solid :=
+  { name, shape := .box ⟨x1-x0,4,3⟩, at_ := ⟨(x0+x1)/2,0,-1.5⟩ }
+def ferry : Solid :=
+  { name := "ferry", shape := .box ⟨3,4,0.4⟩, at_ := ⟨7.5,0,-0.2⟩
+    drive := .path #[{},⟨7,0,0⟩] 8 }
+def pit (more : List Solid) : Trail :=
+  { level := { solids := (ground "west" (-6) 6 :: ground "east" 16 26 :: more).toArray, floor := -2 }
+    start := {}, finish := ⟨⟨20,0,1⟩,⟨4,4,3⟩⟩ }
+/-- The region starts far to the left, because a player can also run off that end. -/
+def view : Region := { low := ⟨-20,0,-3⟩, high := ⟨28,0,7⟩ }
+
+#guard (pit []).bars view == .proved
+#guard (pit []).barred view
+#guard (pit [ferry]).bars view != .proved
+end MapExamples.Barrier
+```
+
+{name Gamelib.Envelope.survey_proved}`Envelope.survey_proved` proves that the search misses no movement within the limits. The limits
+come from sample points with a margin, so check them in the game: send a player who breaks a limit back to the start.
+{name Gamelib.Blockout.Guarded.run}`Guarded.run` does this, and {name Gamelib.Blockout.Guarded.never_escapes}`Guarded.never_escapes`
+proves that no list of inputs leads this player to the finish. {name Gamelib.Blockout.Trail.barred}`Trail.barred` also plays 100
+random runs and the best try of a search. It fails if the guard has to act. The proof covers hits too. It works in a side view or in a small region.
+
+The answer `open_` does not show a way. The limits are wider than a jump, so make the gap larger or use smaller cells.
+A door that opens counts as open. Close it with {name Gamelib.Blockout.Trail.shut}`Trail.shut`. On open land,
+{name Gamelib.Blockout.Trek.sealed}`Trek.sealed` proves that nobody gets over a smooth wall with the stamina, the
+jumps and the winds of the level. {name Gamelib.Blockout.Trek.steep?}`Trek.steep?` proves that nobody without a glider
+climbs a cliff that has no ledge near it.
+
+# Cross open land with stamina
+%%%
+tag := "maps-trek"
+%%%
+
+{name}`Gamelib.Blockout.Trek` lets the player climb, glide and swim over solids. Make smooth land with
+{name Gamelib.Blockout.Shape.ground}`Shape.ground`, then add cliffs and buildings.
+
+Import `Gamelib.Space.Blockout.Trek`.
+
+```lean
+namespace MapExamples.Cliff
+open Gamelib Blockout
+
+def hill (x _y : Float) : Float := if x < 40 then x/10 else 4
+def cliff (ledge : Bool) : List Solid :=
+  { name := "cliff", shape := .box ⟨20,30,34⟩, at_ := ⟨60,30,11⟩ } ::
+    if ledge then [{ name := "ledge", shape := .box ⟨4,6,1⟩, at_ := ⟨49,30,15.5⟩ }] else []
+def land (ledge : Bool) : Trek :=
+  let ground : Solid := { name := "land", shape := .ground 4 20 15 hill, at_ := {} }
+  { level := { solids := (ground :: cliff ledge).toArray } }
+def way (marks : List Vec) : Trek.Journey := { start := ⟨40,30,4⟩, marks, near := 1.6 }
+
+#guard (land true).level.issues == []
+#guard ((land false).journey? (way [⟨56,30,28⟩]) 6 60).isNone
+#guard ((land true).journey? (way [⟨49,25.5,4⟩,⟨49.4,26,17⟩,⟨48.5,29,16⟩,⟨53,30,28⟩]) 6).isSome
+#guard !(land true).level.sees ⟨40,30,6⟩ ⟨75,30,6⟩
+end MapExamples.Cliff
+```
+
+A climb of 24 meters needs more stamina than the player has. The ledge gives a place to rest. A failed search is
+not a proof, so compare the climb time with the stamina too.
+{name Gamelib.Blockout.Trek.seen}`Trek.seen` lists the seconds at which a {name Gamelib.Blockout.Guard}`Guard` sees the player.
+
+# Play rounds, chases and fights on solids
+%%%
+tag := "maps-clash"
+%%%
+
+{name Gamelib.Blockout.Trail.play}`Trail.play` runs a race, a survival round or a team round.
+{name Gamelib.Blockout.Trek.clash}`Trek.clash` lets enemies patrol, chase the player and attack.
+
+Import `Gamelib.Space.Blockout.Fight`.
+
+```lean
+namespace MapExamples.Rounds
+open Gamelib Blockout
+
+def floor_ : Solid := { name := "floor", shape := .box ⟨60,60,1⟩, at_ := ⟨0,0,-0.5⟩ }
+def arena : Trail :=
+  { level := { solids := #[floor_] }, start := {}, finish := ⟨⟨0,0,-50⟩,⟨1,1,1⟩⟩ }
+def nest (x : Float) : Zone := ⟨⟨x,0,1⟩,⟨3,20,3⟩⟩
+def rules : Rules := .haul (nest 0) #[nest (-8),nest 8] 12 #[0,1]
+def bots : List Bot := [{ start := ⟨-8,0,0⟩ },{ start := ⟨8,0,0⟩ }]
+def round_ : Race := arena.play rules bots 10
+#guard round_.nests.all (0 < ·) && round_.nests.sum + round_.pile == 12
+
+def field : Trek := { level := arena.level }
+def hero : Fighter := { health := 100, damage := 20, windup := 0.25, recover := 0.35, speed := 6 }
+def giant : Foe :=
+  { patrol := { stops := #[⟨8,0,0⟩,⟨8,6,0⟩], period := 8, range := 15 }
+    fighter := { health := 300, damage := 34, reach := 3, windup := 0.8, recover := 1 } }
+#guard !(field.clash hero [giant] {} (.attack 0)).won
+#guard (field.clash hero [giant] {} (.attack 100)).won
+
+def wall : Solid := { name := "wall", shape := .box ⟨0.4,10,3⟩, at_ := ⟨4,0,1.5⟩ }
+def room : Blockout := { solids := #[floor_,wall] }
+def ground := nav room {} 12
+#guard (ground.field (ground.key ⟨8,0,0⟩))[ground.key {}]? == some 20
+end MapExamples.Rounds
+```
+
+The giant defeats a player who never dodges. {name Gamelib.Blockout.Trek.dodgeNeeded}`Trek.dodgeNeeded` gives the
+share of dodges that wins most fights. Use {name Gamelib.Blockout.Stance.follow}`Stance.follow` to test whether a
+player who runs away escapes.
+
+Enemies walk around walls. {name Gamelib.Blockout.nav}`Blockout.nav` finds the ground that they use. The way around
+the wall has 20 steps of one meter. {name Gamelib.Blockout.Stance.visit}`Stance.visit` walks the player to places in
+a room and waits there. Use it with `hides` to test a hiding place. A list of
+{name Gamelib.Blockout.Reaction}`Reaction` rules changes the damage of one element after another or
+freezes the target. Set `shot` to send missiles that the player can avoid.
+
+# Remove players after each round
+%%%
+tag := "maps-knockout"
+%%%
+
+State how many players advance from each field. Test every field size that the server allows.
+
+Import `Gamelib.Simulation.Knockout`.
+
+```lean
+namespace MapExamples.Rounds
+open Gamelib Knockout
+
+def rounds : List Round := [⟨"Race",fun n => (n+1)/2,.order⟩,⟨"Raft",fun n => (n+1)/2,.keep⟩,
+  ⟨"Final",fun _ => 1,.order⟩]
+#guard counts rounds 16 == [16,8,4,1]
+#guard (List.range' 5 12).all fun n => issues rounds n == []
+#guard issues rounds 2 == [.nobodyOut 1 1,.nobodyOut 2 1]
+
+def falls := [("Ada",0),("Ben",12),("Cho",12),("Dee",30)]
+#guard (cut .keep 2 falls).map Prod.fst == ["Ada","Ben","Cho"]
+#guard (cut .drop 2 falls).map Prod.fst == ["Ada"]
+end MapExamples.Rounds
+```
+
+A lower number is a better result. {name Gamelib.Knockout.cut_fair}`Knockout.cut_fair` proves that nobody leaves
+with a better result than a player who advances. Choose the rule for equal results in advance.
+{name Gamelib.Knockout.Ties.keep}`keep` can exceed the planned number and {name Gamelib.Knockout.Ties.drop}`drop`
+can remove everybody.
+
+# Reject a brief without a map
+%%%
+tag := "maps-topics"
+%%%
+
+A brief can pass all its samples and still omit the map.
+Use {name Gamelib.DesignDoc.guardBriefMap}`guardBriefMap` with a topic list for the kind of game.
+Each topic needs a row and a sample. Some topics also need a link to a map declaration.
+
+Import `Gamelib.Tactic.Brief.Maps`.
+
+```lean
+namespace MapExamples.Topics
+open Gamelib Gamelib.DesignDoc
+
+def plan : Plan String String := {rooms := [⟨"hall",{},⟨8,6,3⟩⟩], doors := []}
+def size : Nat := 3
+def topics : List Brief.MapTopic := [⟨"Room plan",[``Plan]⟩]
+def rows : List (Brief Nat) := [
+  ⟨1,"Room plan",[``plan],[.sample "one room" (plan.issues == [])]⟩,
+  ⟨2,"Room size",[``size],[.sample "three doors" (size == 3)]⟩]
+run_cmd guardBriefMap rows topics [("Room plan",[1])]
+
+/-- error: map topic 'Room plan' links no Gamelib.Plan -/
+#guard_msgs in run_cmd guardBriefMap rows topics [("Room plan",[2])]
+end MapExamples.Topics
+```
+
+Start with {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`,
+{name Gamelib.DesignDoc.Brief.MapTopic.rooms}`MapTopic.rooms`,
+{name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition` or
+{name Gamelib.DesignDoc.Brief.MapTopic.arenas}`MapTopic.arenas`.
+Append {name Gamelib.DesignDoc.Brief.MapTopic.courses}`courses`,
+{name Gamelib.DesignDoc.Brief.MapTopic.danger}`danger` or
+{name Gamelib.DesignDoc.Brief.MapTopic.openWorld}`openWorld` if the game has those features. Always append
+{name Gamelib.DesignDoc.Brief.MapTopic.direction}`direction`, which asks for the flow of play.
+The check cannot tell whether a sample tests its topic. Read the samples during review.
+
+# Find gaps in the flow of play
+%%%
+tag := "maps-flow"
+%%%
+
+Write what most players do, in order. Give each {name Gamelib.DesignDoc.Flow.Beat}`Beat` a time, a role, a strain
+from zero to ten, a reward, a piece of story and a list of pictures and sounds.
+{name Gamelib.DesignDoc.Flow.issues}`Flow.issues` finds what is missing.
+
+Import `Gamelib.Tactic.Brief.Flow`.
+
+```lean
+namespace MapExamples.Play
+open Gamelib.DesignDoc
+
+def flow : Flow := {beats := [
+  {name := "Meadow", seconds := 30, role := .teach, skill := "climb", strain := 1, art := ["grass"]},
+  {name := "Cliff", seconds := 45, role := .test, skill := "climb", strain := 6, art := ["cliff"]}]}
+#guard flow.issues == [.steep "Cliff" 1 6,.unrewarded "Cliff" 75,.noStory]
+
+def aims (gaps : List String) : List (Brief.Aim Nat) := [⟨1,"Feels the height.",[],gaps⟩]
+run_cmd guardBriefFlow (aims flow.gaps) 1 flow
+/--
+error: row '1' hides a gap: The strain jumps from 1 to 6 at 'Cliff'.
+row '1' hides a gap: The player gets no reward for 75 seconds up to 'Cliff'.
+row '1' hides a gap: No beat tells the player about the world.
+-/
+#guard_msgs in run_cmd guardBriefFlow (aims []) 1 flow
+end MapExamples.Play
+```
+
+{name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` accepts a flow with problems only if the aim of its row
+lists them. Change the limits `quiet`, `push` and `rise` for your game. The times and the strain are
+estimates until a person plays. The check cannot tell whether a reward is worth its effort.
+
+# Compare the flow with a simulation
+%%%
+tag := "maps-measure"
+%%%
+
+Measure each part of a course. {name Gamelib.DesignDoc.Flow.clashes}`Flow.clashes` finds times that nobody can reach
+and an easy beat that causes more trouble than a hard one.
+
+Import `Gamelib.Tactic.Brief.Measure`.
+
+```lean
+namespace MapExamples.Measure
+open Gamelib Blockout Gamelib.DesignDoc
+
+def ground (name : String) (x0 x1 : Float) : Solid :=
+  { name, shape := .box ⟨x1-x0,6,1⟩, at_ := ⟨(x0+x1)/2,0,-0.5⟩ }
+def course : Trail :=
+  { level := { solids := #[ground "west" (-4) 30,ground "east" 33 50] }, start := {}
+    marks := [⟨24,0,0⟩], near := 1, finish := ⟨⟨45,0,1⟩,⟨4,6,3⟩⟩ }
+def measures : List Flow.Measure :=
+  [(course.between 0 1).measure "Meadow" {} [50,90] 10,(course.between 1 2).measure "Gap" {} [50,90] 10]
+
+def flow (seconds : Nat) : Flow := { beats := [
+  {name := "Meadow", seconds, role := .teach, skill := "run", strain := 1},
+  {name := "Gap", seconds := 10, role := .test, skill := "run", strain := 3}] }
+#guard (flow 8).clashes measures == []
+#guard (flow 2).clashes measures == [.short "Meadow"]
+end MapExamples.Measure
+```
+
+{name Gamelib.Blockout.Trail.between}`Trail.between` counts the start as zero, then the marks and the finish. Give
+the measures to {name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` too. Computer players do not read, explore or
+learn. A flow without a clash still needs a test with people.
+
+# State the aim behind each row
+%%%
+tag := "maps-aims"
+%%%
+
+A sample shows that the design meets a limit. It does not show why the limit is right or what the player gains.
+Add a {name Gamelib.DesignDoc.Brief.Aim}`Brief.Aim` to each row. Give each sample a
+{name Gamelib.DesignDoc.Brief.Basis}`Brief.Basis`, and give each review a list of play tests.
+
+Import `Gamelib.Tactic.Brief.Aims`.
+
+```lean
+namespace MapExamples.Aims
+open Gamelib.DesignDoc
+
+def climb : Nat := 20
+def cliff : Nat := 24
+def rows : List (Brief Nat) := [⟨1,"Cliff",[``cliff],[
+  .sample "One climb is too short" (climb < cliff), .review "Watch a new player at the cliff."]⟩]
+def version : String := Brief.version (climb,cliff)
+def aims (results : List Brief.Play) : List (Brief.Aim Nat) := [⟨1,"The player learns to rest.",[
+  .limit "One climb is too short" (.derived [``climb,``cliff] "The cliff is higher than one climb."),
+  .play "Watch a new player at the cliff." results],[]⟩]
+
+/-- error: row '1' is not confirmed -/
+#guard_msgs in run_cmd guardBriefAims rows (aims []) version
+run_cmd guardBriefAims rows (aims []) version (admitted := [1])
+
+def test : Brief.Play := ⟨version,"2026-12-23","tester 1",true,"The player rested on the ledge."⟩
+run_cmd guardBriefAims rows (aims [test]) version
+#guard Brief.unconfirmed rows (aims [{ test with version := "old" }]) version ==
+  [(1,[.outdated "Watch a new player at the cliff."])]
+end MapExamples.Aims
+```
+
+Admit each row that nobody has confirmed. The check fails if the list hides a row. Mark a limit as `fitted` if you
+set it after you saw the result. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
+old play tests become outdated. The check cannot tell whether an aim is good or a reason is true.

@@ -17,6 +17,7 @@ import Gamelib.Core.Foundation.Checks
 import Gamelib.Logic.BandImpact
 import Gamelib.Logic.Bands
 import Gamelib.Logic.Contract
+import Gamelib.Logic.Readings
 import Gamelib.Logic.Decision
 import Gamelib.Logic.Specification
 import Gamelib.Simulation.Checked
@@ -115,6 +116,57 @@ It stops at the first missing result or disagreement. A conflict shows the
 first input and the first input with a different result.
 {name Gamelib.Decision.agreement_agreed_iff}`Decision.agreement_agreed_iff` applies to the supplied list.
 Check that the list includes all possible scores for the replay.
+
+## Test a rule when sources disagree
+%%%
+tag := "verification-readings"
+%%%
+
+The patch notes limit a party to six players. A later guide gives eight.
+Find the party sizes that both rules treat alike. Then choose one test that can tell
+the rules apart.
+
+Import `Gamelib.Logic.Readings`.
+
+```lean
+namespace VerificationExamples.PartyReadings
+open Gamelib
+
+def capacity : Readings Nat Bool := [
+  ⟨"patch notes", (· ≤ 6)⟩,
+  ⟨"guide", (· ≤ 8)⟩]
+
+#guard capacity.verdict 6 == .agreed true
+#guard capacity.verdict 9 == .agreed false
+#guard capacity.verdict 7 == .split [("patch notes", false), ("guide", true)]
+
+#guard capacity.firstSeparating? (List.range 12) == some 7
+#guard (capacity.consistent [(7, true)]).labels == ["guide"]
+#guard (capacity.consistent [(6, true)]).labels == ["patch notes", "guide"]
+#guard (capacity.consistent [(6, false)]).labels == []
+
+example (size : Nat) (small : size ≤ 6) : capacity.verdict size = .agreed true := by
+  rw [Readings.verdict_agreed_iff]
+  simp [capacity]
+  omega
+end VerificationExamples.PartyReadings
+```
+
+{name Gamelib.Readings.verdict}`Readings.verdict` gives a common result for six and nine players.
+The design can use these results before you settle the dispute.
+{name Gamelib.Readings.firstSeparating?}`Readings.firstSeparating?` selects seven players for the test.
+It reads only the supplied cases.
+
+Pass each observation to {name Gamelib.Readings.consistent}`Readings.consistent`.
+If seven players can join, only the guide remains. A test with six players leaves both rules.
+An empty result means that neither source explains the observation.
+
+With three or more readings, one separating case can leave several of them.
+Use {name Gamelib.Readings.firstDecisive?}`Readings.firstDecisive?` to find a case where every reading gives a different result.
+{name Gamelib.Readings.firstDecisive?_spec}`Readings.firstDecisive?_spec` proves that one observation of this case leaves at most one reading.
+
+Agreement covers the supplied readings. The game can follow a rule that no source describes.
+Record the disagreement with {name Gamelib.DesignDoc.Brief.Note.dispute}`dispute` and keep it open until you have evidence.
 
 ## Find a playable route to a choice
 %%%

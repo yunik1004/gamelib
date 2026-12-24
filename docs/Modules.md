@@ -325,6 +325,8 @@ Use `uniqueBest? better rows` from `Gamelib.Core.Grouping.Distinct` to [find a s
 
 Use `agreedBest? better rows` from `Gamelib.Core.Grouping.Distinct` to [restore a checkpoint when the newest copies agree](../manual/Guide/Transitions.lean). Supply a strict weak order on keys and lawful equality on values. In one pass, it finds the common value of all rows tied for first place. An empty list or a conflict at that rank gives `none`. Use `agreedBest?_eq_some_iff` to prove this condition.
 
+Use `valuesFor key rows` from `Gamelib.Core.Grouping.Distinct` to [list one player's entries](../manual/Guide/Transitions.lean). It returns the values of all matching rows in input order and keeps repeats. A missing key gives `[]`. The key needs a Boolean equality test. `valuesFor_eq` proves agreement with a filter and a map. Use `groupValuesByKey` for many keys over the same rows.
+
 Use `lookupUnique? key rows` from `Gamelib.Core.Grouping.Distinct` to [load one checkpoint per profile](../manual/Guide/Transitions.lean). It returns `none` if the key is absent or occurs more than once. Identical rows count separately. Other keys can repeat. Only the key needs a Boolean equality test.
 
 Use `lookupExclusive? key rows` from `Gamelib.Core.Grouping.Distinct` to [check a controller assignment](../manual/Guide/Transitions.lean). The key must appear once. Its value must also appear once. A missing key or a duplicate on either side gives `none`. Unrelated duplicates have no effect. Both types need Boolean equality.
@@ -639,6 +641,7 @@ For press scoring alone, import `Gamelib.Interaction.Prompt`. For single-key res
 | [Ranking.Ties](../Gamelib/Logic/Ranking/Ties.lean) | Rank tied rows by a rule that sees the full group |
 | [Ranking](../Gamelib/Logic/Ranking.lean) | Select one candidate or rank by ordered keys. Use `plurality` to count votes or `weightedPlurality` to add natural number weights. Both ignore ineligible choices and list tied winners once each in eligibility order. The default minimum is one. If all totals are zero, set the minimum to zero to return all eligible choices. |
 | [RankRewards](../Gamelib/Logic/RankRewards.lean) | Personal rewards, grant lists and indexed reward budgets for rank bands with ties and overlapping bonuses |
+| [Readings](../Gamelib/Logic/Readings.lean) | Compare the rules that conflicting sources describe. Use [`Readings.verdict`](../manual/Guide/Verification.lean) to find results that do not depend on the choice of source. Use `Readings.firstSeparating?` or `Readings.firstDecisive?` to select an observation and `Readings.consistent` to filter the rules by the results. |
 | [Specification](../Gamelib/Logic/Specification.lean) | Composable specifications, reachability goals, invariants and sampled or exhaustive histories |
 | [Unlock](../Gamelib/Logic/Unlock.lean) | Permanent prerequisites, ordered plans, replay against authorized rules, blocked producers and unreachable facts. This module imports `Gamelib.Core.Foundation.Lists`. Use `Unlock.availability` to check a grant against a policy. Use [`Unlock.newlyUsable`](../manual/Guide/Systems/Progress.lean) to list saved grants that become usable, once each in grant order. |
 
@@ -1010,6 +1013,7 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Exchange.Basic](../Gamelib/Simulation/Exchange/Basic.lean) | Pay exchange costs, replay transactions and calculate opening stock. `openingShortfalls` lists missing units once per kind in first cost order for a fixed sequence |
 | [Exchange.Batch](../Gamelib/Simulation/Exchange/Batch.lean) | Share a balance index across an ordered batch and report the first unpaid exchange |
 | [Exchange.Indexed](../Gamelib/Simulation/Exchange/Indexed.lean) | Debit and credit individual rows against a hash map of stock quantities |
+| [Knockout](../Gamelib/Simulation/Knockout.lean) | Choose who advances after each round with three rules for ties. Find rounds that remove nobody or everybody |
 | [LagCompensation](../Gamelib/Simulation/LagCompensation.lean) | Check command sequence numbers and evaluate inputs against authoritative snapshots within a rewind limit |
 | [Matchmaking](../Gamelib/Simulation/Matchmaking.lean) | Choose the closest rating within both players’ waiting-time and latency limits |
 | [MetaDynamics](../Gamelib/Simulation/MetaDynamics.lean) | Track strategy frequencies as players copy opponents across rounds and balance patches |
@@ -1109,6 +1113,9 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 
 | Module | Features |
 |---|---|
+| [AreaMap](../Gamelib/Space/AreaMap.lean) | Connect rooms, courses or regions with locks, items and events. Find a complete route and moves that leave the player stuck |
+| [AreaMap.Vital](../Gamelib/Space/AreaMap/Vital.lean) | Add health, damage and cures to an area map. Find moves that leave the player alive but unable to finish |
+| [Ascent](../Gamelib/Space/Ascent.lean) | Prove the greatest height that jumps, climbs with stamina and winds can reach |
 | [Basic](../Gamelib/Space/Basic.lean) | Rectangle subtraction, grid points, region selection and alignment |
 | [Crossing.Basic](../Gamelib/Space/Crossing/Basic.lean) | Locate the exact fraction of a forward crossing and count a shared endpoint once |
 | [Crossing.Gate](../Gamelib/Space/Crossing/Gate.lean) | Test oriented two-dimensional checkpoint segments with both endpoints included |
@@ -1116,6 +1123,13 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Crossing.Path](../Gamelib/Space/Crossing/Path.lean) | Check sample times and collect gate crossings along a piecewise linear path |
 | [Crossing](../Gamelib/Space/Crossing.lean) | Order triggers by crossing fraction and priority, preserving ties before a strict cutoff |
 | [Itinerary](../Gamelib/Space/Itinerary.lean) | Verify every combination of listed routes by checking each branch to its shared exit |
+| [Blockout.Basic](../Gamelib/Space/Blockout/Basic.lean) | Build a level from solids that turn, swing, follow a path, tilt under players or roll by their weight. Add items, doors with keys, clouds, vines, water, breaking solids, conveyors, warps, flight and animals to ride. Move a player with a real size |
+| [Blockout.Fight](../Gamelib/Space/Blockout/Fight.lean) | Let enemies patrol, chase around walls and fight at real distances, with combos, healing, partners and hiding places. Find how many attacks the player must dodge |
+| [Blockout.Limits](../Gamelib/Space/Blockout/Limits.lean) | Compute the limits of a level. Prove that no input leads past a gap, a wall or a storm, and compare the limits with random runs |
+| [Blockout.Plan](../Gamelib/Space/Blockout/Plan.lean) | Build a house from rooms and doors in meters. The same data gives walls, shut doors and the links of an area map. Test with a walker which rooms are open |
+| [Blockout.Play](../Gamelib/Space/Blockout/Play.lean) | Search for a run, replay it, test checkpoints and let many players race, survive, carry items or push a ball for a team |
+| [Blockout.Shape](../Gamelib/Space/Blockout/Shape.lean) | Boxes, cylinders, capsules, balls and curved ground at any angle |
+| [Blockout.Trek](../Gamelib/Space/Blockout/Trek.lean) | Climb, glide, swim and ride the wind over curved land with stamina. Search for journeys, test sightlines and find when a guard sees the player |
 | [CameraRoute](../Gamelib/Space/CameraRoute.lean) | Selected shots, full grids and shortest camera paths with pan, zoom and visibility constraints |
 | [CameraRoute.Check](../Gamelib/Space/CameraRoute/Check.lean) | Check a single camera leg or an authored path against motion limits and occlusion |
 | [CameraShake](../Gamelib/Space/CameraShake.lean) | First visibility failure over a shake schedule and player settings that disable or restore motion |
@@ -1133,6 +1147,7 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Clearance.Largest](../Gamelib/Space/Clearance/Largest.lean) | Maximize patch scale with a point test or a custom fixed-size finder |
 | [Clearance.LargestSpace](../Gamelib/Space/Clearance/LargestSpace.lean) | Maximize free space at a fixed aspect ratio using blocker edges |
 | [Clearance.Region](../Gamelib/Space/Clearance/Region.lean) | Sample region boundaries, report the first failing pixel and search for patches |
+| [Envelope](../Gamelib/Space/Envelope.lean) | Limit the speed, the jumps and the gravity of a movement. Prove that no movement within the limits reaches a goal |
 | [Framing](../Gamelib/Space/Framing.lean) | Fixed-size camera placement, projection and conflicting screen windows |
 | [Hex](../Gamelib/Space/Hex.lean) | Measure distance in steps on an open hex grid. Use `Hex.network` to restrict both ends of each step. Check the start separately if a blocked tile must also exclude a zero-step path. |
 | [PixelPath](../Gamelib/Space/PixelPath.lean) | Strictly timed pixel keys, endpoint holds and sparse updates across turns |
@@ -1166,6 +1181,42 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Transitions.Priority](../Gamelib/Space/Transitions/Priority.lean) | Merge preferred and fallback transitions by source and action |
 | [Zoom](../Gamelib/Space/Zoom.lean) | Rational scales, HUD clearance and minimum camera movement across zoom changes |
 | [Zoom.Projection](../Gamelib/Space/Zoom/Projection.lean) | Project world points and rectangles and validate a fixed shot at a rational zoom |
+
+#### Maps with real sizes
+
+See the [map guide](../manual/Guide/Maps.lean) for an example of each module.
+
+`Plan` builds rooms in the form of boxes on the axes of the world. Rooms that share a wall touch without an overlap. Run `Plan.issues` first. It lists overlaps and doors that do not lie in the shared wall of exactly two rooms. `Plan.links` gives links in both directions, or in one direction if the door has `into`. `Plan.solids` takes the facts that the player holds and shuts all other doors. A door with `into` stays open in these solids. `Plan.reached` walks through the house in steps of one meter, so make a door about two meters wide. Compare its result with the links.
+
+`AreaMap` facts are permanent. Use `without` for a door that a fact closes. Two doors with the same ends act as alternatives. `walkthrough` counts moves and pickups. Its `unreachable` result covers sequences of every length, and `cutoff` means that the limit was too small. `softlock` gives `trapped` with the moves that lead to the trap. Counted resources and timers are outside this model.
+
+`AreaMap.Vital` adds one counter for health. Damage applies before a cure, and an action that leaves no health is not possible. The damage of an action is fixed. The model does not play the fight or the trap that causes it. Each health value multiplies the number of positions.
+
+`Blockout` uses meters, seconds, kilograms and degrees in floating-point numbers. A solid with `Drive.spin`, `Drive.swing` or `Drive.path` follows its movement and nothing stops it. A solid with `Drive.hinge` or `Drive.free` reacts to contacts, friction and players. A free solid touches other solids with a row of balls or with the corners of a box, so an edge of a box on an edge is not found. A free body returns to its start after each period. The player is an upright capsule. Two balls test its contacts, or three if it is tall.
+
+Set `hurts` for spikes and enemies. With `launch` the top of the solid is safe, and a stomp throws the player straight up. In the air, speed above `Runner.speed` fades. A stomp removes the enemy for the rest of the run. Set `gone` for a floor that disappears and `wait` for a device that starts later. For a side-view course, set `Hunt.angles` to 0 and 180 degrees.
+
+`Trail.run?` keeps only some runs, so `stuck` does not prove that a level is impossible, and a result is not the fastest run. `Trail.confirms` replays a result with the same physics. The bots of `Trail.race` look ahead but do not foresee other players. Compare the places in `falls`, `hits` and `places` before you compare times. `Trail.play` runs a race, a survival round or a team round. A grab slows two players for half a second. In a team round it takes the item. Rigid bodies in an engine can take other paths after a contact. The tests compare rolling, jumps and turns with their formulas.
+
+A player jumps up through a solid with `Kind.cloud` and stands on it. Only its top holds the player, and other bodies fall through it. In a zone of `pools` and on a `Kind.vine` the jump input lifts the player at `Runner.fly`. Without this input the player sinks slowly. Water has no breath limit and no current. All searches of movement are samples of runs. `Trail.bars` and `AreaMap.softlock` are different. `Trail.bars` covers all inputs, and `AreaMap.softlock` covers every order of moves between places.
+
+An item, a stomp or a breaking solid removes the solid for the rest of the run and for all players. `Solid.needs` lists the solids that must disappear before a door does. `Trail.takes` lists items that a run must take. Put a mark at each of them. A player carries a free solid with `toss` while the input has `hold`. A carried solid touches nothing until the throw. Set `Hunt.carry` to search for runs with throws. A bot with `throws` throws the solid at an enemy or a solid that breaks within nine meters. Bots fly if a flight brings them nearer to the next mark. A bot with `keeper` guards its goal. In tests it halved the goals of one attacker, but a second bot that ran to the ball stopped more. `rise` and `calm` make the floor rise like slime. Armor absorbs a touch of a solid with `hurts` and does not protect against a fast solid. `nav`, `sees` and `overlaps` ignore items and warps. `Blockout.without` gives the level behind an open door.
+
+`Trek` adds stamina, water and wind to `Blockout`. The player climbs every steep surface unless its solid is in `smooth`. `Trek.search` follows your marks, so add a mark for each detour and each place to rest. Set `glider := false` for a player who has not found the glider yet. Set a small `near` if the player must stand on a mark. A result of `stuck` shows the best try and is not a proof. Compare it with the climb time and the stamina, or prove the height with `Trek.sealed`. A climb gives no upward speed, so a player who lets go again and again does not save stamina. `Shape.ground` makes land from a formula with smooth cells, so use boxes and cylinders for cliffs and caves. `Trek.seen` tests guards that keep to their path. Use `Trek.clash` for enemies that react.
+
+`Envelope.survey` searches all movements within limits: the greatest speed, the upward speed at each place and the gravity. `Envelope.survey_proved` states that `proved` covers every such movement. The answer `found` gives a cell that the limits allow. It does not mean that a player can get there.
+
+`Trail.bars` computes these limits from the solids and gives `proved`, `open_`, `unbounded` or `cutoff`. The limits come from floating-point numbers at sample points with a margin, so they can be wrong. `Guarded.run` makes this harmless: it compares each tick of the engine with the limits and sends a player who breaks them back to the start. `Guarded.never_escapes` then states for every list of inputs that the player never stands in the finish. It holds for every physics and every rounding. Build the same guard into your game to get the same guarantee there. Without the guard, the proof covers only runs that keep the limits. `Trail.barred` therefore also plays 100 random runs and the best try of a search. It fails if the guard acts, so in these runs the game with the guard and the game without it are the same. The proof covers hits, warps, animals and solids that turn or tilt. A hit adds upward speed once, and gravity counts less until the next support. This covers every later hit, because a player is safe for `Runner.down` seconds. Solids that move, break or open are places to jump from and never walls. Use `Trail.shut` to keep a door closed. Items that give flight are `unbounded`. So are solids with weight, because a player can push them to any speed and to any place. Set `Solid.cap` and `Solid.pen` to give such a solid a greatest speed and an area that it cannot leave. Then the proof covers it. `cap` also gives a seesaw smaller limits. Solids that players carry with `toss` need neither. A solid with `toss` never blocks a player. The limits are two or three meters wider than a jump, so an obstacle near the limit stays `open_`. Make the obstacle larger or the cells smaller. Small cells take much more time. A movement that leaves the `Region` counts as a success, so include the land around the start. Increase `drop` if players fall far onto an edge.
+
+`Trek.sealed` proves that nobody gets over a smooth wall on open land. `Ascent.below_ceiling` covers every order of climbs, jumps, falls and winds. `Trek.ascent` computes its numbers from the highest solid, the stamina and the winds. `Trek.obeys` compares them with random acts. The check of the ground below the wall uses points around it. `Trek.steep?` proves that nobody without a glider gets onto a solid. It follows every chain of flights to the solids and the ground around it. The longest flight, the greatest climb and the highest place in this area give the limit. It answers `none` for a level with a glider or with solids that move, launch or tilt.
+
+`Trek.clash` gives each fighter a basic attack, skills with pauses and weak points for elements. An enemy runs straight to a player whom it sees. Behind a wall it takes the shortest way over the ground. `nav` finds this ground from the still solids, one meter apart, so it misses gaps that are narrow or lie between two points. Enemies ignore moving platforms and know the place of the player until they give up. Enemies give up after `lose` seconds or at `leash` meters. Fighters do not block each other. A script of `Stance.follow` does not react to an attack. `combo` and `heal` belong to each fighter, and `allies` attack the nearest enemy. Partners do not help each other in other ways. Walls stop attacks of both sides. `Reaction` changes the damage of one element after another. `stops` freezes the target for some seconds. A fighter with `shot` sends missiles that stop at walls. `drop` gives them gravity and `lead` aims ahead of a moving target. Use `Stance.visit` for scenes in rooms: the player walks to each place and waits. `hides` lists places where nobody finds a player who entered unseen. `dodgeNeeded` compares fights by difficulty and does not predict how real players do.
+
+`Knockout.cut` ranks lower numbers first. `cut_fair` proves that nobody leaves with a better result than a player who advances. `keep` can advance more players than planned, and `drop` can advance nobody. `counts` and `issues` assume a round without such ties.
+
+`guardBriefMap` checks that each topic has a row, a sample and a link to the required type. It cannot tell whether the sample tests the topic. Use `MapTopic.blockout`, `MapTopic.rooms`, `MapTopic.expedition`, `MapTopic.arenas` or `MapTopic.scene`, or supply your own list. Add `MapTopic.direction` to each list.
+
+`Flow` holds the expected order of play. `Flow.issues` compares the beats with the limits `quiet`, `push` and `rise`. Seconds and strain are estimates of the designer until a person plays. `Flow.clashes` compares them with a simulation. It reports a time that nobody can reach, a time above `slack` times the usual time, a time below half of the usual time, a beat that no weak computer player finishes and an easy beat with more trouble than a hard one. `Trail.measure` uses patient bots. A `Bot` with `patient` waits at an edge for a ferry, avoids falls that it foresees and returns to the last mark after a dead end. Do not put a mark on a solid that moves, because a player can return there and find nothing below. Computer players do not read, explore or learn, so this check finds contradictions and confirms nothing. The check finds a missing reward and cannot tell whether a reward is good. `guardBriefFlow` stops a brief whose aim does not list these problems as gaps. In `guardBriefAims`, a sample without a basis and a review without a play entry keep their row unconfirmed.
 
 #### Space imports
 
@@ -1249,6 +1300,10 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Core](../Gamelib/Tactic/Core.lean) | Inventory limits, validation, rate composition and budget solvency |
 | [Brief](../Gamelib/Tactic/Brief.lean) | Match source keys to Lean declarations. Keep manual checks, alternatives and conflicts visible |
 | [Brief.Trace](../Gamelib/Tactic/Brief/Trace.lean) | Track the brief definition, linked local names and their dependencies |
+| [Brief.Aims](../Gamelib/Tactic/Brief/Aims.lean) | State what each row is for, give a basis for each limit and record play tests. Reject a brief that hides an unconfirmed row |
+| [Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) | Write the beats of play as data. Find skills without a lesson, sudden strain, long stretches without a reward or a rest, and missing story or art |
+| [Brief.Maps](../Gamelib/Tactic/Brief/Maps.lean) | Require map topics in a brief. Reject a brief that links no solids, links or travel rules |
+| [Brief.Measure](../Gamelib/Tactic/Brief/Measure.lean) | Measure the time and the falls of a beat with a search and with computer players |
 | [Capture](../Gamelib/Tactic/Capture.lean) | Capture elaborated declarations in selected namespaces. `DesignTrace` still imports this module. |
 | [DesignTrace](../Gamelib/Tactic/DesignTrace.lean) | Capture dependencies, track rules with shared samples and find declarations by signature |
 | [Logic](../Gamelib/Tactic/Logic.lean) | Graph acceptance, design requirements and rulebook audits |
@@ -1603,6 +1658,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Balance](../Gamelib/Verification/Balance.lean) | Repeatable gains, startup costs, growth limits and payoff comparisons |
 | [Balance.Cash](../Gamelib/Verification/Balance/Cash.lean) | Startup capital, profitable cycles and solvency under repetition |
 | [Balance.Growth](../Gamelib/Verification/Balance/Growth.lean) | First reward decrease or increase above a limit |
+| [Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) | Play a game with repeatable seeds. Compare win rates with a target, find useless choices, strong combinations and sensitive parameters, search for better values and compare versions |
 | [Branch](../Gamelib/Verification/Branch.lean) | All six transition modules |
 | [Branch.Decision](../Gamelib/Verification/Branch/Decision.lean) | Check whether a decision row wins, loses priority or stays disabled |
 | [Branch.Issues](../Gamelib/Verification/Branch/Issues.lean) | Find the shortest accepted trace with a step issue and relate it to the replay log |
@@ -1841,7 +1897,9 @@ Use `Gamelib.Verification.Search.Trace` for bounded counterexamples and replay p
 
 `System.findTraceResult` retains the first successful evaluation with its trace. `findTraceResult_eq` proves that it chooses the same trace as a counterexample search for an evaluation that succeeds. The full `Gamelib.Verification.Search` import adds contract monitoring and shortest breach search.
 
-`Gamelib.Verification.Economy` uses `Balance.Cash` for profitable cycles. `Gamelib.Tactic.Verification` uses `Balance.Growth` for reward limits. Import `Gamelib.Verification.Balance` to get both, strategy dominance and the full search API. For standard collection helpers beyond lookup and updates, import the relevant `Std.Data.HashMap` or `Std.Data.HashSet` module directly.
+`Gamelib.Verification.Economy` uses `Balance.Cash` for profitable cycles. `Gamelib.Tactic.Verification` uses `Balance.Growth` for reward limits. Import `Gamelib.Verification.Balance` to get both, strategy dominance and the full search API. Import `Gamelib.Verification.Balance.Lab` separately for simulations. For standard collection helpers beyond lookup and updates, import the relevant `Std.Data.HashMap` or `Std.Data.HashSet` module directly.
+
+`Balance.Lab` plays the function that you supply, so its answers are only as good as your rules and your plans for the player. `Band.judge` answers `unsure` if the runs do not separate the rate from an end of the target. The other answers can still be wrong for a small share of samples. `tune_le` proves that a search never returns a larger loss than its start. The search can stop at a poor design, and it fits the seeds of the loss. Test its result with other seeds through the `first` argument of `trial`. `stress` tries each knob at both ends, then all low ends and all high ends. It does not try other mixtures. The default limits of `Health` and `combos` are starting points, not laws. Set your own.
 
 `Gamelib.Verification.LinearTime` now uses `Model.Shortest` for paths. Add `Gamelib.Verification.Model.CTL` for `Model.holds` and `Model.satisfying`, or `Gamelib.Verification.Witness` for avoidance witnesses.
 
@@ -1852,6 +1910,8 @@ Use `Gamelib.Verification.Migration.Basic` to check a state with `diagnose` or p
 `Gamelib.Verification.Save.Repair` imports `Gamelib.Verification.Observation.Diagnosis` for single-trace comparisons. Add `Gamelib.Verification.Observation.Difference` to restore the previous imports, including `findDifference`, `RouteResult`, `Check` and `Std.HashMap`. The full `Gamelib.Verification.Save` import includes both.
 
 Use `Save.Storage` to model one save slot. Use `SaveSlot.checkWrite` with a loader and a predicate on the outcome and both reads. Each outcome starts from the same slot. Supply the outcome of each write. A `.sessionOnly` write takes precedence over the durable record until a restart or a `.persisted` write. A `.failed` write leaves both records intact. For any finite write history, `read_restart_writes` gives the last durable value or the initial durable record if no write persisted. The model performs no storage I/O.
+
+Use `slot.readOwned? owner` when each record stores its owner first. A record of another owner gives `none`, as does an empty slot. A temporary record of another owner hides the durable record. Use `slot.restart.readOwned? owner` to read only durable data.
 
 Use `SaveSlot.consume` for a single-use suspend record. It returns the visible record and a new empty slot. Continue with the returned slot. Both the temporary and durable copies are absent, even after a restart. This operation models a successful removal and does not delete files.
 
@@ -2144,6 +2204,8 @@ Use `Dialogue.Script.auditEndings actions identify cases limit` to check [all re
 
 `Unlock.blocked` reports each producer with missing prerequisites. It includes a blocked producer even if another producer grants the same fact. Use `Unlock.plan?` to check whether a fact has a route.
 
+Use `Unlock.chain facts` for stages that open in order. Each fact after the first requires the fact before it. Supply the first fact in the seed. A repeated fact can create a cycle.
+
 `Unlock.replay rules seed steps` checks the submitted order against the supplied rules.
 Each step must match one rule exactly, including the order and repetitions in its prerequisite list.
 The first failure gives a zero-based index and an unauthorized rule, repeated grant or missing prerequisites.
@@ -2213,6 +2275,9 @@ The command checks declaration names and Boolean samples. A reviewer must check 
 | Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. Keep the same ordered keys and titles. Preserve all sample labels. |
 | Add rows to a brief | `guardBriefExtension` | Supply a nonempty baseline and the full new key list. Keep old keys in relative order with their titles and sample labels. |
 | Correct a sample label | `guardBriefCorrections` | Give the row key, old label, new label and reason. Each change replaces one label in the same row. Other saved labels must stay. The check cannot verify the reason or compare expressions. |
+| State aims and record play tests | `guardBriefAims` | Supply one `Brief.Aim` per row. Each sample needs a limit with a `Brief.Basis`, and each review needs a play entry. List the unconfirmed rows in `admitted`. The check rejects a list that hides a row or keeps a confirmed one. It cannot read an aim or judge a reason. |
+| List what is not confirmed | `Brief.unconfirmed` | Each row gives its assumed limits, limits fitted to a result, missing or outdated play tests and known gaps. |
+| Make old play tests outdated | `Brief.version` | Pass all values that a play test depends on. A changed value gives a new version. The version uses the printed form, so a value that prints the same does not count as a change. |
 | Find uncited sections | `Brief.auditCitations` | Supply source IDs and one list of references per row in brief order. The result lists uncited IDs in source order. |
 | Separate statements from assumptions | `Brief.auditNotes` | Give each source an ID and a nonblank location. Supply one list of notes per brief row in order. The result lists unused IDs. |
 | Find rows with conflicts | `Brief.conflictKeys` | After `Brief.auditNotes`, list each row with a conflict finding or an undecided dispute once in brief order. Different issues can share a row. A decision closes only the associated dispute. |
@@ -2238,6 +2303,8 @@ The check preserves joiners in visible text. Control labels use ASCII trimming f
 Use `Brief.Note.reported` for a source ID, a section or time range and a statement. Each row needs at least one such statement. Several statements can use the same source. Record model choices with `assumed` and open questions with `unknown`.
 
 Use `dispute` for two distinct source IDs, the point of disagreement and an optional local decision. Include a statement from each source in that row. Note indices start at zero. The audit checks the references and rejects blank text. Two IDs can refer to sections of the same publication. The audit cannot establish source independence, check a claim or resolve a dispute.
+
+To compare the rules in a dispute, import `Gamelib.Logic.Readings`. Give each `Reading` a source label and a rule with common input and output types. `Readings.verdict` returns `agreed` only when all supplied readings give the same output. Keep the dispute open until a reliable observation or source selects a reading. The list can omit the actual rule, so agreement does not prove the behavior of a build.
 
 Use `disputeWithin` when one source gives conflicting statements. Record both statements with the same source ID in that row. Their text must differ after you remove leading and trailing ASCII whitespace. Changing only the locator does not count. The audit does not decide whether the statements conflict.
 

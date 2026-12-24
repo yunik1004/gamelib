@@ -170,6 +170,9 @@ tag := "tasks-rules-and-verification"
   * {ref "verification-input-agreement"}[Check a result with incomplete input]
   * {name}`Decision.agreement`, {name}`Decision.agreement_agreed_iff`
 *
+  * {ref "verification-readings"}[Test a rule when sources disagree]
+  * {name}`Readings.verdict`, {name Gamelib.Readings.firstSeparating?}`Readings.firstSeparating?`, {name Gamelib.Readings.firstDecisive?}`Readings.firstDecisive?`, {name}`Readings.consistent`
+*
   * {ref "verification-find-a-playable-route-to-a-choice"}[Find a path that selects a row or explain why it never wins]
   * {name}`Decision.branch`, {name}`Decision.blocker`, {name}`System.findTransition`
 *
@@ -327,6 +330,47 @@ tag := "tasks-rules-and-verification"
 %%%
 tag := "tasks-routes-and-ai"
 %%%
+
+*Levels and maps*
+
+:::table +header
+*
+  * Task
+  * API
+*
+  * {ref "maps-rooms"}[Plan rooms and find a dead end]
+  * {name}`Plan.issues`, {name}`Plan.links`, {name}`Plan.solids`, {name}`Plan.reached`, {name}`AreaMap.walkthrough`, {name}`AreaMap.softlock`, {name}`AreaMap.issues`
+*
+  * {ref "maps-vital"}[Check that lost health cannot trap the player]
+  * {name}`AreaMap.Vital.softlock`, {name}`AreaMap.Vital.walkthrough`, {name}`AreaMap.Vital.step_pos`
+*
+  * {ref "maps-blockout"}[Build a level from solid bodies]
+  * {name}`Blockout.issues`, {name}`Blockout.Trail.run?`, {name}`Blockout.keeps`, {name}`Blockout.Trail.race`
+*
+  * {ref "maps-limits"}[Prove that nobody gets past an obstacle]
+  * {name}`Blockout.Trail.bars`, {name}`Blockout.Trail.barred`, {name}`Blockout.Trek.sealed`, {name}`Envelope.survey_proved`
+*
+  * {ref "maps-trek"}[Cross open land with stamina]
+  * {name}`Blockout.Trek.search`, {name}`Blockout.Trek.journey?`, {name}`Blockout.sees`, {name}`Blockout.Trek.seen`
+*
+  * {ref "maps-clash"}[Play rounds, chases and fights on solids]
+  * {name}`Blockout.Trail.play`, {name}`Blockout.Rules`, {name}`Blockout.Trek.clash`, {name}`Blockout.nav`, {name}`Blockout.Trek.dodgeNeeded`
+*
+  * {ref "maps-knockout"}[Remove players after each round]
+  * {name}`Knockout.cut`, {name}`Knockout.issues`, {name}`Knockout.play`, {name}`Knockout.cut_fair`
+*
+  * {ref "maps-topics"}[Reject a brief without a map]
+  * {name Gamelib.DesignDoc.guardBriefMap}`DesignDoc.guardBriefMap`, {name Gamelib.DesignDoc.Brief.MapTopic}`Brief.MapTopic`
+*
+  * {ref "maps-flow"}[Find gaps in the flow of play]
+  * {name Gamelib.DesignDoc.Flow.issues}`Flow.issues`, {name Gamelib.DesignDoc.Flow.gaps}`Flow.gaps`, {name Gamelib.DesignDoc.guardBriefFlow}`DesignDoc.guardBriefFlow`
+*
+  * {ref "maps-measure"}[Compare the flow with a simulation]
+  * {name}`Blockout.Trail.measure`, {name}`Blockout.Trail.between`, {name Gamelib.DesignDoc.Flow.clashes}`Flow.clashes`
+*
+  * {ref "maps-aims"}[State aims and record play tests]
+  * {name Gamelib.DesignDoc.guardBriefAims}`DesignDoc.guardBriefAims`, {name Gamelib.DesignDoc.Brief.unconfirmed}`Brief.unconfirmed`, {name Gamelib.DesignDoc.Brief.version}`Brief.version`
+:::
 
 *Movement, route search and AI*
 
@@ -832,6 +876,9 @@ tag := "tasks-economy-and-strategy"
   * {ref "modeling-share-a-budget-across-stages"}[Limit the total cost of upgrades]
   * {name}`Modifier.Policy.budget`
 *
+  * {ref "economy-balance-lab"}[Test the balance of a whole game with repeatable runs and compare versions]
+  * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.dead`, {name}`Lab.combos`, {name}`Lab.brittle`, {name}`Lab.tune`, {name}`Lab.moved`
+*
   * {ref "economy-replay-recorded-payouts"}[Replay recorded payouts and check the final inventory]
   * {name}`FirstHit.replayStock`, {name}`FirstHit.replayStock_spec`
 *
@@ -1165,6 +1212,9 @@ tag := "tasks-saves-and-sessions"
   * {ref "systems-saved-rewards"}[Check saved rewards after an upgrade]
   * {name}`Unlock.availability`, {name}`Unlock.newlyUsable`, {name}`Unlock.mem_newlyUsable`
 *
+  * {ref "systems-stage-chain"}[Open stages in order]
+  * {name}`Unlock.chain`, {name}`Unlock.chain_grants`
+*
   * {ref "systems-check-unlock-order"}[Check a submitted unlock order]
   * {name}`Unlock.replay`, {name}`Unlock.replayIndices`, {name}`Unlock.ReplayIssue`, {name}`Unlock.replay_spec`
 *
@@ -1293,6 +1343,9 @@ tag := "tasks-saves-and-sessions"
 *
   * {ref "systems-save-slot-restart"}[Check which save survives a failed write and a restart]
   * {name}`SaveSlot.write`, {name}`SaveSlot.consume`, {name}`SaveSlot.importIfEmpty?`, {name}`SaveSlot.checkWrite`, {name}`SaveSlot.Outcome`, {name}`SaveSlot.read`, {name}`SaveSlot.restart`, {name}`respond`
+*
+  * {ref "systems-save-owner"}[Load a save only for its owner]
+  * {name Gamelib.SaveSlot.readOwned?}`SaveSlot.readOwned?`
 *
   * {ref "systems-recover-prebattle-save"}[Recover a damaged prebattle save without changing the regular save]
   * {name}`SaveSlots.latest?`, {name}`SaveSlots.latestValid?`, {name}`SaveSlots.write`, {name}`SaveSlots.index`, {name}`SaveSlots.get`, {name}`SaveSlots.restart`, {name}`SaveSlot.recover`, {name}`SaveSlot.Recovery`, {name}`SaveCodec.readChecked`
@@ -1915,6 +1968,9 @@ tag := "tasks-loading-and-scene-transitions"
 *
   * {ref "transitions-ready"}[Take eligible rows from a queue]
   * {name}`extractReady`, {name}`extractReady_fst`, {name}`extractReady_sublist`, {name}`extractReady_perm`
+*
+  * {ref "transitions-values-for"}[List the entries of one player]
+  * {name}`valuesFor`, {name}`mem_valuesFor`
 *
   * {ref "transitions-unique-checkpoint"}[Load one checkpoint per profile]
   * {name}`lookupUnique?`, {name}`lookupUnique?_eq_some_iff`

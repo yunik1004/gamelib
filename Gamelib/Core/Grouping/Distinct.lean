@@ -6,6 +6,30 @@ import Std.Data.HashSet
 
 namespace Gamelib
 
+section ValuesFor
+variable {K V : Type} [BEq K]
+
+/-- Return the values of every row with the key, in row order. Keep repeated values.
+A missing key gives `[]`. Use `groupValuesByKey` for many keys over the same rows. -/
+def valuesFor (key : K) (rows : List (K × V)) : List V :=
+  rows.filterMap fun (k, v) => if k == key then some v else none
+
+theorem valuesFor_eq (key : K) (rows : List (K × V)) :
+    valuesFor key rows = (rows.filter (·.1 == key)).map Prod.snd := by
+  induction rows with
+  | nil => rfl
+  | cons row rows ih => cases h : row.1 == key <;> simp_all [valuesFor]
+
+theorem mem_valuesFor [LawfulBEq K] (key : K) (rows : List (K × V)) (v : V) :
+    v ∈ valuesFor key rows ↔ (key, v) ∈ rows := by
+  simp [valuesFor_eq]
+
+theorem valuesFor_append (key : K) (xs ys : List (K × V)) :
+    valuesFor key (xs ++ ys) = valuesFor key xs ++ valuesFor key ys :=
+  List.filterMap_append
+
+end ValuesFor
+
 section LookupUnique
 variable {K V : Type} [BEq K]
 

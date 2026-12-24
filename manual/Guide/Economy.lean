@@ -9,6 +9,7 @@ import Gamelib.Simulation.SlotCraft.Preview
 import Gamelib.Simulation.StackBag
 import Gamelib.Simulation.StockAttempt
 import Gamelib.Verification.Balance
+import Gamelib.Verification.Balance.Lab
 import Gamelib.Verification.Economy
 import Gamelib.Verification.Ledger
 import Gamelib.Verification.Orbit
@@ -267,6 +268,63 @@ end EconomyExamples.RewardIncrease
 Levels start at zero. The increase from 2 to 4 meets the cap of 2 exactly. The next increase reaches 8, so the first invalid destination is level 3. A decrease also fails, as the last check shows.
 
 `firstJump` scans up to and including the requested destination level and stops at the first failure. `Growth.firstJump_eq_some_iff` proves that the reported step fails and all earlier steps pass. `Growth.firstJump_iff` describes what a result of `none` guarantees through the selected level.
+
+## Test the balance of a whole game
+%%%
+tag := "economy-balance-lab"
+%%%
+
+Write the rules once as a function. Put all numbers in a structure. Then the design, the checks and the search use the same rules.
+
+Import `Gamelib.Verification.Balance.Lab`.
+
+```lean
+namespace EconomyExamples.BalanceLab
+open Gamelib Lab
+
+structure Table where
+  foe : Nat
+  sword : Nat
+  bow : Nat
+
+/-- The player hits in 70 of 100 cases and has five turns. -/
+def play (t : Table) (damage : Nat) (dice : Dice) : Bool := Id.run do
+  let mut d := dice
+  let mut left := t.foe
+  for _ in [0:5] do
+    let (hit,next) := d.chance 70
+    d := next
+    if hit then left := left - damage
+  return left = 0
+
+def table : Table := ⟨12,4,3⟩
+def rate (t : Table) (damage : Nat) : Rat := (trial 500 (play t damage)).rate
+def target : Band := ⟨75/100,90/100⟩
+
+#guard target.judge (trial 500 (play table table.sword)).won 500 == .inside
+#guard target.judge (trial 500 (play table table.bow)).won 500 == .below
+-- Nobody needs the bow.
+#guard dead [table.sword,table.bow] [()] (fun damage _ => rate table damage) == [(3,4)]
+
+def foe : Knob Table := ⟨"foe",fun t => t.foe,fun t v => {t with foe := v.toNat},6,20⟩
+#guard stress [foe] table (fun t => 0 < rate t t.sword) == []
+#guard brittle [foe] table (fun t => rate t t.sword) (1/10) == ["foe"]
+
+/-- The saved result of the last review. -/
+def marks : List Mark := [⟨"sword",rate table table.sword,1/50⟩]
+#guard moved marks [("sword",rate table 4)] == []
+#guard (moved marks [("sword",rate {table with foe := 13} 4)]).length == 1
+end EconomyExamples.BalanceLab
+```
+
+1. State a target such as “a new player wins between 10 and 30 percent”. Use {name Gamelib.Lab.Band.judge}`Band.judge` to compare it with a sample. The answer `unsure` asks for more runs or a wider target.
+2. Write several plans for the player. Include a plan that chooses by chance.
+3. Use `dead` and `dominant` to find choices without a purpose. Use {name Gamelib.Lab.combos}`combos` to find sets that are worth much more than their parts.
+4. Use `stress` to try the ends of all ranges and `brittle` to find numbers that need care.
+5. Use {name Gamelib.Lab.tune}`tune` to search for values. If each search stops at the same miss, change a rule instead of a number. Test the result with seeds that the search did not use.
+6. Save the results as `Mark`s. After each change of a character, an item or a number, `moved` lists the results that changed. `Trial.flips` lists the runs that a change turned into a loss or a win.
+
+The simulation shows what your plans do. It does not show what people do or whether they enjoy it. [Lantern Descent](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/LanternDescent.lean) applies all steps to a run through eight floors.
 
 ## Bound cash over any number of trades
 %%%

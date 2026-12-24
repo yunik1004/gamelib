@@ -8,6 +8,7 @@ import Guide.Economy
 import Guide.Recharge
 import Guide.Dash
 import Guide.Platforming
+import Guide.Maps
 import Guide.Layout
 import Guide.Controls
 import Guide.Text
@@ -41,6 +42,8 @@ The {ref "dash"}[HUD walkthrough] uses one file. Run the blocks in order.
 {include 1 Guide.Dash}
 
 {include 1 Guide.Platforming}
+
+{include 1 Guide.Maps}
 
 {include 1 Guide.Layout}
 

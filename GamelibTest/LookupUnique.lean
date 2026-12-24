@@ -14,6 +14,15 @@ private def slots := [(2,7),(1,0),(2,7),(3,4),(3,5)]
 #guard lookupUnique? 1 ([] : List (Nat × Nat)) == none
 #guard lookupUnique? 1 [(1,(none : Option Nat))] == some none
 
+#guard valuesFor 2 slots == [7,7]
+#guard valuesFor 3 slots == [4,5]
+#guard valuesFor 4 slots == []
+#guard valuesFor 1 ([] : List (Nat × Nat)) == []
+#guard (valuesFor "jump" [("jump",Nat.succ)]).map (· 4) == [5]
+#guard (List.range 5).all fun k => valuesFor k slots == (slots.filter (·.1 == k)).map Prod.snd
+
+example : (2,7) ∈ slots := (mem_valuesFor 2 slots 7).mp (by decide)
+
 -- The value need not support equality.
 #guard (lookupUnique? "jump" [("jump",Nat.succ)]).map (· 4) == some 5
 
@@ -24,6 +33,7 @@ example {K V : Type} [BEq K] [LawfulBEq K] {key : K} {xs : List (K × V)} {v : V
 
 private def many := (List.range 100000).map fun i => (i, i+1)
 #guard lookupUnique? 99999 many == some 100000
+#guard valuesFor 99999 (many ++ many) == [100000,100000]
 #guard lookupUnique? 0 (many ++ [(0,1)]) == none
 
 #guard lookupExclusive? 1 slots == some 0

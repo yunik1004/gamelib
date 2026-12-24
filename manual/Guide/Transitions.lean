@@ -526,6 +526,31 @@ end TransitionsExamples.Rescue
 {name Gamelib.extractReady_perm}`extractReady_perm` proves that both lists together preserve all occurrences.
 Repeated IDs can use more than one slot.
 
+## List the entries of one player
+%%%
+tag := "transitions-values-for"
+%%%
+
+A log records the points from each round. List the points of one player in round order.
+
+Import `Gamelib.Core.Grouping.Distinct`.
+
+```lean
+namespace TransitionsExamples.PlayerEntries
+open Gamelib
+
+def points := [("Ari", 3), ("Bo", 5), ("Ari", 3), ("Ari", 1)]
+#guard valuesFor "Ari" points == [3, 3, 1]
+#guard (valuesFor "Ari" points).sum == 7
+#guard valuesFor "Cy" points == []
+end TransitionsExamples.PlayerEntries
+```
+
+{name Gamelib.valuesFor}`valuesFor` keeps equal entries. Use {name Gamelib.countDistinct}`countDistinct` on the result
+to count different values. A missing player gives an empty list.
+{name Gamelib.mem_valuesFor}`mem_valuesFor` proves that each value comes from a row with that key.
+To read many players from the same log, build one index with `groupValuesByKey`.
+
 ## Load one checkpoint per profile
 %%%
 tag := "transitions-unique-checkpoint"

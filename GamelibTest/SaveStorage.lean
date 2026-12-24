@@ -18,6 +18,14 @@ private def committed := draft.write 3 .persisted
 #guard draft.restart.restart == base
 #guard committed == ({durable := some 3} : SaveSlot Nat)
 #guard committed.restart.read == some 3
+private def owned : SaveSlot (Nat × String) := {durable := some (1,"dock"),temporary := some (2,"gate")}
+#guard owned.readOwned? 2 == some "gate"
+-- A temporary record of another owner hides the durable record.
+#guard owned.readOwned? 1 == none
+#guard owned.restart.readOwned? 1 == some "dock"
+#guard owned.restart.readOwned? 2 == none
+#guard ({} : SaveSlot (Nat × String)).readOwned? 1 == none
+
 #guard draft.writes [] == draft
 #guard draft.writes [(4,.failed),(5,.failed)] == draft
 #guard draft.writes [(3,.persisted),(4,.sessionOnly),(5,.failed)] ==
