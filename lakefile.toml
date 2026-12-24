@@ -6,6 +6,8 @@ leanOptions = { warningAsError = true }
 
 [[lean_lib]]
 name = "Gamelib"
+# The checks run searches and simulations. Compiled code makes them about ten times faster.
+precompileModules = true
 
 [[lean_lib]]
 name = "GamelibTest"

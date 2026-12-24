@@ -11,6 +11,18 @@ structure Unlock (F : Type) where
   deriving Repr, DecidableEq
 
 namespace Unlock
+
+/-- Build one rule per adjacent pair. Each fact after the first requires the fact
+before it. A list with fewer than two facts gives no rules. Supply the first
+fact in the seed. -/
+def chain {F : Type} (facts : List F) : List (Unlock F) :=
+  facts.zipWith (fun before after => ⟨[before], after⟩) facts.tail
+
+theorem chain_grants {F : Type} (facts : List F) :
+    (chain facts).map grants = facts.tail := by
+  simp only [chain, List.map_zipWith]
+  apply List.ext_getElem <;> simp
+
 variable {F : Type} [DecidableEq F] (rules : List (Unlock F))
 
 def expand (known : List F) :=

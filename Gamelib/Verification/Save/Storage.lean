@@ -28,6 +28,17 @@ def write (data : D) (result : Outcome) : SaveSlot D :=
 
 def read := slot.temporary.or slot.durable
 
+/-- Read the visible record only if its owner matches. Each record carries its
+owner first. An empty slot and a record of another owner both give `none`.
+Use `slot.restart.readOwned?` to read only durable data. -/
+def readOwned? {K S : Type} [DecidableEq K] (slot : SaveSlot (K × S)) (owner : K) : Option S :=
+  slot.read.bind fun (k, data) => if k = owner then some data else none
+
+theorem readOwned?_eq_some_iff {K S : Type} [DecidableEq K] (slot : SaveSlot (K × S))
+    (owner : K) (data : S) : slot.readOwned? owner = some data ↔ slot.read = some (owner, data) := by
+  cases h : slot.read <;> simp [readOwned?, h]
+  grind
+
 @[simp] theorem read_empty : ({} : SaveSlot D).read = none := rfl
 
 def restart : SaveSlot D := {slot with temporary := none}

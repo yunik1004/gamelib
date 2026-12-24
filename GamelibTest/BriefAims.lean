@@ -1,0 +1,53 @@
+import Gamelib.Tactic.Brief.Aims
+
+namespace GamelibTest.BriefAims
+open Gamelib.DesignDoc
+
+private def climb : Nat := 20
+private def cliff : Nat := 24
+private def rows : List (Brief Nat) := [
+  ⟨1,"Cliff",[``cliff],[.sample "One climb is too short" (climb < cliff),.review "Watch a new player at the cliff."]⟩,
+  ⟨2,"Climb",[``climb],[.sample "A climb covers twenty meters" (climb == 20)]⟩]
+private def v : String := Brief.version (climb,cliff)
+private def seen (version : String) (held : Bool := true) : Brief.Play := ⟨version,"2026-12-23","tester 1",held,"Rested on the ledge."⟩
+private def aims (basis : Brief.Basis) (results : List Brief.Play) (gaps : List String := []) : List (Brief.Aim Nat) := [
+  ⟨1,"Learns to rest on the way up.",[.limit "One climb is too short" basis,.play "Watch a new player at the cliff." results],gaps⟩,
+  ⟨2,"Knows how far a climb goes.",[.limit "A climb covers twenty meters" (.reported "engine test 3" "20 m")],[]⟩]
+private def good : Brief.Basis := .derived [``climb,``cliff] "The cliff is higher than one climb."
+
+-- A person confirmed row 1. No person can confirm row 2.
+run_cmd guardBriefAims rows (aims good [seen v]) v [2]
+#guard Brief.unconfirmed rows (aims good [seen v]) v == [(2,[.noPlay])]
+#guard (Brief.unconfirmed rows (aims (.assumed "a guess") [] ["No ledge yet"]) v).head? ==
+  some (1,[.assumed "One climb is too short",.unplayed "Watch a new player at the cliff.",.gap "No ledge yet"])
+#guard (Brief.unconfirmed rows (aims (.fitted "set to the result") [seen "old"]) v).head? ==
+  some (1,[.fitted "One climb is too short",.outdated "Watch a new player at the cliff."])
+-- A change of the design changes its version.
+#guard Brief.version (climb,cliff) != Brief.version (climb,cliff+1)
+-- The last test of the current version counts.
+#guard ((aims good [seen v false,seen v,seen "old" false]).head?.bind fun a => rows.head?.map (a.doubts · v)) == some []
+
+/-- error: row '1' is not confirmed -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good []) v [2]
+/-- error: row '1' is listed as not confirmed, but it is confirmed or missing -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good [seen v]) v [1,2]
+/-- error: row '1' failed the play test 'Watch a new player at the cliff.': Rested on the ledge. -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good [seen v false]) v [2]
+/--
+error: row '1' gives no reason for 'One climb is too short'
+row '1' derives 'One climb is too short' from unknown 'nowhere'
+row '1' has an incomplete play test for 'Watch a new player at the cliff.'
+-/
+#guard_msgs in run_cmd guardBriefAims rows (aims (.derived [`nowhere] " ") [{seen v with date := ""}]) v [2]
+/-- error: aims [1] do not match brief rows [1, 2] -/
+#guard_msgs in run_cmd guardBriefAims rows ((aims good []).take 1) v [1,2]
+/--
+error: row '1' has no aim for the player
+row '1' has a limit for unknown 'Speed'
+-/
+#guard_msgs in run_cmd guardBriefAims (rows.take 1) [⟨1," ",[.limit "Speed" good],[]⟩] v [1]
+#guard Brief.unconfirmed (rows.take 1) [⟨1,"Learns to rest.",[],[]⟩] v ==
+  [(1,[.unstated "One climb is too short",.unplayed "Watch a new player at the cliff."])]
+/-- error: blank design version -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good []) "" [1,2]
+end GamelibTest.BriefAims

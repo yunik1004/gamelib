@@ -700,6 +700,31 @@ Use {name Gamelib.Unlock.newlyUsable}`Unlock.newlyUsable` to list each new usabl
 The policy change gives no compass to a player who has yet to earn it.
 This check assumes that the same grants reach both editions.
 
+# Open stages in order
+%%%
+tag := "systems-stage-chain"
+%%%
+
+A campaign has four stages. Each stage opens the next one.
+
+Import `Gamelib.Logic.Unlock`.
+
+```lean
+namespace SystemsExamples.StageChain
+open Gamelib
+
+def stages := Unlock.chain ["dock", "forest", "tower", "summit"]
+#guard Unlock.closure stages ["dock"] == ["dock", "forest", "tower", "summit"]
+#guard (Unlock.replayIndices stages ["dock"] [0, 1]).toOption ==
+  some ["dock", "forest", "tower"]
+#guard (Unlock.replayIndices stages ["dock"] [1]).toOption.isNone
+end SystemsExamples.StageChain
+```
+
+{name Gamelib.Unlock.chain}`Unlock.chain` gives one rule per adjacent pair. Supply the first stage in the seed.
+{name Gamelib.Unlock.chain_grants}`Unlock.chain_grants` proves that the rules grant every later stage in order.
+Add separate rules to the list for branches or shortcuts.
+
 # Check a submitted unlock order
 %%%
 tag := "systems-check-unlock-order"

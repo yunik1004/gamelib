@@ -132,6 +132,7 @@ import Gamelib.Logic.Leaderboard
 import Gamelib.Logic.Ranking
 import Gamelib.Logic.Ranking.Ties
 import Gamelib.Logic.RankRewards
+import Gamelib.Logic.Readings
 import Gamelib.Logic.Specification
 import Gamelib.Logic.Unlock
 import Gamelib.Physics.Shuttle
@@ -263,6 +264,7 @@ import Gamelib.Simulation.Combat.Feedback
 import Gamelib.Simulation.Combat.Sequence
 import Gamelib.Simulation.Equilibrium
 import Gamelib.Simulation.Exchange
+import Gamelib.Simulation.Knockout
 import Gamelib.Simulation.LagCompensation
 import Gamelib.Simulation.Matchmaking
 import Gamelib.Simulation.MetaDynamics
@@ -298,6 +300,8 @@ import Gamelib.Simulation.TeamRoster
 import Gamelib.Simulation.Undo
 import Gamelib.Simulation.Workflow
 import Gamelib.Space.Basic
+import Gamelib.Space.AreaMap
+import Gamelib.Space.AreaMap.Vital
 import Gamelib.Space.Hex
 import Gamelib.Space.Itinerary
 import Gamelib.Space.Network.Cost
@@ -305,12 +309,21 @@ import Gamelib.Space.Rect
 import Gamelib.Space.Rows
 import Gamelib.Space.Region
 import Gamelib.Space.Reverse
+import Gamelib.Space.Envelope
 import Gamelib.Space.Framing
 import Gamelib.Space.Occlusion
 import Gamelib.Space.Zoom
 import Gamelib.Space.Interpolation
 import Gamelib.Space.PixelPath
 import Gamelib.Space.PixelSlide
+import Gamelib.Space.Ascent
+import Gamelib.Space.Blockout.Basic
+import Gamelib.Space.Blockout.Fight
+import Gamelib.Space.Blockout.Limits
+import Gamelib.Space.Blockout.Plan
+import Gamelib.Space.Blockout.Play
+import Gamelib.Space.Blockout.Shape
+import Gamelib.Space.Blockout.Trek
 import Gamelib.Space.CameraRoute
 import Gamelib.Space.CameraShake
 import Gamelib.Space.ShakeTransition
@@ -329,6 +342,10 @@ import Gamelib.Space.Rigid
 import Gamelib.Space.Traffic
 import Gamelib.Space.Transitions
 import Gamelib.Tactic
+import Gamelib.Tactic.Brief.Aims
+import Gamelib.Tactic.Brief.Flow
+import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.Measure
 import Gamelib.Time.UnitPlayback
 import Gamelib.Time.InputClock
 import Gamelib.Time.UnitClock
@@ -402,6 +419,7 @@ import Gamelib.Verification.Allocation
 import Gamelib.Verification.Assignment
 import Gamelib.Verification.AttemptPatch
 import Gamelib.Verification.Balance
+import Gamelib.Verification.Balance.Lab
 import Gamelib.Verification.Branch
 import Gamelib.Verification.Checkpoint
 import Gamelib.Verification.CostRoute
