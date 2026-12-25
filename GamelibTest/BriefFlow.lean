@@ -20,6 +20,12 @@ private def camp : Flow.Beat := {name := "camp",seconds := 30,role := .rest,art 
 #guard ({good with beats := good.beats.drop 1}).issues == [.noStory]
 #guard ([{camp with name := ""},{camp with seconds := 0},{camp with strain := 11},{camp with role := .twist}] : List Flow.Beat).all
   fun b => !(after b).complete
+#guard !(after {camp with role := .teach}).complete
+-- A lesson after the test comes too late and has no test of its own.
+#guard ({good with rise := 5,beats := good.beats.take 1 ++ (good.beats.drop 1).reverse} : Flow).issues ==
+  [.untaught "high cliff" "climb",.untested "climb"]
+-- Two beats need two names.
+#guard (after {camp with name := "meadow"}).issues == [.repeated "meadow"] && !(after {camp with name := "meadow"}).complete
 -- A long stretch gives one problem.
 #guard ((after {camp with seconds := 70}).beats ++ [{camp with name := "inn"}] |> fun beats => ({beats} : Flow).issues) == [.unrewarded "camp" 70]
 
@@ -27,6 +33,11 @@ private def camp : Flow.Beat := {name := "camp",seconds := 30,role := .rest,art 
 private def m (beat : String) (best trouble : Float) : Flow.Measure := {beat, best := some best, trouble := some trouble}
 #guard good.clashes [m "low cliff" 10 1,m "high cliff" 20 3] == []
 #guard good.clashes [m "low cliff" 10 1] == [.unmeasured "high cliff"]
+#guard good.clashes [m "high cliff" 20 3] == [.unmeasured "low cliff"]
+#guard good.clashes [m "low cliff" 10 1,m "high cliff" 20 3,m "high cliff" 50 3] == [.repeated "high cliff"]
+-- A simulation must run for more than twice the time of the beat, unless every player finishes.
+#guard [(60,[.cut "low cliff"]),(61,[])].all fun (limit,out) =>
+  good.clashes [{m "low cliff" 10 1 with usual := some 40,limit := some limit},m "high cliff" 20 3] == out
 #guard good.clashes [m "low cliff" 31 1,m "high cliff" 40 1] == [.short "low cliff"]
 #guard good.clashes [m "low cliff" 6 1,m "high cliff" 7 1] == [.long "high cliff"]
 -- The low cliff has 30 seconds, so a usual time of 60 seconds is the limit.
@@ -38,6 +49,7 @@ private def m (beat : String) (best trouble : Float) : Flow.Measure := {beat, be
 #guard good.clashes [m "low cliff" 10 7.5,m "high cliff" 20 3] == [.swapped "low cliff" "high cliff"]
 #guard good.clashes [m "low cliff" 10 1,m "high cliff" 20 3,m "cave" 1 0] == [.unknown "cave"]
 #guard good.clashes [m "low cliff" 10 1,{m "high cliff" 2 3 with stuck := true}] == [.stuck "high cliff"]
+#guard good.clashes [m "low cliff" 10 1,{beat := "high cliff",stuck := true,limit := some 90}] == [.stuck "high cliff"]
 
 private def aim (gaps : List String) : List (Brief.Aim Nat) := [⟨1,"Feels the height.",[],gaps⟩]
 private def dull := after {camp with seconds := 70}

@@ -26,7 +26,8 @@ private def invalid (r : Request) :=
 
 private def spaces := ["\u00a0","\u2002","\u202f","\u3000"," \t\u3000\n",
   "\u200c", "\u200d", "\u2060", "\u202e", "\u061c", "\u200f", "\u3164",
-  "\u2066 \u00ad\u2069", "\ufe0f", String.singleton (Char.ofNat 0xe0100)]
+  "\u2066 \u00ad\u2069", "\ufe0f", String.singleton (Char.ofNat 0xe0100),
+  "\u115f", "\u1160", "\u1680", "\u180e", "\ufeff", "\uffa0"]
 #guard ("" :: spaces).all isBlank && !isBlank "👩\u200d💻" && !isBlank "한글"
 #guard spaces.all fun s =>
   invalid {req with requestId := s} &&

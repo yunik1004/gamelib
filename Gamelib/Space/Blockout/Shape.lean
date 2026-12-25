@@ -24,6 +24,10 @@ def flat (a : Vec) : Vec := {a with z := 0}
 def up : Vec := ⟨0,0,1⟩
 end Vec
 
+/-- The whole number of parts that covers `x`, at most `most`. A division by zero gives an endless number, and this
+limit keeps a loop over the parts finite. A number below zero or without a value gives zero. -/
+def parts (x : Float) (most : Nat := 1000000) : Nat := min most x.ceil.toUInt64.toNat
+
 def radians (degrees : Float) : Float := degrees * 3.141592653589793 / 180
 
 /-- The position of a shape and the directions of its three axes. -/
@@ -93,7 +97,8 @@ def height? (cell : Float) (h : Array (Array Float)) (x y : Float) : Option (Flo
     ((b-a)*(1-v) + (d-c)*v)/cell,((c-a)*(1-u) + (d-b)*u)/cell)
 
 /-- The distance from a local point to the surface and the direction away from it. The distance
-is negative inside. For `hills` the distance is exact only on a plane. -/
+is negative inside. For `hills` the distance is exact only on a plane. Land has vertical sides at its border and at
+holes, and its lower side has the slope of the upper one. -/
 def gap : Shape → Vec → Float × Vec
   | .box s, p =>
     let hx := s.x/2; let hy := s.y/2; let hz := s.z/2
@@ -126,7 +131,18 @@ def gap : Shape → Vec → Float × Vec
     | none => (1e9,Vec.up)
     | some (z,sx,sy) =>
       let n := Vec.unit ⟨-sx,-sy,1⟩
-      if p.z < z-2 then (1e9,Vec.up) else ((p.z - z)*n.z,n)
+      if p.z < z-2 then (1e9,Vec.up) else
+      let depth := (z - p.z)*n.z
+      if depth ≤ 0.05 then (-depth,n) else
+        -- The way to the next side of the land or to its lower side can be shorter.
+        let side (u : Vec) (x : Float) : Option (Float × Vec) :=
+          let first := if u.x + u.y < 0 then x - (x/cell).floor*cell else ((x/cell).floor+1)*cell - x
+          (List.range (parts (depth/cell) (max h.size ((h[0]?.map Array.size).getD 0)) + 1)).findSome? fun k =>
+            let way := first + k.toFloat*cell
+            let q := p + u.scale (way + 1e-6*cell)
+            if way < depth && (height? cell h q.x q.y).isNone then some (-way,u) else none
+        [some (-(p.z-z+2)*n.z,-n),side ⟨1,0,0⟩ p.x,side ⟨-1,0,0⟩ p.x,side ⟨0,1,0⟩ p.y,side ⟨0,-1,0⟩ p.y].foldl
+          (fun m s => match s with | some s => if m.1 < s.1 then s else m | none => m) (-depth,n)
 
 /-- Ground with `columns` by `rows` cells whose heights come from a formula. -/
 def ground (cell : Float) (columns rows : Nat) (height : Float → Float → Float) : Shape :=
@@ -143,6 +159,13 @@ def reach : Shape → Float
     let top := h.foldl (fun m row => row.foldl (fun m z => if z.isFinite then max m z.abs else m) m) 0
     (Vec.mk (cell * h.size.toFloat) (cell * ((h[0]?.map Array.size).getD 0).toFloat) top).length
 
+/-- The least thickness. Land has ground at every depth. -/
+def thin : Shape → Float
+  | .box s => min s.x (min s.y s.z)
+  | .cylinder r h => min (2*r) h
+  | .capsule r _ | .ball r => 2*r
+  | .hills .. => 1e9
+
 /-- Balls that stand for the shape when it touches other shapes. Balls in a row keep a rolling
 log smooth. A box uses its eight corners. -/
 def probes : Shape → List (Vec × Float)
@@ -150,10 +173,20 @@ def probes : Shape → List (Vec × Float)
       (⟨a*s.x/2,b*s.y/2,c*s.z/2⟩,0)
   | .cylinder r h | .capsule r h =>
     let k := max 0 (h/2 - r)
-    let n := (2*k/r).ceil.toUInt64.toNat
+    let n := parts (2*k/r) 1000
     if n = 0 then [({},r)] else (List.range (n+1)).map fun i => (⟨0,0,-k + 2*k*i.toFloat/n.toFloat⟩,r)
   | .ball r => [({},r)]
   | .hills .. => []
+
+/-- Points of land that can stick into a box: the corners of the cells below a ball at `p`. -/
+def peaks (cell : Float) (h : Array (Array Float)) (p : Vec) (reach : Float) : List Vec :=
+  let most := max h.size ((h[0]?.map Array.size).getD 0)
+  let from_ (x : Float) := parts ((x-reach)/cell) most
+  let to (x : Float) := parts (((x+reach)/cell).floor+1) most
+  (List.range' (from_ p.y) (to p.y - from_ p.y)).flatMap fun j => (List.range' (from_ p.x) (to p.x - from_ p.x)).filterMap fun i =>
+    match h[j]?.bind (·[i]?) with
+    | some z => if z.isFinite then some ⟨i.toFloat*cell,j.toFloat*cell,z⟩ else none
+    | none => none
 
 /-- Resistance to a turn around each axis of the shape, for a mass of one kilogram. -/
 def inertia : Shape → Vec
@@ -163,4 +196,92 @@ def inertia : Shape → Vec
   | .hills .. => ⟨1,1,1⟩
 
 end Shape
+
+/-- Points on the edges of a box of this size, without its corners, with at most `step` between them. -/
+def Vec.along (s : Vec) (step : Float) : List Vec :=
+  let on (a : Float) (at_ : Float → Vec → Vec) (b c : Vec) : List Vec :=
+    let n := min 16 (a/step).ceil.toUInt64.toNat
+    [-1,1].flatMap fun u => [-1,1].flatMap fun v => (List.range' 1 (n-1)).map fun k => at_ (a*(k.toFloat/n.toFloat - 0.5)) (b.scale u + c.scale v)
+  on s.x (fun t v => {v with x := t}) ⟨0,s.y/2,0⟩ ⟨0,0,s.z/2⟩ ++
+  on s.y (fun t v => {v with y := t}) ⟨s.x/2,0,0⟩ ⟨0,0,s.z/2⟩ ++
+  on s.z (fun t v => {v with z := t}) ⟨s.x/2,0,0⟩ ⟨0,s.y/2,0⟩
+
+/-! ## Contact of two boxes -/
+
+private def sides (size : Vec) (f : Frame) : Array (Vec × Float) := #[(f.ex,size.x/2),(f.ey,size.y/2),(f.ez,size.z/2)]
+private def half (s : Array (Vec × Float)) (n : Vec) : Float := s.foldl (fun r (e,h) => r + h*(e.dot n).abs) 0
+
+/-- Cut a polygon at the plane `p.dot n = most` and keep the part below. -/
+private def cut (poly : Array Vec) (n : Vec) (most : Float) : Array Vec := Id.run do
+  let mut out := #[]
+  for i in [0:poly.size] do
+    let p := poly.getD i {}
+    let q := poly.getD ((i+1) % poly.size) {}
+    let a := p.dot n - most
+    let b := q.dot n - most
+    if a ≤ 0 then out := out.push p
+    if (a ≤ 0) != (b ≤ 0) then out := out.push (p + (q-p).scale (a/(a-b)))
+  return out
+
+/-- The contact of box `a` with box `b`: the direction from `b` to `a`, the least overlap and the contact points
+with their depths. A gap of up to one centimeter gives a negative depth. The separating axis test covers faces and edges.
+`move` is the velocity of `a` relative to `b`. Among faces with a small overlap an old contact wins, so the side of the
+next tile does not stop a sliding box. -/
+def boxContact (sizeA : Vec) (a : Frame) (sizeB : Vec) (b : Frame) (move : Vec := {}) : Option (Vec × Float × Array (Vec × Float)) := Id.run do
+  let sa := sides sizeA a
+  let sb := sides sizeB b
+  let d := a.at_ - b.at_
+  let over (n : Vec) : Float := half sa n + half sb n - (d.dot n).abs
+  -- A face: the box that owns it, its axis and the overlap.
+  let key (v : Float) (n : Vec) : Float :=
+    -- The speed of the approach gives the age of a small overlap. Without an approach the contact is old.
+    let speed := -(move.dot (if d.dot n < 0 then -n else n))
+    if 0.02 ≤ v then v else if speed < 0.02 then -1000 - n.z.abs else -(max 0 v)/speed
+  let mut face : Option (Bool × Nat × Vec × Float) := none
+  for (own,s) in [(false,sb),(true,sa)] do
+    for i in [0:3] do
+      let n := (s.getD i default).1
+      let v := over n
+      if v ≤ -0.01 then return none
+      if face.all fun (_,_,m,w) => key v n + 1e-6 < key w m then face := some (own,i,n,v)
+  let mut edge : Option (Nat × Nat × Vec × Float) := none
+  for i in [0:3] do
+    for j in [0:3] do
+      let c := (sa.getD i default).1.cross (sb.getD j default).1
+      if 0.01 < c.length then
+        let n := c.unit
+        let v := over n
+        if v ≤ -0.01 then return none
+        if edge.all fun (_,_,_,w) => v < w then edge := some (i,j,n,v)
+  let some (own,i,m,v) := face | return none
+  if let some (i,j,m,w) := edge then
+    if w + 0.01 < 0.95*v && 0.02 ≤ v then
+      let n := if d.dot m < 0 then -m else m
+      -- The two edges that meet, and the closest points on them.
+      let corner (s : Array (Vec × Float)) (skip : Nat) (o n : Vec) := s.zipIdx.foldl (init := o) fun p ((e,h),k) =>
+        if k == skip then p else p + e.scale (if e.dot n < 0 then -h else h)
+      let p := corner sa i a.at_ (-n)
+      let q := corner sb j b.at_ n
+      let (u,w') := ((sa.getD i default).1,(sb.getD j default).1)
+      let r := q - p
+      let k := u.dot w'
+      let t := (r.dot u - k*(r.dot w'))/(1-k*k)
+      return some (n,w,#[(p + u.scale t + n.scale (w/2),w)])
+  let n := if d.dot m < 0 then -m else m
+  -- Clip the opposite face of the other box to the side planes of this face.
+  let (near,at_,far,to,out) := if own then (sa,a.at_,sb,b.at_,-n) else (sb,b.at_,sa,a.at_,n)
+  let most := (List.range 3).foldl (init := 0) fun k l =>
+    if ((far.getD k default).1.dot out).abs < ((far.getD l default).1.dot out).abs then l else k
+  let (e,h) := far.getD most default
+  let c := to + e.scale (if 0 < e.dot out then -h else h)
+  let (eu,hu) := far.getD ((most+1)%3) default
+  let (ev,hv) := far.getD ((most+2)%3) default
+  let quad := #[(1,1),(1,-1),(-1,-1),(-1,1)].map fun ((x,y) : Float × Float) => c + eu.scale (x*hu) + ev.scale (y*hv)
+  let poly := (List.range 3).foldl (init := quad) fun poly k => if k == i then poly else
+    let (e,h) := near.getD k default
+    cut (cut poly e (at_.dot e + h)) (-e) (h - at_.dot e)
+  let top := at_.dot out + (near.getD i default).2
+  let points := poly.filterMap fun p => let depth := top - p.dot out; if -0.01 < depth then some (p + out.scale (depth/2),depth) else none
+  return some (n,v,points)
+
 end Gamelib.Blockout

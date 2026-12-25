@@ -104,8 +104,7 @@ end
 /-- Check only the path before touchdown. A solid touching the feet at
 touchdown may support the platform without blocking the approach. -/
 def clearTo (p : Platform Key) (tick : Nat) : Bool :=
-  !(f.blockers solids tick).any fun hit =>
-    hit.2 < f.jump.crossingTime p.height tick
+  f.clearToWith (stationary solids) p tick
 
 theorem clearTo_iff (p : Platform Key) (tick : Nat) :
     f.clearTo solids p tick ↔
@@ -113,12 +112,12 @@ theorem clearTo_iff (p : Platform Key) (tick : Nat) :
         (n : Rat) + t < f.jump.crossingTime p.height tick ∧
         (f.body n).overlapAt (f.delta n) s.2 (0,0) t := by
   rw [← blockers_before]
-  simp [clearTo]
+  simp [clearTo,clearToWith,blockers]
 
 /-- Keep first one-way landings with a clear approach. A blocked jump stops
 here. No sliding, bounce or second trajectory follows the impact. -/
 def safeLandings (deadline : Nat) (platforms : List (Platform Key)) :=
-  (f.jump.sweptLandings f.x deadline platforms).filter fun (p,t) => f.clearTo solids p t
+  f.safeLandingsWith (stationary solids) deadline platforms
 
 theorem mem_safeLandings (deadline : Nat) (platforms : List (Platform Key))
     (p : Platform Key) (tick : Nat) :
@@ -127,7 +126,8 @@ theorem mem_safeLandings (deadline : Nat) (platforms : List (Platform Key))
       ¬ ∃ n < tick, ∃ s ∈ solids, ∃ t : Rat, 0 < t ∧ t < 1 ∧
         (n : Rat) + t < f.jump.crossingTime p.height tick ∧
         (f.body n).overlapAt (f.delta n) s.2 (0,0) t := by
-  simp only [safeLandings,List.mem_filter,clearTo_iff]
+  rw [← clearTo_iff]
+  simp only [safeLandings,safeLandingsWith,List.mem_filter,clearTo]
 
 theorem safeLandingsWith_stationary (deadline : Nat) (platforms : List (Platform Key)) :
     f.safeLandingsWith (stationary solids) deadline platforms =

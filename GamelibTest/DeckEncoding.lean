@@ -1,4 +1,5 @@
 import Gamelib.Core.Deck.Encoding
+import Gamelib.Core.Words
 
 namespace GamelibTest.DeckEncoding
 open Gamelib.Deck
@@ -18,9 +19,7 @@ private instance : Hashable Card where
 #guard ticketsForIndexed ([⟨1⟩,⟨2⟩,⟨1⟩] : List Card) [⟨2⟩,⟨1⟩] == some [1,0]
 #guard ticketsForIndexed ([⟨1⟩,⟨2⟩] : List Card) [⟨2⟩,⟨2⟩] == none
 
-private def wordsUpTo : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => [] :: (wordsUpTo n).flatMap fun xs => [false :: xs, true :: xs]
+private def wordsUpTo : Nat → List (List Bool) := Gamelib.Words.upTo [false,true]
 
 #guard (wordsUpTo 5).all fun xs => (wordsUpTo 6).all fun wanted =>
   ticketsForIndexed xs wanted == ticketsFor xs wanted

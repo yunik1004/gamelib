@@ -1,4 +1,5 @@
 import Gamelib.Time.Schedule.Streak
+import Gamelib.Core.Words
 
 /-! Compare timed streaks with a direct scan of each candidate sequence. -/
 
@@ -34,10 +35,7 @@ example (w n : Nat) (events : List (Nat × Bool)) (d : Nat) (hn : 0 < n)
     ∃ z, firstStreak? w n events = some z ∧ z ≤ d :=
   (firstStreak?_by w n events d).mpr ⟨hn,run,mem,d,Nat.le_refl _,h⟩
 
-private def logs : Nat → List (List (Nat × Bool))
-  | 0 => [[]]
-  | k+1 => (logs k).flatMap fun tail =>
-    (List.range 6).map fun i => (i / 2,i % 2 == 0) :: tail
+private def logs : Nat → List (List (Nat × Bool)) := Gamelib.Words.of ((List.range 6).map fun i => (i/2,i%2 == 0))
 
 -- The sample uses ticks zero through two. Visit them in order and preserve ties.
 private def oracle (w n : Nat) (events : List (Nat × Bool)) : Option Nat := do

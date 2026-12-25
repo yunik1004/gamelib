@@ -35,6 +35,7 @@ import Gamelib.Core.Quadratic
 import Gamelib.Core.Precision
 import Gamelib.Core.Radical
 import Gamelib.Core.Variation
+import Gamelib.Core.Words
 import Gamelib.Core.Resources
 import Gamelib.Core.Ramp
 import Gamelib.Core.Scale

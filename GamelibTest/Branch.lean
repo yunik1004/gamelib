@@ -1,4 +1,5 @@
 import Gamelib.Verification.Branch
+import Gamelib.Core.Words
 
 open Gamelib
 namespace BranchTest
@@ -54,9 +55,7 @@ private def graph (mask : Nat) : System Nat Nat Nat where
   initial := 0
   step s a := if mask.testBit (3*s+a) then some ⟨a,[3*s+a]⟩ else none
 
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (paths n).flatMap fun p => [0,1,2].map (p ++ [·])
+private def paths : Nat → List (List Nat) := Gamelib.Words.of [0,1,2]
 
 -- A shortest setup visits each of the three states at most once.
 private def checkGraph (mask : Nat) : Bool :=

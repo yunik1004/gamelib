@@ -8,6 +8,8 @@ private def node (k : Nat) (uses : List Nat) : Row Nat :=
 private def graph := [node 1 [2],node 2 [1],node 3 [1,2],node 4 [3],node 5 []]
 #guard impact graph [2,2] == [(2,0),(1,1),(3,1),(4,2)]
 #guard broken [node 1 [0],node 1 []] == [.missing 1 0,.duplicate 1]
+#guard issues [checked 1 ⟨"cap",(· ≤ 1)⟩ "s" [0,5]] == [.failed 1 "s" [1]] && issues [checked 1 ⟨"cap",(· ≤ 5)⟩ "s" [0,5]] == []
+#guard issues [node 2 [9],checked 1 ⟨"cap",(· ≤ 1)⟩ "s" [5]] == [.missing 2 9,.failed 1 "s" [0]]
 #guard (diff graph graph.reverse).toOption == some ⟨[],[]⟩
 #guard (diff graph [node 1 [7]]).toOption.isNone
 #guard (diff graph [node 2 [],node 3 [2],node 4 [3],node 5 [],node 6 []]).toOption.any

@@ -148,7 +148,8 @@ theorem opposite_rotate (a : Rotation3) (v : Vector3) :
   simp only [Quaternion.vector,Quaternion.mul,Quaternion.scale,Quaternion.conj,Vector3.mk.injEq]
   grind
 
-private def canonical (a : Rotation3) : Rotation3 :=
+/-- The same rotation with a sign that does not depend on the input. The first nonzero part of the quaternion is positive. -/
+def canonical (a : Rotation3) : Rotation3 :=
   let q := a.q
   let first := if q.w ≠ 0 then q.w else if q.x ≠ 0 then q.x else if q.y ≠ 0 then q.y else q.z
   if first < 0 then a.opposite else a

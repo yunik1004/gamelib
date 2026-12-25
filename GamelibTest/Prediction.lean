@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Prediction
+import Gamelib.Core.Words
 
 namespace GamelibTest.Prediction
 open Gamelib
@@ -65,11 +66,7 @@ private def fromSaved := duel.predictFrom #[.hit] ⟨1,[0,1]⟩ rfl [.hit,.hit]
 
 -- Compare every accepted four-tick prediction against full replay for every
 -- prefix length, provisional tick and replacement, including rejected continuations.
-private def paths : Nat → List (List Move)
-  | 0 => [[]]
-  | n+1 =>
-    let rest := paths n
-    [Move.hit,.guardHeld,.finish].flatMap fun a => rest.map (a :: ·)
+private def paths : Nat → List (List Move) := Gamelib.Words.of [Move.hit,.guardHeld,.finish]
 
 private def compareAt (xs : List Move) (n : Nat) : Bool :=
   match duel.predict (xs.take n) (xs.drop n) with

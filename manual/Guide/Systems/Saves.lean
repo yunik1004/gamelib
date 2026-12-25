@@ -199,7 +199,7 @@ The index keeps one entry per changed slot and reads untouched slots from the or
 tag := "systems-check-a-save-format-for-lost-progress"
 %%%
 
-Supply a `SaveCodec` with an encoder and decoder for the data the game actually stores. Use `findLoss` to check whether a permitted save restores exactly. Use `findCollision` to see which two distinct states encode to the same data.
+Supply a `SaveCodec` with an encoder and decoder for the data that the game stores. Use `findLoss` to check whether a permitted save restores exactly. Use `findCollision` to see which two distinct states encode to the same data.
 
 This game saves a room number after leaving room 0. Keeping only the low bit restores room 2 as room 0. Rooms 1 and 3 also produce identical saves.
 
@@ -243,7 +243,7 @@ Use `diagnoseLoss` to see the failing checkpoint and the stored data alongside t
 
 `findLossBy` and `diagnoseLossBy` follow a menu at each state. Here the menu stops at room 2, so the check says nothing about room 3. To infer losslessness for unrestricted play from `.unreachable`, supply `lossless_of_unreachableBy` with a proof that the menu covers every accepted step at reachable states.
 
-Both collision searches minimize the *sum* of the two path lengths. A limit of three in this example can reach any room individually. It takes four inputs in total to exhibit the collision. `findCollision_sound` and `findCollisionIndexed_sound` prove the same guarantees. The order of the paths and the choice among ties can differ.
+Both collision searches minimize the *sum* of the two path lengths. A limit of three in this example can reach any room individually. It takes four inputs in total to exhibit the collision. `findCollision_sound` and `findCollisionIndexed_sound` prove the same guarantees. The order of the paths and the choice among ties can differ. The indexed search can report `.unreachable` at a limit where `findCollision` still reports `.cutoff`.
 
 - `findCollision` explores pairs of states and can stop at an early collision. It needs only equality on the stored representation. The number of pairs can grow quadratically.
 - `findCollisionIndexed` also requires `Hashable` for the stored representation. It explores the single game graph through the limit and keeps one nearest state per encoding. The number of stored entries grows linearly with the number of discovered states. The checker replays the winning paths and uses the recorded depths to exclude a shorter collision.

@@ -883,7 +883,7 @@ tag := "tasks-economy-and-strategy"
   * {name}`Modifier.Policy.budget`
 *
   * {ref "economy-balance-lab"}[Test the balance of a whole game with repeatable runs and compare versions]
-  * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.dead`, {name}`Lab.combos`, {name}`Lab.brittle`, {name}`Lab.tune`, {name}`Lab.moved`
+  * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.dead`, {name}`Lab.mistimed`, {name}`Lab.combos`, {name}`Lab.rivals`, {name}`Lab.misplaced`, {name}`Lab.tune`, {name}`Lab.moved`
 *
   * {ref "economy-replay-recorded-payouts"}[Replay recorded payouts and check the final inventory]
   * {name}`FirstHit.replayStock`, {name}`FirstHit.replayStock_spec`

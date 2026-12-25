@@ -1,4 +1,5 @@
 import Gamelib.Time.Playback
+import Gamelib.Core.Words
 
 open Gamelib
 namespace PlaybackTest
@@ -46,15 +47,10 @@ private def check (xs : List Clip) : Bool :=
   result.score == scores.foldl max 0 && result.score == (result.entries.map value).sum &&
     fits result.entries
 
-private def samples : Nat → List (List Clip)
-  | 0 => [[]]
-  | n+1 =>
-    let rest := samples n
-    let choices : List Clip := [
-      ⟨true,("a",3),⟨0,2,by decide⟩⟩, ⟨true,("b",5),⟨1,3,by decide⟩⟩,
-      ⟨true,("c",3),⟨2,4,by decide⟩⟩, ⟨true,("d",4),⟨0,4,by decide⟩⟩,
-      ⟨true,("e",-2),⟨3,4,by decide⟩⟩, ⟨false,("f",8),⟨0,1,by decide⟩⟩]
-    choices.flatMap fun b => rest.map (b :: ·)
+private def samples : Nat → List (List Clip) := Gamelib.Words.of [
+    ⟨true,("a",3),⟨0,2,by decide⟩⟩, ⟨true,("b",5),⟨1,3,by decide⟩⟩,
+    ⟨true,("c",3),⟨2,4,by decide⟩⟩, ⟨true,("d",4),⟨0,4,by decide⟩⟩,
+    ⟨true,("e",-2),⟨3,4,by decide⟩⟩, ⟨false,("f",8),⟨0,1,by decide⟩⟩]
 
 #guard (samples 4).all check
 end PlaybackTest

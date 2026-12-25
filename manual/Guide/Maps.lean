@@ -119,8 +119,8 @@ Import `Gamelib.Space.Blockout.Play`.
 ```lean
 namespace MapExamples.Logs
 open Gamelib Blockout
+open Solid (box)
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 def log (rate : Float) : Solid :=
   { name := "log", shape := .cylinder 1.2 8, at_ := ⟨6.4,0,-1.2⟩
     turns := [(⟨1,0,0⟩,90)], drive := .spin ⟨0,1,0⟩ rate }

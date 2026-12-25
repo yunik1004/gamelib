@@ -1,5 +1,4 @@
 import Gamelib.Core.Grouping.Hashed
-import Gamelib.Core.Memo
 import Gamelib.Simulation.Dialogue
 import Gamelib.Verification.Reachability.Search
 
@@ -59,17 +58,12 @@ theorem auditKnowledge_spec [LawfulBEq N] [LawfulBEq S]
 
 variable [Hashable A]
 
-private def menu (s : N × S) : List (A × K × Change (N × S) E) :=
-  match d.page s.1 with
-  | .menu _ _ rows => rows.filterMap (·.offer s.2)
-  | _ => []
-
 -- Pair the menu with its lookup so the compiler cannot move index construction
 -- into the loop over individual inputs.
 -- Reject a key with multiple visible replies.
 @[noinline] private def dispatch (s : N × S) :
     List (Input A) × (Input A → Option (Change (N × S) E)) :=
-  let table := groupValuesByKey Prod.fst id (d.menu s)
+  let table := groupValuesByKey Prod.fst id (d.offers s)
   ⟨d.candidates s, fun input => match input with
     | .advance => d.step s .advance
     | .choose a => match table.getD a [] with

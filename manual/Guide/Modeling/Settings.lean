@@ -235,7 +235,7 @@ end ModelingExamples.CombineTwoSettingTimelines
 
 Each input has its own initial value. Within one timeline, the last assignment at a given tick wins. `combine_times` and `combine_ordered` guarantee exactly one output for each distinct input tick in increasing order. This includes assignments at tick zero and repeated output values. Empty inputs produce no updates.
 
-`combine_replay` proves agreement with combining both current values at any tick. For custom sampling schedules, `Timed.replaySamples` requires that the initial value agree with the sample at zero unless zero has an update, and that the sample remain unchanged at every skipped tick.
+`combine_replay` proves agreement with combining both current values at any tick. For custom sampling schedules, `Timed.replaySamples` needs two conditions. The initial value must agree with the sample at zero unless zero has an update. The sample must remain unchanged at every skipped tick.
 
 # Keep only changes in effective value
 %%%
@@ -246,7 +246,7 @@ In the example above, `Timed.compact 5 output` drops the repeated zero at tick 7
 
 `compact` requires decidable equality and checks distinct assignment ticks without scanning the gaps. At tick zero it compares the final assignment with the initial value. At later ticks it compares with the previous tick. `compact_times` and `compact_ordered` characterize the resulting ticks in strictly increasing order.
 
-For a fixed initial value, `compact_replay` proves that every tick keeps its value and `compact_minimal` proves that any equivalent timeline has at least as many assignments. Use `compact_eq_iff` to compare two replays by comparing their compact timelines. Compacting twice gives the same result by `compact_idem`.
+For a fixed initial value, `compact_replay` proves that every tick keeps its value. `compact_minimal` proves that any equivalent timeline has at least as many assignments. Use `compact_eq_iff` to compare two replays by comparing their compact timelines. Compacting twice gives the same result by `compact_idem`.
 
 The player sets the volume twice at tick 3, ending at the initial value of 5. The write at tick 9 repeats the value from tick 7. Only the change at tick 7 survives.
 

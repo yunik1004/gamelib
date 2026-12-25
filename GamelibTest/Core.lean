@@ -1,4 +1,5 @@
 import Gamelib.Core.EraseIndices
+import Gamelib.Core.Words
 import Gamelib.Core.Foundation.Types
 import Gamelib.Core.Foundation.Checks
 import Gamelib.Core.Foundation.Sum
@@ -141,13 +142,18 @@ example (xs ys : List Nat) :
 #guard recentMean? 4 [3,-1/2] == some (5/4)
 
 #guard nearestRank 0 [1] == none && nearestRank 101 [1] == none
+#guard nearestRank 50 [5,1,3] == some 3 && nearestRank 34 [5,1,3] == some 3 && nearestRank 33 [5,1,3] == some 1
+-- The rank is the least value with at least this share of the sample at or below it.
+#guard [[4],[2,2,7],[9,1,5,1],[8,3,3,6,1,0,7]].all fun xs => (List.range' 1 100).all fun p =>
+  nearestRank p xs == (xs.filter fun x => p*xs.length ≤ 100*(xs.countP (· ≤ x))).min?
 #guard nearestRank 90 [] == none && nearestRank 100 [5,1,3] == some 5
 #guard Crossing.reach.fires 2 1 2 && !Crossing.exceed.fires 2 1 2
 #guard Crossing.exceed.fires 2 2 3 && !Crossing.reach.fires 2 2 3
 #guard countTime [] == 0
 #guard countTime [(0,99),(2,3),(3,1)] == 9
 #guard countTime (List.replicate 100000 (2,3)) == 600000
-#guard recoverValid (· > 0) 0 2 == some 2
+#guard recoverValid (· > 0) 5 2 == some 5 && recoverValid (· > 0) 0 2 == some 2
+#guard repeatedValues [3,1,3,2,1,3] == [3,1] && repeatedValues [1,2] == []
 #guard recoverValid (· > 0) 0 0 == none
 #guard latch (some 7) 11 == 7
 #guard (issueSerial (fun _ => 2) 1).2 0 == 2
@@ -340,9 +346,7 @@ private def firstPositions (keys : List Nat) : Bool :=
     actual == expected && distinctFirst keys == expected.map Prod.fst &&
     distinctFirstBy Prod.fst actual == actual && distinctFirstBy id keys == distinctFirst keys
 
-private def keySequences : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (keySequences n).flatMap fun xs => [0,1,2].map (· :: xs)
+private def keySequences : Nat → List (List Nat) := Gamelib.Words.of [0,1,2]
 
 #guard (List.range 8).all fun n => (keySequences n).all firstPositions
 

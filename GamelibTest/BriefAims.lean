@@ -31,7 +31,10 @@ run_cmd guardBriefAims rows (aims good [seen v]) v [2]
 #guard_msgs in run_cmd guardBriefAims rows (aims good []) v [2]
 /-- error: row '1' is listed as not confirmed, but it is confirmed or missing -/
 #guard_msgs in run_cmd guardBriefAims rows (aims good [seen v]) v [1,2]
-/-- error: row '1' failed the play test 'Watch a new player at the cliff.': Rested on the ledge. -/
+/--
+error: row '1' failed the play test 'Watch a new player at the cliff.': Rested on the ledge.
+row '1' is not confirmed
+-/
 #guard_msgs in run_cmd guardBriefAims rows (aims good [seen v false]) v [2]
 /--
 error: row '1' gives no reason for 'One climb is too short'
@@ -77,6 +80,27 @@ run_cmd do
   unless now.head? == some expected do throwError "{repr now}"
   let played := Brief.standing (← Lean.getEnv) rows (aims good [seen v]) v
   unless played.map (fun s => (s.played,s.unsupported)) == [(["Watch a new player at the cliff."],[]),([],[])] do throwError "{repr played}"
+
+/-! A failed play test stays visible. It is no support, and an admitted row does not hide it. -/
+#guard (Brief.unconfirmed rows (aims good [seen v false]) v).head? == some (1,[.failed "Watch a new player at the cliff."])
+/-- error: row '1' failed the play test 'Watch a new player at the cliff.': Rested on the ledge. -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good [seen v false]) v [1,2]
+run_cmd do
+  let now := Brief.standing (← Lean.getEnv) rows (aims good [seen v false]) v
+  unless now.map (fun s => (s.played,s.unsupported)) == [([],["Watch a new player at the cliff."]),([],[])] do throwError "{repr now}"
+  -- An answer about another row or another sample is not current.
+  for text in [(2,"One climb is too short","text 1"),(1,"A climb covers twenty meters","text 1")] do
+    let now := Brief.standing (← Lean.getEnv) rows (heard good [said]) v [text]
+    unless (now.map fun s => (s.opinions.length,s.outdated.length)) == [(0,1),(0,0)] do throwError "{repr now}"
+
+/-- error: row '1' derives 'One climb is too short' from nothing -/
+#guard_msgs in run_cmd guardBriefAims rows (aims (.derived [] "A reason.") [seen v]) v [2]
+/-- error: row '1' has a blank gap -/
+#guard_msgs in run_cmd guardBriefAims rows (aims good [seen v] [" "]) v [1,2]
+/-- error: row '1' has an incomplete opinion on 'One climb is too short' -/
+#guard_msgs in run_cmd guardBriefAims rows (heard good []) v [1,2]
+/-- error: row '2' repeats the limit for 'A climb covers twenty meters' -/
+#guard_msgs in run_cmd guardBriefAims rows ((aims good [seen v]).map fun a => if a.key == 2 then {a with evidence := a.evidence ++ a.evidence} else a) v [2]
 
 /-- error: blank design version -/
 #guard_msgs in run_cmd guardBriefAims rows (aims good []) "" [1,2]

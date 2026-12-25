@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Space.AreaMap
 import Gamelib.Space.Blockout.Fight
 
@@ -64,6 +65,8 @@ inductive Issue (P : Type) where
   | overlap (a b : P)
   /-- The door does not lie in the shared wall of exactly two rooms, or `into` names another room. -/
   | badDoor (index : Nat)
+  /-- Two doors share a part of one wall. The shut one would block the open one. Use one door or two places. -/
+  | sameHole (a b : Nat)
   deriving Repr, DecidableEq
 
 variable [DecidableEq P]
@@ -75,14 +78,18 @@ def issues : List (Issue P) :=
     let b' := b.at_ + b.size
     let hit (x x' y y' : Float) := max x y + 0.001 < min x' y'
     hit a.at_.x a'.x b.at_.x b'.x && hit a.at_.y a'.y b.at_.y b'.y && hit a.at_.z a'.z b.at_.z b'.z
-  (places.eraseDups.filter fun x => 1 < places.count x).map .repeated ++
+  (repeatedValues places).map .repeated ++
   (p.rooms.filterMap fun r =>
     if [r.size.x,r.size.y,r.size.z].all (2*p.wall < ·) && 0 < p.wall then none else some (.badRoom r.place)) ++
   (p.rooms.zipIdx.flatMap fun (a,i) => (p.rooms.drop (i+1)).filterMap fun b =>
     if cross a b then some (.overlap a.place b.place) else none) ++
-  p.doors.zipIdx.filterMap fun (d,i) =>
+  (p.doors.zipIdx.filterMap fun (d,i) =>
     let near := p.near d
-    if near.length = 2 && d.into.all near.contains && 0 < d.width && 0 < d.height then none else some (.badDoor i)
+    if near.length = 2 && d.into.all near.contains && 0 < d.width && 0 < d.height then none else some (.badDoor i)) ++
+  p.doors.zipIdx.flatMap fun (a,i) => (p.doors.zipIdx.drop (i+1)).filterMap fun (b,j) =>
+    if p.rooms.any fun r => (r.side a).any fun side => r.side b == some side &&
+      let d := b.at_ - a.at_
+      (if side < 2 then d.y else d.x).abs < (a.width+b.width)/2 - 0.001 then some (.sameHole i j) else none
 
 /-- The links of an area map. A door that touches one room gives no link. -/
 def links : List (AreaMap.Door P F) := p.doors.flatMap fun d =>

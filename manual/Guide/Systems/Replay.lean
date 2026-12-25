@@ -356,7 +356,7 @@ end SystemsExamples.RetryAudit
 
 {name Gamelib.Checkpoint.diagnose}`Checkpoint.diagnose` checks the last input. Rejection anywhere returns `none`. An empty trace, a non-retry or a successful check returns `some []`. To collect every mismatch, replay the trace with {name Gamelib.Checkpoint.audit}`Checkpoint.audit`. It replaces game signals with diagnostics and preserves the final state and rejection behavior.
 
-An `.unreachable` result covers the supplied inputs. If they include every enabled input at each reachable state, {name Gamelib.Checkpoint.findFailure_clear}`Checkpoint.findFailure_clear` proves that every reachable retry restores the saved fields and preserves the selected live fields. Neither `.cutoff` nor `.invalidCertificate` establishes that guarantee.
+An `.unreachable` result covers the supplied inputs. If they include every enabled input at each reachable state, {name Gamelib.Checkpoint.findFailure_clear}`Checkpoint.findFailure_clear` covers every reachable retry. It restores the saved fields and preserves the selected live fields. Neither `.cutoff` nor `.invalidCertificate` establishes that guarantee.
 
 # Prove a timer formula through a search limit
 %%%

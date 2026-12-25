@@ -314,7 +314,7 @@ Choose a rule per key. Include the source in the key if two sources should act i
 
 Use one tick unit. Each window includes its start and excludes its stop. `compile` sorts by start time and preserves input order for ties. `value` applies the active lists in that order to the base. With `.stack`, the example would give 20 at tick 3 and 10 at tick 5. With `.limit 1`, the second request would never take effect.
 
-Use `active` to inspect original requests. The booking's `slot` records its effective lifetime after replacements. `count_limit` proves the cap at every tick. `firstFailure_spec` proves that a returned tick is the earliest failure and that `none` covers all ticks, including tick zero and the time after all effects expire. The check evaluates the stat at zero and at window boundaries. Its cost depends on the number of bookings and distinct boundaries.
+Use `active` to inspect original requests. The booking's `slot` records its effective lifetime after replacements. `count_limit` proves the cap at every tick. `firstFailure_spec` proves that a returned tick is the earliest failure. `none` covers all ticks, including tick zero and the time after all effects expire. The check evaluates the stat at zero and at window boundaries. Its cost depends on the number of bookings and distinct boundaries.
 
 For one tick, import `Gamelib.Time.TimedModifier.Value` and call `valueInRange plan bases allowed tick`. The check scans the plan once and evaluates the active effects at the endpoints. It skips the second evaluation when the first endpoint fails or both endpoints coincide. The theorem `valueInRange_iff` covers every rational base between them.
 
@@ -685,7 +685,7 @@ The search groups paths by state and exact rational value. The number of distinc
 tag := "modeling-compare-stats-on-the-same-equipment-choices"
 %%%
 
-A runner can keep their current shoes at speed 8 for free, spend 3 points to reach speed 12 or spend 5 points to reach speed 10. The last option costs more and runs slower than the 3-point upgrade. The fastest and cheapest options come from different choices.
+A runner can keep their current shoes at speed 8 for free. They can also spend 3 points to reach speed 12 or 5 points to reach speed 10. The last option costs more and runs slower than the 3-point upgrade. The fastest and cheapest options come from different choices.
 
 Import `Gamelib.Core.ModifierFrontier`.
 
@@ -719,7 +719,7 @@ private def checkResult3 : Bool :=
 end ModelingExamples.CompareStatsOnTheSameEquipmentChoices
 ```
 
-`tradeoffs` takes the preferred directions for the primary and secondary stats, their two starting values, a function giving the secondary changes for each choice, and the stages. Each returned pair contains the secondary value and the primary result. Inspect `r.trace` to see the choices and primary values. `r.stat` replays the same choices for another stat.
+`tradeoffs` takes the preferred directions for the primary and secondary stats and their two starting values. It also takes a function giving the secondary changes for each choice, and the stages. Each returned pair contains the secondary value and the primary result. Inspect `r.trace` to see the choices and primary values. `r.stat` replays the same choices for another stat.
 
 The Pareto frontier keeps options for which no permitted choice improves one stat without worsening the other. Equivalent pairs share one witness. The order and the witness chosen for a tie are unspecified. `tradeoffs_sound` proves that each pair is attainable on one path. `tradeoffs_cover` proves that the frontier contains a pair at least as good as each permitted outcome. `tradeoffs_pairwise` proves that no two returned pairs dominate one another.
 

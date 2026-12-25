@@ -1,4 +1,5 @@
 import Gamelib.Core.Grouping.Hashed
+import Gamelib.Core.Words
 import Gamelib.Core.Grouping.Distinct
 
 namespace GamelibTest.LookupUniqueMany
@@ -31,10 +32,6 @@ private def slots : List (Slot × Nat) := [(⟨1⟩,7),(⟨2⟩,4),(⟨3⟩,0),(
 #guard (lookupUniqueMany? ["jump","run","jump"] [("run",id),("jump",Nat.succ)]).map
   (fun fs => fs.map (· 4)) == some [5,4,5]
 
-private def sequences {α : Type} (alphabet : List α) : Nat → List (List α)
-  | 0 => [[]]
-  | n+1 => [] :: (sequences alphabet n).flatMap (fun xs => alphabet.map (· :: xs))
-
 private def crosscheck (data : List (Nat × Nat)) (keys : List Nat) :=
   let reference := keys.mapM fun key =>
     match data.filter (fun r => r.1 == key) with
@@ -42,8 +39,8 @@ private def crosscheck (data : List (Nat × Nat)) (keys : List Nat) :=
     | _ => none
   lookupUniqueMany? keys data == reference && reference == keys.mapM (lookupUnique? · data)
 
-#guard (sequences [(0,0),(0,1),(1,0),(1,1)] 4).all fun data =>
-  (sequences [0,1,2] 3).all (crosscheck data)
+#guard (Gamelib.Words.upTo [(0,0),(0,1),(1,0),(1,1)] 4).all fun data =>
+  (Gamelib.Words.upTo [0,1,2] 3).all (crosscheck data)
 
 private def keys := List.range 100000
 private def many := keys.map fun k => (k,k+1)
@@ -51,7 +48,7 @@ private def many := keys.map fun k => (k,k+1)
 #guard (uniqueRowsBy Prod.fst slots).map Prod.snd == [7,0]
 #guard (uniqueRowsBy Prod.fst [("run",id),("jump",Nat.succ),("run",id)]).map
   (fun r => r.2 4) == [5]
-#guard (sequences [(0,0),(0,1),(1,0),(1,1)] 4).all fun data =>
+#guard (Gamelib.Words.upTo [(0,0),(0,1),(1,0),(1,1)] 4).all fun data =>
   uniqueRowsBy Prod.fst data == data.filter fun row =>
     (lookupUnique? row.1 data).isSome
 #guard uniqueRowsBy Prod.fst (many ++ [(0,1),(99999,0)]) == (many.drop 1).dropLast

@@ -28,6 +28,7 @@ structure Heal where
 `reach`, hits after `windup` if the target is still within `reach`, and ends after `recover`. A
 fighter prefers the first ready skill in its list. `weak` multiplies the damage of an element.
 `combo` lists factors for basic attacks in a row. The pause follows the last one.
+A skill ends the row, so the next basic attack has the first factor.
 `shot` is the speed of the missiles of the basic attack. Without it the attack hits at once.
 `drop` is the gravity of its missiles, and the fighter aims higher to match it. With `lead` the fighter
 aims at the place that a target with a steady speed reaches. -/
@@ -71,6 +72,12 @@ def react (rules : List Reaction) (carried : String × Float) (element : String)
   match rules.find? fun r => r.first == carried.1 && r.second == element && now - carried.2 ≤ r.lasts with
   | some r => (r.factor,("",0),r.stops)
   | none => (1,(element,now),0)
+
+/-- A hit on a fighter: the lost health, the carried element and the end of the longest stop. -/
+private def Fighter.struck (f : Fighter) (rules : List Reaction) (carried : String × Float) (frozen : Float) (element : String)
+    (damage now : Float) : Float × (String × Float) × Float :=
+  let (factor,carried,stops) := react rules carried element now
+  (f.takes element (damage*factor),carried,max frozen (if 0 < stops then now+stops else 0))
 
 /-- The reach, the damage and the element of the next attack at a distance, and the skill number.
 `ready` lists the times at which the skills are ready. -/
@@ -265,8 +272,6 @@ private structure Missile where
   drop : Float := 0
   deriving Inhabited
 
-private def drawF (s : UInt64) : UInt64 := s * 6364136223846793005 + 1442695040888963407
-
 /-- The factor of the attack number `n` in a row, and whether it ends the row. -/
 private def Fighter.row (f : Fighter) (n : Nat) : Float × Bool :=
   (f.combo.getD n 1,f.combo.length ≤ n+1)
@@ -281,8 +286,8 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
   let g := t.level
   let dt := g.tick
   let pack := foes.toArray
-  let last := (time/dt).ceil.toUInt64.toNat
-  let every := max 1 (0.2/dt).round.toUInt64.toNat
+  let last := parts (time/dt)
+  let every := max 1 (parts (0.2/dt).round)
   let acts : Array Trek.Act := match stance with
     | .follow _ script => (script.flatMap fun l => List.replicate l.steps l.act).toArray
     | _ => #[]
@@ -398,10 +403,9 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
                 missiles := missiles.push ⟨from_,m.fighter.launch shot to (beasts.getD i default).player.velocity,1.5*m.blade.1/shot,
                   damage*factor,element,false,i,false,m.fighter.drop⟩
               else if d ≤ m.blade.1 && m.clear then
-                let (more,carried,stops) := react reactions (beasts.getD i default).carried element now
-                let loss := ((pack[i]?.map (·.fighter.takes element (damage*factor*more)))).getD 0
-                beasts := beasts.modify i fun b =>
-                  {b with health := b.health - loss,carried,frozen := max b.frozen (if 0 < stops then now+stops else 0)}
+                if let some foe := pack[i]? then beasts := beasts.modify i fun b =>
+                  let (loss,carried,frozen) := foe.fighter.struck reactions b.carried b.frozen element (damage*factor) now
+                  {b with health := b.health - loss,carried,frozen}
         else if 0 < m.rest then m := {m with rest := m.rest - dt}
         else if m.fighter.heal.any fun h => m.health < h.under && m.used < h.uses then
           m := {m with cure := (m.fighter.heal.map (·.time)).getD 0}
@@ -488,12 +492,12 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
           lost := lost+1
         else if now - b.saw < 0.3 then
           if let some (reach,damage,element,shot,k) := f.fighter.choose b.ready now d then
-            rng := drawF rng
+            rng := draw rng
             let dodged := ((rng >>> 33).toNat % 100) < prey.dodge
             let factor := if k.isSome then 1 else (f.fighter.row b.combo).1
             b := {b with mood := .windup f.fighter.windup dodged reach (damage*factor) element shot}
             if let some k := k then
-              b := {b with ready := b.ready.set! k (now + ((f.fighter.skills[k]?).map (·.every)).getD 0)}
+              b := {b with ready := b.ready.set! k (now + ((f.fighter.skills[k]?).map (·.every)).getD 0),combo := f.fighter.combo.length}
       | .windup left dodged reach damage element shot =>
         if left ≤ dt then
           if 0 < shot then
@@ -502,9 +506,9 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
             missiles := missiles.push ⟨from_,f.fighter.launch shot to prey.state.player.velocity,1.5*reach/shot,damage,element,true,b.prey,
               dodged,f.fighter.drop⟩
           else if d ≤ reach && g.sees (here + ⟨0,0,1.2⟩) (prey.state.player.at_ + ⟨0,0,1.2⟩) world.removed then
-            let (more,carried,stops) := react reactions prey.carried element now
             team := team.modify b.prey fun m =>
-              {m with health := m.health - m.fighter.takes element (damage*more),carried,frozen := max m.frozen (if 0 < stops then now+stops else 0)}
+              let (loss,carried,frozen) := m.fighter.struck reactions m.carried m.frozen element damage now
+              {m with health := m.health - loss,carried,frozen}
           b := if (f.fighter.row b.combo).2 then {b with mood := .recover f.fighter.recover,combo := 0}
             else {b with mood := .chase,combo := b.combo+1}
         else b := {b with mood := .windup (left-dt) dodged reach damage element shot}
@@ -540,16 +544,14 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
       if a.enemy then
         match (List.range team.size).find? fun k => (team[k]?).any fun m => 0 < m.health && hit m.state.player.at_ with
         | some k => team := team.modify k fun m =>
-            let (more,carried,stops) := react reactions m.carried a.element now
-            {m with health := m.health - m.fighter.takes a.element (a.damage*more),carried
-                    frozen := max m.frozen (if 0 < stops then now+stops else 0)}
+            let (loss,carried,frozen) := m.fighter.struck reactions m.carried m.frozen a.element a.damage now
+            {m with health := m.health - loss,carried,frozen}
         | none => flying := flying.push {a with at_ := next,left := a.left - dt,velocity := a.velocity - ⟨0,0,a.drop*dt⟩}
       else
         match (List.range pack.size).find? fun k => (beasts[k]?).any fun b => 0 < b.health && hit b.player.at_ with
         | some k => beasts := beasts.modify k fun b =>
-            let (more,carried,stops) := react reactions b.carried a.element now
-            let loss := ((pack[k]?).map (·.fighter.takes a.element (a.damage*more))).getD 0
-            {b with health := b.health - loss,carried,frozen := max b.frozen (if 0 < stops then now+stops else 0)}
+            let (loss,carried,frozen) := (pack.getD k default).fighter.struck reactions b.carried b.frozen a.element a.damage now
+            {b with health := b.health - loss,carried,frozen}
         | none => flying := flying.push {a with at_ := next,left := a.left - dt,velocity := a.velocity - ⟨0,0,a.drop*dt⟩}
     missiles := flying
     world := g.stepBodies (beat.at_ world) {world with steps := n} (some beat.calm)

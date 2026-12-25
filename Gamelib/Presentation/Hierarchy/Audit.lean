@@ -84,13 +84,6 @@ private def checkSources (paths : List (List S)) (parts : Hierarchy I S D) :=
   let (missing,bs) := parts.resolveSources paths
   missing.map TreeIssue.missing ++ bs.flatMap plan.sourceIssues ++ plan.collectPairs bs []
 
-private theorem checkSources_eq (paths : List (List S)) (parts : Hierarchy I S D) :
-    let found := paths.filterMap fun p => (parts.source p).map (p,·)
-    plan.checkSources paths parts =
-      (paths.filter fun p => (parts.source p).isNone).map TreeIssue.missing ++
-      found.flatMap plan.sourceIssues ++ plan.pairIssues found := by
-  simp [checkSources,Hierarchy.resolveSources_eq,collectPairs_eq]
-
 private theorem checkSources_iff (paths : List (List S)) (parts : Hierarchy I S D) :
     plan.checkSources paths parts = [] ↔
       ∃ bs, plan.Fits paths bs ∧ ∀ b ∈ bs, parts.source b.1 = some b.2 := by

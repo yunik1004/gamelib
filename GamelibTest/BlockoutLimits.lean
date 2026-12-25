@@ -18,6 +18,20 @@ def part (x1 : Float) (z1 : Float := 7) (cell : Float := 0.5) : Region := {low :
 #guard (course [west,east 9] 13).bars (part 21) matches .open_ _
 #guard (course [west,east 6,box "wall" 8 10 0 4] 13).barred (part 18)
 #guard (course [west,east 6,box "wall" 8 10 0 1] 13).bars (part 18) matches .open_ _
+-- Numbers that are not finite and a cell without a size give a reason and not an endless search. A great speed does too.
+def cloud (wide : Float) : Solid := {box "cloud" 7 8 1 2 with shape := .box ⟨3/wide,4,1⟩,at_ := ⟨7.5-1/wide+1/wide,0,1.5⟩,kind := .cloud}
+#guard [0,-1].all fun wide => (course [west,east 16,cloud wide] 20).bars (part 28) == .unbounded (.solid "cloud")
+#guard (course [west,east 16,{box "spring" 5 7 0 0.3 with launch := 1/0}] 20).bars (part 28) == .unbounded (.solid "spring")
+#guard (course [west,east 16] 20).bars (part 28 7 0) == .unbounded .region && (course [west,east 16] 20).bars (part (1/0)) == .unbounded .region
+#guard let c := course [west,east 16] 20
+  [((1e9 : Float),Unbounded.speed),(0,.runner)].all fun (speed,why) =>
+    {c with level := {c.level with runner := {speed}}}.bars (part 28) == .unbounded why
+-- A tilted lift squeezes the player to the side, and a jump at its turning point gets its last speed. The limits hold for both.
+#guard [(5.8,-10.6),(9.5,-15.1),(9.6,-1.1),(7.2,-0.9)].all fun ((speed,tilt) : Float × Float) =>
+  let c := course [west,east 16,{box "lift" 4.5 7 (-0.4) 0 with drive := .path #[{},⟨0,0,4⟩] (8/speed),turns := [(⟨0,1,0⟩,tilt)]}] 20
+  match c.limits (part 28 18) with
+  | .ok e => (List.range 6).all fun k => ((c.strays (part 28 18) e (mash k 60)).all fun (_,p) => 27 ≤ p.x)
+  | .error _ => false
 -- Something to jump from opens the wall: a ferry, a spring, an enemy or a platform that breaks.
 def ferry : Solid := {box "ferry" 6 9 (-0.4) 0 with drive := .path #[{},⟨7,0,0⟩] 8}
 #guard (course [west,east 16,ferry] 20).bars (part 28) matches .open_ _
@@ -49,6 +63,13 @@ def bar : Solid := {box "bar" 2 6 0.4 0.6 with drive := .spin ⟨0,1,0⟩ 60}
 def over (top : Float) (s : Solid) : Trail := course [west,east 6,s,box "wall" 8 10 0 top] 13
 #guard [seesaw,bar].all fun s => (over 2 s).bars (part 18 10) matches .open_ _
 #guard (over 10 bar).barred (part 18 18)
+-- A press, a low lift and a ferry squeeze the player against a floor or a wall. The runs stay within the limits.
+def squeeze (at_ size way : Vec) (time : Float) : Trail :=
+  course [west,box "far side" 16 26 (-3) 0,box "wall" 9.5 10 0 4,{name := "press",shape := .box size,at_,drive := .path #[{},way] time}] 21
+#guard [squeeze ⟨0,0,4⟩ ⟨3,4,1⟩ ⟨0,0,-3.4⟩ 2.2,squeeze ⟨2,0,3⟩ ⟨3,4,0.4⟩ ⟨0,0,-2.6⟩ 3.2,squeeze ⟨7.5,0,-0.5⟩ ⟨3,4,1⟩ ⟨7,0,0⟩ 2.9].all fun c =>
+  (c.limits (part 28 9)).toOption.any fun e => (List.range 12).all fun k => (c.strays (part 28 9) e (mash k 60)).isNone
+-- A bar with the rate zero has one place, and a very slow one has a limited number of them. The computation ends.
+#guard [0,0.01].all fun rate => ((over 4 {bar with drive := .spin ⟨0,1,0⟩ rate}).limits (part 18 10)).isOk
 -- The limits of a seesaw are wide, because the player can jump onto its end. Runs stay within them.
 #guard ((over 4 seesaw).limits (part 18 10)).toOption.any fun e => (List.range 10).all fun k => ((over 4 seesaw).strays (part 18 10) e (mash k 60)).isNone
 #guard (over 12 {seesaw with cap := some 3}).barred (part 18 20)
@@ -104,6 +125,13 @@ def ground : Solid := {name := "land",shape := .ground 4 20 20 fun _ _ => 0,at_ 
 #guard (land [ground,ring (-2) 80]).sealed "ring"
 #guard !(land [ground,ring (-2) 25]).sealed "ring" && !(land [ground,ring 1 80]).sealed "ring"
 #guard !{land [ground,ring (-2) 80] with smooth := []}.sealed "ring" && !(land [ground]).sealed "ring"
+-- A wall that opens, breaks or lets players through is no seal.
+def coin : Solid := {name := "coin",shape := .ball 0.3,at_ := ⟨-30,0,0.5⟩,kind := .item}
+#guard [{ring (-2) 80 with needs := ["coin"]},{ring (-2) 80 with kind := .cloud},{ring (-2) 80 with kind := .item},
+  {ring (-2) 80 with breaks := some 1},{ring (-2) 80 with gone := some 9}].all fun s => !(land [ground,coin,s]).sealed "ring"
+#guard (land [ground,coin,ring (-2) 80]).sealed "ring"
+-- The closed state of a door has its own answer.
+#guard ((land [ground,coin,{ring (-2) 80 with needs := ["coin"]}]).shut ["ring"]).sealed "ring"
 #guard (land [{box "spring" 0 1 0 1 with launch := 9}]).ascent.isNone
 #guard (land []).ascent.any fun a => (List.range 3).all fun k => (land []).obeys a ⟨9,0,0⟩ k 10
 
@@ -115,6 +143,9 @@ def cliff (top : Float) (more : List Solid := []) : Trek :=
 -- A ledge halfway lets the player rest, but only near the cliff.
 #guard (cliff 40 [box "ledge" (-3) (-1) 19 20]).steep? "cliff" == some false
 #guard (cliff 40 [{box "hut" 0 10 0 20 with at_ := ⟨5,1000,10⟩}]).steep? "cliff" == some true
+-- A warp onto the cliff or to a high place near it opens a way. A warp to low ground or far away does not.
+def warped (to : Vec) : Option Bool := (cliff 40 [{box "pipe" (-6) (-5) 0 1 with kind := .warp to}]).steep? "cliff"
+#guard warped ⟨5,0,40⟩ == some false && warped ⟨-3,0,39⟩ == some false && warped ⟨-3,0,0⟩ == some true && warped ⟨5,1000,20⟩ == some true
 -- The check does not apply to a glider or to an unknown solid.
 #guard {cliff 40 with glider := true}.steep? "cliff" == none && (cliff 40).steep? "tower" == none
 #guard !(land []).obeys {ground := 0,wind := 0,climb := 0,hop := 0} ⟨9,0,0⟩ 0 10

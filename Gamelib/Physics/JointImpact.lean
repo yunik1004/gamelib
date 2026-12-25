@@ -195,6 +195,47 @@ theorem joint_no_reentry {hits : List Impact} {out : Rat × Rat}
        inside (h.separation.2 + t * (out.2 - h.obstacle.2)) h.extent.2) := by
   exact allows_no_reentry e incoming (((joint_iff ..).mp solved).1 h mem) t later
 
+/-- The box touches only at a corner, so neither axis alone shows which face it hits. -/
+def atCorner (h : Impact) : Bool :=
+  !inside h.separation.1 h.extent.1 && !inside h.separation.2 h.extent.2
+
+/-- Free one axis of a corner contact if the velocity `v` already meets the limit of the other axis.
+The next tile of a floor touches the actor in this way, so its side must not act as a wall. -/
+def relax (v : Rat × Rat) (h : Impact) : Impact :=
+  if !h.atCorner then h
+  else if (vertical e incoming h).accepts v.2 then {h with separation := (0,h.separation.2)}
+  else if (horizontal e incoming h).accepts v.1 then {h with separation := (h.separation.1,0)}
+  else h
+
+/-- Resolve the face contacts first. Then relax each corner contact that this velocity already leaves. -/
+def seams (hits : List Impact) : List Impact :=
+  let v := (joint? e incoming (hits.filter (!·.atCorner))).getD incoming
+  hits.map (relax e incoming v)
+
+theorem seams_perm {a b : List Impact} (perm : a.Perm b) :
+    (seams e incoming a).Perm (seams e incoming b) := by
+  unfold seams
+  rw [joint_perm e incoming (perm.filter _)]
+  exact perm.map _
+
+/-- One separating axis is enough, so a relaxed contact still prevents a new overlap with the real box. -/
+theorem relax_no_reentry {v out : Rat × Rat} {h : Impact}
+    (ok : allows e incoming (relax e incoming v h) out) (t : Rat) (later : 0 ≤ t) :
+    ¬ (inside (h.separation.1 + t * (out.1 - h.obstacle.1)) h.extent.1 ∧
+       inside (h.separation.2 + t * (out.2 - h.obstacle.2)) h.extent.2) := by
+  unfold relax at ok
+  split at ok
+  · exact allows_no_reentry e incoming ok t later
+  rename_i corner
+  simp only [atCorner,Bool.not_eq_true',Bool.not_eq_false,Bool.and_eq_true] at corner
+  split at ok
+  · simp only [allows,Bool.and_eq_true,vertical] at ok
+    exact fun h' => face_safe e ok.2 (by simp [corner.2]) later h'.2
+  split at ok
+  · simp only [allows,Bool.and_eq_true,horizontal] at ok
+    exact fun h' => face_safe e ok.1.2 (by simp [corner.1]) later h'.1
+  · exact allows_no_reentry e incoming ok t later
+
 end Gamelib.Motion.Impact
 
 namespace Gamelib.Motion
@@ -242,15 +283,19 @@ def touchingAt (t : Rat) (obstacle : Body × Point) : Option Impact := do
   guard (-(width : Rat) ≤ x && x ≤ width && -(height : Rat) ≤ y && y ≤ height)
   return ⟨t,(x,y),(width,height),(dx,dy),((w.1 : Rat),(w.2 : Rat))⟩
 
+/-- The contacts at a time, with relaxed corners. -/
+def contactsAt (scene : List (Body × Point)) (e : Restitution) (t : Rat) : List Impact :=
+  Impact.seams e m.velocity (scene.filterMap (m.touchingAt t))
+
 /-- Resolve the first impact in a tick against all touching solid boxes.
-Each obstacle supplies its own velocity, which remains unchanged. -/
+Adjacent boxes with one velocity act as one surface. Each obstacle supplies its own velocity, which remains unchanged. -/
 def respond (scene : List (Body × Point)) (e : Restitution) : Response :=
   let times := scene.filterMap fun s => (m.sweep s).map Prod.fst
   match times.min? with
   | none => .clear
   | some t =>
     let hits := scene.filterMap (m.touchingAt t)
-    match Impact.joint? e m.velocity hits with
+    match Impact.joint? e m.velocity (m.contactsAt scene e t) with
     | some out => .resolved t out
     | none => if hits.any Impact.penetrating then .penetrating t else .conflict t
 
@@ -273,7 +318,7 @@ theorem respond_perm {a b : List (Body × Point)} (e : Restitution) (perm : a.Pe
   · rfl
   · rename_i t _
     have ties := perm.filterMap (m.touchingAt t)
-    rw [Impact.joint_perm _ _ ties,ties.any_eq (f := Impact.penetrating)]
+    rw [contactsAt,contactsAt,Impact.joint_perm _ _ (Impact.seams_perm _ _ ties),ties.any_eq (f := Impact.penetrating)]
 
 theorem respond_clear (scene : List (Body × Point)) (e : Restitution) :
     m.respond scene e = .clear ↔ ∀ s ∈ scene, m.sweep s = none := by

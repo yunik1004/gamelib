@@ -55,10 +55,11 @@ def Brief.limitChoices : List String := ["fits","too loose","too strict","misses
 
 /-- Make one question for each weak limit and each decoy. Every weak limit needs a case or an entry in `skipped` with a reason. The order
 depends only on the texts, so the place of a question does not show a decoy, and the keys are plain numbers. Rows and aims must have the same keys in
-the same order. The passage holds the context, the aim, the related limits and the limit. It names neither the row nor the brief. -/
+the same order, without repeats. Two equal passages are an error, because the answer to one of them would decide about the other. The passage holds the context, the aim, the related limits and the limit. It names neither the row nor the brief. -/
 def Brief.limitQuestions {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K)) (aims : List (Aim K))
     (cases_ : List (LimitCase K)) (skipped : List (K × String × String) := []) : Except String (List (LimitQuestion K)) := do
   unless rows.map (·.key) == aims.map (·.key) do throw "rows and aims differ"
+  unless (rows.map (·.key)).eraseDups.length == rows.length do throw "repeated row key"
   let weak := weakLimits rows aims
   let named := cases_.map (fun c => (c.key,c.sample)) ++ skipped.map fun s => (s.1,s.2.1)
   for (k,s) in weak do
@@ -79,14 +80,17 @@ def Brief.limitQuestions {K : Type} [DecidableEq K] [ToString K] (rows : List (B
         "The limit is a number or a rule that the design must meet. Does it fit the aim for the player? Give your own judgment from the passage, " ++
         "even without playtest data. Explain what the player would notice. Do not claim that you ran a test or played the game. " ++
         "Use missing if the passage gives no basis for a judgment.",limitChoices,["fits"]⟩⟩]
+  let passages := out.map (·.passage.trimAscii.toString)
+  for p in passages.eraseDups do if 1 < passages.count p then throw s!"two questions have the same passage:\n{p}"
   let sorted := out.mergeSort fun a b => hash a.passage ≤ hash b.passage
   return sorted.mapIdx fun i q => {q with criterion := {q.criterion with key := s!"q{i+1}"}}
 
 /-- Decoys that an evaluator accepted, by key. With such an entry, do not trust the other answers of this evaluator. `answers` lists the
-chosen value for each key. A decoy without an answer counts as accepted. -/
+chosen value for each key. Only an answer that names a fault catches a decoy. So a missing or an unknown answer counts as accepted. -/
 def Brief.missedDecoys {K : Type} (questions : List (LimitQuestion K)) (answers : List (String × String)) : List String :=
   questions.filterMap fun q =>
-    if q.decoy && ((answers.lookup q.criterion.key).getD "fits") == "fits" then some q.criterion.key else none
+    let caught := (answers.lookup q.criterion.key).any fun a => a != "fits" && limitChoices.contains a
+    if q.decoy && !caught then some q.criterion.key else none
 
 /-- Identify the exact text of a question. -/
 def Brief.LimitQuestion.asked {K : Type} (q : LimitQuestion K) : String := toString (hash (q.passage ++ "\n" ++ q.criterion.question))
@@ -96,22 +100,33 @@ def Brief.askedNow {K : Type} (questions : List (LimitQuestion K)) : List (K × 
   (questions.filter (!·.decoy)).map fun q => (q.source.1,q.source.2,q.asked)
 
 /-- Turn the answers of one evaluator into opinions. `answers` holds the key, the value and the reason of each answer. Refuse all of them if the
-evaluator accepted a decoy, or if the questions hold no decoy. A question without an answer gives no entry. Call this once, after the
+evaluator accepted a decoy, or if the questions hold no decoy. An unknown or repeated key and an unknown value are errors too.
+A question without an answer or with a blank value gives no entry. Call this once, after the
 evaluation, and write the result into the brief. A check that calls it again would connect old answers to the new text. -/
 def Brief.opinions {K : Type} (questions : List (LimitQuestion K)) (evaluator date : String)
     (answers : List (String × String × String)) : Except String (List (K × String × Opinion)) := do
   unless questions.any (·.decoy) do throw "no decoy tests the evaluator"
+  for (k,value,_) in answers do
+    unless questions.any (·.criterion.key == k) do throw s!"answer for unknown question '{k}'"
+    unless Text.isBlank value || limitChoices.contains value do throw s!"unknown value '{value}' for question '{k}'"
+  unless (answers.map (·.1)).eraseDups.length == answers.length do throw "repeated answer"
   let missed := missedDecoys questions (answers.map fun a => (a.1,a.2.1))
   unless missed.isEmpty do throw s!"'{evaluator}' accepted the decoys {missed}"
-  return (questions.filter (!·.decoy)).filterMap fun q => (answers.lookup q.criterion.key).map fun (value,reason) =>
+  return (questions.filter (!·.decoy)).filterMap fun q => ((answers.lookup q.criterion.key).filter (!Text.isBlank ·.1)).map fun (value,reason) =>
     (q.source.1,q.source.2,⟨evaluator,date,q.asked,value,reason⟩)
 
-/-- Add stored opinions to the aims, with one entry for each sample. An opinion for an unknown row is an error. -/
+/-- Add stored opinions to the aims, with one entry for each sample. Opinions that an aim already holds stay and do not repeat. An opinion for an
+unknown row is an error. -/
 def Brief.hear {K : Type} [BEq K] [ToString K] (aims : List (Aim K)) (heard : List (K × String × Opinion)) : Except String (List (Aim K)) := do
   for (k,s,_) in heard do unless aims.any (·.key == k) do throw s!"opinion on '{s}' names unknown row '{toString k}'"
   return aims.map fun a =>
     let mine := (heard.filter (·.1 == a.key)).map (·.2)
-    {a with evidence := a.evidence ++ (mine.map (·.1)).eraseDups.map fun s => .opinion s ((mine.filter (·.1 == s)).map (·.2))}
+    let about (s : String) := ((mine.filter (·.1 == s)).map (·.2)).eraseDups
+    let old := a.evidence.map fun
+      | .opinion s l => .opinion s (l ++ (about s).filter (!l.contains ·))
+      | e => e
+    let fresh := (mine.map (·.1)).eraseDups.filter fun s => !a.evidence.any fun | .opinion t _ => s == t | _ => false
+    {a with evidence := old ++ fresh.map fun s => .opinion s (about s)}
 
 end Gamelib.DesignDoc
 

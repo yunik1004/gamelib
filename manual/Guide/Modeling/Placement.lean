@@ -107,7 +107,7 @@ It lists cells from left to right in each row, starting at the origin. A zero di
 
 `pack?` tries footprints in order and backtracks when a later item cannot fit. It stops at the first solution. `footprints` follows input order, so repeated item values still occupy separate cells. `free` lists the unused cells. Remove blocked cells from the board before generating placements. A duplicate board cell invalidates the board.
 
-The optional `spare` predicate defaults to allowing any cell to remain free. Pass `fun _ => false` to find one exact cover. `pack_iff` proves that a result exists exactly when every item has an allowed nonempty footprint, all occupied cells are distinct and on the board, and every required cell is covered on a valid board. The worst case still requires exploring exponentially many combinations.
+The optional `spare` predicate defaults to allowing any cell to remain free. Pass `fun _ => false` to find one exact cover. `pack_iff` proves that a result exists exactly when every item has an allowed nonempty footprint on a valid board. All occupied cells must be distinct and on the board, and they must cover every required cell. The worst case still requires exploring exponentially many combinations.
 
 # Explain an inventory capacity failure
 %%%
@@ -356,7 +356,7 @@ end ModelingExamples.ExplainTheCostOfCombinedRequests
 
 Counts, hard limits and the final predicate stay fixed. The solver computes the minimum before and after applying the requests. An empty request list reuses the original result. To isolate a cause, the solver can run one extra search per request. For a conflict, each search stops at the first feasible selection. For a price increase to `n`, it stops at the first selection costing at most `n - 1`. The core is minimal under deletion. A shorter explanation may exist elsewhere in the input.
 
-For a custom optimizer that accepts a list of limits and an objective, use `Assignment.compareWithin`. It uses the same feasibility checks as `requestCost`. If the optimizer only returns a minimum for each request list, use `Assignment.compareCosts`. The theorem `compareWithin_eq` proves that both produce the same selections, prices and cores when the optimizer finds exact minima and the cost cap admits exactly the selections within its bound.
+For a custom optimizer that accepts a list of limits and an objective, use `Assignment.compareWithin`. It uses the same feasibility checks as `requestCost`. If the optimizer only returns a minimum for each request list, use `Assignment.compareCosts`. The theorem `compareWithin_eq` proves that both produce the same selections, prices and cores. The optimizer must find exact minima, and the cost cap must admit exactly the selections within its bound.
 
 # Find single deletions that restore feasibility
 %%%

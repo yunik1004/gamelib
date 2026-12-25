@@ -31,11 +31,12 @@ private def leg (elapsed horizon : Rat) (index : Nat) : MovingTop :=
   { x := (if forward then p.x else p.toX) - vx*beginAt
     y := (if forward then p.y else p.toY) - vy*beginAt
     halfWidth := p.halfWidth, vx, vy
-    start := max 0 beginAt, stop := min horizon (beginAt + p.duration.value) }
+    start := max 0 beginAt, stop := min horizon (beginAt + p.duration.value)
+    afterTurn := 0 < beginAt }
 
 /-- Include all legs from launch through the deadline. Reject a negative
-horizon or a launch before activation. Both legs include a shared turn.
-At a turn exactly at launch use the departing leg. -/
+horizon or a launch before activation. Both legs include a shared turn,
+and `afterTurn` leaves a contact at this moment to the first of them. At a turn exactly at launch use the departing leg. -/
 def legs? (launch horizon : Seconds) : Option (List MovingTop) := do
   let t := launch.value - p.epoch.value
   guard (0 ≤ t && 0 ≤ horizon.value)

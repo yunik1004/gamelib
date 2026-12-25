@@ -13,7 +13,8 @@ def stream (seed count : Nat) : List Nat := Id.run do
     out := out ++ [n]
     d := d'
   return out
-#guard stream 5 20 == stream 5 20
+-- Fixed numbers, so that a change of the dice cannot pass unseen. It would change every saved result.
+#guard stream 5 6 == [937,46,147,829,156,565]
 -- The dice of a seed must not repeat the dice of the next seed one roll later.
 #guard (List.range 50).all fun s => (stream s 20).drop 1 != (stream (s+1) 20).take 19
 #guard (List.range 50).all fun s => (stream (s+1) 20).drop 1 != (stream s 20).take 19
@@ -60,6 +61,12 @@ def worth (l : List Nat) : Rat := (l.length : Rat)/10 + if l.contains 1 && l.con
 -- The third item adds more than the margin, so the larger set counts too.
 #guard (combos [1,2,3] worth 3).map (·.1) == [[1,3],[1,2,3]]
 #guard combos [1,2,3] (fun l => (l.length : Rat)) == []
+-- A set of four is worth less than two of its items, so it is no combination of its own.
+#guard combos [1,2,3,4] (fun l => if l == [1,2] then 1 else if l.length == 4 then 9/10 else 0) 4 == [([1,2],1)]
+-- The gain must be more than the margin above the best part, and a bad single item does not lower the sum.
+#guard combos [1,2] (fun l => if l == [1] then 1/10 else if l == [2] then -1 else 15/100) == []
+#guard combos [1,2] (fun l => if l == [1] then 1/10 else if l == [2] then -1 else 16/100) == [([1,2],16/100)]
+#guard combos [1,2] (fun l => if l.length == 1 then (if l == [1] then 1 else -9/10) else 12/10) == []
 
 /-! Parameters -/
 def knobs : List (Knob (Int × Int)) := [⟨"a",(·.1),fun p v => (v,p.2),0,10⟩,⟨"b",(·.2),fun p v => (p.1,v),0,100⟩]
@@ -73,11 +80,34 @@ def measure (p : Int × Int) : Rat := p.1 + (p.2 : Rat)/100
 #guard brittle knobs (5,50) measure (1/10) == ["a"]
 #guard sway knobs (10,0) (fun p => p.1) == [("a",1),("b",0)]
 #guard (knobs.map fun k => (k.fit (5,50) measure (72/10)).1) == [7,100]
+-- The answer stays in the range, also if the design lies outside. The first of two equal distances counts.
+#guard (knobs.take 1).map (·.fit (50,0) (fun p => p.1) 50) == [(10,10)]
+#guard (knobs.take 1).map (·.fit (8,0) (fun p => p.1) (9/2)) == [(4,4)]
+#guard (knobs.take 1).map (·.fit (5,0) (fun p => p.1) 7 2) == [(5,5)]
+-- The value of the design counts as a candidate.
+#guard (knobs.take 1).map (·.fit (7,0) (fun p => p.1) 7 1) == [(7,7)]
+-- Each move changes a knob that is not at an end, and a search reaches one exact value in a wide range.
+def one : List (Knob Int) := [⟨"n",id,fun _ v => v,0,1000000⟩]
+#guard (List.range 200).any fun s => (mutate one 500000 (.ofSeed s)).1 == 500001
+#guard (tune one 0 (fun n => ((n-123456 : Int) : Rat).abs) 60 20).1 == 123456
+#guard (List.range 100).any fun s => let p := (mutate knobs (5,50) (.ofSeed s)).1; p.1 != 5 && p.2 != 50
 #guard let (p,loss) := tune knobs (0,0) (fun p => ((p.1-7 : Int) : Rat).abs + ((p.2-31 : Int) : Rat).abs) 30 20; p == (7,31) && loss == 0
 #guard (tune knobs (3,4) (fun _ => 1) 3 5) == ((3,4),1)
 #guard (tune ([] : List (Knob Nat)) 3 (fun _ => 1) 2 2) == (3,1)
 -- Different dice give different searches.
 #guard (mutate knobs (5,50) (.ofSeed 1)).1 != (mutate knobs (5,50) (.ofSeed 2)).1
+
+-- A lever must move the measure, and no other knob may move it.
+#guard misplaced knobs (5,50) measure (1/10) ["a"] == ([],[])
+#guard misplaced knobs (5,50) measure (1/10) ["b","c"] == (["a"],["b","c"])
+
+/-! Offers and good sets -/
+def late (x m : Nat) : Rat := if x == 2 && m == 6 then 0 else x
+#guard mistimed [1,2] [0,6] late ⟨1,2⟩ == [(2,6)]
+#guard mistimed [1,2] [0,6] late ⟨0,1⟩ == [(2,0)]
+#guard rivals [3,5,4,1] (fun n => (n : Rat)) 1 == [5,4]
+#guard rivals [2,2] (fun n => (n : Rat)) == [2,2] && rivals ([] : List Nat) (fun _ => 0) == []
+#guard shared [[1,2],[2,3],[4,2]] == [2] && shared [[1,2],[3,4]] == [] && shared ([] : List (List Nat)) == []
 
 /-! Money -/
 def health : Health := {}
@@ -87,6 +117,17 @@ def health : Health := {}
 #guard health.check [10,5,0,0,0,4] == [.starvation 2]
 #guard health.check [10,5,0,0,4,0] == []
 #guard health.check [] == []
+-- A stock that falls faster and faster is no snowball, and neither is a stock with a weak link to its gain.
+#guard health.check [100,99,97,93,85,69] == []
+#guard health.check [100,101,103,104,107,108,110] == []
+#guard {health with link := 0}.check [100,101,103,104,107,108,110] == [.snowball]
+-- A start below `least` counts as `least`. Four steps are too few.
+#guard {health with link := 1}.check [1,2,5,15,36,39] == [] && {health with link := 1}.check [1,2,5,15,36,40] == [.inflation]
+#guard health.check [10,20,40,80] == []
+-- The stock must still grow in the last quarter.
+#guard {health with link := 1}.check [10,20,40,60,80,80,80,80] == []
+#guard linked [1,2,3,100] [1,2,3] (4/5) && linked [1,2,3,4] [4,3,2,1] (-1) && !linked [1,2,3,4] [4,3,2,1] 0
+#guard !linked [1,1] [1,2] (4/5)
 #guard health.check [0] == []
 
 /-! Real players -/
@@ -99,6 +140,10 @@ def health : Health := {}
 /-! Saved results -/
 #guard moved [⟨"a",1/2,1/50⟩,⟨"b",1/2,1/50⟩,⟨"c",1,0⟩] [("a",51/100),("b",3/5)] ==
   [("b",some (1/2),some (3/5)),("c",some 1,none)]
+-- Two results with the same name are both compared.
+#guard moved [⟨"a",1,0⟩] [("a",1),("a",9)] == [("a",some 1,some 9)]
+example {v : Rat} (h : moved [⟨"a",1,1/2⟩] [("a",v)] = []) : (v - 1).abs ≤ 1/2 :=
+  moved_within (m := ⟨"a",1,1/2⟩) h (by simp) (by simp)
 -- A new result needs a mark.
 #guard moved [⟨"a",1,0⟩] [("a",1),("d",5)] == [("d",none,some 5)]
 #guard moved [] [("a",1)] == [("a",none,some 1)]

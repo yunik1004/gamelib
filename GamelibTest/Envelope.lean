@@ -18,6 +18,9 @@ def far (gap : Nat) (c : Envelope.Cell) : Bool := (10+gap : Int) ≤ c.1 && c.2.
 -- The highest point is 21 units, or six cells.
 #guard (field 0 3).survey (0,0,0) (5 < ·.1) matches .found _
 #guard (field 0 8).survey (0,0,0) (5 < ·.1) == .proved
+-- No movement begins in the air, so the answer cannot be `proved`.
+#guard (field 14).survey (0,0,1) (far 14) == .unsupported
+#guard (field 14).survey (0,0,1) (fun c => c.1 == 0 && c.2.2 == 0) == .unsupported
 -- A small limit gives no answer. Neither does an envelope without gravity.
 #guard (field 14).survey (0,0,0) (far 14) 20 == .cutoff
 #guard {field 14 with gravity := 0}.survey (0,0,0) (far 14) 2000 != .proved

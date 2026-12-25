@@ -17,6 +17,11 @@ private def walk (held : List String) (from_ : Place := hall) := house.reached {
 #guard walk [] == [hall,study,attic] && walk ["key"] == [hall,study,attic,yard]
 #guard walk ["bell"] == [hall,study] && walk ["bell"] attic == [attic]
 #guard (house.only [hall,study]).reached {solids := ((house.only [hall,study]).solids ["key"]).toArray} hall == [hall,study]
+-- Two doors in one hole would block each other. Next to each other they are fine.
+private def pairs (y : Float) (second : Place := study) : List (Plan.Issue Place) := ({house with doors :=
+  [{at_ := ⟨8,2,0⟩,needs := ["key"]},{at_ := ⟨8,y,0⟩,needs := ["pick"],into := some second}]} : Plan Place String).issues
+#guard pairs 2 == [.sameHole 0 1] && pairs 3.5 == [.sameHole 0 1] && pairs 3.6 == [] && pairs 4 == []
+#guard ({house with doors := [{at_ := ⟨8,3,0⟩},{at_ := ⟨4,6,0⟩}]} : Plan Place String).issues == []
 -- A door outside a shared wall, a door in a corner, a wrong target, two overlapping rooms and a repeated room.
 #guard ({house with doors := [{at_ := ⟨4,3,0⟩},{at_ := ⟨8,0.5,0⟩},{at_ := ⟨0,3,0⟩},{at_ := ⟨8,3,0⟩,into := some yard},{at_ := ⟨8,3,0⟩,height := 4}]} : Plan Place String).issues ==
   [.badDoor 0,.badDoor 1,.badDoor 2,.badDoor 3,.badDoor 4]

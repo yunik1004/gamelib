@@ -411,7 +411,7 @@ Use `contentRules` to keep each rule paired with its path. Use `sharedRules` for
 
 In the second request, the guard requires ice and the scout requires red. The conflict indices select the two color rules and omit the steel requirement. See {ref "modeling-color-conflict"}[incompatible palettes] to test whether dropping one rule fixes the whole list.
 
-On success, `repairColors_resolve` proves that each path still leads to the same asset with a color no farther from its original RGB value than in any other passing recoloring. By `repairColors_unchanged`, an assembly that passes already stays intact. The result covers the supplied specifications. It does not compare colors across different asset IDs.
+On success, `repairColors_resolve` proves that each path still leads to the same asset. No other passing recoloring brings its color nearer to the original RGB value. By `repairColors_unchanged`, an assembly that passes already stays intact. The result covers the supplied specifications. It does not compare colors across different asset IDs.
 
 On failure, the error list describes the remaining violations after other assets have received their proposed colors. No edited assembly accompanies the error. By `repairColors_iff`, no RGB-only edit can pass the entire audit.
 

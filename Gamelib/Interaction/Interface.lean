@@ -49,6 +49,8 @@ theorem hit_mem_focusOrder (ctx : C) {pt : Point2} {id : I}
       exact List.mem_map.mpr ⟨w,by simp [shown,vis,on,List.mem_reverse.mp mem],found⟩
   · contradiction
 
+/-- Keep only the widgets that accept a gesture. A removed widget no longer covers the widgets below it. To keep
+an overlay opaque for the gesture, accept the overlay too. -/
 def forGesture (accept : I → Bool) : Panel I C K A :=
   { p with widgets := p.widgets.filter fun w => accept w.id }
 

@@ -1,4 +1,5 @@
 import Gamelib.Presentation.Feedback.FirstOffset
+import Gamelib.Core.Words
 
 namespace GamelibTest.CueFirstOffset
 open Gamelib
@@ -23,12 +24,7 @@ private def trace := [row 3 false,row 2 true,row 5 true,row 0 false,row 1 true]
 #guard plan.firstOffsetIssue? [row 5 true,row 4 true,row 0 false] [tight] ==
   some (.outside 0 ⟨2,0,5⟩)
 
-private def traces : Nat → List (List Row)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := traces n
-    [row 0 false,row 4 false,row 1 true,row 5 true,row 6 true].flatMap fun a =>
-      tails.map (a :: ·)
+private def traces : Nat → List (List Row) := Gamelib.Words.of [row 0 false,row 4 false,row 1 true,row 5 true,row 6 true]
 
 #guard ((List.range 5).flatMap traces).all fun xs =>
   [[tight],[wide,tight,invalid],[{tight with source := 1,target := 0},tight]].all fun offsets =>

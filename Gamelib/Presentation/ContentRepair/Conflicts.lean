@@ -1,5 +1,4 @@
 import Gamelib.Verification.Assignment.Isolation
-import Gamelib.Core.Foundation.Lists
 import Gamelib.Presentation.Assembly.Audit
 import Gamelib.Presentation.ContentRepair.Rules
 import Gamelib.Presentation.ContentRepair.Repair

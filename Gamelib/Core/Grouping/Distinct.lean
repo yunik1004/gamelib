@@ -30,6 +30,22 @@ theorem valuesFor_append (key : K) (xs ys : List (K × V)) :
 
 end ValuesFor
 
+section Repeated
+variable {K : Type} [BEq K]
+
+/-- The values that occur more than once. Each appears one time, in order of its first occurrence. -/
+def repeatedValues (xs : List K) : List K := xs.eraseDups.filter fun x => 1 < xs.count x
+
+theorem mem_repeatedValues [LawfulBEq K] (x : K) (xs : List K) : x ∈ repeatedValues xs ↔ 1 < xs.count x := by
+  simp only [repeatedValues,List.mem_filter,List.mem_eraseDups,decide_eq_true_eq]
+  exact ⟨And.right,fun h => ⟨List.count_pos_iff.mp (Nat.lt_trans Nat.zero_lt_one h),h⟩⟩
+
+/-- Use the value `[]` to show that a list has no duplicate. -/
+theorem repeatedValues_eq_nil [LawfulBEq K] (xs : List K) : repeatedValues xs = [] ↔ xs.Nodup := by
+  simp only [List.eq_nil_iff_forall_not_mem,mem_repeatedValues,Nat.not_lt,List.nodup_iff_count]
+
+end Repeated
+
 section LookupUnique
 variable {K V : Type} [BEq K]
 

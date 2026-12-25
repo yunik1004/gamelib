@@ -1,4 +1,5 @@
 import Gamelib.Logic.Contract
+import Gamelib.Core.Words
 import Gamelib.Simulation.Dynamics
 import Gamelib.Verification.Search
 import Gamelib.Verification.Reachability
@@ -157,9 +158,7 @@ private def limit : Contract Nat Bool Nat := ⟨"cap",fun _ _ out => out.state �
   (fun (xs,f) => (xs,f.index,f.violations)) == some ([true,true],2,["cap"])
 
 -- Compare against direct enumeration without using the search frontier.
-private def words : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => [false,true].flatMap fun a => (words n).map (a :: ·)
+private def words : Nat → List (List Bool) := Gamelib.Words.of [false,true]
 private def direct (cap goal bound : Nat) :=
   ((List.range (bound+1)).flatMap words).find? fun xs =>
     ((counter cap).replay xs).any fun out => out.state == goal

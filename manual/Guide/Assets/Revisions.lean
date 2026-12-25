@@ -140,7 +140,7 @@ Use `preview.materialize` to obtain the full assembly in its original order, inc
 
 An invalid structure takes priority. Next, the first unresolved path or conflicting replacement in input order stops the batch. A conflict identifies the asset ID, the first path and the path that disagrees. If the final audit fails, `.rejected` carries the mount errors. No error returns a partial assembly. `reviseMany_sound` proves all requested replacements and supplied requirements hold on success. `reviseMany_shared` covers other paths to the same ID.
 
-`reviseMany_iff` characterizes success. The original assembly must be valid, each target must resolve, all edits to the same ID must agree and the final assembly must satisfy the supplied requirements. `Assembly.Applies` specifies the replacement for each ID and keeps untouched content unchanged.
+`reviseMany_iff` characterizes success. The original assembly must be valid and each target must resolve. All edits to the same ID must agree, and the final assembly must satisfy the supplied requirements. `Assembly.Applies` specifies the replacement for each ID and keeps untouched content unchanged.
 
 `reviseMany_congr` proves that reordering or repeating edits and requirements preserves the successful result. On failure, the first diagnostic can change with the order. `reviseMany_idempotent` proves that applying the same successful batch to its output returns that output again. This holds for complete replacements. A function passed to `reviseAt` can change the result each time it runs.
 

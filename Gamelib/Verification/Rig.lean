@@ -70,13 +70,23 @@ def skin : Check RigFacts :=
     r.invalidWeights == 0 && r.validHierarchy⟩
 def joint (name : String) (parent : Option String) : Check RigFacts :=
   ⟨s!"expected joint {name} under {repr parent}",fun r => r.bones.contains ⟨name,parent⟩⟩
+/-- The only clip with this name. A repeated name gives no clip, because its rows can disagree. -/
+def clip? (r : RigFacts) (name : String) : Option MotionClip :=
+  match r.clips.filter (·.name == name) with
+  | [c] => some c
+  | _ => none
+
+/-- Exactly one clip has the name, and it has this duration. -/
 def clip (name : String) (durationMs : Nat) : Check RigFacts :=
-  ⟨s!"expected clip {name} lasting {durationMs}ms",fun r =>
-    r.clips.any fun c => c.name == name && c.durationMs == durationMs⟩
+  ⟨s!"expected clip {name} lasting {durationMs}ms",fun r => (r.clip? name).any (·.durationMs == durationMs)⟩
+
+/-- Exactly one clip has the name. In it, exactly one track has this bone and kind, and the track has these key times. -/
 def motion (clipName node kind : String) (times : List Nat) : Check RigFacts :=
   ⟨s!"expected varying {kind} keys on {node} in {clipName} at {times}ms",fun r =>
-    r.clips.any fun c => c.name == clipName && c.tracks.any fun t =>
-      t.node == node && t.kind == kind && t.timesMs == times && t.validMotion c.durationMs⟩
+    r.bones.any (·.name == node) && (r.clip? clipName).any fun c =>
+      match c.tracks.filter fun t => t.node == node && t.kind == kind with
+      | [t] => t.timesMs == times && t.validMotion c.durationMs
+      | _ => false⟩
 
 end RigFacts
 end Gamelib

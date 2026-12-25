@@ -205,7 +205,7 @@ Use `blocker start i path` to identify the earlier row that won over row `i` on 
 
 One loss can coexist with a win on another path. Use `branch` to check whether the row ever wins. For a `shadowed` result, `shadowed_blocker` proves that an earlier row won on the returned path. Different rows may win elsewhere. Search with `rows.blocks i j` to find a shortest path where row `j` takes priority over row `i` while both accept.
 
-`branch_sound` proves that `selected` gives a shortest winning path and `shadowed` gives a shortest path satisfying the guard while ruling out a win at any depth. Both paths include the final input. For `disabled`, `disabled_guard` proves the guard stays false after every playable sequence. All guarantees use the supplied inputs. A `cutoff` rules out wins only through the bound. Check the index for `unknownRow`. Treat `invalidCertificate` as inconclusive.
+`branch_sound` proves that `selected` gives a shortest winning path. `shadowed` gives a shortest path satisfying the guard and rules out a win at any depth. Both paths include the final input. For `disabled`, `disabled_guard` proves the guard stays false after every playable sequence. All guarantees use the supplied inputs. A `cutoff` rules out wins only through the bound. Check the index for `unknownRow`. Treat `invalidCertificate` as inconclusive.
 
 For any `System`, use `findTransition` with a predicate on the prior state, input and resulting change. It can find a signal even when the action leaves the state unchanged. Rejected actions never trigger the predicate.
 
@@ -2556,6 +2556,7 @@ To compare builds, save the source list from a successful check with {name Lean.
 Read the list with {name Lean.fromJson?}`Lean.fromJson?`.
 A change to the sample list selects all rules.
 {name Gamelib.DesignDoc.capture}`DesignDoc.capture` follows references in types and available bodies within the specified namespaces.
+It includes `partial` definitions and `implemented_by` targets. It does not see code behind `extern` or `csimp`.
 Fingerprints include constructor order. Different declarations can have the same fingerprint.
 If the snapshot format, namespaces, external inputs or toolchain change, run all checks without the saved snapshot.
 Save a new snapshot only after all checks pass.

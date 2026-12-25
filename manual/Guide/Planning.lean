@@ -90,7 +90,7 @@ def canLeave (now : Nat) (facts : List String) :=
 end PlanningExamples.Guard
 ```
 
-{name Gamelib.perceive}`perceive` measures the shortest directed path from each origin to the listener. A signal at exactly its radius qualifies. The nearest wins, with ties broken by ascending ID and then input order. {name Gamelib.perceive_eq_none_iff}`perceive_eq_none_iff` characterizes silence. {name Gamelib.perceive_spec}`perceive_spec` proves that the chosen signal comes from the input, reaches the listener and ranks at least as high as every other signal that reaches the listener. Compiled code keeps one candidate while scanning the signals. It runs a distance search for each signal.
+{name Gamelib.perceive}`perceive` measures the shortest directed path from each origin to the listener. A signal at exactly its radius qualifies. The nearest wins, with ties broken by ascending ID and then input order. {name Gamelib.perceive_eq_none_iff}`perceive_eq_none_iff` characterizes silence. {name Gamelib.perceive_spec}`perceive_spec` proves that the chosen signal comes from the input and reaches the listener. It ranks at least as high as every other signal that reaches the listener. Compiled code keeps one candidate while scanning the signals. It runs a distance search for each signal.
 
 When many signals share an origin, {name Gamelib.perceiveIndexed}`perceiveIndexed` searches once per origin up to the largest radius there. The alarm in room 0 still falls short. {name Gamelib.Network.distance_restrict}`Network.distance_restrict` shows that filtering the distance by a smaller radius gives the same result as a shorter search. {name Gamelib.perceiveIndexed_eq}`perceiveIndexed_eq` proves that both selectors return the same signal. Use `perceive` when origins are distinct to avoid building a hash table.
 
@@ -403,7 +403,7 @@ end PlanningExamples.LockedDoor
 
 {name Gamelib.Network.followChecked}`followChecked` reports the first blocked edge. The zero-based index in {name Gamelib.Network.BlockedEdge}`BlockedEdge` counts valid moves before that edge. By {name Gamelib.Network.followChecked_error_iff}`followChecked_error_iff`, replaying that prefix reaches the reported source. With four moves in total, the player can spend the remaining two on the detour.
 
-Use {name Gamelib.Network.follow_append}`follow_append` to split replay at the join. After a blocked move, {name Gamelib.Network.follow_replace}`follow_replace` lets you check any detour from room 3 and get the same result as replaying the revised route from room 0. {name Gamelib.Network.followChecked_ok_iff}`followChecked_ok_iff` relates a successful check to the room returned by {name Gamelib.Network.follow}`follow`.
+Use {name Gamelib.Network.follow_append}`follow_append` to split replay at the join. After a blocked move, {name Gamelib.Network.follow_replace}`follow_replace` lets you check any detour from room 3. The result is the same as replaying the revised route from room 0. {name Gamelib.Network.followChecked_ok_iff}`followChecked_ok_iff` relates a successful check to the room returned by {name Gamelib.Network.follow}`follow`.
 
 # Find a reachable goal
 %%%
@@ -774,9 +774,9 @@ The limit counts the final attempt. Checking the close button takes two inputs. 
 
 Use `diagnoseAvailabilityBy` for state-dependent candidates. If they include every hidden accepted input at reachable states, `diagnoseAvailabilityBy_sound_of_coverage` proves the shortest failure and exclusion bounds for unrestricted play. Under the same condition, `diagnoseAvailabilityBy_iff` turns `.unreachable` into exact agreement between the menu and the game.
 
-With {name Gamelib.System.diagnoseAvailabilityByIndexed}`diagnoseAvailabilityByIndexed`, list the states whose menus you want to cache on first use. For each cached menu, the search checks membership in the button list when the displayed buttons and extra candidates total at most four entries before deduplication. For longer lists it uses a hash set.
+With {name Gamelib.System.diagnoseAvailabilityByIndexed}`diagnoseAvailabilityByIndexed`, list the states whose menus you want to cache on first use. The search checks membership in the button list for each small cached menu. A menu is small if the displayed buttons and extra candidates total at most four entries before deduplication. For longer lists it uses a hash set.
 
-Here `[false]` names only the closed panel, yet the search still reaches the open panel and reports the missing close button with signals 2 and 3. {name Gamelib.System.diagnoseAvailabilityByIndexed_eq}`diagnoseAvailabilityByIndexed_eq` proves that any hint list preserves the full report.
+Here `[false]` names only the closed panel. The search still reaches the open panel and reports the missing close button with signals 2 and 3. {name Gamelib.System.diagnoseAvailabilityByIndexed_eq}`diagnoseAvailabilityByIndexed_eq` proves that any hint list preserves the full report.
 
 # List reachable states
 %%%
@@ -1222,7 +1222,7 @@ The checker filters candidates before replay. For equal cost pairs it keeps the 
 
 The verifier builds separate budget indexes from the proposed labels and finished plans. It checks coverage of the initial state, transitions and goal paths. It also replays every returned plan. The number of paths to replay and the number of available actions per state still affect total runtime.
 
-`tradeoffs_sound` proves that every returned plan replays, no two returned plans dominate each other, and every feasible path has a returned alternative at least as good on both measures. The final {ref "economy-minimize-two-costs"}[two-cost filter] keeps one representative per equal pair. `FrontierSpec.bestWithin` proves that the cheapest plan within an inclusive budget is optimal among all feasible paths.
+`tradeoffs_sound` proves that every returned plan replays and that no two of them dominate each other. Every feasible path has a returned alternative at least as good on both measures. The final {ref "economy-minimize-two-costs"}[two-cost filter] keeps one representative per equal pair. `FrontierSpec.bestWithin` proves that the cheapest plan within an inclusive budget is optimal among all feasible paths.
 
 `FrontierSpec.pair_iff` characterizes the cost pairs in a complete result. A pair appears exactly when some replay achieves it and no replay improves one measure without worsening the other.
 
@@ -2318,11 +2318,11 @@ end PlanningExamples.CheckForAWayBackWithoutAPurchase
 
 Use `worstRecoveryWith` to find the screen that takes the most inputs to leave under the return rule. In the example, Confirm opens the shop and Back closes it without charging the player. For a `.longest setup escape` result, replay `setup ++ escape` on the original system. The rule applies only to `escape`. The exploration limit bounds the setup length. A return may take more steps.
 
-`worstRecoveryWith_sound` proves that the escape is shortest for that screen, every reachable state has a permitted escape at least as short, and no shorter setup reaches a state with the same maximum. `worstRecoveryWith_replay` proves that the combined replay reaches the goal and emits the setup events followed by the return events.
+`worstRecoveryWith_sound` proves that the escape is shortest for that screen and that every reachable state has a permitted escape at least as short. No shorter setup reaches a state with the same maximum. `worstRecoveryWith_replay` proves that the combined replay reaches the goal and emits the setup events followed by the return events.
 
 A `.trapped` path reaches a state with no permitted return of any length. For a `.safe` table, use `recoveryKeys` or `recoveryPath` on `shop.permitting freeReturn`. Querying the original system could recommend a forbidden action that happens to decrease the distance. The cutoff and certificate results have the same meanings as in `recovery`.
 
-`recoveryWith_sound` checks the trap or the distance table, including coverage of setup moves. `recoveryWith_path` proves that after every successful setup the suggested path is shortest among permitted returns and replays with the same final state and events on the original system.
+`recoveryWith_sound` checks the trap or the distance table, including coverage of setup moves. `recoveryWith_path` proves that after every successful setup the suggested path is shortest among permitted returns. It replays with the same final state and events on the original system.
 
 # Check recovery after a trigger
 %%%
@@ -2513,7 +2513,7 @@ private def checkResult1 : Bool :=
 end PlanningExamples.FindTheLongestReturnToAGoal
 ```
 
-`worstRecovery` maximizes the shortest escape length over all reachable states. The input limit bounds the search from the initial state. The escape itself can take more inputs. The result `.longest setup escape` lets you replay the setup and then the escape. The theorem `worstRecovery_sound` proves that no shorter escape works there, every reachable state has an escape at least as short, and every shorter setup admits a strictly shorter escape. These claims cover the supplied actions.
+`worstRecovery` maximizes the shortest escape length over all reachable states. The input limit bounds the search from the initial state. The escape itself can take more inputs. The result `.longest setup escape` lets you replay the setup and then the escape. The theorem `worstRecovery_sound` proves that no shorter escape works there and that every reachable state has an escape at least as short. Every shorter setup admits a strictly shorter escape. These claims cover the supplied actions.
 
 The search preserves `.trapped`, `.cutoff` and `.invalidCertificate` from `recovery`. It checks the maximum with a second forward search after validating the distance table. For repeated queries from specific states, keep the table from `.safe` and pass it to `recoveryPath` with the same actions. It follows the first distance-decreasing action in list order at each step. `recoveryPath_spec` proves that the path reaches the goal in the recorded number of actions for each state in a checked table.
 

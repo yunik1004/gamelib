@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Presentation.Assembly.Basic
 
 /-! Check duplicate IDs, occupied slots, missing children and cycles. -/
@@ -24,10 +25,10 @@ end Internal
 
 def issues : List (AssetIssue I S) :=
   let ids := a.map (·.asset.id)
-  let duplicates := (ids.eraseDups.filter (fun i => ids.count i > 1)).map AssetIssue.duplicate
+  let duplicates := (repeatedValues ids).map AssetIssue.duplicate
   let links := a.flatMap fun p =>
     let slots := p.children.map Mount.slot
-    let used := (slots.eraseDups.filter fun s => slots.count s > 1).map
+    let used := (repeatedValues slots).map
       (AssetIssue.occupied p.asset.id)
     used ++ p.children.filterMap fun m =>
       if ids.contains m.child then none else some (.missing p.asset.id m.slot m.child)
@@ -63,19 +64,11 @@ namespace Gamelib.Assembly
 variable {I S D : Type} [DecidableEq I] [DecidableEq S] (parts : Assembly I S D)
 
 theorem ids_nodup (clean : parts.issues = []) : (parts.map (·.asset.id)).Nodup := by
-  have empty : ((parts.map (·.asset.id)).eraseDups.filter
-      (fun i => (parts.map (·.asset.id)).count i > 1)) = [] := by
-    unfold issues at clean
-    dsimp only at clean
-    split at clean <;> simp only [List.append_eq_nil_iff,List.map_eq_nil_iff] at clean
-    · exact clean.1
-    · simp at clean
-  rw [List.nodup_iff_count_of_mem]
-  intro id mem
-  have h := List.filter_eq_nil_iff.mp empty id (List.mem_eraseDups.mpr mem)
-  have pos := List.count_pos_iff.mpr mem
-  simp at h
-  omega
+  unfold issues at clean
+  dsimp only at clean
+  split at clean <;> simp only [List.append_eq_nil_iff,List.map_eq_nil_iff,repeatedValues_eq_nil] at clean
+  · exact clean.1
+  · simp at clean
 
 /-- Each part of a valid assembly uses a slot at most once. -/
 theorem slots_nodup (valid : parts.issues = []) (p : Part I S D) (mem : p ∈ parts) :
@@ -83,14 +76,8 @@ theorem slots_nodup (valid : parts.issues = []) (p : Part I S D) (mem : p ∈ pa
   unfold issues at valid
   dsimp only at valid
   split at valid
-  · simp only [List.append_eq_nil_iff,List.flatMap_eq_nil_iff,List.map_eq_nil_iff,
-      List.filter_eq_nil_iff,List.mem_eraseDups] at valid
-    rw [List.nodup_iff_count_of_mem]
-    intro slot hs
-    have bound := (valid.2 p mem).1 slot hs
-    have pos := List.count_pos_iff.mpr hs
-    simp at bound
-    omega
+  · simp only [List.append_eq_nil_iff,List.flatMap_eq_nil_iff,List.map_eq_nil_iff,repeatedValues_eq_nil] at valid
+    exact (valid.2 p mem).1
   · simp at valid
 
 omit [DecidableEq S] in
@@ -171,16 +158,10 @@ theorem issues_eq_nil_of_rank (rank : I → Nat)
   unfold issues
   dsimp only
   rw [ok]
-  simp only [List.append_eq_nil_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff,
-    List.flatMap_eq_nil_iff,List.filterMap_eq_nil_iff,List.mem_eraseDups]
-  constructor
-  · intro i mem
-    simp [unique.count_of_mem mem]
-  · intro p mem
-    constructor
-    · intro s hs
-      simp [(slots p mem).count_of_mem hs]
-    · intro m hm
-      simp [present p mem m hm]
+  simp only [List.append_eq_nil_iff,List.map_eq_nil_iff,repeatedValues_eq_nil,
+    List.flatMap_eq_nil_iff,List.filterMap_eq_nil_iff]
+  refine ⟨unique,fun p mem => ⟨slots p mem,?_⟩⟩
+  intro m hm
+  simp [present p mem m hm]
 
 end Gamelib.Assembly

@@ -34,7 +34,7 @@ run_cmd do
       ``RealContact.first?_spec, ``RealContact.first?_none,
       ``OrbitContact.clearThrough_frame, ``OrbitContact.first?_real, ``OrbitContact.first?_none,
       ``LandingTime.negative_real, ``LandingTime.before_real, ``Flight.crossing?_real,
-      ``Flight.crossing?_conditions, ``Flight.first?_earliest,
+      ``Flight.crossing?_conditions, ``Flight.crossing?_after, ``Flight.first?_earliest,
       ``Gamelib.Animation.FreeIK.solve?_optimal, ``Gamelib.Animation.FreeIK.solve?_real,
       ``Gamelib.Animation.GuidedIK.solve?_real,
       ``Gamelib.Animation.RealChain.solve?_spec, ``Gamelib.Animation.RealChain.solve?_none,

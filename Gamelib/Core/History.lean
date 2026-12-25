@@ -1,3 +1,4 @@
+import Gamelib.Core.FirstDifference
 import Gamelib.Core.Foundation.Sum
 
 namespace Gamelib
@@ -238,6 +239,7 @@ def latch (stored : Option α) (value : α) : α := stored.getD value
 theorem latch_stable (stored : Option α) (a b : α) :
     latch (some (latch stored a)) b = latch stored a := rfl
 
+/-- Take the primary value if it is valid. Otherwise take a valid backup. -/
 def recoverValid (valid : α → Bool) (primary backup : α) : Option α :=
   [primary, backup].find? valid
 
@@ -415,55 +417,26 @@ structure TraceDiff (E : Type) where
 namespace TraceDiff
 variable {E : Type} [DecidableEq E]
 
-private def scan (i : Nat) : List E → List E → Option (TraceDiff E)
-  | [], [] => none
-  | [], y :: _ => some ⟨i,none,some y⟩
-  | x :: _, [] => some ⟨i,some x,none⟩
-  | x :: xs, y :: ys =>
-    if x = y then scan (i+1) xs ys else some ⟨i,some x,some y⟩
-
 /-- Compare two traces from index zero, stopping at the first difference. -/
-def find (expected actual : List E) := scan 0 expected actual
-
-private theorem scan_spec (i : Nat) (xs ys : List E) :
-    match scan i xs ys with
-    | none => xs = ys
-    | some d => ∃ n, d.index = i+n ∧ xs.take n = ys.take n ∧
-        xs[n]? = d.expected ∧ ys[n]? = d.actual ∧ d.expected ≠ d.actual := by
-  induction xs generalizing i ys with
-  | nil =>
-    cases ys with
-    | nil => rfl
-    | cons => exact ⟨0,rfl,rfl,rfl,rfl,by simp⟩
-  | cons x xs ih =>
-    cases ys with
-    | nil => exact ⟨0,rfl,rfl,rfl,rfl,by simp⟩
-    | cons y ys =>
-      rw [scan]
-      by_cases same : x = y
-      · rw [ite_eq_left same]
-        subst y
-        have spec := ih (i+1) ys
-        cases eq : scan (i+1) xs ys <;> rw [eq] at spec
-        · exact congrArg (List.cons x) spec
-        · obtain ⟨n,pos,before,left,right,ne⟩ := spec
-          exact ⟨n+1,by omega,by simp [before],left,right,ne⟩
-      · rw [ite_eq_right same]
-        exact ⟨0,rfl,rfl,rfl,rfl,by simp [same]⟩
+def find (expected actual : List E) : Option (TraceDiff E) :=
+  (firstDifferenceBy? id id expected actual).map fun i => ⟨i,expected[i]?,actual[i]?⟩
 
 theorem find_spec (xs ys : List E) :
     match find xs ys with
     | none => xs = ys
     | some d => xs.take d.index = ys.take d.index ∧
         xs[d.index]? = d.expected ∧ ys[d.index]? = d.actual ∧ d.expected ≠ d.actual := by
-  have spec := scan_spec 0 xs ys
   unfold find
-  cases eq : scan 0 xs ys <;> rw [eq] at spec
-  · exact spec
-  · obtain ⟨n,pos,rest⟩ := spec
-    simp only [Nat.zero_add] at pos
-    subst n
-    exact rest
+  cases eq : firstDifferenceBy? id id xs ys with
+  | none => simpa using (firstDifferenceBy?_eq_none id id xs ys).mp eq
+  | some i =>
+    obtain ⟨before,ne⟩ := firstDifferenceBy?_spec id id eq
+    simp only [Option.map_id,id_eq] at before ne
+    refine ⟨List.ext_getElem? fun j => ?_,rfl,rfl,ne⟩
+    simp only [List.getElem?_take]
+    split
+    · exact before j ‹_›
+    · rfl
 
 theorem find_none_iff (xs ys : List E) : find xs ys = none ↔ xs = ys := by
   have spec := find_spec xs ys

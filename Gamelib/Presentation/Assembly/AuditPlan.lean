@@ -28,8 +28,8 @@ private def repeated {K : Type} [DecidableEq K] [Hashable K] (xs : List K) :=
   (distinctFirst xs).filter fun k => table[k]?.getD 0 > 1
 
 private theorem repeated_eq {K : Type} [DecidableEq K] [Hashable K] (xs : List K) :
-    repeated xs = xs.eraseDups.filter (fun k => xs.count k > 1) := by
-  simp only [repeated,distinctFirst_eq,counts_eq]
+    repeated xs = repeatedValues xs := by
+  simp only [repeated,repeatedValues,distinctFirst_eq,counts_eq]
 
 private theorem fold_map {X Y Z E : Type} (pack : X → Y)
     (f : X → Z → Except E X) (g : Y → Z → Except E Y)

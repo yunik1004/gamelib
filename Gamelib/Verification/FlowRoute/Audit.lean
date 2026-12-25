@@ -49,7 +49,7 @@ def auditIndexed (states : List S) (start : S) (goals : List S) : Audit S A :=
   have counts (keys : List (S × A)) (k : S × A) :
       (countByKey id keys)[k]?.getD 0 = keys.count k := by
     simpa using countByKey_lookup id keys k
-  simp only [auditIndexed,nodesFor,missedFrom,trapsIn,audit,auditNodes,distinctFirst_eq,
+  simp only [auditIndexed,nodesFor,missedFrom,trapsIn,audit,auditNodes,repeatedValues,distinctFirst_eq,
     index_effective,Network.unreachableIndexed_eq,contains_ofList,counts,Audit.mk.injEq,true_and]
   apply List.filter_congr
   intro s hs

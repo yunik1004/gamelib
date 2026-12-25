@@ -3,6 +3,7 @@ import Gamelib.Space.AreaMap.Vital
 import Gamelib.Space.Blockout.Plan
 import Gamelib.Tactic.Brief.Measure
 import Gamelib.Verification.Balance.Lab
+import Lean.Meta.Tactic.Delta
 
 /-! Reject a brief that describes a map without including the map itself. -/
 
@@ -10,7 +11,7 @@ namespace Gamelib.DesignDoc
 open Lean
 
 /-- A topic that the brief must cover. If `types` is not empty, a row of the topic must
-link a declaration whose type mentions one of these names. -/
+link a declaration of the design that has one of these types or gives a value with one of them. -/
 structure Brief.MapTopic where
   title : String
   types : List Name := []
@@ -66,14 +67,24 @@ def direction : List MapTopic := [⟨"Flow of play",[``Flow]⟩]
 
 end Brief.MapTopic
 
+/-- The names in the result type of a declaration. Abbreviations are open. A declaration of the library
+gives no names, because it is a tool and not a part of a design. -/
+private def resultNames (name : Name) : MetaM (Array Name) := do
+  let env ← getEnv
+  let some info := env.find? name | return #[]
+  if let some i := env.getModuleIdxFor? name then
+    if (env.header.moduleNames[i.toNat]?).any (·.getRoot == `Gamelib) then return #[]
+  Meta.forallTelescopeReducing info.type fun _ result => do
+    let full ← Lean.Meta.deltaExpand result fun n => getReducibilityStatusCore env n matches .reducible
+    return result.getUsedConstants ++ full.getUsedConstants
+
 /-- Give the row keys for each topic. Require all topics, a sample for each topic and the
-linked map types. List every problem. Other rows of the brief need no topic.
+linked map types. A library function or an argument of a function does not count as a map. List every problem. Other rows of the brief need no topic.
 Run `guardBrief` too. This check does not read the result or the meaning of a sample. -/
 def guardBriefMap {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K))
     (topics : List Brief.MapTopic) (assignments : List (String × List K)) :
     Elab.Command.CommandElabM Unit := do
   if topics.isEmpty then throwError "empty map topic list"
-  let env ← getEnv
   let mut issues := #[]
   for (title,_) in assignments do
     unless topics.any (·.title == title) do issues := issues.push s!"unknown map topic '{title}'"
@@ -88,8 +99,8 @@ def guardBriefMap {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K)
       continue
     unless group.any fun row => row.findings.any fun | .sample .. => true | _ => false do
       issues := issues.push s!"map topic '{topic.title}' has no sample"
-    let linked := group.any fun row => row.links.any fun name =>
-      (env.find? name).any fun info => info.type.getUsedConstants.any topic.types.contains
+    let linked ← (group.flatMap (·.links)).anyM fun name =>
+      return (← Elab.Command.liftTermElabM (resultNames name)).any topic.types.contains
     unless topic.types.isEmpty || linked do
       issues := issues.push s!"map topic '{topic.title}' links no {String.intercalate " or " (topic.types.map toString)}"
   unless issues.isEmpty do throwError "{String.intercalate "\n" issues.toList}"

@@ -1,4 +1,5 @@
 import Gamelib.Time.Allocation
+import Gamelib.Core.Words
 
 open Gamelib
 namespace AllocationTest
@@ -51,11 +52,7 @@ private def check (xs : List Item) : Bool :=
       p.score == Capacity.totalValue Prod.snd want &&
       ((pool limit).allocate Prod.snd xs).tasks == want
 
-private def casesOf : Nat → List (List Item)
-  | 0 => [[]]
-  | n+1 =>
-    let rest := casesOf n
-    [(0,0),(0,2),(1,-1),(1,2),(2,4),(3,5)].flatMap fun x => rest.map (x :: ·)
+private def casesOf : Nat → List (List Item) := Gamelib.Words.of ([(0,0),(0,2),(1,-1),(1,2),(2,4),(3,5)] : List Item)
 
 #guard (casesOf 4).all check
 end AllocationTest

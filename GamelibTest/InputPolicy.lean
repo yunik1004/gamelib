@@ -1,4 +1,5 @@
 import Gamelib.Interaction.Policy
+import Gamelib.Core.Words
 
 namespace GamelibTest.InputPolicy
 open Gamelib
@@ -44,9 +45,7 @@ private def succeeds (p : Gamelib.System Bool Nat Unit) (s : Bool) : List Bool �
   | a :: xs => (if a then [0,1] else [2]).any fun k =>
     (p.step s k).any fun out => succeeds p out.state xs
 
-private def paths : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => (paths n).flatMap fun xs => [true :: xs,false :: xs]
+private def paths : Nat → List (List Bool) := Gamelib.Words.of [true,false]
 
 -- Only three nonempty subsets of the two policy states precede a shortest gap.
 private def agrees (code : Nat) : Bool :=

@@ -716,7 +716,7 @@ end AudioExamples.StartPreparationBeforeABeat
 
 `withLead` converts a request rule into a rule on possible cuts. Use `requestFor?` to recover the earliest request for a chosen cut. `plan_spec` proves that the result minimizes the cut tick, then the request tick, and that `none` excludes every valid pair.
 
-The scheduler chooses a duration within the lead interval. If the preparation time varies, the game can hold the result for a beat or {ref "transitions-allow-for-a-delayed-scene-change"}[check the full delay range] when the cut must happen immediately upon completion.
+The scheduler chooses a duration within the lead interval. If the preparation time varies, the game can hold the result for a beat. It can also {ref "transitions-allow-for-a-delayed-scene-change"}[check the full delay range] when the cut must happen immediately upon completion.
 
 ## Hold a prepared scene until the beat
 %%%
@@ -799,7 +799,7 @@ A zero width never activates. A width at least as long as the period keeps the p
 
 Use `Gamelib.Time.Pulse.Pair` when you only need a yes or no answer by a deadline. The deadline in `light.hasOverlapBy chime 1` includes tick 1. By `hasOverlapBy_iff`, a positive result means the two windows share at least one tick from zero through the deadline.
 
-An overlap begins when one window opens while the other is active. To check each sequence of starts, `Series.hasResidue` tests whether any of the first `n` terms of `step * i + base`, starting at index zero, has remainder below `width` modulo `denom`. An empty sequence, zero width or zero modulus gives false. Otherwise a width at least as large as the modulus gives true. For smaller widths the test compares two sums of integer quotients without listing the terms.
+An overlap begins when one window opens while the other is active. To check each sequence of starts, `Series.hasResidue` tests the first `n` terms of `step * i + base`, starting at index zero. It asks whether any term has a remainder below `width` modulo `denom`. An empty sequence, zero width or zero modulus gives false. Otherwise a width at least as large as the modulus gives true. For smaller widths the test compares two sums of integer quotients without listing the terms.
 
 Compiled `firstCommon` intersects two one-tick cycles directly. For other pairs it tries up to eight passes, advancing the candidate to each window's next active tick in turn. An unchanged candidate is the first shared tick. If the search still needs an answer, it uses binary search on the inclusive deadline. Once both windows have started, one common period covers every possible phase.
 
@@ -2846,7 +2846,7 @@ def gap : Quadratic := ⟨8,-6,1⟩
 end AudioExamples.Moving
 ```
 
-{name Gamelib.SoundTravel.movingDelay}`SoundTravel.movingDelay` takes the initial offset from the listener to the emission point, the listener velocity in units per tick and an inclusive deadline in elapsed ticks. It returns the first tick by which contact occurred and a rational time in range. The witness 3/8 minimizes the squared gap through tick 1. Entry occurred earlier. A result of `none` rules out contact through the deadline.
+{name Gamelib.SoundTravel.movingDelay}`SoundTravel.movingDelay` takes the initial offset from the listener to the emission point and the listener velocity in units per tick. It also takes an inclusive deadline in elapsed ticks. It returns the first tick by which contact occurred and a rational time in range. The witness 3/8 minimizes the squared gap through tick 1. Entry occurred earlier. A result of `none` rules out contact through the deadline.
 
 {name Gamelib.Quadratic.firstNonpositive}`Quadratic.firstNonpositive` uses binary search on integer deadlines. Each check minimizes the quadratic from time zero through that deadline. This also covers equal speeds, which cancel the quadratic term.
 
@@ -2928,7 +2928,7 @@ end AudioExamples.RequirePlaybackAboveAGainThreshold
 
 `gainDurations` counts consecutive qualifying ticks for each occurrence in booking order. It uses the scheduled ramps even if playback ends early. `gainDurations_iff` identifies the exact ticks when the voice is playing and its gain reaches the threshold. A threshold of zero includes silent ticks. A threshold above one yields zero ticks.
 
-Use `gainMinimum` with `minimumFor` or `Scenario.minimum`. The conversion includes time spent below the threshold during the rise. If the requested count exceeds what the full window can provide, `Fade.requiredTicks` returns one tick more than the booking length so that the check fails for any pool size. `meets_gainMinimum_iff` proves the conversion for all bookings on the bus.
+Use `gainMinimum` with `minimumFor` or `Scenario.minimum`. The conversion includes time spent below the threshold during the rise. If the requested count exceeds what the full window can provide, `Fade.requiredTicks` returns one tick more than the booking length. Then the check fails for any pool size. `meets_gainMinimum_iff` proves the conversion for all bookings on the bus.
 
 For a single sound or effect, `fade.gainTicks window level played` computes the count from the number of ticks played. It rounds the rising threshold up to the first qualifying tick and includes the last qualifying tick on the falling ramp. The calculation uses exact rational arithmetic without sampling each tick.
 

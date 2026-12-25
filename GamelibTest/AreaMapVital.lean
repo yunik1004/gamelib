@@ -25,6 +25,10 @@ def safe (v : Vital Nat String) (health := v.most) : Bool :=
 #guard ((vital 4 1).step halls (⟨0,[]⟩,2) (.go 1)).map (·.2) == some 3
 #guard ((vital 4 0).step halls (⟨1,[]⟩,1) (.go 2)).isNone && ((vital 4 0).step halls (⟨1,[]⟩,2) (.go 3)).isNone
 
+-- Each door between two rooms costs the same, also a door that adds another fact.
+def twin : AreaMap Nat String := {places := [0,1,2], doors := [⟨0,2,[],[],[]⟩,⟨0,2,[],[],["noise"]⟩]}
+#guard ((vital 4 0).step twin (⟨0,[]⟩,2) (.via 1)).map (·.2) == some 1 && ((vital 4 0).step twin (⟨0,[]⟩,1) (.via 1)).isNone
+
 /-! Without damage the search agrees with the plain map on all 256 sets of eight doors. -/
 def free : Vital Nat String := {most := 1, cost := fun _ _ => 0}
 def graph (n : Nat) : AreaMap Nat String where

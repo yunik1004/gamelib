@@ -47,12 +47,7 @@ private theorem split_load (duration t : Nat) :
   let n := c.peakCopies duration
   let e := {c with first := c.first + duration}
   have low : (n-1)*c.period < duration := (c.peakCopies_bounds duration).2 (by omega)
-  have pos : 0 < n := by
-    have h : duration ≤ n * c.period := (c.peakCopies_bounds duration).1
-    by_cases hn : n = 0
-    · rw [hn,Nat.zero_mul] at h
-      omega
-    omega
+  have pos : 0 < n := c.peakCopies_pos (by omega)
   have base : min (c.count t) (n-1) ≤ c.count t - e.count t := by
     by_cases none : e.count t = 0
     · omega

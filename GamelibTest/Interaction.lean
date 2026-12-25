@@ -24,6 +24,10 @@ private def panel : Panel Nat Bool Unit Nat :=
 #guard panel.conflicts true == [(1,2)] && (panel.conflicts false).isEmpty
 #guard panel.smallTargets true (2,3) == [1] && (panel.smallTargets true (2,2)).isEmpty
 
+-- A widget that rejects a gesture no longer covers the one below it.
+private def overlaid : Panel Nat Bool Unit Nat := ⟨⟨0,0,3,3⟩,[button 1 true,button 1 true,{button 3 true with visible := fun _ => true}]⟩
+#guard overlaid.hit true (2,2) == some 3 && (overlaid.forGesture (· != 3)).hit true (2,2) == some 1
+
 private def cropped := panel.clip ⟨2,1,4,4⟩
 #guard cropped.hit false (1,1) == none
 #guard cropped.hit false (2,1) == some 1

@@ -70,13 +70,16 @@ inductive Brief.Doubt where
   | unplayed (review : String)
   /-- The design has changed since the last play test. -/
   | outdated (review : String)
+  /-- The aim did not hold in the last play test of the current version. -/
+  | failed (review : String)
   /-- No review of the row asks a person to play. -/
   | noPlay
   | gap (text : String)
   deriving Repr, DecidableEq
 
 /-- A short version of a design. A change of the shown value changes the version, so old play tests
-become outdated. Include all values that the play test depends on. -/
+become outdated. Include all values that the play test depends on. A `Float` shows six decimal places, so a smaller change keeps the version.
+Pass `Float.toBits` if such a change matters. -/
 def Brief.version {α : Type} [Repr α] (design : α) : String := toString (hash (reprStr design))
 
 /-- The last result for the current version. -/
@@ -84,8 +87,7 @@ def Brief.latest (version : String) (results : List Play) : Option Play :=
   (results.filter (·.version == version)).getLast?
 
 /-- List the reasons in the order of the findings, then the gaps. An empty list means that all
-limits have a basis outside their own result and that a person confirmed the aim in the current version.
-Run `guardBriefAims` too, because it rejects a failed play test. -/
+limits have a basis outside their own result and that a person confirmed the aim in the current version. -/
 def Brief.Aim.doubts {K : Type} (a : Aim K) (row : Brief K) (version : String) : List Doubt :=
   let basis (s : String) := a.evidence.findSome? fun | .limit t b => if s == t then some b else none | _ => none
   let played (s : String) := (a.evidence.findSome? fun | .play t l => if s == t then some l else none | _ => none).getD []
@@ -97,7 +99,7 @@ def Brief.Aim.doubts {K : Type} (a : Aim K) (row : Brief K) (version : String) :
       | some (.fitted _) => some (.fitted s)
       | some _ => none
     | .review s =>
-      if (latest version (played s)).isSome then none
+      if let some r := latest version (played s) then if r.held then none else some (.failed s)
       else some (if (played s).isEmpty then .unplayed s else .outdated s)
     | _ => none) ++
   (if row.findings.any (· matches .review _) then [] else [.noPlay]) ++ a.gaps.map .gap
@@ -121,7 +123,8 @@ structure Brief.Standing (K : Type) where
   opinions : List (String × String × String) := []
   /-- Answers about an older text, or about a text that `asked` does not name. -/
   outdated : List (String × String × String) := []
-  /-- Samples whose limit has no basis or an assumed, an advised or a fitted one, and reviews without a current play test. -/
+  /-- Samples whose limit has no basis or an assumed, an advised or a fitted one, and reviews without a current play test or
+  with a failed one. -/
   unsupported : List String := []
   deriving Repr, DecidableEq
 
@@ -140,7 +143,7 @@ def Brief.standing {K : Type} [BEq K] (env : Environment) (rows : List (Brief K)
       opinions := short fresh
       outdated := short old
       unsupported := (aim.doubts row version).filterMap fun
-        | .unstated s | .assumed s | .advised s | .fitted s | .unplayed s | .outdated s => some s
+        | .unstated s | .assumed s | .advised s | .fitted s | .unplayed s | .outdated s | .failed s => some s
         | .noPlay | .gap _ => none }
 
 /-- Require one aim for each brief row in the same order. A sample without a basis and a review without

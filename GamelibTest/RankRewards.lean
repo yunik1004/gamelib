@@ -1,4 +1,5 @@
 import Gamelib.Logic.RankRewards
+import Gamelib.Core.Words
 import Gamelib.Simulation.Claims
 
 open Gamelib Leaderboard
@@ -41,10 +42,7 @@ def checkBoard (d : Direction) (xs : List (Nat × Nat)) : Bool :=
     idx.rewardBudget rules Prod.snd == (expected.map fun g => g.2.2).sum &&
     rules.all fun b => idx.rewardCount b == (rows.filter fun r => b.accepts r.rank).length
 
-def logs : Nat → List (List (Nat × Nat))
-  | 0 => [[]]
-  | n+1 => (logs n).flatMap fun xs => (List.range 3).flatMap fun i =>
-    (List.range 3).map fun v => (i,v) :: xs
+def logs : Nat → List (List (Nat × Nat)) := Gamelib.Words.of ((List.range 3).flatMap fun i => (List.range 3).map (i,·))
 
 #guard (logs 3).all fun xs => checkBoard higher xs && checkBoard lower xs
 

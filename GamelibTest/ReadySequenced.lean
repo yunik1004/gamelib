@@ -1,4 +1,5 @@
 import Gamelib.Simulation.ReadyCheck.Delivery
+import Gamelib.Core.Words
 
 namespace GamelibTest.ReadySequenced
 open Gamelib
@@ -35,11 +36,7 @@ private def packets : List Packet :=
     [1,2].flatMap fun player => [0,1,3].flatMap fun serial =>
       [true,false].map fun choice => ⟨player,serial,⟨player,8,choice⟩⟩
 
-private def histories : Nat → List (List Packet)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := histories n
-    packets.flatMap fun row => tails.map (row :: ·)
+private def histories : Nat → List (List Packet) := Gamelib.Words.of packets
 
 -- Select the first occurrence of the highest valid serial for this player.
 private def reference (xs : List Packet) (p : Nat) : Option (Nat × Bool) :=

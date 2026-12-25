@@ -666,7 +666,7 @@ Use `findIssueReport` to get the shortest path, final state and cause in one sea
   * The group fits, but every placement intersects an overlay.
 :::
 
-`findIssue` checks the initial focus and successful replays over the supplied keys. It can search just the game state and focused ID because `resolve_iff` proves that the starting offset affects the chosen position but never the existence of a solution. This assumes immediate scrolling with no speed limit.
+`findIssue` checks the initial focus and successful replays over the supplied keys. It can search only the game state and focused ID. The reason is that `resolve_iff` proves that the starting offset affects the chosen position but never the existence of a solution. This assumes immediate scrolling with no speed limit.
 
 `findIssue_sound` guarantees a shortest failing replay for `found`. A result of `unreachable` excludes all failing replays over those keys. A `cutoff` excludes failures only through the supplied depth. An `invalidCertificate` gives no guarantee. Use `diagnose` on a returned path to inspect the final state, ID and cause. It returns `none` for rejected inputs and for a displayable endpoint.
 
@@ -808,7 +808,7 @@ Each recording starts from the same controller state and offset. `fitSpeed_spec`
 
 When an optional move stops short, the search uses both ends of that trip to bound the speed needed at later deadlines. It adds the time allowed by each intervening input and clamps both reference points after each resize. It skips ahead as soon as a deadline rules out a range of speeds.
 
-In the example, increasing the speed by one pixel per tick moves the list two pixels farther down but buys just one pixel of return travel until the list reaches the bottom. The search can skip the failing speeds between ten and 60.
+In the example, increasing the speed by one pixel per tick moves the list two pixels farther down. It buys only one pixel of return travel until the list reaches the bottom. The search can skip the failing speeds between ten and 60.
 
 The search can still examine consecutive speeds if neither endpoint rules out a range. The sum of the content width and height bounds the search. At that speed every move with a positive tick allowance can reach its destination. Zero-tick inputs never move.
 

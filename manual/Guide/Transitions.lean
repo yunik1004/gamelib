@@ -188,7 +188,7 @@ example (w : Window) :
 end TransitionsExamples.CheckCalendarWindows
 ```
 
-The reader checks the starting tick, then seeks to the first later change and visits boundaries in time order until the check fails or the window ends. Each lookup preserves booking order and duplicates. You can change the predicate between queries. For one window, use `Capacity.firstFailureDuring?` directly to avoid preparing all boundaries up front.
+The reader checks the starting tick and then seeks to the first later change. It visits boundaries in time order until the check fails or the window ends. Each lookup preserves booking order and duplicates. You can change the predicate between queries. For one window, use `Capacity.firstFailureDuring?` directly to avoid preparing all boundaries up front.
 
 ## Keep the first request for each asset
 %%%
@@ -727,7 +727,7 @@ end TransitionsExamples.MinimizeCumulativeMemoryUnderAPeakLimit
 
 `Assignment.totalShared_eq` equates the score with the sum of distinct resource sizes at each tick in `[0, stop)`. The peak constraint covers the entire schedule, including ticks after the scoring period. Choose a stop time that covers the period you want to compare.
 
-For a custom cost, `Capacity.integralBy` multiplies the score of each active list by the number of ticks until the next boundary or the end of the period. The score for an empty list applies to idle ticks. `integralBy_eq` proves that this calculation matches a tick-by-tick sum.
+For a custom cost, `Capacity.integralBy` multiplies the score of each active list by its duration. The duration ends at the next boundary or at the end of the period. The score for an empty list applies to idle ticks. `integralBy_eq` proves that this calculation matches a tick-by-tick sum.
 
 # Loading costs
 %%%
@@ -923,7 +923,7 @@ end TransitionsExamples.ResumeAScheduleAndFindItsRemainingPeak
 
 `Booking.suffixAt cut` discards bookings ending at or before the cut, clips ongoing bookings and shifts the remaining schedule to start at tick zero. `peakPointAfter` includes the cut and keeps the original clock. The same peak occurs at tick 4 on that clock and tick 1 after resuming. Use `peakAfter` for the load or `peakTimeAfter` for the tick. If demand stays at zero, the earliest peak is the cut. The example uses `peakAfter_le_iff` to bound demand at every tick from tick 5 onward. Moving the cut later cannot raise the remaining peak (`peakAfter_anti`). Removing bookings also cannot raise that peak (`peakAfter_sublist`), though the earliest peak time can change.
 
-`LoadBudget.loadAt_advance_suffixAt` proves equal cost at every corresponding tick for any schedule and cut. `LoadBudget.peak_advance_suffixAt` proves that both calculations give the same maximum and that adding the cut to the resumed peak time recovers the earliest peak on the original clock.
+`LoadBudget.loadAt_advance_suffixAt` proves equal cost at every corresponding tick for any schedule and cut. `LoadBudget.peak_advance_suffixAt` proves that both calculations give the same maximum. Adding the cut to the resumed peak time recovers the earliest peak on the original clock.
 
 # Cut timing
 %%%
@@ -1173,7 +1173,7 @@ With the four-unit pool, request at tick 1 to cut at tick 4. Preparation finishe
 
 Use `Resources.minimumLimitOnGrid?` to size the pool for a fixed wait limit. Pass the cost function alone. At tick 4 with one tick of waiting, preparation can overlap the old scene and require six units. Allowing two ticks of waiting reduces the peak to four. Extending the cut deadline to tick 6 lets the two scenes use separate time slots, so three units suffice.
 
-`minimumLimitOnGrid_spec` proves that the selected plan reaches the minimum peak. Ties favor the earliest cut, then the earliest request. A result of `none` means no plan meets the timing constraints at any capacity. The scheduler uses the peak of a feasible timing plan as the upper bound for binary search. For custom planners, `Resources.minimumLimitFor_spec` gives the same guarantee given a feasible plan and a proof that the planner selects the earliest cut and request under each limit.
+`minimumLimitOnGrid_spec` proves that the selected plan reaches the minimum peak. Ties favor the earliest cut, then the earliest request. A result of `none` means no plan meets the timing constraints at any capacity. The scheduler uses the peak of a feasible timing plan as the upper bound for binary search. For custom planners, `Resources.minimumLimitFor_spec` gives the same guarantee. It needs a feasible plan and a proof that the planner selects the earliest cut and request under each limit.
 
 Use `Resources.frontierOnGrid` when both the waiting allowance and capacity can change. Each pair gives the maximum wait in ticks and the shared capacity. With a deadline of tick 4, one extra tick of waiting saves two units of memory. With a deadline of tick 6, one tick of waiting and three units suffice. No extra wait saves more memory.
 

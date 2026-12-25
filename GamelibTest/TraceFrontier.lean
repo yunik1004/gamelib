@@ -1,4 +1,5 @@
 import Gamelib.Verification.Search.Trace
+import Gamelib.Core.Words
 
 open Gamelib
 
@@ -9,14 +10,8 @@ private def game : System Nat Nat Nat :=
     if a == 2 && s == 0 then none
     else some ⟨(s + a) % 3, if a == 0 then [] else [s, a]⟩⟩
 
-private def words (choices : List Nat) : Nat → List (List Nat)
-  | 0 => [[]]
-  | n + 1 =>
-    let rest := words choices n
-    choices.flatMap fun a => rest.map (a :: ·)
-
 private def agrees (choices : List Nat) (depth : Nat) : Bool :=
-  let expected := (words choices depth).filterMap fun actions =>
+  let expected := (Gamelib.Words.of choices depth).filterMap fun actions =>
     (game.replay actions).map fun out => (actions, out.state, out.signals)
   let actual := (game.frontier choices depth).map fun t =>
     (t.actions, t.outcome.state, t.outcome.signals)

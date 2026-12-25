@@ -1,4 +1,5 @@
 import Gamelib.Verification.AttemptPatch
+import Gamelib.Core.Words
 
 namespace GamelibTest.AttemptPatch
 open Gamelib
@@ -94,9 +95,7 @@ private def byTicket (x y : AttemptPolicy Nat) (budget limit : Nat)
 
 -- All offers in these policies have at most three tickets. Enumerate all
 -- paths through the limit and compare the earliest changed offer depth.
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (paths n).flatMap fun p => [0,1,2].map fun t => p ++ [t]
+private def paths : Nat → List (List Nat) := Gamelib.Words.of [0,1,2]
 
 private def check (x y : AttemptPolicy Nat) (budget limit : Nat) :=
   let earliest := (List.range (limit+1)).find? fun n =>

@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Space.Transitions
 import Gamelib.Verification.Allocation
@@ -57,7 +58,7 @@ def audit (states : List S) (start : S) (goals : List S) : Audit S A :=
   let missed := net.unreachable start nodes nodes.length
   let layers := layersTo nodes net.neighbors goals nodes.length
   let escapable := layers.getLast?.getD []
-  { collisions := keys.eraseDups.filter fun k => keys.count k > 1
+  { collisions := repeatedValues keys
     undeclared := nodes.filter (!states.contains ·)
     unreachable := states.eraseDups.filter missed.contains
     stranded := nodes.filter fun s => !missed.contains s && !escapable.contains s }
@@ -68,8 +69,7 @@ variable (states : List S) (start : S) (goals : List S)
 theorem mem_collisions (key : S × A) :
     key ∈ (edges.audit states start goals).collisions ↔
       1 < (edges.map fun e => (e.source,e.action)).count key := by
-  simp only [audit, List.mem_filter, List.mem_eraseDups, decide_eq_true_eq]
-  exact ⟨And.right,fun h => ⟨List.count_pos_iff.mp (Nat.lt_trans Nat.zero_lt_one h),h⟩⟩
+  exact mem_repeatedValues ..
 
 theorem collisions_eq_nil_iff :
     (edges.audit states start goals).collisions = [] ↔ edges.deterministic = true := by

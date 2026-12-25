@@ -1,4 +1,5 @@
 import Gamelib.Core.History
+import Gamelib.Core.Words
 
 namespace GamelibTest.BeforeCutoff
 open Gamelib
@@ -27,9 +28,7 @@ private def reference (xs : List Frame) : Option Bool :=
   let t := xs.findIdx Frame.timeout
   if g == xs.length && t == xs.length then none else some (decide (g < t))
 
-private def traces : Nat → List (List Frame)
-  | 0 => [[]]
-  | n+1 => (traces n).flatMap fun xs => [idle,goal,limit,tie].map (· :: xs)
+private def traces : Nat → List (List Frame) := Gamelib.Words.of [idle,goal,limit,tie]
 
 private def check (xs : List Frame) : Bool :=
   let expected := reference xs

@@ -1,4 +1,5 @@
 import Gamelib.Verification.Save.Checkpoints
+import Gamelib.Core.Words
 import Gamelib.Verification.Save.Commands
 
 namespace GamelibTest.SaveCheckpoints
@@ -38,11 +39,7 @@ private def reference (path : List Nat) :=
         (store.checkRestore SaveCodec.checkExact c.state).map (.after i a c.state ·)
       else none
 
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := paths n
-    (List.range 4).flatMap fun a => tails.map (a :: ·)
+private def paths : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 
 #guard ((List.range 7).flatMap paths).all fun path => inspect path == reference path
 

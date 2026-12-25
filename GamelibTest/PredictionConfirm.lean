@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Prediction.Stream
+import Gamelib.Core.Words
 
 namespace GamelibTest.PredictionConfirm
 open Gamelib
@@ -29,11 +30,7 @@ private def check (xs : List Nat) (start stop : Nat) : Bool :=
         events == expected.signals.drop p.checkpoint.signals.length &&
         (q.confirmBefore stop).toOption.any fun (_,again) => again.isEmpty
 
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 =>
-    let rest := paths n
-    [0,1,2].flatMap fun a => rest.map (a :: ·)
+private def paths : Nat → List (List Nat) := Gamelib.Words.of [0,1,2]
 
 #guard (paths 5).all fun xs =>
   (List.range 6).all fun start => (List.range 7).all (check xs start)

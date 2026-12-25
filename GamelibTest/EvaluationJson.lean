@@ -89,4 +89,10 @@ def repeated : Request :=
 #guard (prop ((prop (repeated.responseSchema "kai") "observations").getObjValD "items") "value").getObjValD
   "enum" == toJson ["", "left", "right"]
 
+-- The types of all fields of the answer.
+#guard ["requestId","revision","artifact","evaluator"].all fun k => (prop response k).getObjValD "type" == toJson "string"
+#guard (prop response "observations").getObjValD "type" == toJson "array"
+#guard ["key","status","value","reason","reference"].all fun k => (prop row k).getObjValD "type" == toJson "string"
+#guard ["key","question"].all fun k => (prop ((prop Request.schema "criteria").getObjValD "items") k).getObjValD "type" == toJson "string"
+#guard (prop (prop Request.schema "policy") "minVotes").getObjValD "minimum" == toJson 0
 end EvaluationJsonTest

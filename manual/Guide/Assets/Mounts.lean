@@ -372,7 +372,7 @@ Use `activeWaivers` or `activeReachable` when you only need the shared list. Bot
 tag := "assets-replay-the-first-use-of-an-exception"
 %%%
 
-In the signal example, `findWaiverUse` returns the shortest input sequence ending in a state where the original audit rejects the specified rule at that path and asset ID. The query works before the exception has been granted. It searches for an actual rejection. If a structural issue prevents the rule check, use `reviewReachable` to investigate the blocked review.
+In the signal example, `findWaiverUse` returns the shortest input sequence to a rejected state. In that state the original audit rejects the specified rule at that path and asset ID. The query works before the exception has been granted. It searches for an actual rejection. If a structural issue prevents the rule check, use `reviewReachable` to investigate the blocked review.
 
 Use `findWaiverChange old game new actions limit` to compare two exception lists. It detects differences anywhere in the state report, even if both versions fail on the same first rule. Replay a returned path and pass its final state to `waiverChanges old new state` to list the exceptions responsible. Reordering or repeating entries alone cannot change the report.
 

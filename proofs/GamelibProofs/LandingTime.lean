@@ -78,7 +78,7 @@ theorem Flight.crossing?_real {f : Flight} {p : MovingTop} {t : LandingTime}
     (f.vy : ℝ) - f.gravity*t.real < p.vy := by
   simp [Flight.crossing?,guarded] at hit
   obtain ⟨⟨⟨g,_⟩,_⟩,hit⟩ := hit
-  obtain ⟨positive,_,_,_,eq⟩ := hit
+  obtain ⟨positive,_,_,_,_,eq⟩ := hit
   have hg : 0 < (f.gravity : ℝ) := by exact_mod_cast g
   have base : (t.base : ℝ) = ((f.vy : ℝ) - p.vy)/f.gravity := by
     rw [← eq]; simp
@@ -105,13 +105,23 @@ theorem Flight.crossing?_conditions {f : Flight} {p : MovingTop} {t : LandingTim
     (f.vy : ℝ) - f.gravity*t.real < 0 ∧
     |((f.x : ℝ) + f.vx*t.real) - (p.x + p.vx*t.real)| < f.halfWidth + (p.halfWidth : ℝ) := by
   simp [Flight.crossing?,guarded] at hit
-  obtain ⟨_,_,⟨⟨pos,start⟩,stop⟩,down,⟨left,right⟩,eq⟩ := hit
+  obtain ⟨_,_,⟨⟨pos,start⟩,stop⟩,_,down,⟨left,right⟩,eq⟩ := hit
   subst t
   rw [← Bool.not_eq_true] at start stop
   simp only [LandingTime.negative_real] at pos start stop down left right
   push_cast at pos start stop down left right
   rw [abs_lt]
   refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> linarith
+
+/-- On a leg after a turn, a landing comes strictly after the turn. -/
+theorem Flight.crossing?_after {f : Flight} {p : MovingTop} {t : LandingTime}
+    (hit : f.crossing? p = some t) (turn : p.afterTurn = true) : (p.start : ℝ) < t.real := by
+  simp [Flight.crossing?,guarded,turn] at hit
+  obtain ⟨_,_,_,after,_,_,eq⟩ := hit
+  subst t
+  simp only [LandingTime.negative_real] at after
+  push_cast at after
+  linarith
 
 /-- Every accepted platform crossing bounds the selected time from above. -/
 theorem Flight.first?_earliest {K : Type} (f : Flight) (tops : List (K × MovingTop))

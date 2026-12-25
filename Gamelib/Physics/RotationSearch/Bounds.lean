@@ -147,13 +147,6 @@ private theorem Quad.rotate_has {q : Quad} {r : Rotation3} (v : Vector3) {out : 
   obtain ⟨_,x,y,z⟩ := Quad.mul_has (Quad.mul_has ⟨hw,hx,hy,hz⟩ a) b
   exact ⟨Range.mul scale x,Range.mul scale y,Range.mul scale z⟩
 
--- Match the sign convention of Rotation3.mix on the open interval. The
--- definitional equality in chord_has checks this choice against its implementation.
-private def canonical (a : Rotation3) : Rotation3 :=
-  let q := a.q
-  let first := if q.w ≠ 0 then q.w else if q.x ≠ 0 then q.x else if q.y ≠ 0 then q.y else q.z
-  if first < 0 then a.opposite else a
-
 private def blend (s : Range) (a b : Rat) :=
   exactValue a + s * exactValue (b-a)
 
@@ -163,8 +156,8 @@ private theorem blend_has {s : Range} {t : Rat} (h : s.has t) (a b : Rat) :
   exact Range.add (Range.point _) (Range.mul h (Range.point _))
 
 private def chord (a b : Rotation3) (s : Range) : Quad :=
-  let p := (canonical a).q
-  let c := canonical b
+  let p := a.canonical.q
+  let c := b.canonical
   let q := (if p.dot c.q < 0 then c.opposite else c).q
   ⟨blend s p.w q.w,blend s p.x q.x,blend s p.y q.y,blend s p.z q.z⟩
 

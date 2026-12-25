@@ -26,6 +26,20 @@ private def impact (b : Body Nat) (h : Body.Hit Nat) : List (Body Nat) :=
 #guard (Body.step [q,p] (-1/5) [] impact).map (·.motion.origin) ==
   [⟨12,0,0⟩,⟨-2,0,0⟩]
 
+-- A reflected particle moves back. A particle on a face can slide along it, but it cannot enter the box.
+private def block : List (Nat × Box3) := [(7,⟨⟨4,-1,-1⟩,⟨6,1,1⟩⟩)]
+private def reflect (b : Body Nat) (_ : Body.Hit Nat) : List (Body Nat) :=
+  [{b with motion.velocity := ⟨-b.motion.velocity.x,b.motion.velocity.y,b.motion.velocity.z⟩}]
+private def path (scene : List (Nat × Box3)) (origin velocity : Vector3) (n : Nat) : List Rat :=
+  (List.range' 1 n).flatMap fun k => (Nat.repeat (Body.step · 0 scene reflect) k
+    [{p with motion.origin := origin,motion.velocity := velocity,remaining := 9}]).map (·.motion.origin.x)
+#guard path block start ⟨2,0,0⟩ 5 == [2,4,2,0,-2]
+#guard path [(1,wall 4)] start ⟨2,0,0⟩ 5 == [2,4,2,0,-2]
+#guard path block ⟨4,0,0⟩ ⟨2,0,0⟩ 2 == [4,2]
+#guard path block ⟨6,0,0⟩ ⟨2,0,0⟩ 2 == [8,10]
+#guard (Body.step [{p with motion.origin := ⟨4,0,0⟩,motion.velocity := ⟨0,1/2,0⟩}] 0 block fun _ _ => []).map (·.motion.origin) == [⟨4,1/2,0⟩]
+#guard Body.step [{p with motion.origin := ⟨5,0,0⟩,motion.velocity := ⟨-2,0,0⟩}] 0 block (fun _ _ => []) == []
+
 -- Compare every velocity with a direct sum, including coincident and expired rows.
 private def compare (strength : Rat) : Bool :=
   let a := {p with motion.origin := ⟨-3/2,1,7⟩,motion.acceleration := ⟨1,-2,0⟩}

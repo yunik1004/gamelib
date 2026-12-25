@@ -23,6 +23,13 @@ theorem peakCopies_bounds (duration : Nat) :
   rw [Nat.sub_mul,Nat.one_mul]
   omega
 
+theorem peakCopies_pos {duration : Nat} (h : 0 < duration) : 0 < c.peakCopies duration := by
+  have b := (c.peakCopies_bounds duration).1
+  by_cases hn : c.peakCopies duration = 0
+  · rw [hn,Nat.zero_mul] at b
+    omega
+  omega
+
 theorem activeCopies_le_peakCopies (duration t : Nat) : c.activeCopies duration t ≤ c.peakCopies duration := by
   let e := {c with first := c.first + duration}
   have high := (c.peakCopies_bounds duration).1
@@ -60,12 +67,7 @@ theorem activeCopies_eq_peakCopies_iff (duration t : Nat) :
   let n := c.peakCopies duration
   let e := {c with first := c.first + duration}
   have low : (n-1)*c.period < duration := (c.peakCopies_bounds duration).2 (by omega)
-  have pos : 0 < n := by
-    have h : duration ≤ n * c.period := (c.peakCopies_bounds duration).1
-    by_cases hn : n = 0
-    · rw [hn,Nat.zero_mul] at h
-      omega
-    omega
+  have pos : 0 < n := c.peakCopies_pos (by omega)
   simp only [peakPulse,ite_eq_right zero,Pulse.Active,peakStarts,due]
   rw [activeCopies_eq_count_sub] at upper ⊢
   change c.count t - e.count t ≤ n at upper

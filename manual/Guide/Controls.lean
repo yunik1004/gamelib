@@ -791,7 +791,7 @@ end ControlsExamples.RemoveIntermediateTicksFromAReplay
 
 {name Gamelib.Hold.compact}`Hold.compact` and `DoubleTap.compact` produce the same recording. The hold controller reports the release at tick 0. The double-tap controller waits until tick 4 for a partner. Removing the update at tick 4 would let cancellation discard the pending single.
 
-The compactor drops a tick when its timestamp falls between the current clock and the next update, including either endpoint, and that update does not cancel input. It keeps the final tick and the last tick before each cancellation. For replay from a saved state `s`, use `Hold.compactFrom s.now` or `DoubleTap.compactFrom s.1.now`.
+The compactor drops a tick when its timestamp falls between the current clock and the next update and that update does not cancel input. Both endpoints count as between. It keeps the final tick and the last tick before each cancellation. For replay from a saved state `s`, use `Hold.compactFrom s.now` or `DoubleTap.compactFrom s.1.now`.
 
 {name Gamelib.Hold.compactFrom_filter_nonTick}`Hold.compactFrom_filter_nonTick` proves that key changes and cancellations retain their order and repetitions. {name Gamelib.Hold.compactFrom_idem}`Hold.compactFrom_idem` proves that another pass with the same starting clock leaves the recording unchanged.
 
@@ -1631,7 +1631,7 @@ Import `Gamelib.Interaction.Keymap` to combine the converter with `Keymap.bindin
 
 Failures include the one-based input index and the state before that input. `.unmapped` identifies an unresolved source key. `.disabled` means the game rejected the source action. `.unavailable` means no listed target key triggers that action in the current context.
 
-`Binding.remap_iff` proves that conversion succeeds exactly when a sequence over the supplied keys can replay the same actions. `Binding.remap_replay` proves that both controllers produce the same final state and ordered signals. If every enabled action at every reachable state has a declared slot in its context, `Keymap.rebind_covers` and `Binding.remap_of_covers` guarantee conversion of every accepted recording after a successful rebind. Supply `entries.map Keymap.Entry.key` as the target keys.
+`Binding.remap_iff` proves that conversion succeeds exactly when a sequence over the supplied keys can replay the same actions. `Binding.remap_replay` proves that both controllers produce the same final state and ordered signals. If every enabled action at every reachable state has a declared slot in its context, `Keymap.rebind_covers` and `Binding.remap_of_covers` guarantee the conversion. After a successful rebind, they convert every accepted recording. Supply `entries.map Keymap.Entry.key` as the target keys.
 
 ## Minimize effort across a replay
 %%%
@@ -2130,7 +2130,7 @@ end ControlsExamples.SearchEveryPointerPosition
 
 `pointerInputs` visits controls in list order, then rows from top to bottom and columns from left to right. It keeps the first input for each distinct combination of widget coverage and handler results. Hidden and disabled widgets participate because they can become active in a later state. An unbound widget still intercepts input. Two different controls can share a representative when every widget handles them identically.
 
-`pointerInputs_replay` proves that every trace using the supplied controls inside the viewport has an equally long representative trace with the same result from every starting state. This covers rejection, final state and emitted events. Use the representatives with the panel binding. A separate input system that reads raw coordinates can distinguish them.
+`pointerInputs_replay` covers every trace using the supplied controls inside the viewport. It has an equally long representative trace with the same result from every starting state. This covers rejection, final state and emitted events. Use the representatives with the panel binding. A separate input system that reads raw coordinates can distinguish them.
 
 `findPointerIssue_sound` proves the {ref "controls-find-a-button-that-stops-working"}[same search guarantees] for all integer positions in the viewport. The scan checks each widget at each coordinate for each control before searching states. Compiled code iterates over rows and columns with integer counters. It requires hashable actions and can retain every input when every coordinate has a distinct response. For a fixed list of recorded inputs, use `findActionIssue`.
 
@@ -2316,7 +2316,7 @@ If the art team supplies only 24, 32, 40 and 48 pixel squares, the largest usabl
 
 `largestActionArea` returns the greatest positive integer scale and a rectangle at that scale. The base dimensions set the step size. Use `(2,1)` to allow every integer two-to-one size. With `(4,2)`, widths must be multiples of four. Zero dimensions, an invalid panel, an inactive or missing widget, or no usable area at the base size yield `none`.
 
-Both `Panel.largestActionArea_spec` and `RegionPanel.largestActionArea_spec` prove that every point in the returned rectangle sends the requested action through the named widget and that no larger multiple works anywhere in its frame. This measures input dispatch. Use {ref "controls-find-a-button-that-stops-working"}[action probes] to check the resulting game step.
+Both `Panel.largestActionArea_spec` and `RegionPanel.largestActionArea_spec` prove that every point in the returned rectangle sends the requested action through the named widget. No larger multiple works anywhere in its frame. This measures input dispatch. Use {ref "controls-find-a-button-that-stops-working"}[action probes] to check the resulting game step.
 
 For point tests outside the UI, use `Rect.largestPatch` or `Rect.largestRegionPatch`. The latter assumes the test depends only on region membership and reuses the sampled results across scales. Both use `Threshold.greatestWith?` to keep the winning rectangle without repeating the search at that size. A passing rectangle contains a rectangle at every smaller positive scale. In the example, `square` adds one to skip zero-sized targets, so input 35 gives a side of 36 pixels. Use `Threshold.greatest?` when you only need the input.
 
@@ -2350,7 +2350,7 @@ end ControlsExamples.KeepAButtonUsableAtTheSamePosition
 
 Supply one required target and a list of additional targets. Each target can specify a different layout, state, widget, control and action. Use the same coordinate system for every layout. The search rectangle limits where the common area can lie. Pass a smaller rectangle to exclude a screen inset.
 
-The search samples boundaries from every viewport, widget and input region. `sharedArea_spec` proves that every pixel reaches the named widget and sends the expected action for each target, or that no rectangle of the requested size works. Invalid panels fail the check. `largestSharedArea_spec` proves maximality among positive integer multiples of the base size. Both checks cover only the supplied targets. Use {ref "controls-find-a-button-that-stops-working"}[action probes] to check what the game does with the action.
+The search samples boundaries from every viewport, widget and input region. `sharedArea_spec` covers both results. Either every pixel reaches the named widget and sends the expected action for each target, or no rectangle of the requested size works. Invalid panels fail the check. `largestSharedArea_spec` proves maximality among positive integer multiples of the base size. Both checks cover only the supplied targets. Use {ref "controls-find-a-button-that-stops-working"}[action probes] to check what the game does with the action.
 
 ## Measure a button across reachable screens
 %%%
@@ -3898,7 +3898,7 @@ end ControlsExamples.KeepFocusAfterDeletingARow
 
 The plan first tries its own `restore` target. If that fails, the fallback uses the previous zero-based position in `focusScope`. Both lists follow widget declaration order and skip hidden, disabled and out-of-scope controls. The selected position can change its screen coordinates. Keep unrelated controls outside this scope if they should never receive focus after deletion.
 
-An empty scope still rejects the input. To allow deleting the final row, provide a live control such as a close button and set `restore` to its ID when the list becomes empty.
+An empty scope still rejects the input. To allow deleting the final row, provide a live control such as a close button. Set `restore` to its ID when the list becomes empty.
 
 `keepFocusIndex_activation` proves the outcome for an accepted game action. `keepFocusIndex_replay` uses `System.runFrom_of_step` to show that every previously successful controller recording keeps its final state, focused ID and ordered signals. Previously rejected recordings can now succeed.
 
@@ -3958,7 +3958,7 @@ private def checkResult1 : Bool :=
 end ControlsExamples.RestoreFocusThroughNestedDialogs
 ```
 
-Choose a `FocusEffect` from the previous screen, accepted action and resulting screen. Use `.push` to save the current widget, `.pop` to restore the most recent caller, `.stay` to preserve history and `.clear` to discard it when leaving the menu. Navigation moves leave the stack untouched.
+Choose a `FocusEffect` from the previous screen, accepted action and resulting screen. Use `.push` to save the current widget and `.pop` to restore the most recent caller. Use `.stay` to preserve history and `.clear` to discard it when leaving the menu. Navigation moves leave the stack untouched.
 
 On a pop, the saved widget must be visible, enabled and in scope on the destination screen. If it fails any check, the controller tries `FocusPlan.restore`. Other effects use `restore` directly. Use `Panel.modalStep` to inspect a failed key. A pop with no caller returns `.rejected`. An unavailable fallback returns `.lostFocus`. A failed step commits no state or events.
 

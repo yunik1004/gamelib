@@ -15,6 +15,14 @@ private def center := box (0,0)
 #guard (center.separate center).center == (4,0)
 #guard (center.separate ⟨⟨5,6⟩,(0,0)⟩).center == (7,0)
 
+-- No shorter push along one axis separates the boxes.
+#guard (List.range 9).all fun x => (List.range 9).all fun y => [1,2,3].all fun w => [1,2,3].all fun h =>
+  let a : Body := ⟨⟨w,h⟩,((x:Int)-4,(y:Int)-4)⟩
+  match a.contact center with
+  | none => !overlaps a.box a.center center.box center.center
+  | some c => (List.range 9).all fun d => (([(1,0),(-1,0),(0,1),(0,-1)] : List (Int × Int)).any fun (i,j) =>
+      !overlaps a.box (a.center.1+i*d,a.center.2+j*d) center.box center.center) == decide (c.depth ≤ d)
+
 private def zero : Vec3 := ⟨0,0,0⟩
 private def sphere (x y z : Int) : Capsule := ⟨⟨x,y,z⟩,⟨x,y,z⟩,1⟩
 private def origin := sphere 0 0 0
@@ -31,6 +39,10 @@ private def travel : Vec3 := ⟨10,0,0⟩
 #guard origin.normal origin == none
 #guard origin.normal (sphere 2 0 0) == some (-2,0,0)
 #guard !origin.inward (sphere 2 0 0) ⟨-1,0,0⟩
+-- Segments without a radius have no inside. `sweep` still finds their contact.
+private def thread : Capsule := ⟨⟨5,-3,0⟩,⟨5,3,0⟩,0⟩
+#guard !{origin with radius := 0}.enters travel thread zero && ({origin with radius := 0}.sweep travel thread zero).isSome
+#guard origin.enters travel thread zero
 
 -- Both closest points lie strictly inside their respective segments.
 private def a : Capsule := ⟨⟨0,-5,-5⟩,⟨0,5,5⟩,1⟩

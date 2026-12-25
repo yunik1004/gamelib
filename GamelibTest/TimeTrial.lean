@@ -1,4 +1,5 @@
 import Gamelib.Time.TimeTrial
+import Gamelib.Core.Words
 
 open Gamelib TimeTrial
 namespace TimeTrialTest
@@ -30,10 +31,7 @@ def repeated : TimeTrial Bool := { gates := [true,true] }
 def sprint : TimeTrial Unit := { gates := [] }
 #guard (sprint.finish {} [⟨0,.finish⟩,⟨5,.finish⟩]).any fun r => r.laps == [0]
 
-def traces : Nat → List (List (Mark Bool))
-  | 0 => [[]]
-  | n+1 => (traces n).flatMap fun xs =>
-    [Mark.gate false,.gate true,.finish].map (· :: xs)
+def traces : Nat → List (List (Mark Bool)) := Gamelib.Words.of [Mark.gate false,.gate true,.finish]
 
 -- Find the earliest prefix containing each full lap, independent of the state machine.
 def agrees (xs : List (Mark Bool)) : Bool :=

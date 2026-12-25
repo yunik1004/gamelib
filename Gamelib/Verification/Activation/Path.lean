@@ -1,4 +1,3 @@
-import Gamelib.Core.Foundation.Checks
 import Gamelib.Verification.Focus.Basic
 import Gamelib.Interaction.Focus.Basic
 import Gamelib.Verification.Reachability.Issues

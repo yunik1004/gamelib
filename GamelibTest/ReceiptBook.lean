@@ -1,4 +1,5 @@
 import Gamelib.Simulation.ReceiptBook
+import Gamelib.Core.Words
 import Gamelib.Logic.Leaderboard
 
 open Gamelib
@@ -30,10 +31,7 @@ def board := (Leaderboard.higher.index (scores first.signals)).update (scores se
 
 def validate (_ : Bool) (v : Nat) := if v = 0 then none else some v
 def start : ReceiptBook Bool Nat := {}
-def logs : Nat → List (List (Bool × Nat))
-  | 0 => [[]]
-  | n+1 => (logs n).flatMap fun xs => [true,false].flatMap fun k =>
-    (List.range 3).map fun v => (k,v) :: xs
+def logs : Nat → List (List (Bool × Nat)) := Gamelib.Words.of ([true,false].flatMap fun k => (List.range 3).map (k,·))
 
 -- A direct scan for the first nonzero value ignores rejected attempts.
 def agrees (xs : List (Bool × Nat)) : Bool :=
