@@ -8,6 +8,12 @@ def cost := base * 2
 abbrev allowed (n : Nat) := n ≥ cost
 theorem ready : allowed 9 := by unfold allowed; decide
 inductive Stance where | attack | defend
+def bound := 5
+partial def fits (n : Nat) : Bool := if n = 1000 then fits 0 else n ≤ bound
+def bonus := 2
+def fast (n : Nat) : Nat := n+bonus-2
+@[implemented_by fast] def slow (n : Nat) : Nat := n
+def runs (n : Nat) : Bool := fits (slow n)
 
 end TraceExample
 
@@ -27,6 +33,12 @@ run_cmd do
   let some first := rev ``TraceExample.Stance.attack | throwError "missing first constructor"
   let some second := rev ``TraceExample.Stance.defend | throwError "missing second constructor"
   if first == second then throwError "constructor positions must affect revisions"
+
+-- The capture follows the code that runs: the body of a `partial` definition and the target of `implemented_by`.
+run_cmd do
+  let .ok rows := capture (← getEnv) [`TraceExample] [``TraceExample.runs] | throwError "capture"
+  for n in [``TraceExample.bound,``TraceExample.fast,``TraceExample.bonus] do
+    unless rows.any (·.key == n.toString) do throwError "missed {n}"
 
 run_cmd do
   let env ← getEnv

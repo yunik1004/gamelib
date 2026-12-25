@@ -1,5 +1,4 @@
 import Gamelib.Space.Transitions
-import Gamelib.Simulation.Dynamics.Reachability
 import Gamelib.Verification.Reachability.Search
 import Gamelib.Verification.Flow
 

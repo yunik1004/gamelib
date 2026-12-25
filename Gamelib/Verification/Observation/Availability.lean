@@ -1,4 +1,3 @@
-import Gamelib.Core.Foundation.Lists
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Grouping.Memo
 import Gamelib.Verification.Observation.Coverage

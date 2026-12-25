@@ -1,4 +1,5 @@
 import Gamelib.Time.Schedule.Debounce.Stream
+import Gamelib.Core.Words
 
 namespace GamelibTest.DebouncePrune
 open Gamelib
@@ -32,11 +33,7 @@ private def next (s : State) (gap : Nat) (xs : Rows) :=
 #guard sample.any fun (state,_) =>
   next state 4 [⟨3,0⟩] == some [] && next (state.prune 3) 4 [⟨3,0⟩] == some [⟨3,0⟩]
 
-private def histories : Nat → List (List (Nat × Nat))
-  | 0 => [[]]
-  | n+1 =>
-    let tails := histories n
-    [0,1,2].flatMap fun delay => [0,1].flatMap fun k => tails.map ((delay,k) :: ·)
+private def histories : Nat → List (List (Nat × Nat)) := Gamelib.Words.of ([0,1,2].flatMap fun delay => [0,1].map (delay,·))
 
 -- An empty list leaves the table alone. A single empty batch still prunes it.
 #guard sample.any fun (state,_) =>

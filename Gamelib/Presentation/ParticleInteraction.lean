@@ -47,6 +47,24 @@ theorem firstHit?_none_iff (boxes : List (O × Box3)) (a b : Vector3) :
   rw [miss,← List.eq_nil_iff_forall_not_mem]
   simp [impacts,List.filterMap_eq_nil_iff,← Option.not_isSome_iff_eq_none,Box3.clipSegment_isSome]
 
+/-- A particle on a face of a closed box moves away from the box or along the face.
+Each movement away from a flat wall without thickness counts. -/
+def leaves (box : Box3) (a v : Vector3) : Bool :=
+  let in_ (x : Rat) (lo hi : Int) := (lo : Rat) ≤ x && x ≤ hi
+  let on (x v : Rat) (lo hi : Int) := (x ≤ lo && v ≤ 0) || ((hi : Rat) ≤ x && 0 ≤ v)
+  in_ a.x box.lo.x box.hi.x && in_ a.y box.lo.y box.hi.y && in_ a.z box.lo.z box.hi.z && (on a.x v.x box.lo.x box.hi.x || on a.y v.y box.lo.y box.hi.y || on a.z v.z box.lo.z box.hi.z)
+
+/-- A leaving particle never enters the inside of the box. -/
+theorem leaves_outside {box : Box3} {a v : Vector3} (h : leaves box a v = true) (t : Rat) (later : 0 ≤ t) :
+    ¬ ((box.lo.x < a.x + t*v.x ∧ a.x + t*v.x < box.hi.x) ∧ (box.lo.y < a.y + t*v.y ∧ a.y + t*v.y < box.hi.y) ∧
+       (box.lo.z < a.z + t*v.z ∧ a.z + t*v.z < box.hi.z)) := by
+  have down {x : Rat} (h : x ≤ 0) : t*x ≤ 0 := by
+    have := Rat.mul_le_mul_of_nonneg_left h later
+    grind
+  have up {x : Rat} (h : 0 ≤ x) : 0 ≤ t*x := Rat.mul_nonneg later h
+  simp only [leaves,Bool.and_eq_true,Bool.or_eq_true,decide_eq_true_eq] at h
+  grind
+
 /-- A spring of zero rest length to each live peer, including coincident
 particles with zero contribution. Negative strength repels. -/
 def pull (p : Body I) (strength : Rat) (peers : List (Body I)) : Vector3 :=
@@ -85,7 +103,7 @@ private def advanceAll (peers : List (Body I)) (force : Body I → Vector3)
     let velocity := p.motion.velocityAt 1 + force p
     let stop := p.motion.origin + velocity
     let next := {p with motion.velocity := velocity, remaining := p.remaining - 1}
-    match firstHit? boxes p.motion.origin stop with
+    match firstHit? (boxes.filter fun (_,box) => !leaves box p.motion.origin velocity) p.motion.origin stop with
     | some hit => spawn {next with motion.origin := hit.position} hit
     | none => if next.remaining = 0 then [] else [{next with motion.origin := stop}]
 
@@ -93,7 +111,9 @@ private def advanceAll (peers : List (Body I)) (force : Body I → Vector3)
 one tick at that velocity. All peers use the same starting snapshot.
 On contact replace the parent with the callback's particles in place.
 The callback receives the parent at impact with its incoming velocity.
-Children first move on the next step. Compiled code sums live positions
+Children first move on the next step. A particle that starts on a face and moves away
+or along the face has no contact with that box. The side of a second box next to it still counts, so join the
+boxes of one flat surface. Compiled code sums live positions
 and counts once per tick when peer pull is active. -/
 def step (peers : List (Body I)) (strength : Rat) (boxes : List (O × Box3))
     (spawn : Body I → Hit O → List (Body I)) : List (Body I) :=

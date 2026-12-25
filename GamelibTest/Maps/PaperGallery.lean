@@ -12,8 +12,8 @@ Lengths are meters. The first axis points east, the second north and the third u
 -/
 namespace GamelibTest.PaperGallery
 open Gamelib Blockout Gamelib.DesignDoc
+open Solid (box)
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 /-- Walls are three meters high and 0.3 meters thick. -/
 def across (name : String) (x0 x1 y : Float) : Solid := box name ⟨(x0+x1)/2,y,1.5⟩ ⟨x1-x0,0.3,3⟩
 def along (name : String) (x y0 y1 : Float) : Solid := box name ⟨x,(y0+y1)/2,1.5⟩ ⟨0.3,y1-y0,3⟩

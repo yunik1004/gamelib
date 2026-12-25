@@ -155,8 +155,10 @@ def materialColor (name : String) (rgb : RGB) (tolerance : Nat) : Check MeshFact
   ⟨s!"missing or incorrect diffuse color for {name}",fun m =>
     let parts := m.parts.filter (·.material == name)
     !parts.isEmpty && parts.all fun p => p.diffuse.any (·.near rgb tolerance)⟩
+/-- At least one part has the name, and all parts with the name use the material. -/
 def component (name material : String) : Check MeshFacts :=
   ⟨s!"expected {name} using {material}",fun m =>
-    (m.select name).any (·.material == material)⟩
+    let parts := m.select name
+    !parts.isEmpty && parts.all (·.material == material)⟩
 end MeshFacts
 end Gamelib

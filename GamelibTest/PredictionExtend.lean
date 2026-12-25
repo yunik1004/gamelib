@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Prediction.Extend
+import Gamelib.Core.Words
 
 namespace GamelibTest.PredictionExtend
 open Gamelib
@@ -42,11 +43,7 @@ private def extended := base.bind (·.extend [.fire,.charge])
 #guard view (extended.bind (·.correctMany [(2,.reset),(3,.charge)])) ==
   view (game.predict [.charge] [.charge,.reset,.charge,.charge])
 
-private def logs : Nat → List (List Input)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := logs n
-    [Input.charge,.fire,.reset].flatMap fun a => tails.map (a :: ·)
+private def logs : Nat → List (List Input) := Gamelib.Words.of [Input.charge,.fire,.reset]
 
 -- Check all boundaries on accepted four-input logs, comparing checkpoints,
 -- both signal segments and absolute rejection positions to full prediction.

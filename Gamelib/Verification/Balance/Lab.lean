@@ -75,8 +75,9 @@ def apart (won runs : Nat) (p : Rat) (z : Rat := 2) : Bool :=
   let d := won - runs*p
   z*z*runs*(p*(1-p)) < d*d
 
-/-- Compare a sample with a target. `z` counts standard deviations. With two of them, about one test in twenty gives a wrong
-answer at the end of the target, so do not repeat a test until it passes. -/
+/-- Compare a sample with a target. `z` counts standard deviations. With two of them and many runs, about one test in twenty
+gives a wrong answer at the end of the target, so do not repeat a test until it passes. With a few runs the error can be larger, above all for a
+target near zero or one. Play at least a hundred runs. -/
 def Band.judge (b : Band) (won runs : Nat) (z : Rat := 2) : Verdict :=
   if runs = 0 then .unsure
   else if (won : Rat) < runs*b.low ∧ apart won runs b.low z then .below
@@ -99,7 +100,7 @@ theorem Band.judge_inside (b : Band) {won runs : Nat} {z : Rat} (h : b.judge won
     exact ⟨ok.1.imp id (·.1),ok.2.imp id (·.1)⟩
   · cases h
 
-/-! ## Choices -/
+/-! ## Choices. Write each choice once. -/
 
 variable {A B P : Type}
 
@@ -134,7 +135,30 @@ theorem dominant_sound [DecidableEq A] {choices : List A} {cases_ : List B} {val
     simp only [Bool.or_eq_true,decide_eq_true_eq] at this
     exact decide_eq_true_eq.mp (List.all_eq_true.mp (this.resolve_left other) c hc)
 
-/-- All lists of two to `size` different items, in the order of the input. -/
+/-- Choices and moments of an offer whose worth lies outside `band`. A choice can be good at the start of a game and useless at its end, so
+measure the worth at the moment of the offer. -/
+def mistimed (choices : List A) (moments : List B) (worth : A → B → Rat) (band : Band) : List (A × B) :=
+  choices.flatMap fun a => (moments.filter fun m => let w := worth a m; !(band.low ≤ w && w ≤ band.high)).map (a,·)
+
+theorem mistimed_nil {choices : List A} {moments : List B} {worth : A → B → Rat} {band : Band}
+    (h : mistimed choices moments worth band = []) {a : A} {m : B} (ha : a ∈ choices) (hm : m ∈ moments) :
+    band.low ≤ worth a m ∧ worth a m ≤ band.high := by
+  have := List.map_eq_nil_iff.mp (List.flatMap_eq_nil_iff.mp h a ha)
+  simpa using List.filter_eq_nil_iff.mp this m hm
+
+/-- Choices whose value is at most `margin` below the best one, in the order of the input. -/
+def rivals (choices : List A) (value : A → Rat) (margin : Rat := 0) : List A :=
+  let rows := choices.map fun a => (a,value a)
+  (rows.filter fun r => rows.all fun s => s.2 ≤ r.2 + margin).map (·.1)
+
+/-- Items that belong to every set. If all good sets share an item, the player must take it. Without a set the answer is empty, so check the
+number of sets too. -/
+def shared [BEq A] (sets : List (List A)) : List A :=
+  match sets with
+  | [] => []
+  | s :: rest => s.filter fun a => rest.all (·.contains a)
+
+/-- All lists of two to `size` items, in the order of the input. Each item is used once. -/
 def groups (items : List A) (size : Nat := 3) : List (List A) :=
   (items.foldr (fun a out => out ++ (out.filter (·.length < size)).map (a :: ·)) [[]]).filter (2 ≤ ·.length)
 
@@ -142,8 +166,9 @@ def groups (items : List A) (size : Nat := 3) : List (List A) :=
 is at least `factor` times the sum of the single gains and more than `margin` above the best smaller part of it. -/
 def combos (items : List A) (gain : List A → Rat) (size : Nat := 3) (factor : Rat := 3/2) (margin : Rat := 1/20) : List (List A × Rat) :=
   (groups items size).filterMap fun g =>
-    let sum := (g.map fun a => max 0 (gain [a])).sum
-    let part := (g.mapIdx fun i _ => gain (g.eraseIdx i)).foldl max 0
+    let single := g.map fun a => max 0 (gain [a])
+    let sum := single.sum
+    let part := (single ++ (groups g (g.length-1)).map gain).foldl max 0
     let all := gain g
     if 0 < all ∧ factor*sum ≤ all ∧ part + margin < all then some (g,all) else none
 
@@ -191,20 +216,31 @@ def sway (knobs : List (Knob P)) (p : P) (measure : P → Rat) (percent : Nat :=
 def brittle (knobs : List (Knob P)) (p : P) (measure : P → Rat) (limit : Rat) (percent : Nat := 5) : List String :=
   ((sway knobs p measure percent).filter (limit < ·.2)).map (·.1)
 
-/-- Try up to `count+1` values across the range of a knob and take the first one whose measure is the nearest to `target`.
+/-- Compare the knobs with the `levers`, which are the names of the knobs that a player should feel. The answer holds other knobs that move the
+measure by more than `limit`, and levers that do not. A name without a knob counts as a lever that moves nothing. -/
+def misplaced (knobs : List (Knob P)) (p : P) (measure : P → Rat) (limit : Rat) (levers : List String) (percent : Nat := 5) :
+    List String × List String :=
+  let strong := brittle knobs p measure limit percent
+  (strong.filter (!levers.contains ·),levers.filter (!strong.contains ·))
+
+/-- Try the value of the design, if it lies in the range, and up to `count+1` values across the range of a knob. Take the first one whose
+measure is the nearest to `target`.
 The measure need not rise or fall steadily. -/
 def Knob.fit (k : Knob P) (p : P) (measure : P → Rat) (target : Rat) (count : Nat := 10) : Int × Rat :=
   let width := (k.high - k.low).toNat
   let values := ((List.range (count+1)).map fun i => k.low + ((width*i/(max 1 count) : Nat) : Int)).eraseDups
-  values.foldl (init := (k.get p,measure p)) fun best v =>
-    let m := measure (k.set p v)
+  let now := k.get p
+  let first := if k.low ≤ now && now ≤ k.high then now else k.low
+  let row (v : Int) := (v,measure (k.set p v))
+  (values.filter (· != first)).foldl (init := row first) fun best v =>
+    let (v,m) := row v
     if (m - target).abs < (best.2 - target).abs then (v,m) else best
 
 /-- The distance of a rate from a target band. -/
 def Band.miss (b : Band) (x : Rat) : Rat := max 0 (max (b.low - x) (x - b.high))
 
-/-- Change one to three knobs by chance. Large steps of up to half the range and small steps of one are mixed, so a search can leave
-a bad region and still settle on a value. -/
+/-- Move a knob by chance, one to three times. Large steps of up to half the range and small steps of one are mixed, so a search can leave
+a bad region and still settle on a value. A step past an end of the range stops there. -/
 def mutate (knobs : List (Knob P)) (p : P) (dice : Dice) : P × Dice := Id.run do
   let (count,d) := dice.roll 3
   let mut p := p
@@ -213,9 +249,12 @@ def mutate (knobs : List (Knob P)) (p : P) (dice : Dice) : P × Dice := Id.run d
     let (i,d') := d.roll knobs.length
     d := d'
     if let some k := knobs[i]? then
-      let (fine,d') := d.roll 6
-      let most := max 1 ((k.high - k.low).toNat/2^(fine+1))
-      let (step,d') := d'.roll (2*most+1)
+      let width := (k.high - k.low).toNat
+      let (fine,d') := d.roll (width.log2+1)
+      let most := max 1 (width/2^(fine+1))
+      let (step,d') := d'.roll (2*most)
+      -- Leave out the step of zero.
+      let step := if step < most then step else step+1
       d := d'
       p := k.set p (max k.low (min k.high (k.get p + (step - most : Int))))
   return (p,d)
@@ -263,7 +302,7 @@ inductive Trouble where
   | inflation
   /-- The stock stays at or below the `floor` for `streak` steps. -/
   | starvation (from_ : Nat)
-  /-- The more a player owns, the more the player gains. -/
+  /-- The stock grows, and the more a player owns, the more the player gains. -/
   | snowball
   deriving Repr, DecidableEq
 
@@ -278,15 +317,17 @@ structure Health where
   link : Rat := 4/5
   deriving Repr, DecidableEq
 
-/-- The correlation of two lists is at least `link`. The test compares squares, so it stays exact. -/
+/-- The correlation of two lists is at least `link`. Extra entries of the longer list do not count. A list without a change has no correlation.
+The test compares squares, so it stays exact. -/
 def linked (xs ys : List Rat) (link : Rat) : Bool :=
-  let n : Rat := (xs.zip ys).length
+  let (xs,ys) := (xs.zip ys).unzip
+  let n : Rat := xs.length
   let mean (l : List Rat) := l.sum/n
   let dx := xs.map (· - mean xs)
   let dy := ys.map (· - mean ys)
   let cov := (List.zipWith (·*·) dx dy).sum
   let size := (dx.map fun d => d*d).sum * (dy.map fun d => d*d).sum
-  0 < size && 0 < cov && link*link*size ≤ cov*cov
+  0 < size && if 0 ≤ link then 0 ≤ cov && link*link*size ≤ cov*cov else 0 ≤ cov || cov*cov ≤ link*link*size
 
 /-- Find trouble in one history. Four steps are too few for inflation and for a snowball. -/
 def Health.check (h : Health) (stock : List Rat) : List Trouble :=
@@ -296,8 +337,8 @@ def Health.check (h : Health) (stock : List Rat) : List Trouble :=
   let late := stock.getD (stock.length - 1 - stock.length/4) 0
   let dry := (List.range (stock.length + 1 - h.streak)).find? fun i => ((stock.drop i).take h.streak).all (· ≤ h.floor)
   (if 4 < stock.length && h.factor*first ≤ last && late < last then [.inflation] else []) ++
-  (match dry with | some i => if 0 < h.streak && !stock.isEmpty then [.starvation i] else [] | none => []) ++
-  if 4 < stock.length && linked (stock.dropLast) gains h.link then [.snowball] else []
+  (match dry with | some i => if 0 < h.streak then [.starvation i] else [] | none => []) ++
+  if 4 < stock.length && (stock.head?).getD 0 < last && linked stock.dropLast gains h.link then [.snowball] else []
 
 /-! ## Comparison of two versions -/
 
@@ -312,9 +353,10 @@ structure Mark where
 a result has no new value. A result without a mark has no old value, so a new hero or item cannot enter without a review.
 Update the marks only after a review of these changes. -/
 def moved (marks : List Mark) (now : List (String × Rat)) : List (String × Option Rat × Option Rat) :=
-  (marks.filterMap fun m => match now.lookup m.name with
-    | some v => if m.slack < (v - m.value).abs then some (m.name,some m.value,some v) else none
-    | none => some (m.name,some m.value,none)) ++
+  (marks.flatMap fun m =>
+    let found := now.filter (·.1 == m.name)
+    if found.isEmpty then [(m.name,some m.value,none)] else
+      (found.filter fun r => m.slack < (r.2 - m.value).abs).map fun r => (m.name,some m.value,some r.2)) ++
   now.filterMap fun (name,v) => if marks.any (·.name == name) then none else some (name,none,some v)
 
 /-- Without a listed change, each result has a mark. -/
@@ -322,6 +364,19 @@ theorem moved_nil {marks : List Mark} {now : List (String × Rat)} (h : moved ma
     (mem : (name,v) ∈ now) : marks.any (·.name == name) = true := by
   have := List.filterMap_eq_nil_iff.mp (List.append_eq_nil_iff.mp h).2 _ mem
   simpa using this
+
+/-- Without a listed change, each result lies within the slack of each mark with its name. -/
+theorem moved_within {marks : List Mark} {now : List (String × Rat)} (h : moved marks now = []) {m : Mark} {v : Rat}
+    (known : m ∈ marks) (mem : (m.name,v) ∈ now) : (v - m.value).abs ≤ m.slack := by
+  have row := List.flatMap_eq_nil_iff.mp (List.append_eq_nil_iff.mp h).1 m known
+  have here : (m.name,v) ∈ now.filter (·.1 == m.name) := List.mem_filter.mpr ⟨mem,by simp⟩
+  have some_ : (now.filter (·.1 == m.name)).isEmpty = false := by
+    cases e : now.filter (·.1 == m.name) with
+    | nil => rw [e] at here; cases here
+    | cons => rfl
+  simp only [some_,Bool.false_eq_true,ite_false] at row
+  have := List.filter_eq_nil_iff.mp (List.map_eq_nil_iff.mp row) _ here
+  exact Rat.not_lt.mp (by simpa using this)
 
 /-! ## Comparison with real players -/
 

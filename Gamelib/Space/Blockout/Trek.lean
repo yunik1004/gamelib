@@ -211,11 +211,7 @@ def search (j : Journey) (width : Nat := 10) (hold : Nat := 16) (decisions : Nat
     if next.isEmpty then break
     let best := next.qsort fun a b => a.1 < b.1
     if let some x := best[0]? then if x.1 < far.1 then far := x
-    let half := best.extract 0 (width/2)
-    let rest := best.extract (width/2) best.size
-    let gap := max 1 (rest.size / (width - width/2))
-    let spread := rest.zipIdx.filterMap fun (x,k) => if k % gap = 0 then some x else none
-    beam := (half ++ spread.extract 0 (width - width/2)).map (·.2)
+    beam := (beamOf best width).map (·.2)
   return .stuck far.2.2.reverse far.2.1.player.at_ far.2.1.stamina
 
 /-- A result with its time in seconds and its lowest stamina. A replay confirms it. -/
@@ -228,15 +224,35 @@ def journey? (j : Journey) (width : Nat := 10) (decisions : Nat := 300)
 
 end Trek
 
+/-- The line from `a` to `b` meets the ground of `hills`. The check looks at eight points in each cell and finds each change between above and below.
+A line through a tunnel or a hole is free. -/
+private def Scene.hills? (c : Scene) (a b : Vec) : Bool := match c.solid.shape with
+  | .hills cell h => Id.run do
+    let a := c.now.toLocal a
+    let d := c.now.toLocal b - a
+    let count := max 1 (parts (8*d.flat.length/cell) 100000)
+    let mut last : Option Bool := none
+    for i in [0:count+1] do
+      let p := a + d.scale (i.toFloat/count.toFloat)
+      let above : Option Float := (Shape.height? cell h p.x p.y).map fun (z,_,_) => p.z - z
+      if let some gap := above then
+        if -2 ≤ gap && gap < 0.02 || last == some (decide (gap < 0)) then return true
+      last := above.map fun gap => decide (0 ≤ gap)
+    return false
+  | _ => false
+
 /-- A straight line between two points meets no solid. The test uses the solids at time zero
-without the `removed` ones. -/
+without the `removed` ones. On `hills` a peak that is narrower than an eighth of a cell can stay unseen. -/
 def sees (g : Blockout) (a b : Vec) (removed : List Nat := []) : Bool := Id.run do
   let scene := (Scene.fixed g).filter fun c => c.solid.kind == .block && !removed.contains c.index
+  if scene.any (·.hills? a b) then return false
+  let scene := scene.filter fun c => !(c.solid.shape matches .hills ..)
   let d := b - a
   let far := d.length
   let e := d.unit
   let mut s := 0
-  for _ in [0:400] do
+  -- Each step is at least five centimeters long.
+  for _ in [0:parts (far/0.05)+1] do
     if far ≤ s then return true
     let p := a + e.scale s
     let gap := scene.foldl (init := 1e9) fun m c =>
@@ -244,16 +260,18 @@ def sees (g : Blockout) (a b : Vec) (removed : List Nat := []) : Bool := Id.run 
       let ball := (p - c.now.at_).length - c.reach
       if m < ball then m else min m (c.solid.shape.gap (c.now.toLocal p)).1
     if gap < 0.02 then return false
-    s := s + max 0.05 (min 4 (0.6*gap))
-  return false
+    s := s + max 0.05 (0.6*gap)
+  return true
 
 /-- A guard walks along `stops` once per `period`, looks in the direction of its movement and sees
-players up to `range` meters away within `cone` degrees on both sides. -/
+players up to `range` meters away within `cone` degrees on both sides. During a pause the guard looks in the direction of the last movement.
+A guard with one stop looks in the direction `facing`. -/
 structure Guard where
   stops : Array Vec
   period : Float
   range : Float
   cone : Float := 60
+  facing : Vec := ⟨1,0,0⟩
   deriving Repr, Inhabited
 
 /-- The place and the direction of a guard at a time. -/
@@ -263,7 +281,11 @@ def Guard.pose (w : Guard) (time : Float) : Vec × Vec :=
   let i := u.floor.toUInt64.toNat
   let a := w.stops.getD (i % n) {}
   let b := w.stops.getD ((i+1) % n) {}
-  (a + (b-a).scale (u - u.floor),(b-a).unit)
+  -- The current leg or the last one before it with a length.
+  let leg := (List.range n).findSome? fun k =>
+    let d := w.stops.getD ((i+1+n-k) % n) {} - w.stops.getD ((i+n-k) % n) {}
+    if d.length < 1e-6 then none else some d
+  (a + (b-a).scale (u - u.floor),(leg.getD w.facing).unit)
 
 def Guard.notices (w : Guard) (g : Blockout) (time : Float) (p : Vec) (removed : List Nat := []) : Bool :=
   let (at_,dir) := w.pose time
@@ -275,7 +297,7 @@ def Trek.seen (t : Trek) (guards : List Guard) (j : Trek.Journey) (script : List
   let marks := j.marks.toArray
   let mut s := t.begin_ j.start
   let mut out := #[]
-  let every := max 1 (0.5/t.level.tick).round.toUInt64.toNat
+  let every := max 1 (parts (0.5/t.level.tick).round)
   for beat in t.level.beats (script.foldl (fun n (l : Trek.Leg) => n + l.steps) 0), a in script.flatMap fun l => List.replicate l.steps l.act do
     s := j.next marks (t.step beat s a)
     if s.world.steps % every = 0 then

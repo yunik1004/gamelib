@@ -1,4 +1,5 @@
 import Gamelib.Simulation.StateAudit
+import Gamelib.Core.Words
 
 namespace GamelibTest.StateAudit
 open Gamelib
@@ -20,11 +21,7 @@ private def cap (limit s : Nat) : Option Nat :=
 #guard game.firstStateIssue? (cap 1) [2,0] == some (.after 0 2 2 1)
 #guard game.firstStateIssue? (cap 2) [2,0] == none
 
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := paths n
-    (List.range 4).flatMap fun a => tails.map (a :: ·)
+private def paths : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 
 private def reference (limit : Nat) (xs : List Nat) : Option (System.StateIssue Nat Nat Nat) :=
   xs.zipIdx.findSome? fun (a,i) => do

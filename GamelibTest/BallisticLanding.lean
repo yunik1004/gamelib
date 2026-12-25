@@ -16,6 +16,11 @@ private def hit := shot.crossing? near
 #guard (shot.crossing? {deck with y := 4,x := 2}).isNone
 #guard (shot.crossing? {deck with x := 0,vx := 1,vy := 1}) == some (LandingTime.mk (3/2) (9/4))
 #guard (shot.crossing? {deck with x := 1,vy := 3}).isNone
+#guard (shot.crossing? {deck with start := 4,afterTurn := true}).isNone && (shot.crossing? {deck with start := 3,afterTurn := true}).isSome
+#guard (shot.crossing? {deck with start := 5,stop := 9}).isNone && (shot.crossing? {deck with x := 3}).isNone
+#guard ({shot with halfWidth := 0}.crossing? {deck with halfWidth := 1}).isNone && ({shot with halfWidth := 1}.crossing? {deck with halfWidth := 0}).isNone
+-- A foot that starts on the deck and falls has no positive time.
+#guard (Flight.crossing? ⟨0,0,0,-1,2,1/2⟩ {x := 0,y := 0,halfWidth := 1,stop := 4}).isNone
 #guard ({shot with gravity := 0}.crossing? deck).isNone
 #guard (shot.first? ([] : List (Nat × MovingTop))).isNone
 

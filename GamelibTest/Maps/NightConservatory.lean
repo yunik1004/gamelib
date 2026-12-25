@@ -103,7 +103,7 @@ def vases : List Room := [fountain,stairFoot,emberLanding,cellar]
 def flower (petals : Nat) (vases : List Room) : AreaMap.Vital Room Clue where
   most := petals
   cost := wounds
-  cure _ a := match a with | .go r => if vases.contains r then petals else 0 | .take _ => 0
+  cure _ a := match a with | .go r => if vases.contains r then petals else 0 | .take _ | .via _ => 0
 def survives (m : AreaMap Room Clue) (v : AreaMap.Vital Room Clue) : Bool :=
   match v.softlock m lobby v.most (fun s => ended s.1) 80 with | .safe _ => true | _ => false
 
@@ -345,7 +345,7 @@ def brief : List (Brief Nat) := [
       (hide seedSpot door 25 12 && !hide seedSpot door 25 12 []),
     .review "Play the vault. Check that players find the first cupboard before the gardener turns."]⟩,
   ⟨10,"Lessons",[``watch,``watchRun,``doll,``dollRun],[
-    .sample "The solids are valid" ((part [lobby,cloakroom,westGallery] [] [coats]).level.issues == []),
+    .sample "The solids of the first rooms are valid" ((part [lobby,cloakroom,westGallery] [] [coats]).level.issues == []),
     .sample "The watch does not see a child who waits behind the coats until it has passed"
       ([10,12].all fun time => let c := watchRun time; unhurt c && c.chased == []),
     .sample "The watch catches a child who leaves the coats at once" (!unhurt (watchRun 0)),

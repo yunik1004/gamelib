@@ -127,9 +127,11 @@ def nexts (moves : List Cell) (s : Base × Cell) : List (Base × Cell) :=
   (e.step s .rest).toList ++ (e.step s .hit).toList ++ if e.fresh s.1 s.2 then moves.filterMap fun d => e.step s (.go d) else []
 
 /-- `proved` means that no movement within the limits enters the goal. `found` gives a goal cell that the
-limits allow. It does not prove that a player can get there. -/
+limits allow. It does not prove that a player can get there. `unsupported` means that the start has no support, so
+no movement begins there and the search says nothing. -/
 inductive Survey where
   | proved
+  | unsupported
   | found (cell : Cell)
   | cutoff
   deriving Repr, DecidableEq
@@ -157,6 +159,7 @@ private def closed (moves : List Cell) (start : Cell) (goal : Cell → Bool) (se
 /-- Search all movements within the limits. The search holds at most about `limit` pairs of cells. A separate check
 confirms the answer `proved`. -/
 def survey (start : Cell) (goal : Cell → Bool) (limit : Nat := 1000000) : Survey :=
+  if (e.support start).isNone then .unsupported else
   let moves := e.moves
   match e.explore moves start goal limit with
   | (seen,.proved) => if 0 < e.cell && 0 < e.fade && e.fade ≤ e.gravity && e.closed moves start goal seen then .proved else .cutoff
@@ -397,10 +400,21 @@ private theorem covered (cell : 0 < e.cell) (g : 0 < e.fade) (le : e.fade ≤ e.
     have : (e.drag a.2:Int)*((n:Int)+1) = e.drag a.2*n + e.drag a.2 := by grind
     omega
 
+/-- The answer `proved` is never empty, because movements begin at the start. -/
+theorem survey_supported {start : Cell} {goal : Cell → Bool} {limit : Nat}
+    (h : e.survey start goal limit = .proved) : (e.support start).isSome = true := by
+  unfold survey at h
+  split at h
+  · cases h
+  · rename_i some_
+    simpa [Option.isSome_iff_ne_none] using some_
+
 /-- No movement within the limits enters the goal. -/
 theorem survey_proved {start : Cell} {goal : Cell → Bool} {limit : Nat}
     (h : e.survey start goal limit = .proved) {s : State} (motion : e.Motion start s) : goal (s.at_ e) = false := by
   simp only [survey] at h
+  split at h
+  · cases h
   split at h
   · rename_i seen _
     split at h

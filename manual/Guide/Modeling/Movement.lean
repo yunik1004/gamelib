@@ -344,7 +344,7 @@ end ModelingExamples.RoutePastMovingObstacles
 
 List moving obstacles separately from the walls in `plan.layout`. Each obstacle keeps its dimensions and travels in a straight line between its two phase anchors at constant speed. The player follows the same timing, even when a move covers multiple cells. Waiting can cause a collision. Touching edges alone is safe.
 
-Pass two states to `conflicts` to inspect a proposed translation. It reports obstacle IDs and time bounds in list order. It checks moving obstacles only. Use `advance` to check the underlying phase update and walls too. `route_sound` gives the shortest-path guarantees for `route`. For any step in a successful replay, `turn_on_path` proves that the phase plan accepts the move and no listed obstacle overlaps the player at any rational time strictly inside the turn.
+Pass two states to `conflicts` to inspect a proposed translation. It reports obstacle IDs and time bounds in list order. It checks moving obstacles only. Use `advance` to check the underlying phase update and walls too. `route_sound` gives the shortest-path guarantees for `route`. For any step in a successful replay, `turn_on_path` proves that the phase plan accepts the move. No listed obstacle overlaps the player at any rational time strictly inside the turn.
 
 # Check a moving body
 %%%
@@ -388,7 +388,7 @@ Capsules use integer endpoints and radii in one fixed-point unit. Endpoints may 
 
 Use `enters` to exclude grazing. At existing contact it checks inward motion. The static `normal` points from the second centerline toward the first without normalization. Coincident closest points give no direction.
 
-For drag, use reciprocal time units for the rate and matching units for elapsed time. `dragBounds x n` bounds the multiplier for nonnegative exposure `x = rate × elapsed`. It splits the exposure into equal parts of at most one, sums the positive exponential series through order `n`, bounds the remaining terms by a geometric series and raises each reciprocal to the number of pieces. `damp` uses the midpoint and rejects negative parameters other than velocity or a bracket wider than twice the multiplier tolerance. Large exposures can produce large rational denominators.
+For drag, use reciprocal time units for the rate and matching units for elapsed time. `dragBounds x n` bounds the multiplier for nonnegative exposure `x = rate × elapsed`. It splits the exposure into equal parts of at most one and sums the positive exponential series through order `n`. It bounds the remaining terms by a geometric series and raises each reciprocal to the number of pieces. `damp` uses the midpoint and rejects negative parameters other than velocity or a bracket wider than twice the multiplier tolerance. Large exposures can produce large rational denominators.
 
 Use {name Gamelib.Motion.dampAuto}`dampAuto` to find the first order that passes. It tries orders from zero and returns the order and velocity together. At unit exposure and tolerance `3/44`, order zero fails and order one maps velocity `-44` to `-19`. A positive tolerance suffices for every nonnegative rate and duration. With zero tolerance, automatic selection requires zero rate or zero duration. At positive exposure, {name Gamelib.Motion.damp_zero_tolerance}`damp_zero_tolerance` proves that every finite order fails this check.
 

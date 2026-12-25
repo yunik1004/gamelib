@@ -326,7 +326,7 @@ The price function receives the offset, including its source and target rule ind
 
 Use `repairSlack?` or `repairSlackWithin?` to get the changes in ticks alongside their prices. The example keeps the lower bound at one tick and raises the upper bound to two ticks at a cost of five points. Each row retains the original offset in `row.change.offset`. Unchanged and duplicate entries keep their input positions.
 
-`r.repaired` contains the adjusted offsets. The last check tests the selected owners directly. Running `synchronize` again may find a different assignment. `repairSlackWithin_spec` proves that the selected owners satisfy the adjusted offsets, that the changes stay within their limits and that the row costs sum to the minimum. The recorded timestamps stay fixed.
+`r.repaired` contains the adjusted offsets. The last check tests the selected owners directly. Running `synchronize` again may find a different assignment. `repairSlackWithin_spec` proves that the selected owners satisfy the adjusted offsets. The changes stay within their limits, and the row costs sum to the minimum. The recorded timestamps stay fixed.
 
 # Minimize the sum of timing changes
 %%%
@@ -367,7 +367,7 @@ Both total-cost searches return the sum and one owner per recorded cue. `CuePlan
 
 `minimumTotalSlackWithin_le` proves that every feasible adjustment within budget costs at least the returned total, even if it uses different owners. A result of `none` indicates invalid input or no feasible assignment. Unrestricted changes still preserve count limits and individual response windows.
 
-The two total-cost searches use the timing changes already forced by the assigned cues as a lower bound. `CuePlan.totalSlack_mono` proves that assigning more cues cannot reduce this sum. Once the bound reaches the best complete cost, the search skips the remaining choices for that prefix. For example, if the first two cues already require one tick of slack and a complete assignment costs one tick, changing the owners of later cues cannot improve it.
+The two total-cost searches use the timing changes already forced by the assigned cues as a lower bound. `CuePlan.totalSlack_mono` proves that assigning more cues cannot reduce this sum. Once the bound reaches the best complete cost, the search skips the remaining choices for that prefix. For example, suppose the first two cues already require one tick of slack and a complete assignment costs one tick. Then other owners of later cues cannot improve it.
 
 For a custom cost, use `Matching.minimizePairs link cost`. It returns `some (owners,cost)` for the first least-cost assignment in candidate order. The search filters incompatible choices and prunes branches with impossible counts. It may still visit exponentially many assignments. Use `solvePairs` when any feasible assignment will do.
 

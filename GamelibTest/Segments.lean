@@ -1,4 +1,5 @@
 import Gamelib.Time.Segments
+import Gamelib.Core.Words
 import Gamelib.Time.VoicePlan
 
 namespace GamelibTest.Segments
@@ -78,9 +79,7 @@ private def check (offset len start extra : Nat) (carry : Bool) :=
 #guard (segmentBoundaries id [2,2])[3]? == none
 #guard segmentBoundaries Prod.snd [("a",2),("b",1),("a",2)] == [0,2,3,5]
 
-private def durations : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (durations n).flatMap fun tail => [0,1,2,3].map (· :: tail)
+private def durations : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 
 #guard ((List.range 7).flatMap durations).all fun ds =>
   let boundaries := segmentBoundaries id ds

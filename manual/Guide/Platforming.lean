@@ -322,14 +322,14 @@ end PlatformingExamples.ResolveSimultaneousContacts
 
 The first actor hits the wall and floor halfway through the tick. Both velocity components reverse at half speed. The second actor would need a horizontal speed of at least 4 and at most −4. No velocity meets both limits.
 
-Each contacting face imposes a minimum outward speed relative to its obstacle. A corner constrains both axes. The solver selects the closest permitted velocity on each axis. `Body.respond_perm` proves that scene order cannot change the result. `Impact.joint_no_reentry` guarantees separation from each supplied contact under constant velocities.
+Each contacting face imposes a minimum outward speed relative to its obstacle. A lone corner constrains both axes. A corner of the next tile constrains only the axis of the shared surface, so an actor slides over adjacent boxes with one velocity as over one box. The solver selects the closest permitted velocity on each axis. `Body.respond_perm` proves that scene order cannot change the result. `Impact.relax_no_reentry` guarantees separation from each contact under constant velocities.
 
 - `clear` means no positive-area overlap during the step.
 - `penetrating` requires position correction before velocity resolution.
 - `conflict` means the face limits disagree at the chosen restitution. A smaller coefficient may allow a solution.
 - `resolved` gives the time within the tick and the outgoing world velocity. Check the remaining motion separately for later impacts.
 
-For contacts from another source, pass simultaneous impacts and their common incoming velocity to `Impact.joint?`. It uses each obstacle’s velocity and the separation at contact. The caller groups contacts by time.
+For contacts from another source, use `Impact.seams` to relax the corners of adjacent boxes. Then pass simultaneous impacts and their common incoming velocity to `Impact.joint?`. It uses each obstacle’s velocity and the separation at contact. The caller groups contacts by time.
 
 # Continue after a bounce
 %%%

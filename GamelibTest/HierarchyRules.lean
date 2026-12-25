@@ -1,28 +1,30 @@
 import Gamelib.Presentation.Hierarchy.Diagnosis.Audit
+import Gamelib.Presentation.Hierarchy.Diagnosis.Comparison
+import Gamelib.Presentation.Hierarchy.Repair
 
 namespace HierarchyRulesTest
 open Gamelib
 
-private def catalog : List (Asset Nat Bool) :=
+def catalog : List (Asset Nat Bool) :=
   [⟨0,"frame",false⟩,⟨1,"shade",false⟩,⟨2,"shade",true⟩]
 
 -- Both hands reuse the frame. Their shades must differ.
-private def plan : AssetPlan Nat (List Nat) Bool where
+def plan : AssetPlan Nat (List Nat) Bool where
   catalog := catalog
   eligible path a := if path.length < 2 then a.id == 0 else a.id != 0
   relates p q a b := p != [0,2] || q != [1,2] || a.content != b.content
 
-private def paths := [[1,2],[0],[1],[],[0,2]]
-private abbrev Binding := List Nat × Asset Nat Bool
-private def memory : Assignment.Objective Binding :=
+def paths := [[1,2],[0],[1],[],[0,2]]
+abbrev Binding := List Nat × Asset Nat Bool
+def memory : Assignment.Objective Binding :=
   .shared (fun b => [b.2.id]) (· + 1)
 
-private def single := [[],[0],[0,2]]
-private def oneLight : Assignment.CountRule Binding :=
+def single := [[],[0],[0,2]]
+def oneLight : Assignment.CountRule Binding :=
   ⟨fun b => b.2.content,⟨1,1,Nat.le_refl _⟩⟩
 
-private def sourceRule (id : Nat) (asset : Asset Nat Bool) := asset.id == id
-private def frames : MountGroup (List Nat) Nat Nat where
+def sourceRule (id : Nat) (asset : Asset Nat Bool) := asset.id == id
+def frames : MountGroup (List Nat) Nat Nat where
   quota := {
     paths := [⟨[],[0]⟩,⟨[],[1]⟩,⟨[],[0]⟩]
     rules := [0]
@@ -30,10 +32,10 @@ private def frames : MountGroup (List Nat) Nat Nat where
     unit := .asset }
   each := [⟨[2],[2],some []⟩]
 
-private def bright := AssetPlan.Hierarchy.acceptsGroups sourceRule [frames]
-private def flexible := {plan with relates := fun _ _ _ _ => true}
+def bright := AssetPlan.Hierarchy.acceptsGroups sourceRule [frames]
+def flexible := {plan with relates := fun _ _ _ _ => true}
 
-private def aliases : MountGroup (List Nat) Nat Nat where
+def aliases : MountGroup (List Nat) Nat Nat where
   quota := {
     paths := [⟨[],[0,2]⟩,⟨[0],[2]⟩,⟨[0],[2]⟩,⟨[],[9]⟩]
     rules := [2]
@@ -41,7 +43,7 @@ private def aliases : MountGroup (List Nat) Nat Nat where
     count := ⟨1,1,by decide⟩ }
   each := []
 
-private def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
+def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
   | 0 => {groups := [aliases]}
   | 1 => {counts := [⟨fun b => b.2.id == 1,⟨1,2,by decide⟩⟩]}
   | 2 => {limits := [⟨memory,4⟩]}
@@ -49,7 +51,7 @@ private def requests : Nat → AssetPlan.TreeRules Nat Nat Bool Nat
   | 4 => {counts := [oneLight]}
   | _ => {}
 
-private def permits (ls : List Nat) (left right : Bool) :=
+def permits (ls : List Nat) (left right : Bool) :=
   ls.all fun l => match l with
     | 0 => left
     | 1 => !left || !right
@@ -87,10 +89,10 @@ private def treeVerdict (layouts : List (List (List Nat))) :=
 #guard {plan with catalog := catalog ++ catalog}.auditTreeRule sourceRule requests [] [[]] bright
   matches .duplicateIds
 
-private def pairs := [(false,false),(false,true),(true,false),(true,true)]
-private def labelSets := (List.range 32).map fun code => (List.range 5).filter code.testBit
+def pairs := [(false,false),(false,true),(true,false),(true,true)]
+def labelSets := (List.range 32).map fun code => (List.range 5).filter code.testBit
 
-private def pairIndex (left right : Bool) : Nat :=
+def pairIndex (left right : Bool) : Nat :=
   (if left then 2 else 0) + (if right then 1 else 0)
 
 -- Each mask assigns a truth value to each of the four shade pairs.
@@ -138,7 +140,7 @@ example : (labelSets.all fun labels =>
       checkExplanation labels mask && checkExplanation labels.reverse mask) = true := by
   native_decide
 
-private def leftBright (p : AssetPlan.Hierarchy Nat Nat Bool) :=
+def leftBright (p : AssetPlan.Hierarchy Nat Nat Bool) :=
   (p.source [0,2]).any (·.content)
 
 #guard flexible.explainTreeRule sourceRule requests [0,0,5] [paths] leftBright == some (true,[0])
@@ -187,7 +189,7 @@ example : (labelSets.all fun labels =>
       checkMinimum labels.reverse mask (fun i => if i == 3 then 5 else i%2)) = true := by
   native_decide
 
-private def rightBright (p : AssetPlan.Hierarchy Nat Nat Bool) :=
+def rightBright (p : AssetPlan.Hierarchy Nat Nat Bool) :=
   (p.source [1,2]).any (·.content)
 
 #guard flexible.enforceTreeRule sourceRule requests [0] [2,3] [paths] leftBright == some []
@@ -234,7 +236,7 @@ example : ([[],[0],[1],[4]].all fun required =>
       checkEnforcement required mask protect (fun i => if i == 3 then 5 else i%2)) = true := by
   native_decide
 
-private def protectShade (k : Nat) (h : AssetPlan.Hierarchy Nat Nat Bool) :=
+def protectShade (k : Nat) (h : AssetPlan.Hierarchy Nat Nat Bool) :=
   match k with
   | 0 => !leftBright h
   | 1 => leftBright h && rightBright h
@@ -281,3 +283,250 @@ example : ((List.range 16).all fun mask =>
   native_decide
 
 end HierarchyRulesTest
+
+namespace HierarchyComparisonTest
+open HierarchyRulesTest (catalog plan paths Binding memory oneLight sourceRule frames flexible aliases requests permits pairs labelSets pairIndex leftBright rightBright protectShade)
+open Gamelib
+
+-- Both hands reuse the frame. Their shades must differ.
+-- Each case names one of the four possible pairs. The repeated case checks
+-- that a preview stays in place even when a different case has no witness.
+private def previewPairs (labels : List Nat) (mask : Nat) :=
+  let index := fun h => pairIndex (leftBright h) (rightBright h)
+  let keys := [2,0,3,2,1]
+  let live := pairs.filter fun (l,r) => permits labels l r && mask.testBit (pairIndex l r)
+  let preview := fun layouts => flexible.treeCaseExamples sourceRule requests labels layouts
+    (fun k h => k == index h) keys (fun h => mask.testBit (index h))
+  [paths,paths.reverse].all fun first =>
+    (preview [first,paths]).any fun rows =>
+      rows.map Prod.fst == keys && rows.all fun (k,x) =>
+        let expected := live.any fun (l,r) => pairIndex l r == k
+        match x with
+        | none => !expected
+        | some y => expected && y.paths == first && index y.parts == k
+
+example : (labelSets.all fun labels =>
+    (List.range 16).all (previewPairs labels)) = true := by
+  native_decide
+
+#guard (flexible.treeCaseExamples sourceRule requests [] [paths,[[0]]] protectShade []).isNone
+#guard ({plan with catalog := catalog ++ catalog}.treeCaseExamples sourceRule requests []
+  [paths] protectShade [1]).isNone
+#guard flexible.treeCaseExamples sourceRule requests [] [] protectShade [] matches some []
+#guard flexible.treeCaseExamples sourceRule requests [] [] protectShade [1] matches some [(1,none)]
+#guard (flexible.treeCaseExamples sourceRule requests [] [[[]],paths] protectShade [1]).any
+  fun rows => rows.any fun (_,x) => x.any fun y => y.paths == paths
+
+-- Check both differences against the complete set of shade pairs, including
+-- changes hidden by the admission predicate and equivalent infeasible rules.
+private def compareRules (old new : List Nat) (mask : Nat) :=
+  let admitted := fun l r => mask.testBit (pairIndex l r)
+  let check := fun (xs ys : List Nat)
+      (result : Option (AssetPlan.TreeExample Nat Nat Bool × List Nat)) =>
+    let differs := fun l r => admitted l r && permits xs l r && !permits ys l r
+    match result with
+    | none => !pairs.any fun (l,r) => differs l r
+    | some (x,failed) =>
+      let l := leftBright x.parts
+      let r := rightBright x.parts
+      x.paths == paths && differs l r && failed == ys.filter (fun k => !permits [k] l r)
+  (flexible.compareTreeRules sourceRule requests old new [paths]
+    (fun h => admitted (leftBright h) (rightBright h))).any fun change =>
+      check old new change.lost && check new old change.gained
+
+example : (labelSets.all fun old => labelSets.all fun new =>
+    compareRules old new 15 && compareRules old.reverse new.reverse 6) = true := by
+  native_decide
+
+#guard compareRules [3] [4,1,4,1] 15
+#guard compareRules [0,1] [1,0,1] 15
+#guard compareRules [0] [3] 0
+#guard (flexible.compareTreeRules sourceRule requests [] [] [paths,[[0]]]).isNone
+#guard ({plan with catalog := catalog ++ catalog}.compareTreeRules sourceRule requests []
+  [1] [paths]).isNone
+#guard (flexible.compareTreeRules sourceRule requests [0] [3] []).any fun change =>
+  change.lost.isNone && change.gained.isNone
+#guard (flexible.compareTreeRules sourceRule requests [] [2] [[[]],paths]).any fun change =>
+  change.gained.isNone && change.lost.any fun (x,failed) => x.paths == paths && failed == [2]
+
+-- The two predicates agree on the catalog. Enumerating every assignment
+-- would visit more than 600 million assemblies in each direction.
+private def wide : AssetPlan Nat (List Nat) Bool where
+  catalog := [⟨1,"bright",true⟩,⟨2,"dark",false⟩]
+  eligible _ _ := true
+
+private def halfBright (byId : Bool) : AssetPlan.TreeRules Nat Nat Bool Unit :=
+  { counts := [⟨fun b => if byId then b.2.id == 1 else b.2.content,⟨16,16,by decide⟩⟩] }
+
+#guard (wide.compareTreeRules (fun _ _ => true) halfBright [true] [false]
+  [[] :: (List.range 31).map (fun i => [i])]).any fun c => c.lost.isNone && c.gained.isNone
+
+private def halfEach (shade : Bool) : AssetPlan.TreeRules Nat Nat Bool Unit :=
+  { counts := [⟨fun b => b.2.content == shade,⟨16,16,by decide⟩⟩] }
+
+#guard (wide.compareTreeRules (fun _ _ => true) halfEach [true] [false]
+  [[] :: (List.range 31).map (fun i => [i])]).any fun c => c.lost.isNone && c.gained.isNone
+
+-- An extra bright option breaks the implication in just one layout.
+private def extra := { wide with
+  catalog := wide.catalog ++ [(⟨3,"alternate",true⟩ : Asset Nat Bool)]
+  eligible := fun p a => a.id != 3 || p == [30] }
+
+private def anyBright (byId : Bool) : AssetPlan.TreeRules Nat Nat Bool Unit :=
+  { counts := [⟨fun b => if byId then b.2.id == 1 else b.2.content,⟨1,2,by decide⟩⟩] }
+
+#guard (extra.compareTreeRules (fun _ _ => true) anyBright [true] [false]
+  [[[],[0]],[[],[30]]]).any fun c => c.lost.isNone && c.gained.any fun row =>
+    row.1.paths == [[],[30]] && row.2 == [true] &&
+      (row.1.parts.source [30]).map Asset.id == some 3
+
+end HierarchyComparisonTest
+
+namespace HierarchyRepairTest
+open HierarchyRulesTest (catalog plan flexible paths Binding memory single oneLight sourceRule frames bright aliases requests permits)
+open Gamelib
+
+private def frame : Asset Nat Bool := ⟨0,"frame",false⟩
+private def dark : Asset Nat Bool := ⟨1,"shade",false⟩
+private def light : Asset Nat Bool := ⟨2,"shade",true⟩
+
+private def instanceAt (path : List Nat) (a : Asset Nat Bool)
+    (links : List (Mount Nat (List Nat)) := []) : Part (List Nat) Nat (Asset Nat Bool) :=
+  ⟨⟨path,"",a⟩,links⟩
+
+private def imported (left right : Asset Nat Bool) : AssetPlan.Hierarchy Nat Nat Bool :=
+  [instanceAt [] frame [⟨0,[0]⟩,⟨1,[1]⟩],
+   instanceAt [0] frame [⟨2,[0,2]⟩],instanceAt [1] frame [⟨2,[1,2]⟩],
+   instanceAt [0,2] left,instanceAt [1,2] right]
+
+private def expensive (p : List Nat) := if p == [1,2] then 8 else 2
+
+private def otherSide := [[],[1],[1,2]]
+
+-- Every pair is feasible. The three requests force a mixed pair over budget.
+#guard match flexible.diagnoseTree sourceRule paths requests [5,0,1,0,2] with
+  | .conflict core => core == [1,0,2]
+  | _ => false
+#guard match flexible.diagnoseTree sourceRule paths requests [3,2] with
+  | .built parts => bright parts && (flexible.auditTree paths parts).isEmpty
+  | _ => false
+#guard match flexible.diagnoseTree sourceRule paths requests [0] (fun _ => false) with
+  | .impossible => true
+  | _ => false
+#guard match {plan with catalog := []}.diagnoseTree sourceRule paths requests [3] with
+  | .impossible => true
+  | _ => false
+#guard match {plan with catalog := catalog ++ catalog}.diagnoseTree sourceRule paths requests [] with
+  | .duplicateIds => true
+  | _ => false
+#guard match plan.diagnoseTree sourceRule [[],[]] requests [] with
+  | .duplicatePaths => true
+  | _ => false
+#guard match plan.diagnoseTree sourceRule [[],[0,2]] requests [] with
+  | .missingPath p => p == [0]
+  | _ => false
+
+private def possiblePair (ls : List Nat) :=
+  [false,true].any fun l => [false,true].any (permits ls l)
+
+private def checkDiagnosis (ls : List Nat) :=
+  match flexible.diagnoseTree sourceRule paths requests ls with
+  | .built parts =>
+    match parts.source [0,2], parts.source [1,2] with
+    | some l, some r => permits ls l.content r.content && (flexible.auditTree paths parts).isEmpty
+    | _, _ => false
+  | .conflict core => !possiblePair ls && !possiblePair core && core.isSublist ls &&
+      core.all fun l => possiblePair (core.erase l)
+  | _ => false
+
+example : ((List.range 32).all fun mask =>
+    let ls := (List.range 5).filter (mask.testBit ·)
+    checkDiagnosis ls && checkDiagnosis ls.reverse) = true := by native_decide
+
+private def weight (l : Nat) := if l == 0 then 5 else 1
+
+#guard (flexible.repairTree sourceRule paths requests weight [2] [0,1]).any
+  fun (parts,unmet,total) => bright parts && unmet == [1] && total == 1
+#guard (flexible.repairTree sourceRule paths requests weight [2] [0,1,1]).any
+  fun (parts,unmet,total) => bright parts && unmet == [1,1] && total == 2
+#guard (flexible.repairTree sourceRule paths requests weight [2] [0,1] (fun p => !bright p)).any
+  fun (parts,unmet,total) => !bright parts && unmet == [0] && total == 5
+#guard (flexible.repairTree sourceRule paths requests (fun _ => 0) [0,2] [1]).any
+  fun (_,unmet,total) => unmet == [1] && total == 0
+#guard (flexible.repairTree sourceRule paths requests weight [0,1,2] []).isNone
+#guard (flexible.repairTree sourceRule [[],[0,2]] requests weight [] []).isNone
+#guard (flexible.repairTree sourceRule [[],[]] requests weight [] []).isNone
+#guard ({flexible with catalog := catalog ++ catalog}.repairTree sourceRule paths requests
+  weight [] []).isNone
+#guard (flexible.repairTree sourceRule paths requests weight [] [] (fun _ => false)).isNone
+#guard (flexible.repairTree sourceRule paths requests weight [] []).any
+  fun (parts,unmet,total) => parts.bindings.map Prod.fst == paths && unmet.isEmpty && total == 0
+
+-- A ternary digit makes each label absent, required or preferred.
+private def casesByPriority := (List.range 243).map fun code =>
+  let select := fun digit => (List.range 5).filter fun i => code / 3^i % 3 == digit
+  (select 1, select 2)
+
+private def missed (prefs : List Nat) (a b : Bool) := prefs.filter fun i => !permits [i] a b
+
+private def checkRepair (required prefs : List Nat) (cost : Nat → Nat) :=
+  match flexible.repairTree sourceRule paths requests cost required prefs with
+  | none => !possiblePair required
+  | some (parts,unmet,total) =>
+    match parts.source [0,2], parts.source [1,2] with
+    | some l, some r =>
+      (flexible.auditTree paths parts).isEmpty && permits required l.content r.content &&
+      unmet == missed prefs l.content r.content && total == (unmet.map cost).sum &&
+      unmet == AssetPlan.TreeRules.missed sourceRule requests prefs parts &&
+      (AssetPlan.TreeRules.missed sourceRule requests required parts).isEmpty &&
+      [false,true].all fun a => [false,true].all fun b =>
+        !permits required a b || total ≤ ((missed prefs a b).map cost).sum
+    | _, _ => false
+
+example : (casesByPriority.all fun (required,prefs) =>
+    [weight,id,fun _ => 1].all (checkRepair required prefs)) = true := by native_decide
+
+-- Equal penalties can correspond to different missed labels.
+#guard (flexible.repairRebuild sourceRule [paths] requests (fun _ => 1) [2] [0,1]
+  (imported dark dark) expensive expensive).any fun (r,missed,penalty) =>
+    missed == [0] && penalty == 1 && r.changed.isEmpty && r.total == 0
+#guard (flexible.repairRebuild sourceRule [paths] requests weight [2] [0,1]
+  (imported dark dark) expensive expensive).any fun (r,missed,penalty) =>
+    missed == [1] && penalty == 1 && r.changed == [[1,2],[0,2]] && r.total == 10
+#guard (flexible.repairRebuild sourceRule [single,paths] requests weight [] [3]
+  (imported light dark) expensive (fun _ => 1)).any fun (r,missed,penalty) =>
+    r.paths == single && missed.isEmpty && penalty == 0 && r.total == 2 &&
+    r.changed.isEmpty && r.removed == [[1],[1,2]]
+#guard (flexible.repairRebuild sourceRule [single,paths] requests weight [] [3]
+  (imported light dark) expensive expensive).any fun (r,_,_) =>
+    r.paths == paths && r.removed.isEmpty && r.total == 8 && r.changed == [[1,2]]
+#guard (flexible.repairRebuild sourceRule [paths] requests weight [] []
+  [instanceAt [] frame [⟨0,[0]⟩]] expensive expensive).isNone
+#guard (flexible.repairLayouts sourceRule [] requests weight [] [] memory).isNone
+#guard (flexible.repairLayouts sourceRule [paths,single] requests weight [] [] memory
+  (fun _ => false)).isNone
+#guard (flexible.repairLayouts sourceRule [[[],[1,2]],otherSide,single] requests weight [] []
+  memory).any fun r => r.paths == otherSide && r.score == 3 && r.penalty == 0
+#guard (flexible.repairLayouts sourceRule [otherSide,single] requests weight [0] [] memory).any
+  fun r => r.paths == single && r.score == 4
+
+private def checkRebuild (required prefs : List Nat) (left right : Bool) :=
+  let edits := fun a b => (if left == a then 0 else 2) + (if right == b then 0 else 8)
+  let old := imported (if left then light else dark) (if right then light else dark)
+  match flexible.repairRebuild sourceRule [paths] requests weight required prefs old
+      expensive expensive with
+  | none => !possiblePair required
+  | some (r,unmet,total) =>
+    match r.parts.source [0,2], r.parts.source [1,2] with
+    | some l, some h =>
+      permits required l.content h.content && unmet == missed prefs l.content h.content &&
+      total == (unmet.map weight).sum && r.total == edits l.content h.content &&
+      [false,true].all fun a => [false,true].all fun b =>
+        let price := ((missed prefs a b).map weight).sum
+        !permits required a b || total < price || (total == price && r.total ≤ edits a b)
+    | _, _ => false
+
+example : (casesByPriority.all fun (required,prefs) =>
+    [false,true].all fun l => [false,true].all (checkRebuild required prefs l)) = true := by native_decide
+
+end HierarchyRepairTest

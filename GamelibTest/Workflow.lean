@@ -13,6 +13,8 @@ def observe (ops : List (Effect Nat Nat)) :=
 #guard observe [advance,Effect.require (· == 0),Effect.emit 7] == none
 #guard observe [advance,Effect.require (· == 1)] == some (1,[0,1])
 
+#guard (Effect.applyChange (fun n => (⟨n*2,[n]⟩ : Change Nat Nat)) 3).map (fun c => (c.state,c.signals)) == some (6,[3])
+
 def longBatch (allow : Bool) :=
   let ops := List.replicate 100000 advance ++ [Effect.require (fun _ => allow)]
   (Effect.batch ops 0).map fun c => (c.state,c.signals.length,c.signals.head?,c.signals.getLast?)

@@ -231,18 +231,6 @@ def Brief.unexpectedReports {S : Type} [DecidableEq K] [Hashable K] [DecidableEq
           extra := extra.push (key, locator)
   return extra.toList
 
-/-- For each pair of locations, check every row that cites the first location.
-Return a missing report for the second location on each such row that lacks it.
-Keep pair order, repeated pairs and row order. An uncited first location adds
-no requirement. Use `rowsByLocation` to check that location separately.
-Run `auditNotes` first. This check compares locations only. -/
-def Brief.missingRelatedReports {S : Type} [DecidableEq K] [Hashable K]
-    [DecidableEq S] [Hashable S] (notes : List (K × List (Note S)))
-    (pairs : List ((S × String) × (S × String))) : List (K × S × String) :=
-  let rows := rowsByLocation notes (pairs.map Prod.fst)
-  let required := rows.zipWith (fun (_, keys) (_, target) => keys.map (·, target)) pairs
-  missingReports notes required.flatten
-
 /-- Require a citation to each first location and its companion on the same row.
 Return `(none, pair)` if no row cites the first location. Otherwise, return
 `(some key, pair)` for each row that cites only the first location of the pair.
@@ -265,6 +253,16 @@ def Brief.missingCitationPairs {S : Type} [DecidableEq K] [Hashable K]
       unless cited.contains (key, pair.2) do
         gaps := gaps.push (some key, pair)
   return gaps.toList
+
+/-- For each pair of locations, check every row that cites the first location.
+Return a missing report for the second location on each such row that lacks it.
+Keep pair order, repeated pairs and row order. An uncited first location adds
+no requirement. Use `rowsByLocation` to check that location separately.
+Run `auditNotes` first. This check compares locations only. -/
+def Brief.missingRelatedReports {S : Type} [DecidableEq K] [Hashable K]
+    [DecidableEq S] [Hashable S] (notes : List (K × List (Note S)))
+    (pairs : List ((S × String) × (S × String))) : List (K × S × String) :=
+  (missingCitationPairs notes pairs).filterMap fun (key,_,target) => key.map (·,target)
 
 /-- List open questions and disputes without a local decision. Preserve row and note order.
 Run `auditNotes` first to reject malformed entries. -/

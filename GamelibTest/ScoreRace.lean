@@ -1,4 +1,5 @@
 import Gamelib.Simulation.ScoreRace
+import Gamelib.Core.Words
 
 namespace GamelibTest.ScoreRace
 open Gamelib Gamelib.ScoreRace
@@ -80,9 +81,7 @@ private def rules : List ScoreRace := [sudden,extended,{target := 2, margin := 3
   r.point (a,b) .right == (if result.isSome then none else some (a,b+1))
 
 -- For every recording through eight points, count each prefix directly.
-private def recordings : Nat → List (List Side)
-  | 0 => [[]]
-  | n+1 => (recordings n).flatMap fun xs => [.left :: xs,.right :: xs]
+private def recordings : Nat → List (List Side) := Gamelib.Words.of [.left,.right]
 
 private def recorded (r : ScoreRace) (xs : List Side) : Option Score :=
   let over := (List.range xs.length).any fun i =>

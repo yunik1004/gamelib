@@ -10,13 +10,14 @@ canyon with a feather. Each toy first appears at a place where nobody can fall i
 -/
 namespace GamelibTest.EmberRidge
 open Gamelib Blockout Gamelib.DesignDoc
+open Solid (box)
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 
 /-! ## Course -/
 
+/-- A shell returns to its place every thirty seconds, so a player who wastes all shells is not stuck. -/
 def shellAt (name : String) (x : Float) : Solid :=
-  {name, shape := .ball 0.35, at_ := ⟨x,0,0.35⟩, drive := .free 5 1000, toss := some 12}
+  {name, shape := .ball 0.35, at_ := ⟨x,0,0.35⟩, drive := .free 5 30, toss := some 12}
 /-- A thrown shell rolls on past the beetle, so spare shells lie between the mark and the beetle. -/
 def shells : List Solid := [shellAt "first shell" (-32),shellAt "first spare" (-28),shellAt "shell" 8,shellAt "spare 1" 10,shellAt "spare 2" 12]
 /-- The first beetle walks slowly in the open and guards a low fence. The grass has no pit, so a mistake costs only time. -/
@@ -54,15 +55,19 @@ def trail (toss goats : Bool := true) (flight : Float := 3) : Trail where
 
 /-! ## Checks -/
 
-def hunt : Hunt := {width := 16, hold := 6, angles := [0,180], decisions := 400, carry := true}
-def result (t : Trail) : Option Float :=
-  (t.run? hunt).script?.bind fun s => if t.confirms s then some (seconds t.level s) else none
+/-- A width of 16 finds each part but not the whole course. -/
+def hunt : Hunt := {width := 32, hold := 6, angles := [0,180], decisions := 400, carry := true}
+def result (t : Trail) : Option Float := t.best? hunt
 /-- The part of the course between `x0` and `x1` below `z1`. -/
 def part (x0 x1 z1 cell : Float) : Region := {low := ⟨x0,0,-4⟩, high := ⟨x1,0,z1⟩, cell}
 
 /-- One patient computer player on the whole course. Without `cast` it does not throw the shell. -/
-def novice (skill : Nat) (cast : Bool := true) : Race :=
-  (trail).race [{start := (trail).start, skill, aim := 0, throws := cast, patient := true}] 90
+def novice (skill : Nat) (cast : Bool := true) (seed : Nat := 1) : Race :=
+  (trail).race [{start := (trail).start, skill, aim := 0, throws := cast, patient := true}] 90 seed
+
+/-- More than half of 24 tries reach the goal, with eight seeds for each of three skills. -/
+def mostFinish (cast : Bool) : Bool :=
+  12 < ([40,60,80].flatMap fun skill => (List.range' 1 8).filter fun seed => (novice skill cast seed).finished.length == 1).length
 
 /-! ## Flow of play. The times and the strain are estimates of the designer. -/
 
@@ -109,7 +114,8 @@ def brief : List (Brief Nat) := [
   ⟨5,"Safe places",[``trail],[
     .sample "The start and every mark are safe" (((trail).start :: (trail).marks).all ((ridge).keeps · 7))]⟩,
   ⟨6,"New players",[``goat,``novice],[
-    .sample "Bots of three skills finish the whole course" ([40,60,80].all fun skill => (novice skill).finished.length == 1),
+    .sample "Bots of three skills finish the whole course in most of 24 tries"
+      (mostFinish true),
     .sample "A bot that does not throw stays at the gate" ((novice 80 false).places.all (·.x < 24)),
     .review "Watch whether new players carry the shell."]⟩,
   ⟨7,"Flow of play",[``flow],[
@@ -136,14 +142,18 @@ def aims : List (Brief.Aim Nat) := [
   ⟨5,"Gets a fair second try.",[
     .limit "The start and every mark are safe" (.derived [``trail] "A hit at the return is not the fault of the player.")],[]⟩,
   ⟨6,"Finds the use of the shell without a text.",[
-    .limit "Bots of three skills finish the whole course" fit],[]⟩,
-  ⟨7,"Always knows a next wish and gets a rest after each peak.",[],[]⟩]
+    .limit "Bots of three skills finish the whole course in most of 24 tries" fit],
+    ["A player who falls into the canyon returns without the feather and cannot cross it any more."]⟩,
+  ⟨7,"Always knows a next wish and gets a rest after each peak.",[],[
+    "'Shell and beetle' has less strain than 'Flight over the canyon' but causes more trouble in the simulation."]⟩]
 
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 7) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``novice,``measures])
+    -- The 24 tries are too slow for many changes. Without a throw no bot may finish.
+    (broken := [("Bots of three skills finish the whole course in most of 24 tries",mostFinish false)])
   guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.

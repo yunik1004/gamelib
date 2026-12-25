@@ -40,6 +40,13 @@ private def base : Gamelib.System State Unit Event := ⟨{},fun s _ => some ⟨s
 #guard match Reaction.dispatch rules ⟨{},[save]⟩ 1 with
   | .error (.rejected .save "snapshot") => true
   | _ => false
+-- Two subscribers see the same event in the order of the rules, and both read the state from before the event.
+private def one : Rule := ⟨"one",fun _ e => if e == grant then some ([1],fun t => some ⟨{t with balance := t.balance+1},[]⟩) else none⟩
+private def ten : Rule := ⟨"ten",fun s e =>
+  if e == grant && s.balance == 0 then some ([2],fun t => some ⟨{t with balance := t.balance+10},[]⟩) else none⟩
+#guard [[one,ten],[ten,one]].all fun rs => match Reaction.dispatch rs ⟨{},[grant]⟩ 10 with
+  | .ok c => c.state.balance == 11
+  | _ => false
 private def repeatEvent : Rule := ⟨"loop",fun _ e => some ([],Effect.emit e)⟩
 #guard match Reaction.dispatch [repeatEvent] ⟨{},[save]⟩ 100 with
   | .error (.exhausted .save) => true

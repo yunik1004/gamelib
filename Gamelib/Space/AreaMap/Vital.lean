@@ -6,7 +6,8 @@ namespace Gamelib.AreaMap
 
 /-- Health points for an area map. `cost` gives the damage of an action at a position, before
 the action adds its facts. `cure` gives the points that it restores. Both apply each time the
-player repeats the action. An action that would leave no health is not possible. -/
+player repeats the action. An action that would leave no health is not possible. For `Act.via` both
+functions get the `Act.go` with the same destination, so all doors between two places cost the same. -/
 structure Vital (P F : Type) where
   most : Nat
   cost : Spot P F → Act P F → Nat
@@ -16,23 +17,30 @@ variable {P F : Type} [DecidableEq P] [DecidableEq F] (m : AreaMap P F) (v : Vit
 
 namespace Vital
 
+/-- The action that `cost` and `cure` receive. -/
+def plain : Act P F → Act P F
+  | .via i => match m.doors[i]? with | some d => .go d.dst | none => .via i
+  | a => a
+
 /-- Damage applies first. A cure never exceeds the maximum. -/
 def step (s : Spot P F × Nat) (a : Act P F) : Option (Spot P F × Nat) := do
   let t ← m.step s.1 a
-  guard (v.cost s.1 a < s.2)
-  return (t,min v.most (s.2 - v.cost s.1 a + v.cure s.1 a))
+  let b := plain m a
+  guard (v.cost s.1 b < s.2)
+  return (t,min v.most (s.2 - v.cost s.1 b + v.cure s.1 b))
 
-/-- Use the fields of an area map system and a number of health points. -/
+/-- Use the fields of an area map system and a number of health points. Give a positive number.
+A player without health cannot act, but a search still tests the goal at the start. -/
 def system (start : P) (health : Nat) (held : List F := []) :
     System (Spot P F × Nat) (Act P F) Empty where
   initial := (⟨start,m.gain held []⟩,min v.most health)
   step s a := (v.step m s a).map fun t => ⟨t,[]⟩
 
 theorem step_iff {s t : Spot P F × Nat} {a : Act P F} :
-    v.step m s a = some t ↔ m.step s.1 a = some t.1 ∧ v.cost s.1 a < s.2 ∧
-      t.2 = min v.most (s.2 - v.cost s.1 a + v.cure s.1 a) := by
+    v.step m s a = some t ↔ m.step s.1 a = some t.1 ∧ v.cost s.1 (plain m a) < s.2 ∧
+      t.2 = min v.most (s.2 - v.cost s.1 (plain m a) + v.cure s.1 (plain m a)) := by
   obtain ⟨t,n⟩ := t
-  by_cases lt : v.cost s.1 a < s.2
+  by_cases lt : v.cost s.1 (plain m a) < s.2
   · cases h : m.step s.1 a <;> simp [step,h,lt,guard,eq_comm]
   · cases h : m.step s.1 a <;> simp [step,h,lt,guard,failure]
 

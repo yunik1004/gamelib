@@ -15,6 +15,7 @@ height zero.
 -/
 namespace GamelibTest.WindrestIsle
 open Gamelib Blockout Gamelib.DesignDoc
+open Solid (box)
 
 /-! ## Land -/
 
@@ -34,7 +35,6 @@ def height (x y : Float) : Float :=
 def cell : Float := 4
 def land : Solid := {name := "land", shape := .ground cell 60 40 height, at_ := {}}
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 def column (name : String) (at_ : Vec) (radius tall : Float) : Solid := {name, shape := .cylinder radius tall, at_}
 
 /-- A tunnel of five meters by four meters through the hill. -/
@@ -359,7 +359,7 @@ def brief : List (Brief Nat) := [
     .sample "The crown stays reachable after every choice" ((regions).issues == [] && noTrap (regions)),
     .sample "Nobody reaches the plateau with a silent bell"
       (bells.all fun b => (regions).walkthrough .beach (fun s => s.place == .plateau && !s.held.contains b) 40 == .unreachable),
-    .sample "Nobody gets over the storm" ((gear ["glider"]).sealed "storm" &&
+    .sample "Nobody gets over the storm" (((gear ["glider"]).shut ["storm"]).sealed "storm" &&
       ((gear ["glider"]).ascent.any fun a => (List.range 8).all fun k => (gear ["glider"]).obeys a tower k)),
     .sample "Without the glider the wind does not help" (fails (gear []) toShrine),
     .sample "Without the rope a player without the glider stays on the needle"

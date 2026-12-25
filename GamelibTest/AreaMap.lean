@@ -31,6 +31,16 @@ private def pair : AreaMap Nat Nat := {places := [0], doors := [], finds := [⟨
 private def either : AreaMap Nat Nat := {places := [0,1], doors := [⟨0,1,[1],[],[]⟩,⟨0,1,[2],[],[]⟩]}
 #guard [[],[1],[2]].map (fun held => (either.step ⟨0,held⟩ (.go 1)).isSome) == [false,true,true]
 
+-- A second door with the same ends and another effect is a choice of its own.
+private def floor (more : List (Door Nat String) := []) : AreaMap Nat String :=
+  {places := [0,1,2], doors := [⟨0,1,[],[],[]⟩,⟨0,1,[],[],["collapse"]⟩,⟨1,2,[],["collapse"],[]⟩] ++ more}
+#guard floor.softlock 0 goal 9 matches .trapped [.via 1]
+#guard floor.walkthrough 0 (·.held.contains "collapse") 9 == .found [.via 1]
+#guard (floor [⟨1,2,[],[],[]⟩]).softlock 0 goal 9 matches .safe _
+#guard floor.step ⟨0,[]⟩ (.go 1) == some ⟨1,[]⟩ && floor.step ⟨0,[]⟩ (.via 1) == some ⟨1,["collapse"]⟩
+#guard [0,2,3].all (fun i => floor.step ⟨0,[]⟩ (.via i) == none) && floor.step ⟨2,[]⟩ (.via 1) == none
+#guard either.actions == [.go 1] && cellar.actions.all fun a => !(a matches .via _)
+
 #guard cellar.issues == []
 #guard ({places := [0,0,1], doors := [⟨0,5,[7],[],[]⟩], finds := [⟨6,8,[],[9]⟩]} : AreaMap Nat Nat).issues [9] ==
   [.repeated 0,.unknown 5,.unknown 6,.ungranted 7]

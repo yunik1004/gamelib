@@ -1,4 +1,5 @@
 import Gamelib.Core.Deck.Replay
+import Gamelib.Core.Words
 
 namespace GamelibTest.DeckReplay
 open Gamelib
@@ -17,9 +18,7 @@ private def sample := [true,false,true,false]
 #guard Deck.firstInvalid 4 [0,3,5] == some (1,3)
 #guard Deck.firstInvalid 4 [3,2,1,0,0] == some (4,0)
 
-private def logs : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (logs n).flatMap fun tail => (List.range 5).map (· :: tail)
+private def logs : Nat → List (List Nat) := Gamelib.Words.of (List.range 5)
 
 private def checkReplay (size : Nat) (tickets : List Nat) : Bool := Id.run do
   let xs := List.range size

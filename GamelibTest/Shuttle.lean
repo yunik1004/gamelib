@@ -18,6 +18,17 @@ private def hop : Flight := ⟨0,0,1,1,2,1/4⟩
 #guard (ferry.landing? hop ⟨1⟩ ⟨9/10⟩).isNone
 #guard (ferry.landing? hop ⟨5/4⟩ ⟨1⟩).isNone
 
+-- The lift rises, turns and falls. A vertical leg keeps its height at the launch.
+private def lift : Shuttle := {x := 0,y := 2,toX := 0,toY := 6,halfWidth := 1,duration := ⟨2⟩}
+#guard (lift.legs? ⟨1⟩ ⟨3⟩).map (·.map fun p => (p.y,p.vy,p.start,p.stop,p.afterTurn)) ==
+  some [(4,2,0,1,false),(8,-2,1,3,true),(-4,2,3,3,true)]
+-- A foot that meets the platform from below at the turn does not land. One that comes from above does.
+private def drop : Shuttle := {x := 0,y := 10,toX := 0,toY := 0,halfWidth := 1,duration := ⟨1⟩}
+#guard (drop.landing? ⟨0,-4,0,9,10,1/4⟩ ⟨0⟩ ⟨2⟩).isNone
+#guard (drop.landing? ⟨0,20,0,-15,10,1/4⟩ ⟨0⟩ ⟨2⟩).any fun t => t.bounds? 1000 == some (1,1)
+-- The same rule holds if the legs of several platforms compete.
+#guard ((drop.legs? ⟨0⟩ ⟨2⟩).bind fun legs => Flight.first? ⟨0,-4,0,9,10,1/4⟩ (legs.map ((),·))).isNone
+
 inductive Button | down | up | ring
 inductive Phase | ready | charging (sinceTime : Rat) | flying (due : Rat) | done
 

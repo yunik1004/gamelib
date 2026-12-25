@@ -1,4 +1,5 @@
 import Gamelib.Time.Schedule.Quota
+import Gamelib.Core.Words
 
 namespace GamelibTest.Quota
 open Gamelib
@@ -13,11 +14,7 @@ private def once : Gamelib.Quota := ⟨3,⟨1,1,by decide⟩,by decide⟩
 #guard once.blocks id [false,true,false,true,true,false,false,false] == [3]
 #guard once.violations (· == "jump") ["jump","jump","idle","idle","idle"] == [0,2]
 
-private def traces : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := traces n
-    [false,true].flatMap fun b => tails.map (b :: ·)
+private def traces : Nat → List (List Bool) := Gamelib.Words.of [false,true]
 
 -- Count hits by their original indices without slicing the trace.
 private def compare (xs : List Bool) (q : Gamelib.Quota) :=
@@ -61,9 +58,7 @@ private def compareSums (xs : List Nat) (q : Gamelib.Quota) :=
   let starts := (List.range (xs.length / q.width)).map (· * q.width)
   q.sumViolations id xs == windows && q.sumBlocks id xs == starts.filter fails
 
-private def weights : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (weights n).flatMap fun tail => [0,1,3].map (· :: tail)
+private def weights : Nat → List (List Nat) := Gamelib.Words.of [0,1,3]
 
 #guard ((List.range 6).flatMap weights).all fun xs => quotas.all (compareSums xs)
 

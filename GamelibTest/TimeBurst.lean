@@ -1,4 +1,5 @@
 import Gamelib.Time.Schedule.Window
+import Gamelib.Core.Words
 
 /-! Check rolling event counts against an independent scan of every tick. -/
 
@@ -33,9 +34,7 @@ private def oracle (w n : Nat) (xs : List Nat) : Option Nat :=
     (List.range (xs.foldl max 0 + 1)).find? fun t =>
       n ≤ xs.countP (fun s => s ≤ t && t - s < w)
 
-private def logs : Nat → List (List Nat)
-  | 0 => [[]]
-  | k+1 => (logs k).flatMap fun tail => (List.range 4).map (· :: tail)
+private def logs : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 
 -- All lengths from zero through five. Include all orders and repeated ticks.
 #guard (List.range 6).all fun k => (logs k).all fun xs =>

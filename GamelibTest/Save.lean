@@ -1,4 +1,5 @@
 import Gamelib.Verification.Save
+import Gamelib.Core.Words
 
 namespace GamelibTest.Save
 open Gamelib
@@ -157,9 +158,7 @@ private def expected (codec : SaveCodec Nat Nat) (permit : Nat → Bool)
   return .passed state
 
 -- Compare the save report with the first difference in the complete state trace.
-private def logs : Nat → List (List (SaveCodec.Command Nat))
-  | 0 => [[]]
-  | n+1 => (logs n).flatMap fun xs => [.reload :: xs,.input 1 :: xs,.input 2 :: xs]
+private def logs : Nat → List (List (SaveCodec.Command Nat)) := Gamelib.Words.of [.reload,.input 1,.input 2]
 
 private def matchesTrace (codec : SaveCodec Nat Nat) (permit : Nat → Bool) : Bool :=
   let view : Observation Nat Unit Nat Unit := ⟨id,fun e => [e]⟩

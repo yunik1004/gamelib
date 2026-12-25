@@ -554,7 +554,7 @@ end ModelingExamples.FindHudCrossingsDuringShake
 tag := "modeling-check-map-and-subject-edges-during-shake"
 %%%
 
-A camera pans across an 18-pixel map. At tick 10 a two-pixel shift to the right exposes the left edge of the map and pushes the runner past the right edge of the screen. The runner returns to the screen before the camera covers the gap on the left.
+A camera pans across an 18-pixel map. At tick 10 a shift of two pixels to the right exposes the left edge of the map. It also pushes the runner past the right edge of the screen. The runner returns to the screen before the camera covers the gap on the left.
 
 Import `Gamelib.Space.ShakeTransition`.
 

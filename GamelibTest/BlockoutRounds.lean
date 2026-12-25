@@ -2,8 +2,8 @@ import Gamelib.Space.Blockout.Fight
 
 namespace GamelibTest.BlockoutRounds
 open Gamelib Blockout
+open Solid (box)
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 def field (size : Float) := box "field" ⟨0,0,-0.5⟩ ⟨size,size,1⟩
 def level (s : List Solid) (size : Float := 40) : Blockout := {solids := (field size :: s).toArray}
 def east : Vec := ⟨1,0,0⟩
@@ -60,6 +60,10 @@ def haul (items time : Nat) (grip : Nat := 0) : Race :=
 #guard (haul 6 0).nests == [0,0] && (haul 40 10).nests.all (2 ≤ ·)
 #guard (haul 40 8 100).grabs != 0 || (haul 2 12 100).grabs != 0
 #guard ((arena (level [])).race (row 2) 2).places.length == 2
+-- A ball that no player touched scores one point and returns to its start.
+def kicked : Trail := arena (level [{name := "ball",shape := .ball 1,at_ := ⟨0,0,1⟩,drive := .free 8 1000 0 ⟨6,0,0⟩}])
+#guard [4,6].all fun time => (kicked.play (.goals "ball" #[⟨⟨-18,0,1⟩,⟨3,10,4⟩⟩,⟨⟨12,0,1⟩,⟨3,10,4⟩⟩] #[0])
+  [{start := ⟨-15,15,0⟩,delay := 100000,skill := 0}] time).nests == [1,0]
 
 /-! ## Chases -/
 def hero : Fighter := {health := 100,damage := 20,reach := 2.2,windup := 0.25,recover := 0.35,speed := 6}
@@ -98,6 +102,14 @@ def timed (h : Fighter) (f : Foe) := (wide).clash h [f] {} (.attack 100)
 def breath : Foe := {giant with fighter := {giant.fighter with skills := [{damage := 70,reach := 9,every := 5,first := 1}]}}
 #guard (duel [breath] 0).time < (duel [giant] 0).time
 
+-- A skill is no part of a row of basic attacks, so the first basic attack after it has the first factor.
+def brawler (skills : List Skill) : Foe := {grunt 2 0 with fighter :=
+  {health := 100,damage := 10,reach := 5,windup := 0.5,recover := 2,combo := [1,3],skills}}
+def endure (f : Foe) (time : Float) : Float :=
+  ((wide).clash {hero with health := 1000,damage := 0} [f] {} (.follow {start := {},marks := [⟨90,0,0⟩]} []) time).health
+def losses (f : Foe) : List Float := ((List.range 24).map fun k => endure f (k.toFloat/4+0.1)).eraseDups
+#guard losses (brawler []) == [1000,990,960,950,920] && losses (brawler [{damage := 5,reach := 5,every := 100}]) == [1000,995,985,955]
+
 /-! ## Ways around walls -/
 def maze : Blockout := level [box "wall" ⟨5,2,1.5⟩ ⟨0.4,16,3⟩,box "step" ⟨-5,0,0.4⟩ ⟨3,3,0.8⟩,box "block" ⟨-5,8,1.5⟩ ⟨3,3,3⟩]
 def map := nav maze {} 14
@@ -125,6 +137,10 @@ def closet : Zone := ⟨⟨0,10,1⟩,⟨3,3,3⟩⟩
 def hide (steps : Nat) := (wide [box "screen" ⟨4,8,1.5⟩ ⟨0.4,16,3⟩]).clash hero [{grunt 9 9 with leash := 12}] ⟨0,0,0⟩
   (.follow {start := {},marks := [⟨0,90,0⟩]} [⟨{input := {move := ⟨0,1,0⟩}},steps⟩,⟨{},300⟩]) 10 1 [] [closet]
 #guard (hide 68).health == 100
+-- The enemy hears nobody and sees no screen here, so only the hiding place protects the player.
+def walker : Foe := {grunt 0 0 with patrol := {stops := #[⟨14,10,0⟩,⟨5,10,0⟩],period := 12,range := 6}}
+def bare (hides : List Zone) := (wide).clash hero [walker] ⟨0,10,0⟩ (.follow {start := ⟨0,10,0⟩,marks := [⟨0,90,0⟩]} [⟨{},600⟩]) 14 1 [] hides
+#guard (bare [closet]).health == 100 && (bare [closet]).chased == [] && (bare []).health < 100 && (bare []).chased != []
 
 /-! ## Walls, doors and reactions in a fight -/
 def screen := box "screen" ⟨3,0,1.5⟩ ⟨0.4,8,3⟩

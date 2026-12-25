@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Prediction.Live
+import Gamelib.Core.Words
 
 namespace GamelibTest.PredictionLive
 open Gamelib Gamelib.System.Prediction
@@ -53,11 +54,7 @@ private def check (p : game.Prediction) (stop : Nat) : Bool :=
       view (l.correctMany edits) == view ((q.correctMany edits).map compact)
   | _, _ => false
 
-private def paths : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 =>
-    let rest := paths n
-    [0,1,2].flatMap fun a => rest.map (a :: ·)
+private def paths : Nat → List (List Nat) := Gamelib.Words.of [0,1,2]
 
 #guard (paths 5).all fun xs => (List.range 6).all fun i =>
   match game.predict (xs.take i) (xs.drop i) with

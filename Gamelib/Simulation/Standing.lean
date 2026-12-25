@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Simulation.Dynamics.Reachability
 
@@ -156,12 +157,12 @@ variable [DecidableEq K] (rules : K → Standing C)
 
 /-- A key can distinguish direction, participants and relationship axis. -/
 def causes (scene : List (K × C)) (key : K) : List C :=
-  scene.filterMap fun item => if item.1 = key then some item.2 else none
+  valuesFor key scene
 
 omit [DecidableEq C] in
 @[simp] theorem mem_causes (scene : List (K × C)) (key : K) (c : C) :
     c ∈ causes scene key ↔ (key,c) ∈ scene := by
-  simp [causes,List.mem_filterMap]
+  exact mem_valuesFor ..
 
 def resolve (s : K → Entry C) (scene : List (K × C)) :
     Change (K → Entry C) (K × Report C) :=

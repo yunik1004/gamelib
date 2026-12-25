@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Space.Blockout.Shape
 
 /-! Build a level from solid shapes that stand still, follow a path, turn or react to forces. -/
@@ -80,6 +81,13 @@ structure Solid where
   cap : Option Float := none
   pen : Option Zone := none
   deriving Repr, BEq, Inhabited
+
+/-- The sides of the solid stay upright, so it pushes a player to the side only with its movement to the side. -/
+def Solid.upright (s : Solid) : Bool :=
+  (s.shape matches .box _) && s.turns.isEmpty && !(s.drive matches .spin ..) && !(s.drive matches .swing ..)
+
+/-- A box around its middle point. -/
+def Solid.box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 
 def Zone.holds (z : Zone) (p : Vec) : Bool :=
   let d := p - z.at_
@@ -178,6 +186,8 @@ structure Player where
   wall : Option (Vec × Nat) := none
   /-- The player is in water or touches a vine. -/
   floats : Bool := false
+  /-- Solids with their own movement that pressed deep into the player and have not left the body yet. They do not push. -/
+  inside : List Nat := []
   deriving Repr, BEq, Inhabited
 
 /-- The solids that react to forces after a number of steps. -/
@@ -190,6 +200,15 @@ structure World where
   removed : List Nat := []
   /-- Solids that break, with the step at which they disappear. -/
   cracked : List (Nat × Nat) := []
+  /-- Solids that players carry. They touch nothing until the throw. -/
+  held : List Nat := []
+  /-- Solids in `removed` that nobody took: their `gone` time passed, or a need disappeared. -/
+  expired : List Nat := []
+  /-- The impulses of the last step at the contacts of two solids: along the normal and sideways. A resting stack starts
+  from them, so the next step needs few passes. -/
+  pushes : Array (Nat × Nat × Vec × Float × Vec) := #[]
+  /-- Pairs of a body and a solid with its own movement that pressed deep into the body and has not left it yet. -/
+  inside : List (Nat × Nat) := []
   deriving Repr, BEq, Inhabited
 
 /-- What a player does during a step: a direction with a length up to one, and a jump. With `hold`
@@ -202,6 +221,7 @@ structure Input where
 
 /-- Problems in the numbers of a level. -/
 inductive Issue where
+  /-- The size of the solid is not positive, or a number of its size or place is not finite. -/
   | badShape (name : String)
   | badDrive (name : String)
   | badRunner
@@ -214,6 +234,7 @@ variable (g : Blockout)
 
 def issues : List Issue :=
   let pos (x : Float) := 0 < x && x.isFinite
+  let real (v : Vec) := (v.x+v.y+v.z).isFinite
   let shape : Shape → Bool
     | .box s => pos s.x && pos s.y && pos s.z
     | .cylinder r h => pos r && pos h
@@ -226,24 +247,31 @@ def issues : List Issue :=
     | .still => true
     | .spin a .. => axis a
     | .swing a _ p .. => axis a && pos p
-    | .path stops p _ => 0 < stops.size && pos p
+    | .path stops p _ => 0 < stops.size && pos p && stops.all real
     | .hinge m a l k => pos m && axis a && 0 ≤ l && 0 ≤ k && !(s.shape matches .hills ..)
     -- A disc is not a row of balls, so it cannot roll freely here.
     | .free m e .. => pos m && pos e && match s.shape with
       | .hills .. => false
       | .cylinder r h => 2*r ≤ h
       | _ => true
-  let drive (s : Solid) : Bool := drive s && (s.toss.isNone || s.drive matches .free ..) &&
+  let known (s : Solid) : Bool := real s.belt && s.turns.all (fun (a,x) => real a && x.isFinite) &&
+    [s.grip,s.launch,s.wait,s.gone.getD 0,s.breaks.getD 0,s.toss.getD 0].all (·.isFinite) && match s.drive with
+      | .still | .path .. => true
+      | .spin a r p f => real a && r.isFinite && real p && f.isFinite
+      | .swing a x _ p f => real a && x.isFinite && real p && f.isFinite
+      | .hinge _ a l k => real a && l.isFinite && k.isFinite
+      | .free _ _ b v => b.isFinite && real v
+  let drive (s : Solid) : Bool := known s && drive s && (s.toss.isNone || s.drive matches .free ..) &&
     s.cap.all (fun v => pos v && reacts s) && s.pen.all fun z => (s.drive matches .free ..) && z.holds s.at_
   let r := g.runner
   let names := g.solids.toList.map (·.name)
-  (g.solids.toList.flatMap fun s => (if shape s.shape then [] else [.badShape s.name]) ++
+  (g.solids.toList.flatMap fun s => (if shape s.shape && real s.at_ then [] else [.badShape s.name]) ++
     (if drive s then [] else [.badDrive s.name])) ++
-  (names.eraseDups.filterMap fun n => if 1 < names.count n then some (.sameName n) else none) ++
+  (repeatedValues names).map .sameName ++
   (g.solids.toList.filterMap fun s =>
     if s.needs.all fun n => n != s.name && names.contains n then none else some (.badNeed s.name)) ++
   (if pos r.radius && 2*r.radius ≤ r.height && pos r.mass && pos r.speed && pos r.jump &&
-      pos g.gravity && pos g.tick then [] else [.badRunner])
+      pos g.gravity && pos g.tick && [r.accel,r.airAccel,r.slope,r.sturdy,r.down,r.fly].all (·.isFinite) then [] else [.badRunner])
 
 def begin_ : World where
   bodies := g.solids.map fun s => match s.drive with
@@ -272,14 +300,22 @@ def without (names : List String) : Blockout :=
   -- A need that is already met disappears too.
   {g with solids := kept.map fun s => {s with needs := s.needs.filter fun n => kept.any (·.name == n)}}
 
-/-- Remove the solids that break at this step. -/
-def settle (w : World) : World :=
-  if w.cracked.isEmpty then w else
-  let due := w.cracked.filterMap fun (i,at_) => if at_ ≤ w.steps then some i else none
-  if due.isEmpty then w else
-  {w with removed := g.remove w.removed due,cracked := w.cracked.filter fun (i,_) => !due.contains i}
-
 def time (w : World) : Float := w.steps.toFloat * g.tick
+
+/-- Items that disappeared with their needs. A player has not taken them. `taken` lists the items that a player touched. -/
+def lost (before after taken : List Nat) : List Nat :=
+  after.filter fun i => !before.contains i && !taken.contains i && (g.solids[i]?).any fun s => !s.kind.stands && !s.needs.isEmpty
+
+/-- Remove the solids that break at this step. A solid whose `gone` time has passed counts as removed if another solid needs it. -/
+def settle (w : World) : World :=
+  let late := g.solids.zipIdx.toList.filterMap fun (s,i) =>
+      if s.gone.any (· ≤ g.time w) && !w.removed.contains i && g.solids.any (·.needs.contains s.name) then some i else none
+  let due := (w.cracked.filterMap fun (i,at_) => if at_ ≤ w.steps then some i else none) ++ late
+  if due.isEmpty then w else
+  let removed := g.remove w.removed due
+  {w with
+    removed, cracked := w.cracked.filter (fun (i,_) => !due.contains i)
+    expired := late ++ g.lost w.removed removed late ++ w.expired}
 
 /-- The height of a fall after some steps. -/
 def floorAt (steps : Nat) : Float := g.floor + g.rise * max 0 (steps.toFloat*g.tick - g.calm)
@@ -318,6 +354,78 @@ def Scene.touch (c : Scene) (f : Frame) (p : Vec) (r : Float) : Option (Float ×
   let (gap,n) := c.solid.shape.gap (f.toLocal p)
   if gap < r then some (r-gap,f.dir n) else none
 
+/-- All contacts of a body in frame `f` with a solid in frame `e`: the points, the directions to the body and the depths.
+Two boxes meet with their faces and edges. Otherwise the balls or corners of one shape touch the other. `move` is the relative velocity. -/
+private def Scene.meet (c : Scene) (f : Frame) (o : Scene) (e : Frame) (move : Vec) : Array (Vec × Vec × Float) :=
+  let d := f.at_ - e.at_
+  let far := c.reach + o.reach
+  if far*far < d.dot d then #[] else
+  match c.solid.shape,o.solid.shape with
+  | .box a,.box b => match boxContact a f b e move with
+    | some (n,_,points) => points.map fun (p,depth) => (p,n,depth)
+    | none => #[]
+  | s,r =>
+    let mine := s.probes.toArray.filterMap fun (q,r) =>
+      let p := f.toWorld q
+      (o.touch e p r).map fun (depth,n) => (p - n.scale (r - depth/2),n,depth)
+    -- The balls of a flat cylinder are larger than the cylinder, so it uses points on its rims.
+    let its : List (Vec × Float) := match r with
+      | .cylinder k h => if 2*k ≤ h then r.probes else
+        [-h/2,h/2].flatMap fun z => (⟨0,0,z⟩,0) :: (List.range 8).map fun (i : Nat) =>
+          let a := i.toFloat*0.7853981633974483; (⟨k*a.cos,k*a.sin,z⟩,0)
+      | _ => r.probes
+    if !(s matches .box _) then mine else
+      -- Land can also touch the box between its corners: at an edge or with a peak.
+      let mine := mine ++ match s,r with
+        | .box a,.hills cell _ => (a.along (cell/2)).toArray.filterMap fun q =>
+          let p := f.toWorld q
+          (o.touch e p 0).map fun (depth,n) => (p + n.scale (depth/2),n,depth)
+        | _,_ => #[]
+      let its := its ++ match r with
+        | .hills cell h => (Shape.peaks cell h (e.toLocal f.at_) c.reach).map (·,0)
+        | _ => []
+      mine ++ its.toArray.filterMap fun (q,r) =>
+        let p := e.toWorld q
+        (c.touch f p r).map fun (depth,n) => (p - n.scale (r - depth/2),-n,depth)
+
+/-- The solid follows its own movement, and nothing stops it. -/
+private def Scene.guided (o : Scene) : Bool := o.solid.drive matches .spin .. | .swing .. | .path ..
+
+/-- The first contacts with a guided solid that meets the body during one step. The solid moves in parts. The depth
+corrects the way of the body, because its new speed acts for the whole step. -/
+private def Scene.sweep (g : Blockout) (t : Float) (c : Scene) (f : Frame) (o : Scene) (move : Vec) : Array (Vec × Vec × Float) :=
+  let way := o.next.toWorld (o.now.toLocal f.at_) - f.at_
+  if way.length ≤ 0.02 || c.reach + o.reach + way.length < (o.next.at_ - f.at_).length then #[] else
+  let parts := min 64 (way.length/min 0.25 (o.solid.shape.thin/2)).ceil.toUInt64.toNat
+  ((List.range' 1 parts).findSome? fun k =>
+    let k := k.toFloat/parts.toFloat
+    let l := (c.meet f o (o.solid.pose (t + g.tick*k)) move).filter fun (_,n,depth) => 0 < depth && 0 < way.dot n && move.dot n < 0
+    if l.isEmpty then none else some (l.map fun (p,n,depth) => (p,n,depth - k*way.dot n))).getD #[]
+
+/-- Of two free bodies the lower rank looks for the contacts, so the order of the solids does not matter. Balls find the
+contacts with a box, and a box finds those with a flat cylinder. -/
+private def Shape.rank : Shape → Nat
+  | .box _ => 1
+  | .cylinder r h => if 2*r ≤ h then 0 else 2
+  | _ => 0
+
+/-- Drop the contacts of a ball with the hidden edge of a next tile. Such an edge is not above the surface of another
+contact of the same ball. The shallowest contact goes first, so one contact always stays. A box has its own rule in
+`boxContact`. -/
+private def Shape.level (s : Shape) (l : Array (α × Vec × Vec × Float)) : Array (α × Vec × Vec × Float) :=
+  let r : Float := match s with | .box _ => 0 | _ => (s.probes.head?.map (·.2)).getD 0
+  if r ≤ 0 || l.size < 2 then l else
+    -- The point on the other surface and the center of the ball.
+    let spot := fun ((_,p,n,depth) : α × Vec × Vec × Float) => (p + n.scale (depth/2),p + n.scale (r - depth/2))
+    let order := (l.zipIdx.qsort fun (a,_) (b,_) => a.2.2.2 < b.2.2.2).map (·.2)
+    let gone := order.foldl (init := []) fun gone i =>
+      let hidden := (l[i]?).any fun a => l.zipIdx.any fun (b,j) => j != i && !gone.contains j &&
+        let ((at_,mid),(top,mid')) := (spot a,spot b)
+        -- With the center inside the other solid the nearest face can be the wrong one.
+        b.2.2.2 < r && (mid - mid').length < 1e-6 && a.2.2.1.dot b.2.2.1 < 0.99999 && (at_ - top).dot b.2.2.1 < 0.001
+      if hidden then i :: gone else gone
+    l.zipIdx.filterMap fun (a,i) => if gone.contains i then none else some a
+
 /-- Keep the speed and the turn of a body below `cap`. -/
 private def Solid.tame (s : Solid) (b : Body) : Body := match s.cap with
   | none => b
@@ -351,9 +459,24 @@ private def pointSpeed (b : Body) (p : Vec) : Vec := b.velocity + b.spin.cross (
 private def ease (s : Solid) (b : Body) (p n : Vec) : Float :=
   (pointSpeed (push s b p n) p - pointSpeed b p).dot n
 
-/-- Touched solids and all solids that can reach them. -/
-private def Scene.active (scene : Array Scene) (w : World) : List Nat := Id.run do
+/-- Removed solids lie this far below the level. -/
+private def depth : Vec := ⟨0,0,100000⟩
+
+/-- Touched solids and all solids that can reach them. A body next to a removed solid can lose its support, so it counts too.
+So does a body next to a place that a touched solid has left, because `calm` still shows the solid there.
+`sunk` lists the solids that `scene` already shows at `depth`. -/
+private def Scene.active (scene : Array Scene) (sunk : List Nat) (w calm : World) : List Nat := Id.run do
+  let holes := scene.filter fun c => w.removed.contains c.index && c.solid.kind == .block
+  let left := w.touched.filterMap fun i => do
+    let c ← scene[i]?
+    let old ← (calm.bodies[i]?).join
+    let new ← (w.bodies[i]?).join
+    if w.held.contains i || 0.01 < (old.frame.at_ - new.frame.at_).length then some (old.frame.at_,c.reach) else none
   let mut out := w.touched
+  for c in scene do
+    if let some b := (w.bodies[c.index]?).join then
+      if !out.contains c.index && (left.any (fun (p,r) => (p - b.frame.at_).length < c.reach + r + 0.5) ||
+          holes.any fun o => o.index != c.index && (o.now.at_ + (if sunk.contains o.index then depth else {}) - b.frame.at_).length < c.reach + o.reach + 0.5) then out := c.index :: out
   for _ in scene do
     let more := scene.toList.filterMap fun c =>
       if out.contains c.index then none else do
@@ -367,21 +490,26 @@ private def Scene.active (scene : Array Scene) (w : World) : List Nat := Id.run 
   return out
 
 /-- Advance the solids that react to forces. Contacts use Coulomb friction. `calm` gives the solids
-after this step if no player touches them. Then the step computes only the touched ones. -/
+after this step if no player touches them. Then the step computes only the touched ones and those next to a removed or a moved solid.
+A fast body moves until its first contact and not through a thin solid. The check of this way includes the turn. A fast thin solid takes the bodies on its way along. -/
 def stepBodies (scene : Array Scene) (w : World) (calm : Option World := none) : World := Id.run do
   let dt := g.tick
+  let sunk := w.removed
   let w := g.settle w
   let mut bodies := w.bodies
   if bodies.all (·.isNone) then return {w with steps := w.steps+1}
   let mut touched := w.touched
   let mut active := scene
   if let some calm := calm then
-    if touched.isEmpty then return {calm with removed := w.removed,cracked := w.cracked}
-    let live := Scene.active scene w
+    let live := if touched.isEmpty && w.removed.isEmpty then [] else Scene.active scene sunk w calm
+    if live.isEmpty then return {calm with removed := w.removed,cracked := w.cracked,held := w.held,expired := w.expired}
     touched := live
     active := scene.filter fun c => live.contains c.index
     bodies := calm.bodies.mapIdx fun i b => if live.contains i then w.bodies.getD i b else b
   let t := g.time w
+  active := active.filter fun c => !w.removed.contains c.index
+  -- The solids that a body can touch.
+  let firm := scene.filter fun o => o.solid.kind == .block && !w.removed.contains o.index && !w.held.contains o.index
   for c in active do
     if let some b := (bodies[c.index]?).join then
       match c.solid.drive with
@@ -402,26 +530,51 @@ def stepBodies (scene : Array Scene) (w : World) (calm : Option World := none) :
         bodies := bodies.set! c.index (some {b with
           spin := (b.spin - a.scale (spring*b.tilt*dt/turn)).scale 0.98})
       | _ => pure ()
+  -- The velocity of a body relative to a solid without the last pull of the gravity, which a support takes away.
+  let closing (bodies : Array (Option Body)) (b : Body) (o : Scene) : Vec :=
+    b.velocity - match (bodies[o.index]?).join with
+      | some r => if o.solid.drive matches .free .. then pointSpeed r b.frame.at_ else pointSpeed r b.frame.at_ - ⟨0,0,g.gravity*dt⟩
+      | none => o.surface g {w with bodies := bodies} b.frame.at_ - ⟨0,0,g.gravity*dt⟩
   -- Contacts of the free bodies, found once per step.
   let mut contacts : Array (Nat × Option Nat × Scene × Vec × Vec × Float) := #[]
+  let mut swept : List (Nat × Nat) := []
+  let mut inside : List (Nat × Nat) := []
   for c in active do
-    if let .free .. := c.solid.drive then
+    if (c.solid.drive matches .free ..) && !w.held.contains c.index then
       if let some b := (bodies[c.index]?).join then
-        for (q,r) in c.solid.shape.probes do
-          let p := b.frame.toWorld q
-          for o in scene do
-            if o.index != c.index && o.solid.kind == .block then
-              let f := ((bodies[o.index]?).join.map (·.frame)).getD o.next
-              if let some (depth,n) := o.touch f p r then
-                let other := if ((bodies[o.index]?).join).isSome then some o.index else none
-                contacts := contacts.push (c.index,other,o,p - n.scale (r - depth/2),n,depth)
+        let mut found : Array ((Option Nat × Scene) × Vec × Vec × Float) := #[]
+        for o in firm do
+          let rival := (bodies[o.index]?).join
+          -- Two free bodies meet once.
+          if o.index != c.index && !((o.solid.drive matches .free ..) && active.any (·.index == o.index) &&
+              (o.solid.shape.rank < c.solid.shape.rank || o.solid.shape.rank == c.solid.shape.rank && o.index < c.index)) then
+            let move := closing bodies b o
+            -- A guided solid counts at the start of the step, as the body does. Then look for a meeting during the step.
+            let still := c.meet b.frame o ((rival.map (·.frame)).getD (if o.guided then o.now else o.next)) move
+            -- A guided solid that pressed deep into the body does not push it until it has left the body.
+            let fast := (o.surface g w b.frame.at_).length + (b.velocity + ⟨0,0,g.gravity*dt⟩).length + b.spin.length*c.reach
+            let old := w.inside.contains (c.index,o.index)
+            let deep := o.guided && still.any fun (_,_,depth) => 0.1 + fast*dt < depth || old && 0 < depth
+            if deep then inside := (c.index,o.index) :: inside
+            let still := if deep then #[] else still
+            let crossed := if !o.guided || deep || !still.isEmpty then #[] else Scene.sweep g t c b.frame o move
+            if !crossed.isEmpty then swept := (c.index,o.index) :: swept
+            for (p,n,depth) in still ++ crossed do
+              found := found.push ((rival.map fun _ => o.index,o),p,n,depth)
+        -- A moving solid cannot press a body into a still one. The body then stays inside the moving one.
+        let fixed := found.filterMap fun ((_,o),_,n,_) => if o.solid.drive matches .still then some n else none
+        found := found.filter fun ((_,o),_,n,depth) => !(o.guided && (0.02 < depth || swept.contains (c.index,o.index)) && fixed.any (·.dot n < -0.5))
+        contacts := contacts ++ (c.solid.shape.level found).map fun ((other,o),rest) => (c.index,other,o,rest)
   -- A thrown solid removes enemies and breaks walls.
   let mut removed := w.removed
   let mut cracked := w.cracked
-  for (i,_,o,_,n,_) in contacts do
+  let hits := contacts.toList.flatMap fun (i,other,o,_,n,_) =>
+    (i,o,n) :: ((other.bind fun _ => scene[i]?).map fun c => (o.index,c,-n)).toList
+  for (i,o,n) in hits do
     if (g.solids[i]?).any (·.toss.isSome) && ((bodies[i]?).join.any fun b => b.velocity.dot n < -3) then
       if o.solid.hurts && 0 < o.solid.launch && !removed.contains o.index then removed := g.remove removed [o.index]
-      if o.solid.breaks.isSome && !cracked.any (·.1 == o.index) then cracked := (o.index,w.steps+1) :: cracked
+      if o.solid.breaks.isSome && !cracked.any (fun (k,at_) => k == o.index && at_ ≤ w.steps+1) then
+        cracked := (o.index,w.steps+1) :: cracked.filter (·.1 != o.index)
   -- Each contact keeps its total impulse, so later passes can take back a part of it. Change the
   -- order in every other pass and step, so that no side of a body has an advantage.
   let speedAt (bodies : Array (Option Body)) (i : Nat) (other : Option Nat) (o : Scene) (p : Vec) : Vec :=
@@ -429,45 +582,126 @@ def stepBodies (scene : Array Scene) (w : World) (calm : Option World := none) :
       | some r => pointSpeed r p
       | none => o.surface g {w with bodies := bodies} p
     ((bodies[i]?).join.map fun b => pointSpeed b p - under).getD {}
-  -- A hard contact bounces with a quarter of its speed.
-  let bounce := contacts.map fun (i,other,o,p,n,_) =>
+  -- A hard contact bounces with a quarter of its speed. A body may still close a small gap.
+  let bounce := contacts.map fun (i,other,o,p,n,depth) =>
     let vn := (speedAt bodies i other o p).dot n
-    if vn < -2 then -vn/4 else 0
+    if vn < -2 then -vn/4 else if swept.contains (i,o.index) then 0 else min 0 (depth/dt)
   let mut total : Array (Float × Vec) := contacts.map fun _ => (0,{})
-  let count := contacts.size
-  for pass in [0:8] do
-    for k in [0:count] do
-      let k := if (pass+w.steps) % 2 = 0 then k else count-1-k
-      let some (i,other,o,p,n,_) := contacts[k]? | continue
-      let some s := g.solids[i]? | continue
-      let some b := (bodies[i]?).join | continue
-      let rival := other.bind fun j => (bodies[j]?).join
-      let inv (n : Vec) := ease s b p n + (rival.map fun r => ease o.solid r p n).getD 0
-      let v := speedAt bodies i other o p
-      let (jn,side) := total.getD k (0,{})
-      let jn' := max 0 (jn + (bounce.getD k 0 - v.dot n) / inv n)
-      let slip := v - n.scale (v.dot n)
-      let speed := slip.length
-      let want := if speed < 1e-6 then side else side - slip.scale (1 / inv (slip.scale (1/speed)))
-      let most := 0.6*o.solid.grip*jn'
-      let side' := if want.length ≤ most then want else want.unit.scale most
-      let j := n.scale (jn'-jn) + (side' - side)
-      total := total.set! k (jn',side')
-      bodies := bodies.set! i (some (push s b p j))
-      if let (some k,some r) := (other,rival) then bodies := bodies.set! k (some (push o.solid r p (-j)))
+  -- The answer of each contact to an impulse along its normal does not change during the passes.
+  let answer (i : Nat) (other : Option Nat) (o : Scene) (p n : Vec) : Float :=
+    (match g.solids[i]?,(bodies[i]?).join with | some s,some b => ease s b p n | _,_ => 0) +
+    ((other.bind fun j => (bodies[j]?).join).map fun r => ease o.solid r p n).getD 0
+  let along := contacts.map fun (i,other,o,p,n,_) => answer i other o p n
+  -- Start from the impulses of the last step at the same places.
+  for h : k in [0:contacts.size] do
+    let (i,other,o,p,n,_) := contacts[k]
+    if let some (_,_,_,jn,side) := w.pushes.find? fun (a,b,q,_) => a == i && b == o.index && (p-q).length < 0.02 then
+      if let (some s,some b) := (g.solids[i]?,(bodies[i]?).join) then
+        let j := n.scale jn + side
+        total := total.set! k (jn,side)
+        bodies := bodies.set! i (some (push s b p j))
+        if let some k := other then
+          if let some r := (bodies[k]?).join then bodies := bodies.set! k (some (push o.solid r p (-j)))
+  -- Bodies that touch each other, also over other bodies, form a group. Solve each group on its own.
+  let mut group := Array.range g.solids.size
+  for (i,other,_) in contacts do
+    if let some j := other then
+      let (a,b) := (group.getD i i,group.getD j j)
+      if a != b then group := group.map fun x => if x == b then a else x
+  let members := contacts.zipIdx.foldl (init := Array.replicate g.solids.size #[]) fun m ((i,_),k) => m.modify (group.getD i i) (·.push k)
+  for these in members do
+    let mut change : Float := 1
+    for pass in [0:200] do
+      -- Stop when a whole pass changes no speed by more than this.
+      if change < 0.0005 then break
+      change := 0
+      for m in [0:these.size] do
+        let k := these.getD (if (pass+w.steps) % 2 = 0 then m else these.size-1-m) 0
+        let some (i,other,o,p,n,_) := contacts[k]? | continue
+        let some s := g.solids[i]? | continue
+        let some b := (bodies[i]?).join | continue
+        let rival := other.bind fun j => (bodies[j]?).join
+        let inv := along.getD k 1
+        let v := speedAt bodies i other o p
+        let (jn,side) := total.getD k (0,{})
+        let jn' := max 0 (jn + (bounce.getD k 0 - v.dot n) / inv)
+        let slip := v - n.scale (v.dot n)
+        let speed := slip.length
+        let want := if speed < 1e-6 then side else side - slip.scale (1 / answer i other o p (slip.scale (1/speed)))
+        -- Two free bodies use the smaller grip, so their order does not matter.
+        let grip := if o.solid.drive matches .free .. then min s.grip o.solid.grip else o.solid.grip
+        let most := 0.6*grip*jn'
+        let side' := if want.length ≤ most then want else want.unit.scale most
+        let j := n.scale (jn'-jn) + (side' - side)
+        total := total.set! k (jn',side')
+        change := max change (j.length * inv)
+        bodies := bodies.set! i (some (push s b p j))
+        if let (some k,some r) := (other,rival) then bodies := bodies.set! k (some (push o.solid r p (-j)))
+  -- The deepest contact of two free bodies tells their sides. Contacts on the opposite side would lift both.
+  let apart := contacts.filter fun (i,_,o,_,n,depth) => !(o.solid.drive matches .free ..) ||
+    contacts.all fun (i',_,o',_,n',depth') => !(i' == i && o'.index == o.index && depth < depth' && n.dot n' < -0.5)
   -- Move, then remove most of the overlap.
   for c in active do
     if let some b := (bodies[c.index]?).join then
       let b := c.solid.tame b
       match c.solid.drive with
       | .free .. =>
-        let w := b.spin.length
-        let f := {b.frame with at_ := b.frame.at_ + b.velocity.scale dt}
-        let f := if w < 1e-6 then f else (f.turn f.at_ b.spin (w*dt*180/3.141592653589793)).tidy
-        let shift := contacts.foldl (init := ({} : Vec)) fun s (i,_,_,_,n,depth) =>
-          if i != c.index then s else
-            let more := 0.6*(max 0 (depth-0.005)) - s.dot n
-            if 0 < more then s + n.scale more else s
+        let rate := b.spin.length
+        let way := b.velocity.scale dt
+        -- A body can move this far without a check, because its center then stays outside of the solid.
+        let free := max 0.02 (min 0.1 (c.solid.shape.thin/2))
+        -- The frame after a part of the step, with the same part of the turn.
+        let after (share : Float) : Frame :=
+          let f := {b.frame with at_ := b.frame.at_ + way.scale share}
+          if rate < 1e-6 then f else (f.turn f.at_ b.spin (share*rate*dt*180/3.141592653589793)).tidy
+        let far := way.length + rate*c.reach*dt
+        -- After a stop at a guided solid the body moves with it for the rest of the step.
+        let (share,carry) : Float × Vec := if far ≤ free then (1,{}) else
+          let others := firm.filterMap fun o => if o.index == c.index || (swept ++ inside).contains (c.index,o.index) then none else
+            let e := ((bodies[o.index]?).join.map (·.frame)).getD (if o.guided then o.now else o.next)
+            if c.reach + o.reach + way.length + (o.next.at_ - o.now.at_).length < (e.at_ - b.frame.at_).length then none else
+              let move := closing bodies b o
+              some (o,e,move,(c.meet b.frame o e move).foldl (init := none) fun m (_,_,depth) =>
+                if depth ≤ 0 then m else some (max (m.getD 0) (depth + max 0.005 (min (free - depth) (o.solid.shape.thin/2)))))
+          let parts := parts (far/free) 1000
+          -- Stop at a new contact, and before a contact becomes much deeper. A movement along a surface goes on. A body
+          -- always moves one part, so the next step can find a second contact with the same solid.
+          let part := (List.range' 1 parts).findSome? fun k =>
+            let f := after (k.toFloat/parts.toFloat)
+            let all := others.flatMap fun (o,e,move,most) =>
+              -- A guided solid moves for the same part of the step.
+              let e := if o.guided then o.solid.pose (t + dt*k.toFloat/parts.toFloat) else e
+              (c.meet f o e move).map fun (p,n,depth) => ((most,if o.guided then o.surface g {w with bodies} p else {}),p,n,depth)
+            (c.solid.shape.level all).findSome? fun ((most,under),p,n,depth) =>
+              if most.getD 0 < depth && (b.velocity + b.spin.cross (p - f.at_) - under).dot n*dt < -0.02 then some (if most.isSome && 1 < k then k-1 else k,under) else none
+          match part with
+          | some (k,under) => let share := k.toFloat/parts.toFloat; (share,under.scale (dt*(1-share)))
+          | none => (1,{})
+        let f := after share
+        -- The gravity acts only during the part of the step that the body moves. Otherwise a stop would add energy.
+        let b := {b with velocity := b.velocity + Vec.up.scale (g.gravity*dt*(1-share))}
+        let shift := apart.foldl (init := ({} : Vec)) fun s (i,other,o,_,n,depth) =>
+          -- Of two free bodies the upper one moves. Bodies side by side share the movement.
+          let pair := o.solid.drive matches .free ..
+          let (part,n) : Float × Vec := if !pair then (if i == c.index then 1 else 0,n)
+            else if n.z.abs < 0.5 then (0.5,if i == c.index then n else -n)
+            else if n.z < 0 then (if other == some c.index then 1 else 0,-n) else (if i == c.index then 1 else 0,n)
+          if i != c.index && other != some c.index then s else
+            -- A solid that crosses the body in one step takes it along the whole way.
+            let part := if swept.contains (i,o.index) then part else part*0.6
+            let crossed := swept.contains (i,o.index)
+            let more := part*(if crossed then depth else max 0 (depth-0.005)) - s.dot n
+            if (0 < more || crossed) && 0 < part then s + n.scale more else s
+        -- The shift stops at a still solid, so it does not move a body through a floor.
+        let shift := shift + carry
+        let steps := parts (shift.length/free) 1000
+        let shift := if steps = 0 then shift else
+          let calm := firm.filter fun o => (o.solid.drive matches .still) && (o.next.at_ - f.at_).length < c.reach + o.reach + shift.length
+          let deep (f : Frame) (o : Scene) := (c.meet f o o.next {}).foldl (fun m (_,n,depth) => if n.dot shift < 0 then max m depth else m) 0
+          let most := calm.map (deep f)
+          let go (k : Nat) := {f with at_ := f.at_ + shift.scale (k.toFloat/steps.toFloat)}
+          let last := ((List.range' 1 steps).find? fun k => (calm.zip most).any fun (o,m) => max 0.02 m + 0.001 < deep (go k) o).getD (steps+1) - 1
+          shift.scale (last.toFloat/steps.toFloat)
         let f := {f with at_ := f.at_ + shift}
         bodies := bodies.set! c.index (some (match c.solid.drive with
           | .free _ _ _ v => if c.solid.pen.any (!·.holds f.at_) then c.solid.tame {frame := c.solid.start,velocity := v} else {b with frame := f}
@@ -481,10 +715,11 @@ def stepBodies (scene : Array Scene) (w : World) (calm : Option World := none) :
           tilt := tilt, spin := if tilt == want then a.scale rate else {}
           frame := c.solid.start.turn c.solid.at_ axis tilt})
       | _ => pure ()
-  return ⟨w.steps+1,bodies,touched,removed,cracked⟩
+  let pushes := contacts.zipWith (bs := total) fun (i,_,o,p,_) (jn,side) => (i,o.index,p,jn,side)
+  return {w with steps := w.steps+1,bodies,touched,removed,cracked,pushes,inside,expired := g.lost w.removed removed [] ++ w.expired}
 
 /-- Advance one player against the solids. The bodies feel the weight and the push of the
-player. Give the scene of the same step. -/
+player. Give the scene of the same step. A fast player moves in several parts, so a thin solid stops a fall from any height. -/
 def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : Player × World := Id.run do
   let mut ride := p.ride
   let r := match p.ride with
@@ -534,7 +769,14 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
     if input.jump && able then v := {v with z := max v.z (min r.fly (v.z + 3*g.gravity*dt))}
     else v := {v with z := max v.z (-1.5)}
   let facing := if 1e-6 < want.length then want.unit else p.facing
-  let mut at_ := p.at_ + v.scale dt
+  let mut at_ := p.at_
+  -- In one part the player moves at most by the radius, so the center of the body stays above a floor that it meets.
+  -- The way of a solid near the player counts too.
+  let ways := scene.map fun c => if !c.guided then 0 else
+    let way := (c.next.toWorld (c.now.toLocal at_) - at_).length
+    if c.reach + r.height + 0.5 + way + v.length*dt < (c.next.at_ - at_).length then 0 else way
+  let parts := max 1 (parts ((v.length*dt + ways.foldl max 0)/r.radius) 1000)
+  let part := dt/parts.toFloat
   let mut ground : Option Vec := none
   let mut base : Vec := {}
   let mut grip : Float := 1
@@ -545,22 +787,55 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
   let levels : List Float := if (4:Float)*r.radius < r.height then [r.radius,mid,r.height-r.radius] else [r.radius,r.height-r.radius]
   -- Only solids near the player matter in this step.
   let close := scene.filter fun c =>
-    let far := c.reach + r.height + 0.5
-    let d := at_ - c.next.at_
+    let far := c.reach + r.height + 0.5 + v.length*(dt-part)
+    let d := at_ + v.scale part - c.next.at_
     d.dot d ≤ far*far && !w.removed.contains c.index
   -- A solid that players can carry does not block them. Otherwise a player could climb on a thrown solid.
   let near := close.filter fun c => c.solid.kind.stands && c.solid.toss.isNone && p.held != some c.index
-  for _ in [0:3] do
+  -- Guided solids come first, so the still ones have the last word.
+  let near := near.filter (·.guided) ++ near.filter (!·.guided)
+  -- A guided solid that is deep in the body when the step begins does not push the player until it has left the body.
+  let inside := near.toList.filterMap fun c => if !c.guided || r.height < (c.now.at_ - (at_ + ⟨0,0,mid⟩)).length - c.reach then none else
+    let long := r.height - 2*r.radius
+    let count := max 1 (min 40 (2*long/(max 0.02 c.solid.shape.thin)).ceil.toUInt64.toNat)
+    let gap : Float := (List.range (count+1)).foldl (fun m (k : Nat) =>
+      min m (c.solid.shape.gap (c.now.toLocal (at_ + ⟨0,0,r.radius + long*k.toFloat/count.toFloat⟩))).1) 1e9
+    let most : Float := if p.inside.contains c.index then r.radius else r.radius/2
+    if gap < most then some c.index else none
+  let mut settled := false
+  let mut past := at_
+  let mut came := v
+  let mut most : Float := 0
+  let mut pressed := false
+  let mut pushed := false
+  let mut thrown := false
+  for pass in [0:3*parts] do
+    if pass % 3 = 0 then
+      past := at_
+      came := v
+      most := v.length*part + ways.foldl max 0/parts.toFloat + 0.05
+      pressed := false
+      at_ := at_ + v.scale part
+      settled := false
+    if settled then continue
     let mut clear := true
     for c in near do
       let body := (bodies[c.index]?).join
-      let f := (body.map (·.frame)).getD c.next
+      let f := match body with
+        | some b => b.frame
+        | none => if !c.guided || pass/3+1 = parts then c.next else c.solid.pose (g.time w + part*(pass/3+1).toFloat)
       for h in levels do
         let q := at_ + ⟨0,0,h⟩
         if let some (depth,n) := c.touch f q r.radius then
           -- Only the feet of a falling player meet a cloud.
           if c.solid.kind == .cloud && !(h == r.radius && 0.7 < n.z && depth < 0.3 &&
             (v - c.surface g w (q - n.scale r.radius)).z ≤ 0.01) then continue
+          if inside.contains c.index then
+            if c.solid.hurts then stings := true
+            continue
+          if c.guided then
+            pressed := true
+            pushed := true
           clear := false
           at_ := at_ + n.scale depth
           let spot := q - n.scale (r.radius - depth)
@@ -585,6 +860,7 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
             if !cracked.any (·.1 == c.index) then
               cracked := (c.index,w.steps + (s/dt).round.toUInt64.toNat) :: cracked
           if 0 < c.solid.launch && (stomp || !c.solid.hurts) then
+            thrown := true
             -- A stomp throws the player straight up, and the top of a box throws along its own axis.
             if c.solid.hurts then v := {before with z := c.solid.launch + max 0 under.z}
             else
@@ -597,7 +873,44 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
             base := under
             grip := c.solid.grip
           else if -0.3 < n.z then wall := some (n,c.index)
-    if clear then break
+    if clear then settled := true
+    if clear || pass % 3 = 2 then
+      -- A push of a guided solid is not longer than the movement of this part.
+      let way := at_ - past
+      let long := pressed && most < way.length
+      if long then at_ := past + way.unit.scale most
+      -- A movement that ends deeper in a still solid does not take place. Nothing presses a player through a floor.
+      if long || !clear then
+        let deep (p : Vec) := near.foldl (init := (0 : Float)) fun m c => if !(c.solid.drive matches .still) then m else
+          levels.foldl (fun m h => ((c.touch c.next (p + ⟨0,0,h⟩) r.radius).map (·.1)).elim m (max m)) m
+        let now := deep at_
+        let old := deep past
+        if 0.05 < now && old < now then
+          -- Keep the part of the movement that does not go deeper.
+          let way := at_ - past
+          let free (d : Vec) := deep (past + d) ≤ max 0.05 (old + 1e-6)
+          let up : Vec := ⟨0,0,came.z*part⟩
+          -- The player can also slide along each still wall.
+          let along := near.toList.flatMap fun c => if !(c.solid.drive matches .still) then [] else
+            levels.filterMap fun h => (c.touch c.next (past + ⟨0,0,h⟩) r.radius).bind fun (_,n) =>
+              if n.flat.length < 0.1 then none else
+                let n := n.flat.unit
+                some (came.flat.scale part - n.scale (came.scale part |>.dot n))
+          let ways : List Vec := (if 0 < came.z then [came.scale part,up] else []) ++ [way.flat,came.flat.scale part] ++ along ++ [⟨0,0,way.z⟩]
+          let d := (ways.find? free).getD {}
+          at_ := past + d
+          -- Walls that hold a falling player stop the fall. They are no ground, so the player cannot climb by jumps.
+          if v.z < 0 && d.z == 0 then v := {v with z := 0}
+  -- A guided solid that squeezes a player out does not make the player faster than the solid.
+  if pushed && !thrown then
+    let push := near.foldl (init := (0 : Float)) fun m c => if !c.guided then m else
+      let way := c.next.toWorld (c.now.toLocal p.at_) - p.at_
+      max m ((if c.solid.upright then way.flat.length else way.length) + c.solid.belt.length*dt)
+    -- The gravity can still make a player who slides faster.
+    let quick := max (p.velocity.flat.length + g.gravity*dt) (r.speed + push/dt)
+    if quick < v.flat.length then v := v - v.flat + v.flat.unit.scale quick
+    let way := (at_ - p.at_).flat
+    if quick*dt + 0.05 < way.length then at_ := at_ - way + way.unit.scale (quick*dt + 0.05)
   -- Armor absorbs the touch of a solid that hurts.
   let mut safe := max 0 (p.safe-dt)
   if stings && p.safe ≤ 0 && p.down ≤ 0 then
@@ -608,6 +921,7 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
       armor := armor-1
       safe := 1.5
     else blow := max blow (r.sturdy+1)
+  let mut taken := []
   let mut floats := g.pools.any (·.holds (at_ + ⟨0,0,mid⟩))
   for c in close do
     if !c.solid.kind.stands && levels.any fun h => (c.touch c.next (at_ + ⟨0,0,h⟩) r.radius).isSome then
@@ -615,9 +929,11 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
       | .item more time =>
         armor := armor + more
         flight := flight + time
+        taken := c.index :: taken
         removed := g.remove removed [c.index]
       | .ride speed jump =>
         ride := some (speed,jump)
+        taken := c.index :: taken
         removed := g.remove removed [c.index]
       | .warp to =>
         at_ := to
@@ -639,15 +955,15 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
         bodies := bodies.set! i (some {b with velocity := v + facing.scale (s.toss.getD 0)})
       held := none
   else if held.isNone && able then
-    held := (close.find? fun c => c.solid.toss.isSome &&
+    held := (close.find? fun c => c.solid.toss.isSome && !w.held.contains c.index &&
       ((bodies[c.index]?).join.any fun b => (b.frame.at_ - chest).length < c.reach + r.radius + 0.8)).map (·.index)
   if let some i := held then
     if let (some s,some b) := (g.solids[i]?,(bodies[i]?).join) then
       let place := chest + facing.scale (r.radius + s.shape.reach + 0.05)
       bodies := bodies.set! i (some {b with frame := {b.frame with at_ := place},velocity := v,spin := {}})
       if !touched.contains i then touched := i :: touched
-  return (⟨at_,v,ground,base,grip,if struck then r.down else max 0 (p.down-dt),p.hits + (if struck then 1 else 0),armor,safe,flight,ride,facing,held,wall,floats⟩,
-    {w with bodies,touched,removed,cracked})
+  return (⟨at_,v,ground,base,grip,if struck then r.down else max 0 (p.down-dt),p.hits + (if struck then 1 else 0),armor,safe,flight,ride,facing,held,wall,floats,inside⟩,
+    {w with bodies,touched,removed,cracked,expired := g.lost w.removed removed taken ++ w.expired,held := if held == p.held then w.held else held.toList ++ w.held.filter (some · != p.held)})
 
 /-- One step of the level without players. All runs of a search share it. -/
 structure Beat where
@@ -673,7 +989,7 @@ def Beat.at_ (b : Beat) (w : World) : Array Scene :=
     | none => scene) b.scene
   -- Removed solids lie far below the level.
   w.removed.foldl (fun scene i => scene.modify i fun c =>
-    let f := {c.now with at_ := c.now.at_ - ⟨0,0,100000⟩}
+    let f := {c.now with at_ := c.now.at_ - depth}
     {c with now := f,next := f}) scene
 
 /-- Advance the level and one player by one step. -/

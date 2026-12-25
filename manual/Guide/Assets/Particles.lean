@@ -525,7 +525,7 @@ With glow first, the two mandatory fog particles leave seven units for glow. Thr
 
 `fitBursts` takes requests in priority order. It reserves every minimum and every continuous stream before assigning extra particles. Set `minimum` equal to the requested burst to protect it in full. The result keeps the input order, emitter IDs, start times, lifetimes and stream settings. It maximizes the burst counts in priority order, so moving an expensive effect earlier can reduce the total particle count.
 
-`fitBursts_spec` proves the result fits at every tick and that no other allowed result has a larger burst at the first position where the counts differ. On failure, the error tick is the first overload of `baseline`. Every allowed result exceeds the budget at that tick.
+`fitBursts_spec` proves that the result fits at every tick. No other allowed result has a larger burst at the first position where the counts differ. On failure, the error tick is the first overload of `baseline`. Every allowed result exceeds the budget at that tick.
 
 Each adjustable burst uses `Capacity.peakDuring` over its lifetime. This includes earlier particles still alive at the start and excludes arrivals at the end. The calculation divides the remaining budget by the per-particle cost. Zero-cost bursts keep their full size.
 

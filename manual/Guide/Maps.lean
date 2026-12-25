@@ -20,8 +20,8 @@ Build maps from rooms, solids and land in meters. Then test them. Complete brief
 * [Cloud Isles](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/CloudIsles.lean) has a world map and five side-view courses with clouds, enemies, a spring, water, a ferry and a lift.
 * [The Night Conservatory](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightConservatory.lean) has 23 rooms on one plan, health, a chase, hiding places and three endings.
 * [Paper Gallery](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/PaperGallery.lean) has three rooms in meters with a hunter and a closet.
-* [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/TimberRush.lean) has turning logs, seesaws and loose logs with real sizes and weights.
-* [Timber Cup](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/TimberCup.lean) has rising slime, false doors, a ball round, a
+* [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has turning logs, seesaws and loose logs with real sizes and weights.
+* [Timber Cup](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has rising slime, false doors, a ball round, a
   team round and a raft whose plates disappear.
 * [Ember Ridge](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EmberRidge.lean) needs a thrown shell, an animal and a flight.
 * [Slope Hollow](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SlopeHollow.lean) is a side-view course with round hills, stomps and an icy slide.
@@ -127,8 +127,8 @@ Import `Gamelib.Space.Blockout.Play`.
 ```lean
 namespace MapExamples.Logs
 open Gamelib Blockout
+open Solid (box)
 
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 def log (rate : Float) : Solid :=
   { name := "log", shape := .cylinder 1.2 8, at_ := ⟨6.4,0,-1.2⟩
     turns := [(⟨1,0,0⟩,90)], drive := .spin ⟨0,1,0⟩ rate }

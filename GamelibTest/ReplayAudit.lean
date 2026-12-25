@@ -1,4 +1,5 @@
 import Gamelib.Verification.ReplayAudit
+import Gamelib.Core.Words
 
 namespace GamelibTest.ReplayAudit
 open Gamelib
@@ -111,9 +112,7 @@ private def trim (xs : List Bool) := (early.inspect game xs).trim xs
 #guard (initial.inspect game keys).trim keys == []
 
 -- Compare search results with all paths through the first possible rejection.
-private def paths : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => (paths n).flatMap fun xs => [false :: xs,true :: xs]
+private def paths : Nat → List (List Bool) := Gamelib.Words.of [false,true]
 
 #guard Id.run do
   let recordings := (List.range 5).flatMap paths

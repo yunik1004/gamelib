@@ -1,4 +1,5 @@
 import Gamelib.Presentation.Feedback.LagCount
+import Gamelib.Core.Words
 
 namespace GamelibTest.CueLagReport
 open Gamelib
@@ -20,12 +21,7 @@ private def report (trace : List Row) := flash.lagIssues sound trace lag
   [⟨1,0,4⟩,⟨1,2,-3⟩,⟨3,0,4⟩,⟨3,2,-3⟩]
 #guard flash.lagIssues flash [row 4 false] ⟨1,1,by decide⟩ == [⟨0,0,0⟩]
 
-private def traces : Nat → List (List Row)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := traces n
-    [row 0 false,row 4 false,row 0 true,row 3 true,row 11 true].flatMap fun a =>
-      tails.map (a :: ·)
+private def traces : Nat → List (List Row) := Gamelib.Words.of [row 0 false,row 4 false,row 0 true,row 3 true,row 11 true]
 
 private def reference (trace : List Row) : List CueRule.LagIssue :=
   (List.range trace.length).flatMap fun i =>

@@ -58,7 +58,8 @@ def ending? (n : N) : Option R :=
   | .ending _ _ r => some r
   | _ => none
 
-private def offers (s : N × S) : List (A × K × Change (N × S) E) :=
+/-- Visible replies with their label keys and results, in author order. -/
+def offers (s : N × S) : List (A × K × Change (N × S) E) :=
   match d.page s.1 with
   | .menu _ _ rows => rows.filterMap (·.offer s.2)
   | _ => []

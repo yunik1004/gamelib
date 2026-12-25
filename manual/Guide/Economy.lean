@@ -157,7 +157,7 @@ Each list entry represents one item. Order does not affect counts. `entries` tur
 
 For many distinct items, use `book.auditIndexed opening` or `Exchange.discrepancyIndexed?`. Both require `Hashable` on item kinds. The last two checks have the same counts. Moving the coin to the front changes which error appears first. `Exchange.discrepancyIndexed_eq` and `Ledger.auditIndexed_eq` prove that both implementations agree for every input.
 
-`Ledger.findIssue_spec` and `findIssue_last` prove that the shortest failing replay ends at the reported discrepancy. Rejected inputs stop a branch. A cutoff covers the supplied depth. If the input list covers every enabled action and the search returns `.unreachable`, `Ledger.replay_balance` proves the complete event history of any successful replay settles to the observed final inventory.
+`Ledger.findIssue_spec` and `findIssue_last` prove that the shortest failing replay ends at the reported discrepancy. Rejected inputs stop a branch. A cutoff covers the supplied depth. If the input list covers every enabled action and the search returns `.unreachable`, `Ledger.replay_balance` covers every successful replay. Its complete event history settles to the observed final inventory.
 
 ## Verify the sender and recipient
 %%%
@@ -309,6 +309,14 @@ def target : Band := ⟨75/100,90/100⟩
 def foe : Knob Table := ⟨"foe",fun t => t.foe,fun t v => {t with foe := v.toNat},6,20⟩
 #guard stress [foe] table (fun t => 0 < rate t t.sword) == []
 #guard brittle [foe] table (fun t => rate t t.sword) (1/10) == ["foe"]
+-- The player should feel changes of the foe, and of nothing else.
+#guard misplaced [foe] table (fun t => rate t t.sword) (1/10) ["foe"] == ([],[])
+
+/-- A stone sharpens the sword for all turns that are left. -/
+def worth (stone turnsLeft : Nat) : Rat := stone*turnsLeft
+#guard mistimed [1,2] [5,1] worth ⟨2,10⟩ == [(1,1)]
+def good := rivals [[1,2],[2,3],[1,4]] (fun set => (set.sum : Rat)) 2
+#guard good.length == 3 && shared good == []
 
 /-- The saved result of the last review. -/
 def marks : List Mark := [⟨"sword",rate table table.sword,1/50⟩]
@@ -320,7 +328,11 @@ end EconomyExamples.BalanceLab
 1. State a target such as “a new player wins between 10 and 30 percent”. Use {name Gamelib.Lab.Band.judge}`Band.judge` to compare it with a sample. The answer `unsure` asks for more runs or a wider target.
 2. Write several plans for the player. Include a plan that chooses by chance.
 3. Use `dead` and `dominant` to find choices without a purpose. Use {name Gamelib.Lab.combos}`combos` to find sets that are worth much more than their parts.
-4. Use `stress` to try the ends of all ranges and `brittle` to find numbers that need care.
+   Use {name Gamelib.Lab.mistimed}`mistimed` to find items that help at one offer and not at another.
+   Use {name Gamelib.Lab.rivals}`rivals` to list the sets that are nearly as good as the best one, and
+   {name Gamelib.Lab.shared}`shared` to find an item that all of them need.
+4. Use `stress` to try the ends of all ranges and `brittle` to find numbers that need care. Name the numbers that the player should feel, and
+   use {name Gamelib.Lab.misplaced}`misplaced` to compare them with the result.
 5. Use {name Gamelib.Lab.tune}`tune` to search for values. If each search stops at the same miss, change a rule instead of a number. Test the result with seeds that the search did not use.
 6. Save the results as `Mark`s. After each change of a character, an item or a number, `moved` lists the results that changed. `Trial.flips` lists the runs that a change turned into a loss or a win.
 
@@ -644,7 +656,7 @@ def pantry (n : Nat) := Exchange.amount [("berry",n)]
 end EconomyExamples.DyeOrder
 ```
 
-`checkProduction_iff` proves that the check accepts exactly the sequences that use listed recipes, pay each cost before receiving outputs and finish with enough stock for the entire order. The last check fails because the recipe list is empty. Use `Exchange.plan` from `Gamelib.Verification.Production.Planning` to search for a shortest sequence.
+`checkProduction_iff` describes the accepted sequences. They use listed recipes, pay each cost before receiving outputs and finish with enough stock for the entire order. The check accepts no other sequence. The last check fails because the recipe list is empty. Use `Exchange.plan` from `Gamelib.Verification.Production.Planning` to search for a shortest sequence.
 
 ## Find the smallest grants that unlock crafting
 %%%

@@ -53,7 +53,7 @@ end ModelingExamples.FindAPlayableTapSchedule
 
 The planner reserves every rest on its key, including both endpoints. It then chooses the earliest available target tick for each press in chart order. It excludes the interval from the observation start up to that tap from later choices on the same key. Choosing a later tick would only extend the exclusion. Adding the rest above pushes the first tap to tick 6 and leaves the second prompt without a legal tick.
 
-When each target starts at or after every earlier observation start on its key, compiled `plan` indexes rests once per key and tracks the last tap on each key. Otherwise it retains the individual exclusions. Lean proves that both execution paths preserve the chosen taps and the exact failure row.
+Compiled `plan` indexes rests once per key if each target starts at or after every earlier observation start on its key. It also tracks the last tap on each key. Otherwise it retains the individual exclusions. Lean proves that both execution paths preserve the chosen taps and the exact failure row.
 
 The result contains one tap per press in chart order. `tapTrace` emits a down and release at the same tick for each tap. The model starts with all keys up and allows multiple taps per tick. Use {ref "modeling-plan-hold-and-release-times"}[per-key timing] to model hold and recovery requirements.
 
@@ -111,7 +111,7 @@ end ModelingExamples.RequireAGapBetweenTaps
 
 `planSpaced_iff` proves that the search succeeds exactly when a schedule satisfies both `Fits` and `Spaced`. For each key, the planner checks whether every target begins at or after the observation starts of all preceding prompts on that key. If so, it indexes the rests once and visits the chart in order, tracking the next allowed tick per key. Rows on different keys can appear in any order. This also applies to `planHeld`.
 
-If a later target can precede an earlier observation on the same key, the planner solves each key independently and merges the taps in chart order. A conflict on one key never forces a retry on another. All rests on a key apply, including those listed after the affected prompts.
+If a later target can precede an earlier observation on the same key, the planner solves each key independently. It merges the taps in chart order. A conflict on one key never forces a retry on another. All rests on a key apply, including those listed after the affected prompts.
 
 For each key that needs a search, the planner tries a finite set of candidate ticks. It starts from tick zero, target starts and the first tick after each blocked interval. From each of these positions it adds whole multiples of the key’s gap, up to the number of remaining rows. For example, if a rest forces one tap to tick 9 and the gap is 10, the planner also considers ticks 19 and 29 for later taps.
 
@@ -149,7 +149,7 @@ end ModelingExamples.FirstSpacedConflict
 
 `planSpacedChecked_spec` counts presses and rests from zero. After `.error i`, every prefix of length at most `i` admits a plan and every longer prefix fails. `planSpacedChecked_toOption` proves that discarding the index gives the same result as `planSpaced`. With zero hold and recovery, `planHeldChecked_gap` in `Gamelib.Interaction.TapPlan.Held` proves that both planners return the same taps or the same index.
 
-Both planners call `Threshold.checkPrefixes` from `Gamelib.Core.Threshold.Prefix`. To reuse it with another solver, make sure the solver accepts an empty list and that a solution for any list implies a solution for each shorter prefix. The search tries the full list once and uses binary search only on failure. If a later row can restore feasibility, the index guarantee does not apply.
+Both planners call `Threshold.checkPrefixes` from `Gamelib.Core.Threshold.Prefix`. To reuse it with another solver, make sure the solver accepts an empty list. A solution for any list must imply a solution for each shorter prefix. The search tries the full list once and uses binary search only on failure. If a later row can restore feasibility, the index guarantee does not apply.
 
 # Repair a spaced tap chart
 %%%
@@ -410,4 +410,4 @@ def idx := KeyChange.index 1 trace
 end ModelingExamples.CheckManyRestsOnOneKey
 ```
 
-The index sorts the key’s changes once. Two binary searches locate the last change before the interval and the first down event at or after its start. Equal timestamps retain input order. Here the release at tick 3 leaves the key up at tick 4, but the press at tick 3 still violates any rest containing that tick. Pass `true` as the second argument to `idx.quiet` if the key was held before the trace. `KeyChange.index_quiet` proves agreement with `KeyChange.quiet` for every closed interval.
+The index sorts the key’s changes once. Two binary searches locate the last change before the interval and the first down event at or after its start. Equal timestamps retain input order. Here the release at tick 3 leaves the key up at tick 4. The press at tick 3 still violates any rest containing that tick. Pass `true` as the second argument to `idx.quiet` if the key was held before the trace. `KeyChange.index_quiet` proves agreement with `KeyChange.quiet` for every closed interval.

@@ -1,4 +1,5 @@
 import Gamelib.Logic.Leaderboard
+import Gamelib.Core.Words
 import Gamelib.Time.TimeTrial
 
 open Gamelib Leaderboard
@@ -33,10 +34,7 @@ def splits : List (String × Rat) := [("B",1/3),("B",1/2),("A",2/6),("C",1/4)]
 #guard lower.rows splits == [⟨"C",1/4,1⟩,⟨"A",1/3,2⟩,⟨"B",1/3,2⟩]
 #guard higher.rows splits == [⟨"B",1/2,1⟩,⟨"A",1/3,2⟩,⟨"C",1/4,3⟩]
 
-def logs : Nat → List (List (Nat × Int))
-  | 0 => [[]]
-  | n+1 => (logs n).flatMap fun xs => (List.range 3).flatMap fun i =>
-    ([-1,0,1] : List Int).map fun v => (i,v) :: xs
+def logs : Nat → List (List (Nat × Int)) := Gamelib.Words.of ((List.range 3).flatMap fun i => [-1,0,1].map (i,·))
 
 -- Score each ID by scanning its history, then count the opponents ahead.
 def agrees (xs : List (Nat × Int)) : Bool :=

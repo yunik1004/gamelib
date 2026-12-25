@@ -632,7 +632,7 @@ tag := "systems-estimate-the-number-of-missing-outputs"
 
 `r.sharesAfter s start` checks whether a single output at or after `start` can count for both rules. Their cause, channel, permitted assets and absolute time windows must allow a common choice. The test includes both endpoints. In the reward example, tick 12 is the last shared tick. This check ignores count limits and catalog bindings.
 
-`completionLowerBound start fixed` adds the unmet minimums for a group of rules that cannot share any future output. It considers rules in reverse declaration order and skips any rule whose minimum is already met or that can share an output with a retained rule. `completionLowerBound_le` proves that every valid extension needs at least that many outputs.
+`completionLowerBound start fixed` adds the unmet minimums for a group of rules that cannot share any future output. It considers rules in reverse declaration order. It skips any rule whose minimum is already met or that can share an output with a retained rule. `completionLowerBound_le` proves that every valid extension needs at least that many outputs.
 
 The estimate can be low. A broad rule accepting either a bell or a tap can overlap two separate requirements, one for each sound. If the broad rule comes last, the estimate can be one even though the plan needs two sounds. Use `completion?` to get the exact minimum or detect an impossible plan.
 

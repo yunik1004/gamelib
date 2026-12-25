@@ -1,4 +1,5 @@
 import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Words
 
 namespace GamelibTest.GroupingCompletion
 open Gamelib
@@ -167,9 +168,7 @@ private def higher (a b : Nat) := decide (a > b)
 #guard uniqueBest? (fun a b : Nat => decide (a / 10 < b / 10)) [(12,1),(13,2),(9,3)] == some 3
 
 -- Check all lists of up to five entries over three times and two player IDs.
-private def fields : Nat → List (List (Nat × Nat))
-  | 0 => [[]]
-  | n + 1 => (fields n).flatMap fun xs => (List.range 6).map fun i => (i / 2,i % 2)::xs
+private def fields : Nat → List (List (Nat × Nat)) := Gamelib.Words.of ((List.range 6).map fun i => (i/2,i%2))
 
 #guard (List.range 6).all fun n => (fields n).all fun xs =>
   let times := xs.map Prod.fst

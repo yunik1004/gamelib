@@ -14,9 +14,9 @@ Lengths are meters. The first axis points to the goal and the third up.
 -/
 namespace GamelibTest.SlopeHollow
 open Gamelib Blockout Gamelib.DesignDoc
+open Solid (box)
 
 def side : Vec := ⟨0,1,0⟩
-def box (name : String) (at_ size : Vec) : Solid := {name, shape := .box size, at_}
 
 /-! ## Course -/
 
@@ -65,16 +65,18 @@ def trail (spring : Float := 16) (ferries : Bool := true) : Trail where
 /-! ## Checks -/
 
 /-- The camera is on the side, so the player moves only left and right. -/
-def hunt : Hunt := {width := 16, hold := 6, angles := [0,180], decisions := 300}
-def best (t : Trail) : Option Float :=
-  (t.run? hunt).script?.bind fun s => if t.confirms s then some (seconds t.level s) else none
+def hunt : Hunt := {width := 24, hold := 6, angles := [0,180], decisions := 300}
+def best (t : Trail) : Option Float := t.best? hunt
 /-- The steepest slope of the hills in degrees, tested ten times per meter. -/
 def steepest : Float := (List.range 600).foldl (init := 0) fun m k =>
   max m ((((profile ((k.toFloat+1)/10) - profile (k.toFloat/10))*10).abs).atan * 180/3.141592653589793)
 
 /-- Bots that look ahead in 50 to 86 of 100 decisions. -/
-def novices : Race := (trail).race ((List.range 10).map fun i =>
-  {start := ⟨2+i.toFloat/2,0,0.2⟩, skill := 50+4*i, aim := 0, patient := true}) 60
+def novices (seed : Nat := 1) : Race := (trail).race ((List.range 10).map fun i =>
+  {start := ⟨2+i.toFloat/2,0,0.2⟩, skill := 50+4*i, aim := 0, patient := true}) 60 seed
+/-- The players of eight races who finish within a minute. One race depends too much on chance. -/
+def finishers : Nat :=
+  (((List.range' 1 8).map fun seed => Task.spawn fun _ => novices seed).map fun t => t.get.finished.length).sum
 
 /-! ## Back hill -/
 
@@ -185,11 +187,11 @@ def brief : List (Brief Nat) := [
     .sample "Without the dock a player slides from the last mark into the pit"
       (!(hollow 16 true false).keeps ⟨113,0,-1.2⟩ 7)]⟩,
   ⟨6,"New players",[``novices],[
-    .sample "At least half of ten bots finish within a minute" (5 ≤ novices.finished.length),
+    .sample "At least half of the bots in eight races finish within a minute" (40 ≤ finishers),
     .sample "The spikes lie below the height of a fall" (spikes.at_.z + 0.5 < pit),
     .review "Compare the places of the falls with a test of new players."]⟩,
   ⟨7,"Coin cellar",[``cellar,``dive,``thorn],[
-    .sample "The solids are valid" ((cellar).issues == []),
+    .sample "The solids of the cellar are valid" ((cellar).issues == []),
     .sample "A player takes all coins and leaves in ten seconds" ((best (dive)).any (· < 10)),
     .sample "The leaf saves time at the thorns"
       (match best (dive),best (dive false) with | some a,some b => a + 0.5 < b | _,_ => false),
@@ -221,7 +223,7 @@ def aims : List (Brief.Aim Nat) := [
   ⟨5,"Gets a fair second try.",[
     .limit "The start and the top of the cliff are safe" (.derived [``trail] "A hit at the return is not the fault of the player.")],[]⟩,
   ⟨6,"Falls a few times and still finishes.",[
-    .limit "At least half of ten bots finish within a minute" fit],[]⟩,
+    .limit "At least half of the bots in eight races finish within a minute" fit],[]⟩,
   ⟨7,"Feels clever about a secret place.",[
     .limit "Nobody passes the shut gate" (.derived [``cellar] "The switch must be needed."),
     .limit "The leaf saves time at the thorns" (.derived [``dive] "A reward must help."),

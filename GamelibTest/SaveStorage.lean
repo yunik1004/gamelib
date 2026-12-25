@@ -1,4 +1,5 @@
 import Gamelib.Verification.Save.Storage
+import Gamelib.Core.Words
 
 namespace GamelibTest.SaveStorage
 open Gamelib
@@ -44,13 +45,8 @@ private def step (slot : SaveSlot Bool) : Action → SaveSlot Bool
   | .save value outcome => slot.write value outcome
   | .restart => slot.restart
 
-private def traces : Nat → List (List Action)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := traces n
-    let choices : List Action := [.restart,.save true .failed,.save false .failed,
-      .save true .persisted,.save false .persisted,.save true .sessionOnly,.save false .sessionOnly]
-    choices.flatMap fun a => tails.map (a :: ·)
+private def traces : Nat → List (List Action) := Gamelib.Words.of [.restart,.save true .failed,.save false .failed,.save true .persisted,
+    .save false .persisted,.save true .sessionOnly,.save false .sessionOnly]
 
 -- Read the log backwards. A restart or durable write ends the search for a draft.
 private def compare (xs : List Action) :=

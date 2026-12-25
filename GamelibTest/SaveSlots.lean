@@ -1,4 +1,5 @@
 import Gamelib.Verification.Save.Index
+import Gamelib.Core.Words
 
 namespace GamelibTest.SaveSlots
 open Gamelib
@@ -77,13 +78,7 @@ private def checkRecovery (a b c : Option Nat) : Bool :=
 
 private abbrev Entry := Nat × Nat × SaveSlot.Outcome
 
-private def histories : Nat → List (List Entry)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := histories n
-    let outcomes : List SaveSlot.Outcome := [.persisted,.sessionOnly,.failed]
-    [0,1].flatMap fun key => [7,8].flatMap fun data =>
-      outcomes.flatMap fun result => tails.map ((key,data,result) :: ·)
+private def histories : Nat → List (List Entry) := Gamelib.Words.of ([0,1].flatMap fun key => [7,8].flatMap fun data => [.persisted,.sessionOnly,.failed].map (key,data,·))
 
 -- Key 2 has existing data but receives no writes.
 private def prior : SaveSlots Nat Nat :=

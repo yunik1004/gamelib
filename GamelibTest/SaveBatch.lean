@@ -1,4 +1,5 @@
 import Gamelib.Verification.Save.Batch
+import Gamelib.Core.Words
 
 namespace GamelibTest.SaveBatch
 open Gamelib
@@ -23,11 +24,7 @@ private def issues := migration.conversionIssues source target
   [(1,.unreadableSource),(2,.unsupported 1),(3,.progress 2 2),
    (5,.unreadableTarget 13),(6,.changedTarget 14 4 9),(7,.unreadableSource)]
 
-private def records : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 =>
-    let tails := records n
-    (List.range 7).flatMap fun d => tails.map (d :: ·)
+private def records : Nat → List (List Nat) := Gamelib.Words.of (List.range 7)
 
 private def expected (n : Nat) : Option Issue :=
   match n with

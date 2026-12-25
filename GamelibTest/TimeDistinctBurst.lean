@@ -1,4 +1,5 @@
 import Gamelib.Time.Schedule.Distinct
+import Gamelib.Core.Words
 
 /-! Compare fixed and variable windows with a direct scan over ticks. -/
 
@@ -31,10 +32,7 @@ private def oracle (w n : Nat) (xs : List (Nat × Nat)) :=
       let labels := (xs.filter fun e => e.1 ≤ t && t - e.1 < w).map Prod.snd
       n ≤ labels.eraseDups.length
 
-private def logs : Nat → List (List (Nat × Nat))
-  | 0 => [[]]
-  | k+1 => (logs k).flatMap fun tail =>
-    (List.range 6).map fun i => (i / 2, i % 2) :: tail
+private def logs : Nat → List (List (Nat × Nat)) := Gamelib.Words.of ((List.range 6).map fun i => (i/2,i%2))
 
 -- All orders of up to four events from three ticks and two labels.
 #guard (List.range 5).all fun k => (logs k).all fun xs =>
@@ -66,10 +64,7 @@ private def spans : List Window :=
   [⟨0,1,by decide⟩,⟨0,2,by decide⟩,⟨0,3,by decide⟩,
    ⟨1,2,by decide⟩,⟨1,3,by decide⟩,⟨2,3,by decide⟩]
 
-private def schedules : Nat → List (List (Window × Nat))
-  | 0 => [[]]
-  | k+1 => (schedules k).flatMap fun tail =>
-    spans.flatMap fun w => [(w,0) :: tail, (w,1) :: tail]
+private def schedules : Nat → List (List (Window × Nat)) := Gamelib.Words.of (spans.flatMap fun w => [(w,0),(w,1)])
 
 -- All ordered lists of up to three windows over three ticks and two labels.
 #guard (List.range 4).all fun k => (schedules k).all fun xs =>

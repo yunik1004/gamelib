@@ -451,7 +451,7 @@ def lines := groupValuesByKey Prod.fst Prod.snd dialogue
 end TextExamples.SpeakerLines
 ```
 
-The first function chooses the key. The second chooses what to store. Pass `id` to keep complete rows. With lawful key equality, `groupValuesByKey_lookup` proves that each lookup with an empty default gives the same list as filtering the input by key and mapping the second function over the matches.
+The first function chooses the key. The second chooses what to store. Pass `id` to keep complete rows. With lawful key equality, `groupValuesByKey_lookup` describes each lookup with an empty default. The result equals the input filtered by key, with the second function applied to the matches.
 
 The hash table preserves order within each group. To visit speakers in order of first appearance, keep a separate list of distinct keys. For keys in sorted order, use `groupByKey` from `Gamelib.Core.Grouping.Ordered`. Hash collisions can slow down lookups.
 
@@ -1269,7 +1269,7 @@ end TextExamples.CountCaptionGapsAcrossAScene
 
 To identify simultaneous gaps, keep the booking indices and pass the reports to {ref "modeling-count-distinct-items-on-screen"}[`Window.bookingsBy`]. Both voices lack captions from tick 2 up to tick 5. At tick 5 only booking 0 still lacks a caption.
 
-Use `timingByBooking` to group both inputs once. The list follows the first appearance of each booking in the duration records, then appends indices found only in the captions in their first appearance order. The chime has no playback record, so its two visible ticks count as extra. Bookings with no timing issues keep their place in the list.
+Use `timingByBooking` to group both inputs once. The list follows the first appearance of each booking in the duration records. Then it appends indices found only in the captions in their first appearance order. The chime has no playback record, so its two visible ticks count as extra. Bookings with no timing issues keep their place in the list.
 
 `timingByBooking_eq` proves agreement with separate calls to `timingRuns`. `timingByBooking_nodup` rules out duplicate indices. Use `TimingRuns.merge` to count each tick once per category. A tick can count in both categories when one booking lacks a caption and another displays one outside its allowed interval. See `merged_missing_iff` and `merged_outside_iff` for the coverage guarantees.
 
@@ -1750,7 +1750,7 @@ end TextExamples.BudgetReadingTimeDuringCaptionFades
 
 The example assigns one reading tick per code point. Replace `ticks` with the reading budget for each locale. With {ref "systems-check-text-opacity-during-a-fade"}[linear-light contrast], the text needs opacity `7/12`. The rise costs seven ticks and the fall costs six. The 17-tick slot leaves four readable ticks. The shared schedule needs 18 ticks to fit “Vamos” and “Go”.
 
-For an existing schedule, `Caption.Panel.fadeIssues` reports the original row and either `.short` with actual and required reading ticks or `.noContrast` for invalid contrast inputs or an unreachable threshold. `checkFades` also checks wrapping and simultaneous line demand. Both accept per-row contrast and fade functions and use the actual ramps, even when the slot clips them.
+For an existing schedule, `Caption.Panel.fadeIssues` reports the original row and a reason. `.short` holds the actual and required reading ticks. `.noContrast` means invalid contrast inputs or an unreachable threshold. `checkFades` also checks wrapping and simultaneous line demand. Both accept per-row contrast and fade functions and use the actual ramps, even when the slot clips them.
 
 For planning, `withTextFade` applies one contrast and fade to a panel. It returns `none` if fully opaque text fails. Otherwise `withTextFade_iff` proves that the adjusted panel fits exactly when the original passes `checkFades` and neither ramp is clipped. Ramps may overlap. Apply the adjustment before {ref "text-synchronize-caption-times-across-languages"}[synchronizing locales]. A failed search under this policy leaves schedules with clipped ramps undecided.
 
@@ -2219,7 +2219,7 @@ end TextExamples.CheckAnEditedCaptionTrack
 
 `auditTiming` returns the least lead and linger in ticks. The two maxima can come from different rows. By `auditTiming_iff`, an edit passes exactly when both allowances reach their respective maxima. Two empty tracks require zero ticks on both sides.
 
-The clipped caption loses tick 8. Extra lead cannot restore that tick. The error reports the first failing position, indexed from zero. At each position `timingIssue?` checks for a missing or extra row, a different booking, changed content, a late start and an early end, in that order. `auditTiming_error` proves that every earlier position passed. The comparison requires decidable equality on content. Check reading time and line limits separately with {ref "text-adjust-caption-times-to-fit-a-shared-panel"}[the panel checks].
+The clipped caption loses tick 8. Extra lead cannot restore that tick. The error reports the first failing position, indexed from zero. At each position `timingIssue?` checks in this order: a missing or extra row, a different booking, changed content, a late start and an early end. `auditTiming_error` proves that every earlier position passed. The comparison requires decidable equality on content. Check reading time and line limits separately with {ref "text-adjust-caption-times-to-fit-a-shared-panel"}[the panel checks].
 
 ## Adjust caption times to fit a shared panel
 %%%
@@ -2266,9 +2266,9 @@ Each output keeps the booking, content and input order. {name Gamelib.Caption.Pa
 
 With one tick of lead and three of linger, the first caption needs the entire interval from tick 2 up to tick 9. A second line resolves the overlap. A rule that forbids starting before tick 3 still rules out this placement. `checkMandatoryWhere` detects that conflict before the search tries alternative starts for other rows. For a fixed output, use `decide` on `panel.Fits rows width`.
 
-The search first tries all captions together at their latest possible starts, using linger before lead. If that fails, each panel checks whether the text can wrap, whether enough reading time exists and whether the intervals that every valid schedule must cover exceed its line limit.
+The search first tries all captions together at their latest possible starts, using linger before lead. If that fails, each panel checks whether the text can wrap and whether enough reading time exists. It also checks whether the intervals that every valid schedule must cover exceed its line limit.
 
-If those checks pass, the search reserves lines for scheduled captions and for the intervals that the remaining captions must cover to meet their reading times. Each panel computes the intervals where the current cue would exceed its line limit. For example, suppose a cue must cover ticks 8 and 9. If other captions fill the panel through tick 6 and again from tick 12, the cue can start at tick 7 at the earliest and must stop by tick 12. That leaves one tick of lead and two ticks of linger. This works even if the input lists the later cue first.
+If those checks pass, the search reserves lines for scheduled captions and for the intervals that the remaining captions must cover to meet their reading times. Each panel computes the intervals where the current cue would exceed its line limit. For example, suppose a cue must cover ticks 8 and 9. Suppose other captions fill the panel through tick 6 and again from tick 12. Then the cue can start at tick 7 at the earliest and must stop by tick 12. That leaves one tick of lead and two ticks of linger. This works even if the input lists the later cue first.
 
 The search then tries alternative starts and drops partial schedules that already exceed a panel limit. It considers only the shortest windows that meet each reading time and cover the mandatory interval. Every longer valid window contains such a window. The search generates one start at a time and stops at the first complete schedule. A wider timing range can increase the number of attempts. The number of combinations can still grow exponentially with the number of captions.
 
@@ -2315,7 +2315,7 @@ This example assumes a fixed-width font, a break after any character and two cha
 
 Use `tooBrief` for short display times and `unwrappable` for rows without a legal layout at a given width. `crowded` lists half-open intervals with all active rows and their line breaks. A row without a layout contributes zero lines to that report and fails `check`. An empty token list takes zero lines.
 
-`check_iff` proves that a passing check is equivalent to the existence of legal line breaks that meet the line budget at every tick and satisfy the duration checks. `minimumWidth_spec` proves the least passing width or rules out every width through the supplied screen limit. Run `Caption.audit` separately to check the same rows against audio playback.
+`check_iff` proves that a passing check is equivalent to the existence of legal line breaks. They must meet the line budget at every tick and satisfy the duration checks. `minimumWidth_spec` proves the least passing width or rules out every width through the supplied screen limit. Run `Caption.audit` separately to check the same rows against audio playback.
 
 ## Compare caption timing across languages
 %%%

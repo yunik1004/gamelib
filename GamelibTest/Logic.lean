@@ -24,6 +24,8 @@ private def audit := rows.audit [0,1,2,3]
 #guard !audit.unique
 #guard !(rows.audit [0,2]).unique
 #guard (Decision.audit (rows.take 1) [0,1]).unique
+-- Without inputs nothing can fail.
+#guard (Decision.audit (rows.take 1) []).unique
 
 #guard rows.agreement [] == .empty
 #guard rows.agreement [3,0] == .gap 3

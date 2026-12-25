@@ -1,4 +1,3 @@
-import Gamelib.Core.Foundation.Lists
 
 /-! Track observations and the distinct secrets still consistent with them. -/
 

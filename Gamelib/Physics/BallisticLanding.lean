@@ -40,6 +40,9 @@ structure MovingTop where
   vy : Rat := 0
   start : Rat := 0
   stop : Rat
+  /-- Ignore a contact exactly at `start`. Set it for a leg after a turn. The leg before the turn decides about
+  this moment, because it shows whether the foot came from above. -/
+  afterTurn : Bool := false
   deriving Repr
 
 /-- Foot center, launch velocity, downward acceleration and contact half-width. -/
@@ -63,6 +66,7 @@ def crossing? (f : Flight) (p : MovingTop) : Option LandingTime := do
   if h : 0 < s then
     let t : LandingTime := ⟨b,s,Rat.le_of_lt h⟩
     guard (t.negative 0 (-1) && !t.negative (-p.start) 1 && !t.negative p.stop (-1))
+    guard (!p.afterTurn || t.negative p.start (-1))
     guard (t.negative f.vy (-f.gravity))
     let w := f.halfWidth+p.halfWidth
     guard (t.negative (f.x-p.x-w) (f.vx-p.vx) && t.negative (p.x-f.x-w) (p.vx-f.vx))

@@ -986,7 +986,7 @@ Use `rates` for calculations. `mem_rates_iff` identifies each positive outcome w
 
 For a table with many distinct hashable reward IDs, use {name Gamelib.ProbabilityText.labelsIndexed}`ProbabilityText.labelsIndexed` to group repeated rewards. {name Gamelib.ProbabilityText.labelsIndexed_eq}`ProbabilityText.labelsIndexed_eq` proves that you get the same text and first occurrence order as with {name Gamelib.ProbabilityText.labels}`ProbabilityText.labels`.
 
-The compiled {name Gamelib.ProbabilityText.audit}`ProbabilityText.audit` starts by adding up weights in a list. The retired map counts as a distinct ID even though its zero weight leaves it off the display. If more rows follow the ninth distinct ID, the audit copies the accumulated weights, including zeros, into a hash table and continues with the next row. The hash table merge skips the original rows whose weights the list already contains.
+The compiled {name Gamelib.ProbabilityText.audit}`ProbabilityText.audit` starts by adding up weights in a list. The retired map counts as a distinct ID even though its zero weight leaves it off the display. If more rows follow the ninth distinct ID, the audit copies the accumulated weights into a hash table, including zeros. It continues with the next row. The hash table merge skips the original rows whose weights the list already contains.
 
 Use stable IDs as keys when checking UI text. Both audits accept any display order and report the first changed, duplicate or unexpected row with a zero-based index. They check for missing IDs only after all supplied rows match.
 
@@ -1887,7 +1887,7 @@ Use `resourceFrontier start maxAttempts maxBudget target` to find every minimal 
 
 With one key, the list is empty. With a target of zero, the only row is `(0,0)`. A free draw can reduce the budget to zero while still consuming an attempt. To inspect the policy for a row `(n,b)`, run `solve start b n` or `solveEfficient start b n`. The budget caps spending on any path. Mean spending can be lower.
 
-`resourceFrontier_spec` proves that the list is ordered by increasing attempts and contains exactly the feasible pairs where reducing either resource without increasing the other makes the target unreachable. `resourceFrontier_covers` proves every feasible allocation within the caps has a listed alternative that uses no more of either resource.
+`resourceFrontier_spec` proves that the list is ordered by increasing attempts. It contains exactly the feasible pairs where reducing either resource without increasing the other makes the target unreachable. `resourceFrontier_covers` proves every feasible allocation within the caps has a listed alternative that uses no more of either resource.
 
 When a positive target requires a draw, the cheapest opening sets a lower bound on the budget. The search probes increasing attempt limits at that price. Once the target is reachable, extra attempts cannot lower the budget further. If the cheapest opening exceeds the cap, the result is empty.
 
@@ -1955,7 +1955,7 @@ Each `.available` row lists the action, upfront price, probability of success an
 
 `actionValues` keeps menu order and uses one cache across the choices. An unaffordable draw gets an `.unavailable` row with its price. An affordable draw can have zero chance of success. If every chance is zero, every loss is zero and `best` recommends stopping. The list is empty at the goal or with no attempts left.
 
-`startWith?` returns a policy for the requested opening draw. Use the same initial state, budget and attempt limit when running it. It returns `none` for an unlisted or unaffordable action or when the run has ended. `available_spec` proves that the policy attains the reported chance, that no allowed policy starting with that draw can do better, and that the loss is nonnegative.
+`startWith?` returns a policy for the requested opening draw. Use the same initial state, budget and attempt limit when running it. It returns `none` for an unlisted or unaffordable action or when the run has ended. `available_spec` proves that the policy attains the reported chance and that the loss is nonnegative. No allowed policy starting with that draw can do better.
 
 ## Minimize spending at maximum success
 %%%
@@ -2072,7 +2072,7 @@ The `prepared` example stores the last 10,000 draws and the goal. Starting from 
 
 `prepareOnDemand_eq` and `prepareManyOnDemand_eq` prove that the lookup results and retained counts agree with the direct fallback. `Recurrence.prepareMany_repeat` proves that repeating an earlier request during preparation preserves both the lookup and the entry count.
 
-To cache a custom decision rule, define an `AttemptMenu.Recurrence`. Supply a direct function, a step that reads values with one fewer attempt, and a proof that the step agrees with the direct function away from the goal. `Recurrence.prepare` returns a lookup function and the entry count. It prepares all affordable positive-weight branches. If a custom step asks for another state or budget during preparation, it uses the direct rule even with an on-demand lookup. `Recurrence.prepare_eq` proves that the lookup agrees with the direct function on every query.
+To cache a custom decision rule, define an `AttemptMenu.Recurrence`. Supply a direct function and a step that reads values with one fewer attempt. Also prove that the step agrees with the direct function away from the goal. `Recurrence.prepare` returns a lookup function and the entry count. It prepares all affordable positive-weight branches. If a custom step asks for another state or budget during preparation, it uses the direct rule even with an on-demand lookup. `Recurrence.prepare_eq` proves that the lookup agrees with the direct function on every query.
 
 # Draw cards without replacement
 %%%
@@ -2290,7 +2290,7 @@ Use `schedule` with one distinct key per group. Keys can identify weeks, rooms o
 
 To preview week 6, pass its zero-based position 2 to `pickAt?`. Ticket 1375 places entry 1 of group 0 there. Use `matchesSlot` to test the value directly. Both functions check the entire ticket without constructing the shuffled list. An invalid ticket or slot gives `none` from `pickAt?` and `false` from `matchesSlot`. The theorem `pickAt_eq` relates the lookup to indexing the full draw.
 
-If `schedule` returns `none`, `scheduleIssue` checks the slot count first, then reports the first key that appears again later, the first empty group by zero-based index or a ticket outside the valid range. `scheduleIssue_spec` verifies the reported details. For a draw without keys, use `draw` and `ticketFor`.
+If `schedule` returns `none`, `scheduleIssue` checks the slot count first. Then it reports the first key that appears again later, the first empty group by zero-based index or a ticket outside the valid range. `scheduleIssue_spec` verifies the reported details. For a draw without keys, use `draw` and `ticketFor`.
 
 `draw_iff` proves the ticket bounds. `draw_exists_iff` and `draw_unique` prove that every order containing one valid pick from each group has exactly one ticket. Equal values at different positions count separately. Keep each pick's zero-based group and entry indices for replay. `ticketFor_iff` proves that recovery succeeds exactly when the ticket reproduces the full record.
 

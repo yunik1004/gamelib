@@ -1,4 +1,5 @@
 import Gamelib.Time.Segments
+import Gamelib.Core.Words
 
 /-! Compare segment lookup with a timeline that stores one entry per tick. -/
 
@@ -22,9 +23,7 @@ private def expand (durations : List Nat) : List (Nat × Nat × Nat) :=
   durations.zipIdx.flatMap fun (duration,index) =>
     (List.range duration).map fun tick => (index,duration,tick)
 
-private def samples : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (samples n).flatMap fun tail => (List.range 4).map (· :: tail)
+private def samples : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 
 -- All 1,365 lists of up to five durations from zero through three.
 #guard (List.range 6).all fun length => (samples length).all fun durations =>

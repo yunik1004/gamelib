@@ -29,7 +29,7 @@ private def empty : List (Brief Nat) := [
 /--
 error: sample 'Good' reads nothing from the design
 sample 'Same' passed after 2 changes of the design
-sample 'One size' passed after 2 changes of the design
+sample 'One size' is not decided: it passed after 2 changes, but it also reads parts that the check cannot change. Give a broken version
 -/
 #guard_msgs in run_cmd guardBriefSamples empty ``empty
 
@@ -88,4 +88,44 @@ sample 'The test ran' is not written in 'GamelibTest.BriefProbe.split'
 private def none_ : List (Brief Nat) := [⟨1,"Jump",[``jump],[.review "Test it."]⟩]
 /-- error: the brief has no sample -/
 #guard_msgs in run_cmd guardBriefSamples none_ ``none_
+
+-- A change replaces the digits of a decimal and keeps its places.
+private def drag : Rat := 0.1
+private def light : List (Brief Nat) := [⟨1,"Drag",[``drag],[.sample "Little drag" (drag < 0.2)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``light)
+  unless found.toList == [("Little drag",.alive "GamelibTest.BriefProbe.drag: 0.1 → 0.4")] do throwError "{repr found}"
+
+-- The check cannot build a changed copy of a recursive definition. It says so and does not call the sample empty.
+private def climb : Nat → Nat | 0 => 0 | n+1 => climb n + jump
+private partial def fall (n : Nat) : Nat := if n = 0 then 0 else fall (n-1) + jump
+private def recursive : List (Brief Nat) := [⟨1,"Climb",[``climb],[
+  .sample "Three jumps" (climb 3 == 12),.sample "Three falls" (fall 3 == 12)]⟩]
+/--
+error: sample 'Three jumps' is not decided: it passed after 0 changes, but it also reads parts that the check cannot change. Give a broken version
+sample 'Three falls' is not decided: it passed after 0 changes, but it also reads parts that the check cannot change. Give a broken version
+-/
+#guard_msgs in run_cmd guardBriefSamples recursive ``recursive
+run_cmd guardBriefSamples recursive ``recursive (broken := [("Three jumps",3*13 == 12),("Three falls",3*13 == 12)])
+
+-- With a repeated label, a list such as `fixed` would not tell which sample it means.
+private def twice : List (Brief Nat) := [
+  ⟨1,"Jump",[``jump],[.sample "Fits" (jump == 4)]⟩,⟨2,"Again",[``jump],[.sample "Fits" (jump == jump)]⟩]
+/-- error: sample label 'Fits' is repeated -/
+#guard_msgs in run_cmd guardBriefSamples twice ``twice (broken := [("Fits",false)])
+
+-- With one try, only the larger number is tested.
+private def slow : List (Brief Nat) := [⟨1,"Jump",[``jump],[.sample "Not zero" (jump != 0)]⟩]
+run_cmd guardBriefSamples slow ``slow
+/-- error: sample 'Not zero' passed after 1 changes of the design -/
+#guard_msgs in run_cmd guardBriefSamples slow ``slow (tries := 1)
+-- The check stops when the changes need more memory than it allows.
+-- The first test makes the array before the long part.
+private def heap (n : Nat) : Bool := let a := Array.replicate n 0; a.back? == some 0 && spin 2000000000 && a.size == n
+private def large : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Large" (steps == 4 || heap 30000000)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``large (room := 0))
+  let linux ← (System.FilePath.pathExists "/proc/self/status" : IO Bool)
+  unless !linux || found.toList.map (·.2) == [.heavy] do throwError "{repr found}"
+
 end GamelibTest.BriefProbe

@@ -55,6 +55,10 @@ private def same : Contract Nat Nat Nat := Contract.preserves "same" id
   | _ => false
 
 
+-- The guard of a contract reads the state and the action before the step.
+private def halted : Contract Nat Nat Nat := same.whenAction fun s _ => s == 4
+#guard (model.monitor [halted] [1]).isOk && !(model.monitor [halted] [1,2]).isOk
+
 private def retries : Gamelib.Retry := ⟨2,by decide⟩
 #guard retries.next 0 1 false (some 1) == some (0,2)
 #guard retries.next 0 1 true (some 1) == some (1,1)

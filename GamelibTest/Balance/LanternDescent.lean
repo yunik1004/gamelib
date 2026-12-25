@@ -273,20 +273,16 @@ def plans (t : Table) : List (Policy × List (Hero × Rat)) := policies.map fun 
 def look (rows : List (Policy × List (Hero × Rat))) (p : Policy) (h : Hero) : Rat := (((rows.lookup p).getD []).lookup h).getD 0
 def before := plans draft
 def after := plans table
-/-- What each relic is worth after the first, the fourth and the last offer. -/
-def offers (t : Table) : List (Relic × List Rat) := relics.map fun x => (x,[0,3,6].map fun f => worthAt t 200 f x)
-/-- The win rate of a new player with each pair from the start, the best first. -/
-def pairs (t : Table) : List (List Relic × Rat) := ((groups relics 2).map fun g => (g,newcomer t g 200)).mergeSort fun a b => b.2 ≤ a.2
+/-- Relics and offers with a gain outside five to thirty points: the first, the fourth and the last offer. -/
+def offers (t : Table) : List (Relic × Nat) := mistimed relics [0,3,6] (fun x f => worthAt t 200 f x) ⟨5/100,30/100⟩
 /-- Pairs that win at most ten points less often than the best pair. -/
-def good (t : Table) : List (List Relic) :=
-  let l := pairs t
-  (l.filter fun c => ((l.head?.map (·.2)).getD 1) - 1/10 ≤ c.2).map (·.1)
+def good (t : Table) : List (List Relic) := rivals (groups relics 2) (newcomer t · 200) (1/10)
 /-- Five good pairs or more without a relic that is in all of them. -/
-def open_ (t : Table) : Bool := let l := good t; 5 ≤ l.length && relics.all fun x => !l.all (·.contains x)
+def open_ (t : Table) : Bool := let l := good t; 5 ≤ l.length && shared l == []
 /-- The numbers for changes that the player should feel. All others are for small corrections. -/
 def levers : List String := ["foe health","foe attack","foe growth","attack step","bash"]
-/-- Other numbers whose step of five percent moves the rate of a new player by more than six points. -/
-def loud : List String := (brittle knobs table (newcomer · [] 300) (6/100)).filter (!levers.contains ·)
+/-- Numbers on the wrong side: five percent of another number moves the rate of a new player by more than five points, or of a lever by less. -/
+def wrong : List String × List String := misplaced knobs table (newcomer · [] 300) (5/100) levers
 /-- The rates of an earlier review. A change of the numbers or of the rules shows up here. -/
 def marks : List Mark := [
   ⟨"newcomer",238/1000,1/50⟩,⟨reprStr Policy.attack,296/1000,1/50⟩,⟨reprStr Policy.armor,352/1000,1/50⟩,⟨reprStr Policy.even,357/1000,1/50⟩]
@@ -300,7 +296,7 @@ def brief : List (Brief Nat) := [
     .review "Play ten runs by hand. Compare the length of the fights with the simulation."]⟩,
   ⟨2,"Numbers and ranges",[``table,``knobs,``levers],[
     .sample "All numbers are inside their ranges" (outside knobs table == []),
-    .sample "Only the five levers move the win rate by more than six points" (loud == [])]⟩,
+    .sample "Only the five levers move the win rate by more than five points" (wrong == ([],[]))]⟩,
   ⟨3,"Target for a new player",[``target,``newcomers],[
     .sample "A new player wins between ten and thirty percent with each hero" (newcomers.all (· == .inside)),
     .review "Record the wins of new players. A random plan is only a stand-in for them."]⟩,
@@ -314,10 +310,10 @@ def brief : List (Brief Nat) := [
     .sample "For each hero the best plan wins more often than a new player"
       (table.heroes.all fun h => rateOf table .random h + 1/10 < (policies.map fun p => look after p h).foldl max 0)]⟩,
   ⟨5,"Relics",[``relics,``offers],[
-    .sample "Each relic helps at the first, the fourth and the last offer" ((offers table).all fun c => c.2.all fun v => 1/20 < v && v < 30/100),
-    .sample "The purse of the first version is worth nothing at the last offer" ((offers draft).any fun c => c.1 == purse && c.2.getLast? == some 0),
+    .sample "Each relic helps at the first, the fourth and the last offer" (offers table == []),
+    .sample "The purse of the first version is worth nothing at the last offer" (worthAt draft 200 6 purse == 0),
     .review "Ask players which relic they never take and why."]⟩,
-  ⟨6,"Pairs of relics",[``gain,``pairs],[
+  ⟨6,"Pairs of relics",[``gain,``good],[
     .sample "No pair is worth a quarter more than its parts" (combos relics (gain table 150) 2 (5/4) == []),
     .sample "Five pairs or more are about as good as the best one, and no relic is in all of them"
       (open_ table),
@@ -342,7 +338,7 @@ def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the end of each fight coming.",[.limit "Every fight ends, also at the ends of all ranges" (.derived [``fight] "A fight without an end stops the game.")],[]⟩,
-  ⟨2,"Feels a difference after a patch only where the designer wants it.",[.limit "Only the five levers move the win rate by more than six points" wish],[]⟩,
+  ⟨2,"Feels a difference after a patch only where the designer wants it.",[.limit "Only the five levers move the win rate by more than five points" wish],[]⟩,
   ⟨3,"Loses the first runs and wants to try again.",[.limit "A new player wins between ten and thirty percent with each hero" wish],
     ["In a comparison with real fights, choices by chance did much worse than real players. So new players can win more often than this check says."]⟩,
   ⟨4,"Chooses a plan and defends it.",[
@@ -361,9 +357,9 @@ def aims : List (Brief.Aim Nat) := [
 def about : String := "A hero goes down eight floors with one guardian each. After each fight but the last the player takes one of three relics and buys upgrades. " ++
   "A lost fight ends the run, and the next run starts at the first floor. A run has up to eight fights. "
 def cases_ : List (Brief.LimitCase Nat) := [
-  {key := 2, sample := "Only the five levers move the win rate by more than six points", context := about ++
+  {key := 2, sample := "Only the five levers move the win rate by more than five points", context := about ++
       "The designers change numbers in patches. Players should feel changes of five numbers, the levers: health, attack and growth of the guardians, attack per upgrade and shield damage per upgrade. The other 15 numbers are for small corrections.",
-    limit := "A change of five percent of any of the other 15 numbers moves the win rate of a player with random choices by at most 6 points."},
+    limit := "A change of five percent of any of the other 15 numbers moves the win rate of a player with random choices by at most 5 points."},
   {key := 3, sample := "A new player wins between ten and thirty percent with each hero", context := about ++
       "The player chooses one of three heroes.",
     limit := "A new player wins between 10 and 30 percent of the runs with each hero."},
@@ -395,7 +391,7 @@ def heard : List (Nat × String × Brief.Opinion) := [
     "A new player would lose most early runs but win often enough to see that another attempt could succeed with any hero."⟩),
   (6,"No pair is worth a quarter more than its parts",⟨"Codex CLI 0.180.0","2026-12-24","4863368087373986471","misses the aim",
     "A player could still find two individually strong relics that make every other pairing feel worse and stop searching."⟩),
-  (2,"Only the five levers move the win rate by more than six points",⟨"Codex CLI 0.180.0","2026-12-24","15454116561444051445","misses the aim",
+  (2,"Only the five levers move the win rate by more than five points",⟨"Codex CLI 0.180.0","2026-12-24","15454116561444051445","misses the aim",
     "Players could notice unintended changes in fight difficulty even if the random-choice win rate barely moves."⟩),
   (4,"For each hero the best plan wins more often than a new player",⟨"Codex CLI 0.180.0","2026-12-24","444834289529166798","too loose",
     "The best plan has a meaningful advantage over random play, but the limit allows all three plans to perform nearly alike, leaving little reason to defend one over another."⟩),
@@ -407,7 +403,7 @@ def heard : List (Nat × String × Brief.Opinion) := [
     "The high end lets too much through: at a steady 30 percent, about 3 in 10 new players would win their very first run and about half would win within two, so many would notice an early victory instead of first losses that they want to avenge."⟩),
   (6,"No pair is worth a quarter more than its parts",⟨"Claude Code 2.1.358","2026-12-24","4863368087373986471","too strict",
     "The cap does stop a runaway pair, but in an eight-floor run it leaves little room for a pair to feel special."⟩),
-  (2,"Only the five levers move the win rate by more than six points",⟨"Claude Code 2.1.358","2026-12-24","15454116561444051445","fits",
+  (2,"Only the five levers move the win rate by more than five points",⟨"Claude Code 2.1.358","2026-12-24","15454116561444051445","fits",
     "A shift of at most 6 points is about one extra win or loss in 17 or more runs, so a player would hardly notice a small correction to one of the other 15 numbers against normal run-to-run luck."⟩),
   (4,"For each hero the best plan wins more often than a new player",⟨"Claude Code 2.1.358","2026-12-24","444834289529166798","too loose",
     "The limit allows the best plan to win about 34 percent against 24 percent for random choices, which is only one extra win in ten runs."⟩),
@@ -422,7 +418,7 @@ run_cmd do
   guardBriefSamples rows ``brief
     (broken := [("Every fight ends, also at the ends of all ranges",ends {table with foeHealth := 1000000,foeAttack := 0}),
       ("No pair is worth a quarter more than its parts",combos relics (gain harsh 150) 2 (5/4) == []),
-      ("Only the five levers move the win rate by more than six points",brittle knobs table (newcomer · [] 300) (6/100) == []),
+      ("Only the five levers move the win rate by more than five points",brittle knobs table (newcomer · [] 300) (5/100) == []),
       ("The purse of the first version is worth nothing at the last offer",worthAt table 200 6 purse == 0),
       ("Five pairs or more are about as good as the best one, and no relic is in all of them",open_ {table with leechRate := 25,bladeRate := 5,emberBurn := 1})])
     (tools := [``runs,``trialOf,``newcomers,``marks,``gain,``worthAt,``good,``newcomer,``relics,``policies])
@@ -433,9 +429,9 @@ run_cmd do
   unless asked.length == 9 && (asked.filter (·.decoy)).length == 3 do throwError "expected six limits and three decoys"
   let request : Evaluation.Request := ⟨"limits",version,"passages.txt",asked.map (·.criterion),⟨["a","b"],2⟩⟩
   unless request.validate.isOk do throwError "invalid request"
-  -- The opinions belong to the current questions, and they change nothing in the list of unconfirmed rows.
+  -- The limit of row 2 changed from six to five points after the answers, so its opinions are outdated. No opinion confirms a row.
   let .ok all := Brief.hear aims heard | throwError "an opinion names an unknown row"
   guardBriefAims rows all version (admitted := List.range' 1 8)
   let now := Brief.standing (← Lean.getEnv) rows all version (Brief.askedNow asked)
-  unless now.map (·.opinions.length) == [0,2,2,2,2,4,0,0] && now.all (·.outdated.isEmpty) do throwError "{repr (now.map (·.outdated))}"
+  unless now.map (fun s => (s.opinions.length,s.outdated.length)) == [(0,0),(0,2),(2,0),(2,0),(2,0),(4,0),(0,0),(0,0)] do throwError "{repr now}"
 end GamelibTest.LanternDescent

@@ -347,7 +347,7 @@ All three searches and `failureTime` take an optional predicate `accept`. It def
 
 By default, only the first diagnostic reaches `accept`. Set `simultaneous := true` to test all diagnostics at the first failing tick or all unfinished IDs at closure. In the paired example both clicks fail together. The default search sees only ID 0. The second search finds ID 1. Pass the same options to `failureTime` to retrieve the first matching diagnostic in report order.
 
-The timed searches and `failureTime` count elapsed ticks while scanning the batch. They stop at the first failure. If the first diagnostic fails the predicate and simultaneous matching is enabled, the scan uses the active windows at that tick to collect the other diagnostics. It never replays the successful prefix to select a match.
+The timed searches and `failureTime` count elapsed ticks while scanning the batch. They stop at the first failure. If the first diagnostic fails the predicate and simultaneous matching is enabled, the scan collects the other diagnostics. It uses the active windows at that tick. It never replays the successful prefix to select a match.
 
 Neither mode searches later ticks after a failure. The minimum, coverage and unreachable guarantees apply to paths that match the selected mode. `failureTime_selected` proves that the reported diagnostic passes the predicate and the elapsed time agrees with the unfiltered result.
 
@@ -519,7 +519,7 @@ The support check first finds a feasible assignment of outputs to rules. For eac
 
 `classifyCauses` checks a closed recording. Each output needs exactly one owner. A zero cap forbids a matching output for that cause even when another rule allows it. An unfinished window, invalid binding or impossible count gives `.impossible`. Check `plan.assignmentIssues through []` for plan errors before interpreting this result. Use `causeChoices` to inspect a single output before enforcing the counts across the recording.
 
-`classifyCauses_spec` proves the classification against `CuePlan.Explains`. For one witness, use `explain?`. It returns `none` exactly when there is no complete assignment, as proved by `explain_spec`. Classification uses the same matching solver, then excludes the first witness's cause at one output at a time until it finds a different sequence or exhausts the positions. The solver may choose different witnesses from earlier versions. Only the order of outputs within a witness is fixed. Its conclusions apply to the supplied rules and observations. They do not establish which event actually triggered playback.
+`classifyCauses_spec` proves the classification against `CuePlan.Explains`. For one witness, use `explain?`. It returns `none` exactly when there is no complete assignment, as proved by `explain_spec`. Classification uses the same matching solver. Then it excludes the first witness's cause at one output at a time until it finds a different sequence or exhausts the positions. The solver may choose different witnesses from earlier versions. Only the order of outputs within a witness is fixed. Its conclusions apply to the supplied rules and observations. They do not establish which event triggered playback.
 
 # Use channel timing to recover cause IDs
 %%%

@@ -50,6 +50,8 @@ inductive Issue where
   | empty
   /-- A beat needs a name, a time and a strain up to ten. A lesson, a test and a twist need a skill. -/
   | malformed (beat : String)
+  /-- Two beats have one name, so a measure cannot tell them apart. -/
+  | repeated (beat : String)
   /-- The beat asks for a skill that no earlier beat teaches. -/
   | untaught (beat skill : String)
   /-- No later beat asks for the skill. -/
@@ -65,6 +67,7 @@ inductive Issue where
 def Issue.describe : Issue → String
   | .empty => "The flow has no beats."
   | .malformed b => s!"The beat '{b}' is incomplete."
+  | .repeated b => s!"Two beats have the name '{b}'."
   | .untaught b s => s!"'{b}' asks for '{s}' before a lesson."
   | .untested s => s!"Nothing asks for '{s}' after its lesson."
   | .steep b x y => s!"The strain jumps from {x} to {y} at '{b}'."
@@ -100,33 +103,40 @@ def issues (f : Flow) : List Issue := Id.run do
       busy := busy + b.seconds
       if before ≤ f.push && f.push < busy then out := out.push (.tiring b.name busy)
     if b.art.all Text.isBlank then out := out.push (.noArt b.name)
+  let names := f.beats.map (·.name)
+  for name in names.eraseDups do
+    if 1 < names.count name then out := out.push (.repeated name)
   for s in taught.reverse.eraseDups do
     let later := (f.beats.dropWhile fun b => !(b.role == .teach && b.skill == s)).drop 1
     unless later.any fun b => asks b && b.skill == s do out := out.push (.untested s)
   if f.beats.all fun b => Text.isBlank b.story then out := out.push .noStory
   return out.toList
 
-/-- Every beat has the data that the checks need. -/
-def complete (f : Flow) : Bool := f.issues.all fun | .empty | .malformed _ => false | _ => true
+/-- Every beat has the data that the checks need and its own name. -/
+def complete (f : Flow) : Bool := f.issues.all fun | .empty | .malformed _ | .repeated _ => false | _ => true
 
 /-- Pass this list to `Brief.Aim.gaps`. -/
 def gaps (f : Flow) : List String := f.issues.map Issue.describe
 
 /-- Numbers of a simulation for one beat. `best` is the time of the fastest known way in seconds. `usual` is the
 mean time of weak computer players with their falls, and `trouble` counts the falls and hits of one of them. Give
-`trouble` only to beats that the same kind of player tests. `stuck` means that no weak player finishes. -/
+`trouble` only to beats that the same kind of player tests. `stuck` means that no weak player finishes.
+If some weak player does not finish, `limit` gives the time after which the simulation stopped. -/
 structure Measure where
   beat : String
   best : Option Float := none
   usual : Option Float := none
   trouble : Option Float := none
   stuck : Bool := false
+  limit : Option Float := none
   deriving Repr, Inhabited
 
 /-- A difference between a flow and its measures. -/
 inductive Clash where
   | unknown (beat : String)
-  /-- A beat that asks for a skill has no measured time. -/
+  /-- Only the first of these measures counts. -/
+  | repeated (beat : String)
+  /-- A beat that teaches or asks for a skill has no measured time. -/
   | unmeasured (beat : String)
   /-- The fastest known way takes longer than the time in the flow. -/
   | short (beat : String)
@@ -134,6 +144,8 @@ inductive Clash where
   | long (beat : String)
   /-- Weak computer players need more than twice the time in the flow. -/
   | slow (beat : String)
+  /-- Some weak players did not finish, and the simulation stopped too early to show that the beat is slow. -/
+  | cut (beat : String)
   | stuck (beat : String)
   /-- `easy` has less strain than `hard`, but it causes much more trouble. -/
   | swapped (easy hard : String)
@@ -141,10 +153,12 @@ inductive Clash where
 
 def Clash.describe : Clash → String
   | .unknown b => s!"A measure names the unknown beat '{b}'."
+  | .repeated b => s!"Two measures name the beat '{b}'."
   | .unmeasured b => s!"No simulation measures '{b}'."
   | .short b => s!"Nobody can play '{b}' in the time of the flow."
   | .long b => s!"The time of '{b}' is much longer than in the simulation."
   | .slow b => s!"Weak computer players need more than twice the time of '{b}'."
+  | .cut b => s!"The simulation of '{b}' stops before twice the time of the flow."
   | .stuck b => s!"No weak computer player finishes '{b}'."
   | .swapped a b => s!"'{a}' has less strain than '{b}' but causes more trouble in the simulation."
 
@@ -155,14 +169,15 @@ def clashes (f : Flow) (measures : List Measure) : List Clash :=
   let find (b : Beat) := measures.find? (·.beat == b.name)
   let trouble (b : Beat) := (find b).bind (·.trouble)
   (measures.filterMap fun m => if f.beats.any (·.name == m.beat) then none else some (.unknown m.beat)) ++
+  ((measures.map (·.beat)).eraseDups.filter fun name => 1 < measures.countP (·.beat == name)).map .repeated ++
   (f.beats.flatMap fun b =>
     let m := (find b).getD {beat := b.name}
     let time := b.seconds.toFloat
     let usual := match m.usual,m.best with | some a,some b => some (max a b) | a,b => a.or b
-    (if (b.role == .teach || b.role == .test || b.role == .twist) && usual.isNone then [.unmeasured b.name] else []) ++
+    (if (b.role == .teach || b.role == .test || b.role == .twist) && usual.isNone && !m.stuck then [.unmeasured b.name] else []) ++
     (if m.stuck then [.stuck b.name] else []) ++
     (if m.best.any (time < ·) then [.short b.name] else []) ++
-    (if m.usual.any (2*time < ·) then [.slow b.name] else []) ++
+    (if m.usual.any (2*time < ·) then [.slow b.name] else if m.limit.any (· ≤ 2*time) then [.cut b.name] else []) ++
     if !m.stuck && usual.any fun u => f.slack.toFloat*u < time then [.long b.name] else []) ++
   f.beats.flatMap fun a => f.beats.filterMap fun b => match trouble a,trouble b with
     | some x,some y => if a.strain < b.strain && 2*y + 1 < x then some (.swapped a.name b.name) else none
@@ -182,7 +197,7 @@ def guardBriefFlow {K : Type} [DecidableEq K] [ToString K] (aims : List (Brief.A
   let some aim := aims.find? (·.key == key) | throwError "no aim for flow row '{key}'"
   let mut issues := #[]
   for i in flow.issues do
-    if i matches .empty || i matches .malformed _ then issues := issues.push i.describe
+    if i matches .empty || i matches .malformed _ || i matches .repeated _ then issues := issues.push i.describe
     else unless aim.gaps.contains i.describe do issues := issues.push s!"row '{key}' hides a gap: {i.describe}"
   unless measures.isEmpty do
     for i in flow.clashes measures do

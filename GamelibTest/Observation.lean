@@ -1,4 +1,5 @@
 import Gamelib.Verification.Observation
+import Gamelib.Core.Words
 import Gamelib.Presentation.Feedback
 
 namespace GamelibTest.Observation
@@ -73,9 +74,7 @@ private def graph (code : Nat) : Gamelib.System Bool Bool Bool where
     | n => some ⟨n == 2,[s]⟩
 
 private def hidden : Observation Bool Bool Unit Bool := ⟨fun _ => (),fun e => [e]⟩
-private def paths : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => (paths n).flatMap fun xs => [false :: xs,true :: xs]
+private def paths : Nat → List (List Bool) := Gamelib.Words.of [false,true]
 
 -- Four state pairs suffice before the first differing event or rejection.
 private def samples := (List.range 5).flatMap paths

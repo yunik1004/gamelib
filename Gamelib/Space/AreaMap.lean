@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Verification.Recovery.Analysis
 
 /-! Connect places with doors, items and events. Search for a complete route
@@ -35,8 +36,12 @@ namespace AreaMap
 variable {P F : Type}
 
 inductive Act (P F : Type) where
+  /-- Use the first open door to this place. -/
   | go (dst : P)
   | take (fact : F)
+  /-- Use the door with this number in `doors`. The search needs it for a door that adds other
+  facts than an earlier door with the same ends. -/
+  | via (door : Nat)
   deriving Repr, DecidableEq
 
 /-- Facts stay in declaration order, so the order of pickups does not matter. -/
@@ -66,20 +71,65 @@ def gain (held new : List F) : List F :=
 
 variable [DecidableEq P]
 
-/-- Try doors in order. The first open door to the destination applies. -/
+/-- An earlier door has the same ends and adds other facts, so `go` can miss this door. -/
+def shadowed (i : Nat) : Bool := (m.doors[i]?).any fun d =>
+  (m.doors.take i).any fun e => e.src = d.src ∧ e.dst = d.dst ∧ e.sets ≠ d.sets
+
+/-- `go` tries the doors in order. The first open door to the destination applies.
+`via` works only for a shadowed door. -/
 def step (s : Spot P F) : Act P F → Option (Spot P F)
   | .go dst => (m.doors.find? fun d =>
       d.src = s.place ∧ d.dst = dst ∧ Allowed d.needs d.without s.held).map
         fun d => ⟨dst,m.gain s.held d.sets⟩
   | .take f => if f ∉ s.held ∧ ∃ x ∈ m.finds, x.place = s.place ∧ x.grants = f ∧
       Allowed x.needs x.without s.held then some ⟨s.place,m.gain s.held [f]⟩ else none
+  | .via i => (m.doors[i]?).bind fun d => if m.shadowed i ∧ d.src = s.place ∧ Allowed d.needs d.without s.held then
+      some ⟨d.dst,m.gain s.held d.sets⟩ else none
 
+/-- Every choice of the player. `via` appears only for shadowed doors. -/
 def actions : List (Act P F) :=
-  (m.doors.map (·.dst)).eraseDups.map .go ++ (m.finds.map (·.grants)).eraseDups.map .take
+  (m.doors.map (·.dst)).eraseDups.map .go ++ (m.finds.map (·.grants)).eraseDups.map .take ++
+    ((List.range m.doors.length).filter m.shadowed).map .via
 
 def system (start : P) (held : List F := []) : System (Spot P F) (Act P F) Empty where
   initial := ⟨start,m.gain held []⟩
   step s a := (m.step s a).map fun t => ⟨t,[]⟩
+
+/-- The list of actions covers the result of every open door. -/
+theorem door_covered {s : Spot P F} {i : Nat} {d : Door P F} (hit : m.doors[i]? = some d)
+    (src : d.src = s.place) (allowed : Allowed d.needs d.without s.held) :
+    ∃ a ∈ m.actions, m.step s a = some ⟨d.dst,m.gain s.held d.sets⟩ := by
+  obtain ⟨lt,eq⟩ := List.getElem?_eq_some_iff.mp hit
+  by_cases hidden : m.shadowed i = true
+  · refine ⟨.via i,?_,by simp [step,hit,src,allowed,hidden]⟩
+    simp only [actions,List.mem_append,List.mem_map,List.mem_filter,List.mem_range]
+    exact .inr ⟨i,⟨lt,hidden⟩,rfl⟩
+  · refine ⟨.go d.dst,?_,?_⟩
+    · simp only [actions,List.mem_append,List.mem_map,List.mem_eraseDups]
+      exact .inl (.inl ⟨d.dst,⟨d,eq ▸ List.getElem_mem lt,rfl⟩,rfl⟩)
+    · let open_ : Door P F → Bool := fun e =>
+        decide (e.src = s.place ∧ e.dst = d.dst ∧ Allowed e.needs e.without s.held)
+      have good : open_ d = true := by simp [open_,src,allowed]
+      have split : m.doors = m.doors.take i ++ d :: m.doors.drop (i+1) := by
+        rw [← eq,← List.drop_eq_getElem_cons lt,List.take_append_drop]
+      have found : ∃ e, m.doors.find? open_ = some e ∧ e.sets = d.sets := by
+        cases early : (m.doors.take i).find? open_ with
+        | none => exact ⟨d,by rw [split,List.find?_append,early]; simp [good],rfl⟩
+        | some e =>
+          refine ⟨e,by rw [split,List.find?_append,early]; rfl,?_⟩
+          have ok := List.find?_some early
+          have mem := List.mem_of_find?_eq_some early
+          simp only [open_,decide_eq_true_eq] at ok
+          apply Decidable.byContradiction
+          intro other
+          apply hidden
+          simp only [shadowed,hit,Option.any_some,List.any_eq_true,decide_eq_true_eq]
+          exact ⟨e,mem,ok.1.trans src.symm,ok.2.1,other⟩
+      obtain ⟨e,found,same⟩ := found
+      simp only [step]
+      rw [show (m.doors.find? fun e => decide (e.src = s.place ∧ e.dst = d.dst ∧
+        Allowed e.needs e.without s.held)) = some e from found]
+      simp [same]
 
 /-- An action outside the list never succeeds, so the search covers every move. -/
 theorem step_mem_actions {s t : Spot P F} {a : Act P F} (h : m.step s a = some t) :
@@ -92,14 +142,22 @@ theorem step_mem_actions {s t : Spot P F} {a : Act P F} (h : m.step s a = some t
     have mem := List.mem_of_find?_eq_some found
     simp only [decide_eq_true_eq] at ok
     simp only [actions,List.mem_append,List.mem_map,List.mem_eraseDups]
-    exact .inl ⟨dst,⟨d,mem,ok.2.1⟩,rfl⟩
+    exact .inl (.inl ⟨dst,⟨d,mem,ok.2.1⟩,rfl⟩)
   | take f =>
     simp only [step] at h
     split at h
     · rename_i ok
       obtain ⟨_,x,mem,_,eq,_⟩ := ok
       simp only [actions,List.mem_append,List.mem_map,List.mem_eraseDups]
-      exact .inr ⟨f,⟨x,mem,eq⟩,rfl⟩
+      exact .inl (.inr ⟨f,⟨x,mem,eq⟩,rfl⟩)
+    · cases h
+  | via i =>
+    simp only [step,Option.bind_eq_some_iff] at h
+    obtain ⟨d,hit,h⟩ := h
+    split at h
+    · rename_i ok
+      simp only [actions,List.mem_append,List.mem_map,List.mem_filter,List.mem_range]
+      exact .inr ⟨i,⟨(List.getElem?_eq_some_iff.mp hit).1,ok.1⟩,rfl⟩
     · cases h
 
 /-- No move removes a fact. -/
@@ -114,6 +172,12 @@ theorem step_keeps {s t : Spot P F} {a : Act P F} (h : m.step s a = some t)
     exact keep _
   | take g =>
     simp only [step] at h
+    split at h
+    · cases h; exact keep _
+    · cases h
+  | via i =>
+    simp only [step,Option.bind_eq_some_iff] at h
+    obtain ⟨d,_,h⟩ := h
     split at h
     · cases h; exact keep _
     · cases h
@@ -157,7 +221,7 @@ def issues (carried : List F := []) : List (Issue P F) :=
   let used := m.doors.flatMap (fun d => [d.src,d.dst]) ++ m.finds.map (·.place)
   let asked := m.doors.flatMap (fun d => d.needs ++ d.without) ++
     m.finds.flatMap fun x => x.needs ++ x.without
-  (m.places.eraseDups.filter fun p => 1 < m.places.count p).map .repeated ++
+  (repeatedValues m.places).map .repeated ++
     (used.eraseDups.filter (· ∉ m.places)).map .unknown ++
     (asked.eraseDups.filter fun f => f ∉ m.facts ∧ f ∉ carried).map .ungranted
 

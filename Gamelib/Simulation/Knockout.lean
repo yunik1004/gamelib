@@ -1,4 +1,3 @@
-import Gamelib.Core.Foundation.Types
 
 /-! Check a match in which each round removes part of the players. -/
 
@@ -23,7 +22,8 @@ variable {Id : Type}
 private def sorted (rows : List (Id × Nat)) : List (Id × Nat) :=
   rows.mergeSort fun a b => a.2 ≤ b.2
 
-/-- Players who advance, best result first. A lower number is a better result. -/
+/-- Players who advance, best result first. A lower number is a better result. Give each player one row,
+because each row takes a place. -/
 def cut (ties : Ties) (places : Nat) (rows : List (Id × Nat)) : List (Id × Nat) :=
   let best := sorted rows
   match ties with
@@ -160,15 +160,17 @@ def issues (rounds : List Round) (entrants : Nat) (winners : Nat := 1) : List Is
   steps ++ if last = winners then [] else [.winners last]
 
 /-- Play all rounds. `results i players` gives the result of each player in round `i`.
-The output lists the players after each round. -/
-def play (rounds : List Round) (results : Nat → List Id → List (Id × Nat)) (entrants : List Id) :
+The output lists the players after each round. A player without a result is out. The check ignores a result
+of a player who is out and a second result of one player. -/
+def play [DecidableEq Id] (rounds : List Round) (results : Nat → List Id → List (Id × Nat)) (entrants : List Id) :
     List (List Id) :=
   ((rounds.zipIdx.foldl (init := (entrants,[])) fun (field,log) (r,i) =>
-    let next := (cut r.ties (r.places field.length) (results i field)).map Prod.fst
+    let rows := ((results i field).filter fun row => field.contains row.1).eraseDupsBy fun a b => a.1 == b.1
+    let next := (cut r.ties (r.places field.length) rows).map Prod.fst
     (next,next :: log)).2).reverse
 
 /-- Players of the teams that advance from a team round, in input order. A higher score is
-better. `places` counts teams. `members` gives the team of each player. -/
+better. `places` counts teams, so give each team one score. `members` gives the team of each player. -/
 def teamCut {T : Type} [DecidableEq T] (ties : Ties) (places : Nat) (scores : List (T × Nat))
     (members : List (Id × T)) : List Id :=
   let top := (scores.map Prod.snd).foldl max 0

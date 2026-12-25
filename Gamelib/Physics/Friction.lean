@@ -117,12 +117,13 @@ end Friction
 namespace TickMotion
 variable (m : TickMotion) (scene : List (Body × Point)) (e : Restitution) (μ : Friction)
 
-/-- Keep the contact time and normal constraints from the frictionless response. -/
+/-- Keep the contact time and normal constraints from the frictionless response. Contacts of one surface whose obstacles
+move along it at different speeds give no friction. This includes the next tile of a floor. -/
 def respondWith : Response :=
   match m.respond scene e with
   | .resolved t out =>
     if μ.coefficient = 0 then .resolved t out else
-      .resolved t (μ.applyTo e m.velocity out (scene.filterMap (m.touchingAt t)))
+      .resolved t (μ.applyTo e m.velocity out (m.contactsAt scene e t))
   | other => other
 
 @[simp] theorem respondWith_zero : m.respondWith scene e .zero = m.respond scene e := by
@@ -133,15 +134,15 @@ theorem respondWith_perm {a b : List (Body × Point)} (perm : a.Perm b) :
     m.respondWith a e μ = m.respondWith b e μ := by
   unfold respondWith
   rw [m.respond_perm e perm]
-  cases m.respond b e <;> simp only [Friction.applyTo_perm _ _ _ _ (perm.filterMap _)]
+  cases m.respond b e <;> simp only [contactsAt,Friction.applyTo_perm _ _ _ _ (Impact.seams_perm _ _ (perm.filterMap _))]
 
 theorem respondWith_valid {t : Rat} {out : Rat × Rat}
     (solved : m.respondWith scene e μ = .resolved t out) :
-    ∀ h ∈ scene.filterMap (m.touchingAt t), Impact.allows e m.velocity h out := by
+    ∀ h ∈ m.contactsAt scene e t, Impact.allows e m.velocity h out := by
   unfold respondWith at solved
   cases eq : m.respond scene e <;> rw [eq] at solved <;> try contradiction
   rename_i time v
-  have base : Impact.joint? e m.velocity (scene.filterMap (m.touchingAt time)) = some v := by
+  have base : Impact.joint? e m.velocity (m.contactsAt scene e time) = some v := by
     unfold respond at eq
     dsimp only at eq
     split at eq
@@ -164,7 +165,7 @@ theorem respondWith_no_reentry {t : Rat} {out : Rat × Rat} {h : Impact}
     (mem : h ∈ scene.filterMap (m.touchingAt t)) (dt : Rat) (later : 0 ≤ dt) :
     ¬ (Impact.inside (h.separation.1 + dt * (out.1 - h.obstacle.1)) h.extent.1 ∧
        Impact.inside (h.separation.2 + dt * (out.2 - h.obstacle.2)) h.extent.2) :=
-  Impact.allows_no_reentry e m.velocity (m.respondWith_valid scene e μ solved h mem) dt later
+  Impact.relax_no_reentry e m.velocity (m.respondWith_valid scene e μ solved _ (List.mem_map_of_mem mem)) dt later
 
 end TickMotion
 end Gamelib.Motion

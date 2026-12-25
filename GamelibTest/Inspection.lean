@@ -53,6 +53,11 @@ private def mesh : MeshFacts :=
   (MeshFacts.budget 4 200000).test large && !(MeshFacts.budget 4 199999).test large
 #guard !(MeshFacts.materialColor "surface" red 0).test mesh
 #guard (MeshFacts.component "a" "surface").test mesh
+#guard !(MeshFacts.component "a" "steel").test mesh && !(MeshFacts.component "c" "surface").test mesh
+-- Every part with the name must have the material.
+#guard !(MeshFacts.component "a" "surface").test {mesh with parts := mesh.parts ++ [⟨"a","steel",none,bounds,1⟩]}
+#guard (MeshFacts.materialColor "surface" red 0).test {mesh with parts := mesh.parts.take 1}
+#guard !(MeshFacts.materialColor "steel" red 0).test mesh
 
 private def root : Bone := ⟨"root", none⟩
 private def child : Bone := ⟨"child", some "root"⟩
@@ -67,6 +72,26 @@ private def motion (times : List Nat) (varying := true) : Bool :=
   let track : KeyTrack := ⟨"child", "rotation", times, varying⟩
   let clip : MotionClip := ⟨"move", 100, [track]⟩
   (RigFacts.motion "move" "child" "rotation" times).test {rig with clips := [clip]}
+
+private def walking (clips : List MotionClip) : RigFacts := {rig with clips}
+private def turn : KeyTrack := ⟨"child","rotation",[0,100],true⟩
+private def walk : MotionClip := ⟨"walk",100,[turn]⟩
+#guard (RigFacts.motion "walk" "child" "rotation" [0,100]).test (walking [walk])
+#guard ([("run","child","rotation",[0,100]),("walk","root","rotation",[0,100]),("walk","child","scale",[0,100]),
+  ("walk","child","rotation",[0,90])] : List (String × String × String × List Nat)).all fun (c,n,k,t) =>
+    !(RigFacts.motion c n k t).test (walking [walk])
+#guard (RigFacts.clip "walk" 100).test (walking [walk])
+#guard !(RigFacts.clip "walk" 90).test (walking [walk]) && !(RigFacts.clip "run" 100).test (walking [walk])
+-- Repeated clips and tracks can disagree, and a track needs its bone.
+#guard !(RigFacts.clip "walk" 100).test (walking [walk,⟨"walk",900,[]⟩])
+#guard !(RigFacts.motion "walk" "child" "rotation" [0,100]).test (walking [walk,⟨"walk",900,[]⟩])
+#guard !(RigFacts.motion "walk" "child" "rotation" [0,100]).test
+  (walking [{walk with tracks := [turn,{turn with timesMs := [0,5000]}]}])
+#guard !(RigFacts.motion "walk" "ghost" "rotation" [0,100]).test
+  (walking [{walk with tracks := [{turn with node := "ghost"}]}])
+#guard (RigFacts.joint "child" (some "root")).test rig && !(RigFacts.joint "child" none).test rig
+#guard RigFacts.geometry.test rig && !RigFacts.geometry.test {rig with vertices := 0} &&
+  !RigFacts.geometry.test {rig with triangles := 0}
 
 #guard motion [0, 50, 100]
 #guard motion [0, 0, 100]

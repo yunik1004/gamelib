@@ -85,7 +85,7 @@ Use `assemble` to attach the selected assets directly to a root. The search excl
 
 `assemble_iff` characterizes success by unique IDs, unique slots and a feasible selection with the root reserved. `assemble_valid` proves that the assembly passes structural checks and each requested path resolves to the complete selected asset. `assemble_exact` rules out extra slots, unused assets and duplicate entries. Several slots can share one leaf. The root comes first, followed by the used assets in catalog order.
 
-For nested instances, use {ref "assets-assemble-nested-assets"}[path-based selection]. You can also construct the parts and child lists directly. To prove structural validity with `Assembly.issues_eq_nil_of_rank`, show that IDs and sibling slots are unique, every child exists, and a natural number assigned to each ID strictly decreases along each link. Each rank must be at most the number of parts.
+For nested instances, use {ref "assets-assemble-nested-assets"}[path-based selection]. You can also construct the parts and child lists directly. To prove structural validity with `Assembly.issues_eq_nil_of_rank`, show that IDs and sibling slots are unique and every child exists. Also assign a natural number to each ID that strictly decreases along each link. Each rank must be at most the number of parts.
 
 `select` checks for duplicate catalog IDs before duplicate slot names. It then tries eligible assets in catalog order. `select_sound` proves that a successful result fills every requested slot in order. A conflict identifies a failing sublist of slots. Every proper sublist of that conflict admits a selection. Other conflicts may remain elsewhere.
 
@@ -433,7 +433,7 @@ end AssetsExamples.CheckLampCounts
 
 {name Gamelib.Assignment.CountRule.accepts_iff}`CountRule.accepts_iff` requires both shortage and excess to be zero. With positive prices on both sides, {name Gamelib.Assignment.CountCost.penalty_eq_zero_iff}`CountCost.penalty_eq_zero_iff` proves that zero penalty implies acceptance and conversely. For a budget, {name Gamelib.Assignment.Limit.accepts_iff}`Limit.accepts_iff` requires only zero excess.
 
-`Assignment.balanceCounts_spec` and `AssetPlan.balanceCounts_spec` prove that the total is minimal among all assignments passing the required counts and final check. The search keeps the first solution in input order on ties. It bounds each count using the remaining slots that must or could contribute, then skips branches whose minimum possible cost cannot improve the best result so far. In the worst case it visits every combination.
+`Assignment.balanceCounts_spec` and `AssetPlan.balanceCounts_spec` prove that the total is minimal among all assignments passing the required counts and final check. The search keeps the first solution in input order on ties. It bounds each count using the remaining slots that must or could contribute. Then it skips branches whose minimum possible cost cannot improve the best result so far. In the worst case it visits every combination.
 
 ## Combine mounting costs and quotas
 %%%

@@ -1,4 +1,3 @@
-import Gamelib.Core.Foundation.Types
 import Gamelib.Physics.Frame
 
 /-! Build rectangular boards and generate translated, rotated item footprints. -/

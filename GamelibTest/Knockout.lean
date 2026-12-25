@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Knockout
+import Gamelib.Core.Words
 
 namespace GamelibTest.Knockout
 open Gamelib Knockout
@@ -15,9 +16,7 @@ def names (ties : Ties) (places : Nat) := (cut ties places rows).map Prod.fst
 #guard (cut .keep 1 [(1,7),(2,7)]).length == 2 && (cut .drop 1 [(1,7),(2,7)]).isEmpty
 
 /-! Compare with a count of better results on all 340 lists of one to four results. -/
-def lists : Nat → List (List Nat)
-  | 0 => [[]]
-  | n+1 => (lists n).flatMap fun l => (List.range 4).map (· :: l)
+def lists : Nat → List (List Nat) := Gamelib.Words.of (List.range 4)
 def agrees (l : List Nat) (places : Nat) : Bool :=
   let rows := l.zipIdx.map fun (k,i) => (i,k)
   let ids (t : Ties) := (cut t places rows).map Prod.fst
@@ -45,6 +44,12 @@ def half : List Round := [⟨"One",fun n => n/2,.order⟩,⟨"Two",fun n => n/2,
 def results (round : Nat) (ids : List Nat) := ids.map fun i => (i,if round = 0 then 10-i else i)
 #guard play half results (List.range 8) == [[7,6,5,4],[4,5]]
 #guard play half results [] == [[],[]]
+-- Each round uses its own rule for ties.
+#guard play [⟨"One",fun _ => 1,.keep⟩,⟨"Two",fun _ => 2,.order⟩,⟨"Three",fun _ => 1,.drop⟩] (fun _ ids => ids.map (·,7)) [1,2,3] ==
+  [[1,2,3],[1,2],[]]
+-- Nobody comes back, and a second result of one player does not count. A player without a result is out.
+#guard play [⟨"One",fun _ => 1,.order⟩,⟨"Two",fun _ => 2,.order⟩] (fun _ _ => [(1,1),(2,2)]) [1,2] == [[1],[1]]
+#guard play [⟨"One",fun _ => 2,.order⟩] (fun _ _ => [(1,1),(1,2),(2,3)]) [1,2,3] == [[1,2]]
 
 /-! ## Teams -/
 def squads := [("Ada","red"),("Ben","blue"),("Cho","red"),("Dee","gold")]

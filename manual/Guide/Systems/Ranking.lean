@@ -135,7 +135,7 @@ private def checkResult2 : Bool :=
 end SystemsExamples.VerifyASavedTimeTrialAgainstItsLog
 ```
 
-Store the wall timestamp, the number of remaining marks including finish lines, the ticks in the current lap and the completed lap times in chronological order. `TrialClock.snapshot_injective` proves that these fields distinguish all states reachable from the same starting clock under the same pause plan.
+Store the wall timestamp, the number of remaining marks including finish lines and the ticks in the current lap. Also store the completed lap times in chronological order. `TrialClock.snapshot_injective` proves that these fields distinguish all states reachable from the same starting clock under the same pause plan.
 
 Give `restore` the trusted starting clock, pause index and log up to the save point. It checks the replay for a timestamp reversal, then compares the fields in the order above. The first differing lap has a zero-based index, an expected time and a saved time. A missing side means that list ended. On success, `restore` returns the replayed clock. `TrialClock.restore_resume` proves that continuing from it matches uninterrupted replay.
 
@@ -359,7 +359,7 @@ private def checkResult2 : Bool :=
 end SystemsExamples.RejectBackdatedSubmissionsDuringLivePlay
 ```
 
-Use `advance` when the clock moves without submissions. The first call to `advance` or `ingest` at or beyond the deadline freezes the results. *Keep the returned state even on a closed batch.* That call may have closed the season. Once frozen, every submission returns `.closed` and preserves the ledger. Earlier clock readings cannot reopen it.
+Use `advance` when the clock moves without submissions. The first call to `advance` or `ingest` at or beyond the deadline freezes the results. *Keep the returned state even on a closed batch*, because that call may have closed the season. Once frozen, every submission returns `.closed` and preserves the ledger. Earlier clock readings cannot reopen it.
 
 The ledger keeps the last tick, receipts and accepted results in reverse order internally. It processes only the incoming batch. Read `results` for acceptance order or use `book.lookup` for one key. `Ledger.tracks_ingest` and `advance_tracks` preserve agreement with the admitted log. `results_eq` and `settlement_eq` connect those states to full replay. These guarantees assume one sequence of updates with a trusted clock. Restoring an older ledger can lose later receipts.
 

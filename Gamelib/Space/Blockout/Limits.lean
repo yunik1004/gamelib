@@ -46,14 +46,26 @@ end Region
 
 /-- The reason why a level has no limits. -/
 inductive Unbounded where
+  /-- The solid gives flight or endless speed, or `issues` reports its shape or its movement. -/
   | solid (name : String)
+  /-- `issues` reports the body, the gravity or the tick. -/
+  | runner
+  /-- One tick of the fastest movement passes more than 100000 cells. -/
+  | speed
+  /-- The region needs finite corners and a positive cell. -/
+  | region
+  /-- The start or the target of a warp has no support. -/
   | start
   deriving Repr, BEq
 
 private def period : Drive → Float
-  | .spin _ rate .. => 360/rate.abs
+  | .spin _ rate .. => if rate == 0 then 0 else 360/rate.abs
   | .swing _ _ p .. | .path _ p _ => p
   | _ => 0
+
+/-- The solid blocks the same place for the whole time. It does not move, open or break, and a stomp does not remove it. -/
+private def Solid.shut (s : Solid) : Bool :=
+  s.drive == .still && s.kind == .block && s.gone.isNone && s.breaks.isNone && s.needs.isEmpty && !(s.hurts && 0 < s.launch)
 
 /-- False when a solid stays far outside the region. Such a solid does not matter, because a movement that leaves
 the region ends the proof. -/
@@ -70,10 +82,16 @@ def Region.touches (r : Region) (body : Runner) (s : Solid) : Bool :=
 
 /-- Compute limits that contain each run, also after hits. A solid that moves, breaks or opens never blocks the player,
 but the player can jump from each place that it visits. A solid that players carry helps nobody. The computation
-rejects items that give flight. It also rejects other solids with weight unless they have `cap` and `pen`, because a player
+rejects levels with a bad shape, a bad drive or a bad body in `issues`. It rejects items that give flight. It also rejects other solids with weight unless they have `cap` and `pen`, because a player
 can push them to any speed and to any place. It measures the solids at sample points and adds a margin, so compare it with runs of the engine by
 `Trail.strays`. -/
 def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
+  -- Numbers that are not finite would give an endless list of cells.
+  if !(0 < r.cell && (r.cell+r.drop+r.low.x+r.low.y+r.low.z+r.high.x+r.high.y+r.high.z).isFinite) then throw .region
+  for i in c.level.issues do match i with
+    | .badShape s | .badDrive s => throw (.solid s)
+    | .badRunner => throw .runner
+    | _ => pure ()
   let g := {c.level with solids := c.level.solids.filter (r.touches c.level.runner)}
   -- Each animal counts from the start.
   let (fast,high) := g.solids.foldl (init := ((1 : Float),(1 : Float))) fun (a,b) s => match s.kind with
@@ -94,19 +112,29 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
   let half := r.cell*(if r.side then 0.7072 else 0.8661)
   let steep := (radians body.slope).cos - 0.15
   let levels : List Float := [body.radius,body.height/2,body.height-body.radius]
-  let shut (s : Solid) : Bool := s.drive == .still && s.kind == .block && s.gone.isNone && s.breaks.isNone && s.needs.isEmpty &&
-    -- A stomp removes an enemy.
-    !(s.hurts && 0 < s.launch)
-  let still := (Scene.fixed g).filter fun c => shut c.solid
+  let still := (Scene.fixed g).filter fun c => c.solid.shut
   -- The places of the other solids in one period, with their speeds.
-  let moving : List (Solid × Array (Frame × Frame)) := (g.solids.toList.filter fun s => !shut s && s.toss.isNone && !(s.drive matches .free ..)).map fun s =>
+  let moving : List (Solid × Array (Frame × Frame)) := (g.solids.toList.filter fun s => !s.shut && s.toss.isNone && !(s.drive matches .free ..)).map fun s =>
     if let .hinge _ axis limit _ := s.drive then
       -- Each tilt can occur at any time.
       (s,(List.range 25).toArray.map fun i => let f := s.start.turn s.at_ axis (limit*(i.toFloat-12)/12); (f,f)) else
     let time := period s.drive
-    let count := if time == 0 then 1 else (time/0.05).ceil.toUInt64.toNat
+    -- A slow solid needs no more than 7200 places. A fast one on a path needs a place for each six centimeters.
+    let apart := match s.drive with
+      | .path stops .. =>
+        let l := stops.toList
+        let long := (l.zip (l.drop 1 ++ l.take 1)).foldl (fun m (a,b) => max m (b-a).length) 0.01
+        min 0.05 (0.06*time/(long*stops.size.toFloat))
+      | _ => 0.05
+    let count := if time == 0 then 1 else max 1 (parts (time/apart) 7200)
     let s' := {s with gone := none}
-    let all := (List.range count).toArray.map fun i => let t := s.wait + time*i.toFloat/count.toFloat; (s'.pose t,s'.pose (t+dt))
+    let all := (List.range count).toArray.flatMap fun i =>
+      let t := s.wait + time*i.toFloat/count.toFloat
+      let (now,next) := (s'.pose t,s'.pose (t+dt))
+      -- A player who jumps gets the speed that the solid had in the last tick. It counts where the solid slows down or turns back.
+      let old := if time == 0 then now else s'.pose (t+time-dt)
+      let same := {now with at_ := now.at_ + (now.at_ - old.at_)}
+      if (next.at_ - now.at_).z + 1e-6 < (now.at_ - old.at_).z then #[(now,next),(now,same)] else #[(now,next)]
     -- Skip places near the last one unless the solid turns or rises faster.
     let turns := (s.drive matches .spin ..) || (s.drive matches .swing ..)
     (s,all.foldl (init := #[]) fun out (a,b) => match out.back? with
@@ -115,16 +143,19 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
   let pace (frames : Array (Frame × Frame)) : Float := frames.foldl (fun m (a,b) => max m ((b.at_ - a.at_).flat.length/dt)) 0
   -- Nobody stands on a solid that a player can stomp. It pushes the player only at its own place.
   let stomps (s : Solid) : Bool := s.hurts && 0 < s.launch
+  -- Balls, cylinders and tilted boxes throw the player to the side too.
+  let straight (s : Solid) : Bool := s.hurts || s.upright
   let speed := moving.foldl (init := (0 : Float)) fun m (s,frames) =>
     if s.kind.stands && !stomps s then max m (max (whirl s) (pace frames)) else m
-  let shove := moving.foldl (init := (0 : Float)) fun m (s,frames) => if stomps s then max m (whirl s + pace frames) else m
+  let shove := moving.foldl (init := (0 : Float)) fun m (s,frames) =>
+    if stomps s then max m (whirl s + pace frames)
+    -- A solid with a slope can squeeze the player to the side with its whole speed. The player soon slows down again.
+    else if s.kind.stands && !s.upright then max m (frames.foldl (fun m (a,b) => max m ((b.at_ - a.at_).length/dt)) 0) else m
   let loose := g.solids.toList.filter fun s => s.toss.isNone && s.drive matches .free ..
   let speed := loose.foldl (fun m s => max m (whirl s)) speed
   -- A solid that falls onto a player pushes the player aside at once.
   let crush := loose.foldl (fun m s => max m (s.shape.reach + body.radius + 0.1)) 0
   let belts := g.solids.foldl (fun m s => max m s.belt.flat.length) 0
-  -- Balls, cylinders and tilted boxes throw the player to the side too.
-  let straight (s : Solid) : Bool := s.hurts || ((s.shape matches .box _) && s.turns.isEmpty && !(s.drive matches .spin ..) && !(s.drive matches .swing ..))
   let side := g.solids.foldl (fun m s => if straight s then m else max m s.launch) 0
   let run := body.speed + speed + belts + side
   let floor := g.floor
@@ -145,7 +176,7 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
   -- A player who lands in the next tick stops there, so the fall ends a little early.
   let soon := 0.5
   let lift (s : Solid) (now next : Frame) (p : Vec) : Float := Id.run do
-    let push := if stomps s then ((next.at_ - now.at_).flat.length)/dt else 0
+    let push := if stomps s || !s.upright then ((next.at_ - now.at_).flat.length)/dt else 0
     let rise := max 0 ((next.at_ - now.at_).z/dt) + whirl s + push
     if (p - now.at_).length > s.shape.reach + half + body.radius + body.height + soon + 0.2 then return 0
     if s.kind == .vine then
@@ -166,6 +197,12 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
               let push := rise + clip body.jump
               best := max best (max (if steep ≤ n.z then body.jump + rise else push) (if 0 < s.launch then toss s + rise else 0))
     return best
+  -- The cells of the region around a place. Only cells of the region can be free.
+  let around (at_ far : Vec) : List Envelope.Cell :=
+    let low := at_ - far
+    let high := at_ + far
+    ({r with low := ⟨max low.x r.low.x,max low.y r.low.y,max low.z r.low.z⟩
+             high := ⟨min high.x r.high.x,min high.y r.high.y,min high.z r.high.z⟩} : Region).cells
   let mut free : Std.HashSet Envelope.Cell := ∅
   let mut support : Std.HashMap Envelope.Cell Nat := ∅
   let mut danger : Std.HashSet Envelope.Cell := ∅
@@ -194,7 +231,7 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
     let d : Vec := ⟨far,if r.side then 0 else far,far⟩
     for (now,next) in frames do
       let at_ := if r.side then {now.at_ with y := r.low.y} else now.at_
-      for k in ({r with low := at_ - d, high := at_ + d} : Region).cells do
+      for k in around at_ d do
         if free.contains k then
           if 0 < blow && touches s now (r.middle k) then danger := danger.insert k
           let v := lift s now next (r.middle k)
@@ -207,7 +244,7 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
     let far : Vec := pen.size.scale 0.5 + (Vec.mk 1 1 1).scale (s.shape.reach + half + body.radius + body.height + soon + 0.2)
     let far := if r.side then {far with y := 0} else far
     let at_ := if r.side then {pen.at_ with y := r.low.y} else pen.at_
-    for k in ({r with low := at_ - far, high := at_ + far} : Region).cells do
+    for k in around at_ far do
       let near (h : Float) := (Shape.gap (.box pen.size) (r.middle k + ⟨0,0,h⟩ - pen.at_)).1 ≤ s.shape.reach + half + body.radius + r.cell/4 + soon
       if free.contains k && levels.any near then
         if 0 < blow then danger := danger.insert k
@@ -223,16 +260,22 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
   -- After a hit the player is safe for this number of ticks.
   let rest := max 1 ((body.down/dt).floor.toUInt64.toNat - 1)
   let blow := natural (hard*dt)
-  return {
+  let e : Envelope := {
     cell := natural r.cell, run := natural (run*dt), side := if r.side then 0 else natural (run*dt)
-    rise := max top (natural ((clip body.jump + 1)*dt)) + blow, fall := natural ((2*g.gravity*(max 1 (r.high.z-floor)) + 100).sqrt*dt)
+    rise := max top (natural ((clip body.jump + 1)*dt)) + blow + natural (speed*dt)
+    fall := natural (((2*g.gravity*(max 1 (r.high.z-floor)) + 100).sqrt + speed)*dt)
     slip := natural (0.15 + g.gravity*r.drop/(4*body.airAccel) + shove*shove/(2*body.airAccel) + crush), jolt := natural (0.12 + crush + ((2*g.gravity*r.drop).sqrt/2 + shove)*dt), gravity := pull
     free := free.contains, support := support.get?
     danger := danger.contains, blow, fade := pull - (blow+rest-1)/rest }
+  let passed (x : Nat) := 2*x/e.cell + 3
+  if 100000 < passed (e.run+e.jolt) * passed e.wide * passed (e.fall+e.rise) then throw .speed
+  return e
 
 /-- Keep some doors shut for the whole run. Then the limits treat them as walls. -/
-def Trail.shut (c : Trail) (names : List String) : Trail :=
-  {c with level := {c.level with solids := c.level.solids.map fun s => if names.contains s.name then {s with needs := []} else s}}
+def shut (g : Blockout) (names : List String) : Blockout :=
+  {g with solids := g.solids.map fun s => if names.contains s.name then {s with needs := []} else s}
+def Trail.shut (c : Trail) (names : List String) : Trail := {c with level := c.level.shut names}
+def Trek.shut (t : Trek) (names : List String) : Trek := {t with level := t.level.shut names}
 
 /-- The answer of `Trail.bars`. -/
 inductive Barrier where
@@ -270,6 +313,7 @@ def Trail.closes (c : Trail) (r : Region) (e : Envelope) : Barrier :=
   match origins.findSome? fun k => match e.survey k (c.escapes r) with
     | .proved => none
     | .found k => some (.open_ (r.middle k))
+    | .unsupported => some (.unbounded .start)
     | .cutoff => some .cutoff with
   | some out => out
   | none => .proved
@@ -377,8 +421,7 @@ theorem never_escapes (proof : c.closes r e = .proved) (stand : (rest r e c.star
           have := e.survey_proved ok motion
           simp only [Decidable.not_not] at same
           simpa only [Envelope.State.at_,Region.key,x,y,z,same] using this
-        · cases h
-        · cases h
+        all_goals cases h
 end Guarded
 
 /-- Play a script with the guard and find the first tick that breaks the limits. `none` means that the guard never acts, so
@@ -391,7 +434,7 @@ def mash (seed count : Nat) (side : Bool := true) (hold : Nat := 10) : List Hold
   let mut s : UInt64 := .ofNat (seed+1)
   let mut out := #[]
   for _ in [0:count] do
-    s := s * 6364136223846793005 + 1442695040888963407
+    s := draw s
     let a := (s >>> 40).toNat
     let turn := if side then (if a % 4 = 0 then 180 else 0) else (a % 360).toFloat
     let move := if a % 7 = 0 then {} else Frame.spin Vec.up turn ⟨1,0,0⟩
@@ -440,7 +483,7 @@ private def aside (s : Solid) (p : Vec) : Float :=
 
 /-- Nobody on foot gets onto the solid `name`. A player who comes from far away must touch lower ground first, because one
 flight is too short. From the ground and the solids near this place one full climb ends below the top.
-`none` means that the check does not apply: it needs still solids without turns, and a level without a glider. -/
+`none` means that the check does not apply: it needs still solids without turns, and a level without a glider. The target of a warp near this place counts as ground at its own height. -/
 def Trek.steep? (t : Trek) (name : String) : Option Bool := do
   if t.glider then none
   let all ← t.ascent
@@ -479,6 +522,10 @@ def Trek.steep? (t : Trek) (name : String) : Option Bool := do
           let walks (o : Option Float) := o.all fun y => !y.isFinite || (y-z).abs/cell*1.42 < (radians t.level.runner.slope).tan
           if walks (row[j+1]?) && walks (((h[i+1]?).bind (·[j]?))) then max m (l.at_.z + z) else 1e6
     | _ => m
+  -- A warp puts the player at its target from anywhere.
+  let ground := t.level.solids.foldl (init := ground) fun m s => match s.kind with
+    | .warp to => if near.any (aside · to < far) then max m to.z else m
+    | _ => m
   let base := near.foldl (fun m s => if s.name == name then m else max m (top s)) ground
   let mm (x : Float) : Int := (x*1000).ceil.toInt64.toInt
   return {all with ground := mm base,wind := mm base}.ceiling < mm (top goal)
@@ -489,9 +536,9 @@ def Trek.obeys (t : Trek) (a : Ascent) (start : Vec) (seed : Nat) (time : Float 
   let mut s := t.begin_ start
   let mut n : UInt64 := .ofNat (seed+1)
   let mut act : Trek.Act := {}
-  for b in t.level.beats (time/t.level.tick).round.toUInt64.toNat do
+  for b in t.level.beats (parts (time/t.level.tick).round) do
     if s.world.steps % 8 = 0 then
-      n := n * 6364136223846793005 + 1442695040888963407
+      n := draw n
       let x := (n >>> 40).toNat
       let hold := s.player.wall.isSome && x % 8 < 6
       let move := if hold then act.input.move else Frame.spin Vec.up (x % 360).toFloat ⟨1,0,0⟩
@@ -501,7 +548,8 @@ def Trek.obeys (t : Trek) (a : Ascent) (start : Vec) (seed : Nat) (time : Float 
   return true
 
 /-- The smooth solid `name` ends above every height that a player can reach and starts below the
-ground, so nobody gets over it or under it. `sides` directions from the middle test that the wall has no gap. -/
+ground, so nobody gets over it or under it. A wall that opens, breaks or lets players through is not sealed. For a door that is closed now, ask
+about `t.shut [name]`. The answer holds until the door opens. `sides` directions from the middle test that the wall has no gap. -/
 def Trek.sealed (t : Trek) (name : String) (sides : Nat := 72) : Bool :=
   match (Scene.fixed t.level).find? (·.solid.name == name) with
   | none => false
@@ -513,7 +561,7 @@ def Trek.sealed (t : Trek) (name : String) (sides : Nat := 72) : Bool :=
         | some (z,_,_) => min m (c.now.at_.z + z)
         | none => m
       | _ => m
-    t.smooth.contains name && c.solid.drive == .still && c.solid.turns.isEmpty && c.solid.breaks.isNone && c.solid.gone.isNone &&
+    t.smooth.contains name && c.solid.shut && c.solid.turns.isEmpty &&
       t.ascent.any (·.ceiling < (top*1000).floor.toInt64.toInt) &&
       (List.range sides).all fun k =>
         let e := Frame.spin Vec.up (360*k.toFloat/sides.toFloat) ⟨1,0,0⟩

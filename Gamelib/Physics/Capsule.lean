@@ -87,7 +87,8 @@ def sweep (a : Capsule) (da : Vec3) (b : Capsule) (db : Vec3) (bits : Nat := 16)
     if (gap a b (d.scale mid)).sq ≤ limit a b then hi := mid else lo := mid
   return some (lo,hi)
 
-/-- Exclude tangential contacts. At an existing contact use the initial direction.
+/-- Exclude tangential contacts. The sum of the radii must be positive, because two segments without a radius have
+no inside to enter. Use `sweep` for them. At an existing contact use the initial direction.
 An exact endpoint contact uses the direction at the end of the step. -/
 def enters (a : Capsule) (da : Vec3) (b : Capsule) (db : Vec3) : Bool :=
   let relative := da - db

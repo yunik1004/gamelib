@@ -1,4 +1,5 @@
 import Gamelib.Presentation.Hierarchy.EditCost
+import Gamelib.Presentation.Hierarchy.Rebuild
 
 open Gamelib Gamelib.AssetPlan
 
@@ -35,3 +36,21 @@ example (ps : List (List Nat)) (bs : List (List Nat × Asset Nat Bool))
       ((old.changes ps updated).map cost).sum + ((old.removals ps).map remove).sum := by
   rw [edit,Hierarchy.prepareEditCost_eq]
   exact old.editCost_eq_of_resolved cost remove h
+
+/-! Rebuilds with the same costs -/
+
+private def plan : AssetPlan Nat (List Nat) Bool where
+  catalog := [frame,lens]
+  eligible p a := a.id == (if p.isEmpty then 0 else 1)
+
+private def target : List (List Nat) := [[2],[]]
+
+#guard (plan.rebuild old cost target).any fun (parts,changed,total) =>
+  changed == [[2]] && total == 2 && changed == old.changes target parts &&
+    total == (old.changeCost cost).score parts.bindings
+#guard (plan.rebuildWithin old cost target).any fun (parts,changed,total) =>
+  changed == [[2]] && total == 2 && total == (old.prepareChangeCost cost target).score parts.bindings
+#guard (plan.rebuildLayouts old cost remove [target]).any fun r =>
+  r.changed == [[2]] && r.removed == [[1]] && r.total == 5 &&
+    r.total == (old.prepareEditCost cost remove [target]).score r.parts.bindings
+#guard (plan.rebuildLayouts old cost remove [target ++ target]).isNone

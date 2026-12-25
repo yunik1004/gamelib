@@ -109,7 +109,7 @@ def diff (old new : List (Row K)) : Except (List (Issue K) × List (Issue K)) (C
   return ⟨edits,impact (old ++ new) (edits.map (·.key) ++ unknown)⟩
 
 /-- Recover one shortest explanation per affected key. Pass the rows used for
-the comparison. A path may include a link removed in the new revision. -/
+the comparison. A row that lost a link is an edit itself, so each path has only links of the new revision. -/
 def Comparison.paths (report : Comparison K) (old new : List (Row K)) : List (ImpactPath K) :=
   impactPaths (old ++ new) (report.affected.filterMap fun (k,d) => if d == 0 then some k else none)
 

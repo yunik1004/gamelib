@@ -89,7 +89,7 @@ Use {name Gamelib.SRGB.iterationsFor}`iterationsFor` to choose a precision befor
 
 For a minimum of `9/2`, an uncertain result after 17 bisections puts the exact ratio less than `1/1000` from the minimum. Many pairs resolve sooner. The same bound covers translucent ink and the lowest contrast over a linear-light background transition. The margin never changes the pass threshold. In the blue-to-white transition above, black text gets an uncertain verdict at 17 bisections and fails at 26.
 
-The optional mathlib project in `proofs/` checks the real contrast ratios. Import `GamelibProofs.SRGB` there. In the `Gamelib.SRGB` namespace, `contrast_real` proves that gray 118 on white reaches `9/2` and gray 119 falls below it when applied to the two definite verdicts above. `inkContrast_real` covers linear-light blending and `rampContrast_real` covers the full closed background interval. A failing transition can include a luminance that no rendered frame samples.
+The optional mathlib project in `proofs/` checks the real contrast ratios. Import `GamelibProofs.SRGB` there. In the `Gamelib.SRGB` namespace, `contrast_real` applies to the two definite verdicts above. It proves that gray 118 on white reaches `9/2` and gray 119 falls below it. `inkContrast_real` covers linear-light blending and `rampContrast_real` covers the full closed background interval. A failing transition can include a luminance that no rendered frame samples.
 
 ## Decode a single channel
 %%%
@@ -370,7 +370,7 @@ end SystemsExamples.PaletteBudget
 
 `checkBudget` includes the limit and prefers the cheapest definite pass. If none fits, `.uncertain` returns the cheapest affordable selection with no failed or invalid comparisons. At 24 iterations gray 118 passes and gray 119 fails. An unresolved selection can also stay unresolved.
 
-`choose_bounds` proves that when both searches succeed, any definite minimum found after increasing only the iteration count lies between the prices from `choosePlausible` and `choose`, inclusive. The selected colors can change. `Palette.totalPrice` sums every listed choice, including unchanged colors.
+`choose_bounds` applies when both searches succeed. Any definite minimum found after increasing only the iteration count lies between the prices from `choosePlausible` and `choose`, inclusive. The selected colors can change. `Palette.totalPrice` sums every listed choice, including unchanged colors.
 
 `checkBudget_impossible` rules out an affordable definite pass at every higher precision with the same inputs. Invalid thresholds and missing choices also yield `.impossible`. Use `diagnose` to check those inputs before raising the budget.
 
@@ -507,4 +507,4 @@ end SystemsExamples.FindTheFirstUnreadableTickOnAPanel
 
 Both windows exclude their stop tick. At tick 134 the caption has opacity `1/2` and needs `7/12`. `TextFade.readableWindow` uses the linear ramps of `Fade.gain` to compute the exact interval without iterating over the display duration. Overlapping ramps use the lower opacity. `readableWindow_iff` and `firstMiss_iff` relate the results to checks at each tick.
 
-`Panel.fadeIssues` reports one issue per failing visible widget in declaration order, including disabled widgets. Missing styles and invalid contrast inputs take priority. For a valid style, `.outside` identifies a required tick outside the display, `.unattainable` means even opaque text fails, and `.low` gives the actual and minimum opacity. `Panel.readableFades_iff` covers every required tick for the widgets visible in the supplied context. The context fixes the schedule and background range for the whole check.
+`Panel.fadeIssues` reports one issue per failing visible widget in declaration order, including disabled widgets. Missing styles and invalid contrast inputs take priority. For a valid style, `.outside` identifies a required tick outside the display. `.unattainable` means even opaque text fails, and `.low` gives the actual and minimum opacity. `Panel.readableFades_iff` covers every required tick for the widgets visible in the supplied context. The context fixes the schedule and background range for the whole check.

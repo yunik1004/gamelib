@@ -114,6 +114,14 @@ private def error? {A : Type} : Except String A → Option String | .error e => 
 #guard error? (Brief.limitQuestions limits reasons [far,{deep with context := ""}]) == some "blank text for 'Deep'"
 #guard error? (Brief.limitQuestions limits reasons [far,{deep with decoys := ["Deep"]}]) == some "a decoy of 'Deep' equals the limit"
 #guard error? (Brief.limitQuestions limits [] []) == some "rows and aims differ"
+#guard error? (Brief.limitQuestions (limits.take 1 ++ limits.take 1) (reasons.take 1 ++ reasons.take 1) [far]) == some "repeated row key"
+#guard (Brief.limitQuestions limits reasons [far,deep]).toOption.any (·.any (·.passage == "Game: A race.\nAim for the player: Fears the pit.\nLimit: Deep"))
+-- A decoy must not repeat another question.
+private def bothWeak : List (Brief.Aim Nat) := [⟨1,"Trusts the jump.",[.limit "Far" (.assumed "a guess"),.limit "High" (.assumed "a guess")],[]⟩] ++ reasons.drop 1
+#guard (Brief.limitQuestions limits bothWeak [far,{far with sample := "High",limit := "The jump rises 1 m.",decoys := []},deep]).isOk
+#guard ["The jump covers 1 cm.","The jump covers 1 cm. "].all fun limit =>
+  (error? (Brief.limitQuestions limits bothWeak [far,{far with sample := "High",limit,decoys := []},deep])).any (·.startsWith "two questions have the same passage")
+#guard (error? (Brief.limitQuestions limits reasons [{far with decoys := ["x","x"]},deep])).any (·.startsWith "two questions")
 
 /-! Stored opinions -/
 private def asked (context : String := "A race.") : List (Brief.LimitQuestion Nat) :=
@@ -124,6 +132,19 @@ private def kept : List (Nat × String × Brief.Opinion) := (Brief.opinions aske
 #guard kept.map (fun o => (o.1,o.2.1)) |>.isPerm [(1,"Far"),(2,"Deep")]
 #guard error? (Brief.opinions (asked.filter (!·.decoy)) "judge 1" "2026-12-24" []) == some "no decoy tests the evaluator"
 #guard (error? (Brief.opinions asked "judge 1" "2026-12-24" (replies "fits"))).any (·.startsWith "'judge 1' accepted the decoys")
+-- An evaluator who gives no judgment or another word has not caught the decoy.
+#guard ["","missing","Fits"].all fun value => (Brief.missedDecoys asked ((replies value).map fun a => (a.1,a.2.1))).length == 1
+#guard (error? (Brief.opinions asked "judge 1" "2026-12-24" (replies ""))).any (·.startsWith "'judge 1' accepted the decoys")
+#guard (error? (Brief.opinions asked "judge 1" "2026-12-24" (replies "Fits"))).any (·.startsWith "unknown value 'Fits'")
+#guard error? (Brief.opinions asked "judge 1" "2026-12-24" (("q9","fits","") :: replies "too loose")) == some "answer for unknown question 'q9'"
+#guard error? (Brief.opinions asked "judge 1" "2026-12-24" (replies "too loose" ++ replies "too loose")) == some "repeated answer"
+-- A question without a judgment gives no opinion.
+#guard (Brief.opinions asked "judge 1" "2026-12-24" ((replies "too loose").map fun (k,v,r) => (k,if v == "fits" then "" else v,r))).toOption == some []
+-- The question belongs to the asked text too.
+#guard asked.all fun q => q.asked != {q with criterion := {q.criterion with question := "Another question"}}.asked
+-- A second round joins the entries of the first one, and the same opinion does not repeat.
+#guard ((Brief.hear reasons kept).bind fun l => Brief.hear l (kept ++ kept.map fun (k,s,o) => (k,s,{o with evaluator := "judge 2"}))).toOption ==
+  (Brief.hear reasons (kept ++ kept.map fun (k,s,o) => (k,s,{o with evaluator := "judge 2"}))).toOption
 #guard error? (Brief.hear reasons [(3,"Far",⟨"a","b","c","d","e"⟩)]) == some "opinion on 'Far' names unknown row '3'"
 -- Two evaluators share one entry, and the weak limits stay weak.
 #guard (Brief.hear reasons (kept ++ kept.map fun (k,s,o) => (k,s,{o with evaluator := "judge 2"}))).toOption.any fun l =>

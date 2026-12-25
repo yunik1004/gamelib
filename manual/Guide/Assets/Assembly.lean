@@ -602,7 +602,7 @@ end AssetsExamples.SuppliedBindings
 
 `bindings` preserves the supplied order even when a parent is missing. Lookup with `source` follows links from the root. For a list of requests, `resolveSources` returns unresolved paths first and resolved bindings second. Both lists keep the request order and duplicates. The example requests the left lens twice.
 
-Use `resolveSources_eq_iff` to prove that a batch resolved completely. The returned keys must match the requests in order and each returned asset must match its individual lookup. For a hierarchy built with `ofBindings`, `source_ofBindings_iff` relates individual lookups to the supplied bindings when the keys match the declared paths in order, the paths are unique and every prefix is present.
+Use `resolveSources_eq_iff` to prove that a batch resolved completely. The returned keys must match the requests in order and each returned asset must match its individual lookup. For a hierarchy built with `ofBindings`, `source_ofBindings_iff` relates individual lookups to the supplied bindings. The keys must match the declared paths in order, the paths must be unique and every prefix must be present.
 
 Use `auditTree` on a hierarchy supplied by another tool or assembled by hand. In this example the frame and the lens have the right IDs. Changing the recorded lens color without updating the catalog triggers a `.changed` issue.
 

@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Distinct
 import Gamelib.Simulation.Dynamics.Basic
 
 /-! Apply the first matching row. Check coverage, priority and agreement across inputs. -/
@@ -102,8 +103,10 @@ def audit (rows : Decision I O) (inputs : List I) : Audit I :=
     overlaps := cases.filterMap fun (x,hits) =>
       if hits.length > 1 then some (x,hits.map Prod.snd) else none
     unused := indexed.filterMap fun (r,i) => if chosen.contains i then none else some r.label
-    duplicates := names.eraseDups.filter fun n => names.count n > 1 }
+    duplicates := repeatedValues names }
 
+/-- Each supplied input matches exactly one row, and no label repeats. An empty input list has no gaps and no
+overlaps, so give all inputs that matter. -/
 def Audit.unique (a : Audit I) : Bool :=
   a.gaps.isEmpty && a.overlaps.isEmpty && a.duplicates.isEmpty
 
