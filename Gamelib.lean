@@ -236,9 +236,12 @@ import Gamelib.Presentation.Merge
 import Gamelib.Presentation.Selection
 import Gamelib.Presentation.Sequence
 import Gamelib.Presentation.SpatialAudio
+import Gamelib.Presentation.SpellEffect
 import Gamelib.Presentation.Template
 import Gamelib.Presentation.SlotBatch
 import Gamelib.Presentation.Wrapping
+import Gamelib.Simulation.Perk
+import Gamelib.Simulation.RoundEconomy
 import Gamelib.Simulation.RoundTable
 import Gamelib.Simulation.ScoreRace
 import Gamelib.Simulation.MarketConvergence
@@ -253,6 +256,7 @@ import Gamelib.Simulation.Population
 import Gamelib.Simulation.EconomyStability
 import Gamelib.Simulation.Bulletin
 import Gamelib.Simulation.Claims
+import Gamelib.Simulation.DeckRun
 import Gamelib.Simulation.Dialogue
 import Gamelib.Simulation.Dynamics
 import Gamelib.Simulation.ReadyCheck.Delivery
@@ -260,6 +264,7 @@ import Gamelib.Simulation.Recording
 import Gamelib.Simulation.Checked
 import Gamelib.Simulation.Checkpoint
 import Gamelib.Simulation.ClockCues
+import Gamelib.Simulation.CardFight
 import Gamelib.Simulation.Combat
 import Gamelib.Simulation.Combat.Feedback
 import Gamelib.Simulation.Combat.Sequence
@@ -319,13 +324,16 @@ import Gamelib.Space.PixelPath
 import Gamelib.Space.PixelSlide
 import Gamelib.Space.Ascent
 import Gamelib.Space.Blockout.Basic
+import Gamelib.Space.Blockout.Brawl
 import Gamelib.Space.Blockout.Fight
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
 import Gamelib.Space.Blockout.Play
 import Gamelib.Space.Blockout.Shape
+import Gamelib.Space.Blockout.Skirmish
 import Gamelib.Space.Blockout.Trek
 import Gamelib.Space.CameraRoute
+import Gamelib.Space.Climb
 import Gamelib.Space.CameraShake
 import Gamelib.Space.ShakeTransition
 import Gamelib.Space.ShakeReview
@@ -421,7 +429,11 @@ import Gamelib.Verification.Allocation
 import Gamelib.Verification.Assignment
 import Gamelib.Verification.AttemptPatch
 import Gamelib.Verification.Balance
+import Gamelib.Verification.Balance.Audit
+import Gamelib.Verification.Balance.Career
 import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Stages
+import Gamelib.Verification.Balance.TurnPlay
 import Gamelib.Verification.Branch
 import Gamelib.Verification.Checkpoint
 import Gamelib.Verification.CostRoute

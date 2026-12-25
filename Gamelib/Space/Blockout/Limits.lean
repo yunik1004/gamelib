@@ -46,9 +46,9 @@ end Region
 
 /-- The reason why a level has no limits. -/
 inductive Unbounded where
-  /-- The solid gives flight or endless speed, or `issues` reports its shape or its movement. -/
+  /-- The solid gives flight or endless speed, is a portal, or `issues` reports its shape or its movement. -/
   | solid (name : String)
-  /-- `issues` reports the body, the gravity or the tick. -/
+  /-- `issues` reports the body, the gravity or the tick. Or `airAccel` or `drag` is zero, so speed never fades. -/
   | runner
   /-- One tick of the fastest movement passes more than 100000 cells. -/
   | speed
@@ -65,7 +65,7 @@ private def period : Drive → Float
 
 /-- The solid blocks the same place for the whole time. It does not move, open or break, and a stomp does not remove it. -/
 private def Solid.shut (s : Solid) : Bool :=
-  s.drive == .still && s.kind == .block && s.gone.isNone && s.breaks.isNone && s.needs.isEmpty && !(s.hurts && 0 < s.launch)
+  s.drive == .still && s.kind == .block && s.gone.isNone && s.breaks.isNone && s.needs.isEmpty && s.pressed.isEmpty && !(s.hurts && 0 < s.launch)
 
 /-- False when a solid stays far outside the region. Such a solid does not matter, because a movement that leaves
 the region ends the proof. -/
@@ -99,7 +99,11 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
     | _ => (a,b)
   let body := {g.runner with speed := g.runner.speed*fast,jump := g.runner.jump*high}
   let dt := g.tick
+  let ease : Float := min body.airAccel (body.drag.getD body.airAccel)
+  if !(0 < ease) then throw .runner
   for s in g.solids do
+    -- A pair of portals gives a player who falls again and again any speed.
+    if s.kind matches .portal _ then throw (.solid s.name)
     -- A player can push a solid with weight again and again, so only `cap` and `pen` limit it.
     if s.toss.isNone && ((s.drive matches .free ..) && (s.cap.isNone || s.pen.isNone) || (match s.kind with | .item _ f => 0 < f | _ => false)) then throw (.solid s.name)
   -- The greatest speed of the surface of a solid that turns.
@@ -264,7 +268,7 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
     cell := natural r.cell, run := natural (run*dt), side := if r.side then 0 else natural (run*dt)
     rise := max top (natural ((clip body.jump + 1)*dt)) + blow + natural (speed*dt)
     fall := natural (((2*g.gravity*(max 1 (r.high.z-floor)) + 100).sqrt + speed)*dt)
-    slip := natural (0.15 + g.gravity*r.drop/(4*body.airAccel) + shove*shove/(2*body.airAccel) + crush), jolt := natural (0.12 + crush + ((2*g.gravity*r.drop).sqrt/2 + shove)*dt), gravity := pull
+    slip := natural (0.15 + g.gravity*r.drop/(4*ease) + shove*shove/(2*ease) + crush), jolt := natural (0.12 + crush + ((2*g.gravity*r.drop).sqrt/2 + shove)*dt), gravity := pull
     free := free.contains, support := support.get?
     danger := danger.contains, blow, fade := pull - (blow+rest-1)/rest }
   let passed (x : Nat) := 2*x/e.cell + 3
@@ -273,7 +277,7 @@ def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
 
 /-- Keep some doors shut for the whole run. Then the limits treat them as walls. -/
 def shut (g : Blockout) (names : List String) : Blockout :=
-  {g with solids := g.solids.map fun s => if names.contains s.name then {s with needs := []} else s}
+  {g with solids := g.solids.map fun s => if names.contains s.name then {s with needs := [],pressed := []} else s}
 def Trail.shut (c : Trail) (names : List String) : Trail := {c with level := c.level.shut names}
 def Trek.shut (t : Trek) (names : List String) : Trek := {t with level := t.level.shut names}
 
@@ -460,7 +464,7 @@ def Trek.ascent (t : Trek) : Option Ascent :=
   let g := t.level
   let k := t.stamina
   let calm (s : Solid) : Bool := s.drive == .still && s.launch == 0 && s.belt == {} &&
-    !(s.kind matches .ride .. || s.kind == .vine || (match s.kind with | .item _ f => 0 < f | _ => false))
+    !(s.kind matches .ride .. || s.kind matches .portal _ || s.kind == .vine || (match s.kind with | .item _ f => 0 < f | _ => false))
   if !(g.solids.all calm && g.pools.isEmpty && 0 < k.climbCost && 0 < g.gravity) then none else
   let top := (Scene.fixed g).foldl (init := t.water.getD (-1e6)) fun m c =>
     if t.smooth.contains c.solid.name then m else max m (match c.solid.kind,c.solid.shape with

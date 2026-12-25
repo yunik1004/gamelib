@@ -41,7 +41,7 @@ map topic 'Size' has no sample
 #guard_msgs in run_cmd guardBriefMap rows [] []
 
 open Brief.MapTopic in
-#guard [courses ++ blockout,rooms ++ danger,expedition ++ openWorld,arenas,scene].map (· ++ direction) |>.all fun list =>
+#guard [courses ++ blockout,rooms ++ danger,expedition ++ openWorld,arenas,scene,chambers,rivalry,delve,balance,deckRun].map (· ++ direction) |>.all fun list =>
   (list.map (·.title)).eraseDups.length == list.length
 
 end GamelibTest.BriefMaps

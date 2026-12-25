@@ -149,4 +149,7 @@ example {v : Rat} (h : moved [⟨"a",1,1/2⟩] [("a",v)] = []) : (v - 1).abs ≤
 #guard moved [] [("a",1)] == [("a",none,some 1)]
 example {marks : List Mark} {v : Rat} (h : moved marks [("a",v)] = []) : marks.any (·.name == "a") = true :=
   moved_nil (v := v) h (by simp)
+-- A sweep gives each number once and in order, also with more tasks than numbers.
+#guard [0,1,7,8,9,100].all fun n => sweep n id == List.range n && sweep n id 3 == List.range n && sweep n id 0 == List.range n
+
 end GamelibTest.BalanceLab

@@ -8,6 +8,7 @@ import Gamelib.Presentation.ParticleReport.Launch
 import Gamelib.Presentation.ParticleReport.Layers
 import Gamelib.Presentation.ParticleReport.Overload
 import Gamelib.Presentation.Particles.Peak
+import Gamelib.Presentation.SpellEffect
 import Gamelib.Time.WindowPeak
 
 open Verso.Genre Manual InlineLean
@@ -530,3 +531,45 @@ With glow first, the two mandatory fog particles leave seven units for glow. Thr
 Each adjustable burst uses `Capacity.peakDuring` over its lifetime. This includes earlier particles still alive at the start and excludes arrivals at the end. The calculation divides the remaining budget by the per-particle cost. Zero-cost bursts keep their full size.
 
 Compiled code indexes the mandatory load once and adds each accepted burst to {ref "audio-compare-extra-reservations-on-one-timeline"}[the load index]. The index covers both the initial bursts and the last particles from continuous emission. The minimum check searches this same index for the first overload before allocating any extra particles.
+
+# Check the picture of a skill
+%%%
+tag := "assets-check-the-picture-of-a-skill"
+%%%
+
+A bomb hits a circle of three meters after one second. Its ring must show this circle early enough, and the blast must
+fade soon. The check compares the plan of the picture with the rules of the skill.
+
+Import `Gamelib.Presentation.SpellEffect`.
+
+```lean
+namespace AssetsExamples.SkillPicture
+open Gamelib SpellEffect
+
+def demands : Demands := { grounds := [⟨60,84,48⟩,⟨92,90,96⟩], react := 0.5 }
+def ring (radius : Float) : Layer :=
+  { name := "ring", area := .disc 6 0 radius, color := ⟨250,205,80⟩, opacity := 0.9
+    start := 0, full := 0.1, fade := 1, stop := 1.2 }
+def blast : Layer :=
+  { name := "blast", area := .disc 6 0 3, color := ⟨250,205,80⟩
+    start := 1, full := 1, fade := 1.1, stop := 1.5 }
+def bomb (radius : Float) : Skill :=
+  { name := "bomb", rank := 2, strikes := [⟨1,1.1,.disc 6 0 3⟩], layers := [ring radius,blast] }
+
+def hides : Issue → Bool
+  | .hidden .. => true
+  | _ => false
+def overstates : Issue → Bool
+  | .overstates .. => true
+  | _ => false
+
+#guard (bomb 3).issues demands == []
+-- A small ring hides a part of the danger. A large ring shows danger where nothing happens.
+#guard (bomb 2).issues demands |>.any hides
+#guard (bomb 4).issues demands |>.any overstates
+end AssetsExamples.SkillPicture
+```
+
+{name Gamelib.SpellEffect.upstaged}`SpellEffect.upstaged` finds a plain attack that looks stronger than an ultimate. {name Gamelib.SpellEffect.covered}`SpellEffect.covered` finds a warning
+that disappears under the pictures of other skills. The checks read the plan. Look at the finished effect in the camera of
+the game too.

@@ -129,6 +129,8 @@ structure Ally where
 structure Nav where
   origin : Vec
   floor : Std.HashMap (Int × Int) Float
+  /-- Pairs of next places with a thin wall or a high edge between them, in both orders. -/
+  shut : Std.HashSet ((Int × Int) × (Int × Int)) := ∅
   deriving Inhabited
 
 namespace Nav
@@ -137,6 +139,9 @@ def key (n : Nav) (p : Vec) : Int × Int :=
 def place (n : Nav) (k : Int × Int) : Vec :=
   ⟨n.origin.x + .ofInt k.1,n.origin.y + .ofInt k.2,n.floor.getD k n.origin.z⟩
 def around (k : Int × Int) : List (Int × Int) := [(k.1+1,k.2),(k.1-1,k.2),(k.1,k.2+1),(k.1,k.2-1)]
+
+/-- Next places that a walker reaches in one step. -/
+def links (n : Nav) (k : Int × Int) : List (Int × Int) := (around k).filter fun q => n.floor.contains q && !n.shut.contains (k,q)
 
 /-- Steps to a place from all places of the map. -/
 def field (n : Nav) (goal : Int × Int) : Std.HashMap (Int × Int) Nat := Id.run do
@@ -147,8 +152,8 @@ def field (n : Nav) (goal : Int × Int) : Std.HashMap (Int × Int) Nat := Id.run
   while h : i < queue.size do
     let k := queue[i]
     let d := far.getD k 0
-    for q in around k do
-      if n.floor.contains q && !far.contains q then
+    for q in n.links k do
+      if !far.contains q then
         far := far.insert q (d+1)
         queue := queue.push q
     i := i+1
@@ -157,7 +162,7 @@ def field (n : Nav) (goal : Int × Int) : Std.HashMap (Int × Int) Nat := Id.run
 /-- The next place on the way from a point. The point itself is the result without a way. -/
 def next (n : Nav) (way : Std.HashMap (Int × Int) Nat) (p : Vec) : Vec :=
   let at_ := n.key p
-  let best := (around at_).foldl (init := (way[at_]?,at_)) fun (best,k) q =>
+  let best := (n.links at_).foldl (init := (way[at_]?,at_)) fun (best,k) q =>
     match way[q]? with
     | some e => if best.all (e < ·) then (some e,q) else (best,k)
     | none => (best,k)
@@ -184,7 +189,7 @@ def nav (g : Blockout) (origin : Vec) (radius : Float) (removed : List Nat := []
       low := low - d
       if low < z - 1.1 then return none
     return none
-  let mut map : Nav := ⟨origin,∅⟩
+  let mut map : Nav := {origin,floor := ∅}
   let some z := stand origin.x origin.y origin.z | return map
   map := {map with floor := map.floor.insert (0,0) z}
   let mut queue := #[((0 : Int),(0 : Int))]
@@ -193,7 +198,11 @@ def nav (g : Blockout) (origin : Vec) (radius : Float) (removed : List Nat := []
     let k := queue[i]
     let p := map.place k
     for q in Nav.around k do
-      if !map.floor.contains q then
+      if let some z := map.floor[q]? then
+        let to := map.place q
+        if 1.1 < (z-p.z).abs || gap ⟨(p.x+to.x)/2,(p.y+to.y)/2,max p.z z + g.runner.height/2⟩ ≤ 0.1 then
+          map := {map with shut := (map.shut.insert (k,q)).insert (q,k)}
+      else
         let x := origin.x + .ofInt q.1
         let y := origin.y + .ofInt q.2
         if (x-origin.x)*(x-origin.x) + (y-origin.y)*(y-origin.y) ≤ radius*radius then
@@ -303,7 +312,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
     ready := (f.fighter.skills.map (·.first)).toArray}
   let mut navs : Array (Option Nav) := pack.map fun _ => none
   let mut field : Option Nav := none
-  let mut opened := 0
+  let mut opened : List Nat := []
   let mut missiles : Array Missile := #[]
   let mut chased := #[]
   let mut lost := 0
@@ -334,14 +343,15 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
       won := true
       break
     -- An open door gives new ways.
-    if world.removed.length != opened then
-      opened := world.removed.length
+    let away := world.removed ++ world.open_
+    if away != opened then
+      opened := away
       navs := pack.map fun _ => none
       field := none
       beasts := beasts.map ({· with way := ∅})
       team := team.map ({· with way := ∅})
       if !stops.isEmpty then
-        ground := g.nav start wide world.removed
+        ground := g.nav start wide away
         ways := stops.map fun (p,_) => ground.field (ground.key p)
     -- The player and the partners.
     for k in [0:team.size] do
@@ -371,7 +381,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
           | none => best
         if (n+k) % every = 0 then
           if let some (i,_) := target then
-            m := {m with clear := g.sees (p + ⟨0,0,1.2⟩) ((beasts.getD i default).player.at_ + ⟨0,0,1.2⟩) world.removed}
+            m := {m with clear := g.sees (p + ⟨0,0,1.2⟩) ((beasts.getD i default).player.at_ + ⟨0,0,1.2⟩) away}
         let threat := beasts.find? fun b => 0 < b.health && b.prey = k && match b.mood with
           | .windup _ dodged reach _ _ shot => dodged && shot = 0 && (b.player.at_ - p).length < reach + 0.7
           | _ => false
@@ -418,7 +428,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
             let foe := (beasts.getD i default).player.at_
             let mut to := foe - p
             if !m.clear then
-              let map := field.getD (g.nav start 40 world.removed)
+              let map := field.getD (g.nav start 40 away)
               field := some map
               let goal := map.key foe
               if goal != m.goal || m.way.isEmpty then m := {m with goal,way := map.field goal}
@@ -463,7 +473,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
           let to := q - here
           let d := to.length
           if d < best && d ≤ f.patrol.range && (d < 2 || !calm || (radians f.patrol.cone).cos ≤ facing.dot to.unit) &&
-              g.sees (here + ⟨0,0,1.5⟩) (q + ⟨0,0,1.2⟩) world.removed then
+              g.sees (here + ⟨0,0,1.5⟩) (q + ⟨0,0,1.2⟩) away then
             best := d
             sees := true
             b := {b with saw := now,prey := if b.mood matches .windup .. then b.prey else k}
@@ -481,7 +491,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
         want := to
         if 0.3 ≤ now - b.saw then
           -- Walk around the walls. The enemy knows the place of the player until it gives up.
-          let map := (navs.getD i none).getD (g.nav post f.leash world.removed)
+          let map := (navs.getD i none).getD (g.nav post f.leash away)
           navs := navs.set! i (some map)
           let goal := map.key prey.state.player.at_
           if goal != b.goal || b.way.isEmpty then b := {b with goal,way := map.field goal}
@@ -505,7 +515,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
             let to := prey.state.player.at_ + ⟨0,0,1.2⟩ - from_
             missiles := missiles.push ⟨from_,f.fighter.launch shot to prey.state.player.velocity,1.5*reach/shot,damage,element,true,b.prey,
               dodged,f.fighter.drop⟩
-          else if d ≤ reach && g.sees (here + ⟨0,0,1.2⟩) (prey.state.player.at_ + ⟨0,0,1.2⟩) world.removed then
+          else if d ≤ reach && g.sees (here + ⟨0,0,1.2⟩) (prey.state.player.at_ + ⟨0,0,1.2⟩) away then
             team := team.modify b.prey fun m =>
               let (loss,carried,frozen) := m.fighter.struck reactions m.carried m.frozen element damage now
               {m with health := m.health - loss,carried,frozen}
@@ -518,7 +528,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
         if want.flat.length < 1.5 then b := {b with mood := .patrol,health := f.fighter.health}
         else
           -- The way back avoids walls too.
-          let map := (navs.getD i none).getD (g.nav (f.patrol.pose 0).1 f.leash world.removed)
+          let map := (navs.getD i none).getD (g.nav (f.patrol.pose 0).1 f.leash away)
           navs := navs.set! i (some map)
           let goal := map.key post
           if (n+i) % (4*every) = 0 || b.way.isEmpty then b := {b with goal,way := map.field goal}

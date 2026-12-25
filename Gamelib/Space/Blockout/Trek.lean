@@ -204,7 +204,7 @@ def search (j : Journey) (width : Nat := 10) (hold : Nat := 16) (decisions : Nat
         if r.mark = marks.size then return .found (⟨a,used⟩ :: path).reverse
         let q := r.player.at_
         let key := (q.x.round.toInt64.toInt,q.y.round.toInt64.toInt,q.z.round.toInt64.toInt,r.mark,r.player.ground.isSome,
-          (r.stamina*5/t.stamina.full).round.toInt64.toInt,r.world.removed)
+          (r.stamina*5/t.stamina.full).round.toInt64.toInt,r.world.removed ++ r.world.open_)
         if seen.contains key then continue
         seen := seen.insert key
         next := next.push (left r,r,⟨a,used⟩ :: path)
@@ -241,10 +241,12 @@ private def Scene.hills? (c : Scene) (a b : Vec) : Bool := match c.solid.shape w
     return false
   | _ => false
 
-/-- A straight line between two points meets no solid. The test uses the solids at time zero
-without the `removed` ones. On `hills` a peak that is narrower than an eighth of a cell can stay unseen. -/
-def sees (g : Blockout) (a b : Vec) (removed : List Nat := []) : Bool := Id.run do
-  let scene := (Scene.fixed g).filter fun c => c.solid.kind == .block && !removed.contains c.index
+/-- The solids at time zero that block a view, without the `removed` ones. Compute them once for many lines and use `Scene.clear`. -/
+def Scene.blocks (g : Blockout) (removed : List Nat := []) : Array Scene :=
+  (Scene.fixed g).filter fun c => c.solid.kind == .block && !removed.contains c.index
+
+/-- A straight line between two points meets none of these solids. On `hills` a peak that is narrower than an eighth of a cell can stay unseen. -/
+def Scene.clear (scene : Array Scene) (a b : Vec) : Bool := Id.run do
   if scene.any (·.hills? a b) then return false
   let scene := scene.filter fun c => !(c.solid.shape matches .hills ..)
   let d := b - a
@@ -262,6 +264,10 @@ def sees (g : Blockout) (a b : Vec) (removed : List Nat := []) : Bool := Id.run 
     if gap < 0.02 then return false
     s := s + max 0.05 (0.6*gap)
   return true
+
+/-- A straight line between two points meets no solid. The test uses the solids at time zero
+without the `removed` ones. On `hills` a peak that is narrower than an eighth of a cell can stay unseen. -/
+def sees (g : Blockout) (a b : Vec) (removed : List Nat := []) : Bool := Scene.clear (Scene.blocks g removed) a b
 
 /-- A guard walks along `stops` once per `period`, looks in the direction of its movement and sees
 players up to `range` meters away within `cone` degrees on both sides. During a pause the guard looks in the direction of the last movement.
@@ -302,7 +308,7 @@ def Trek.seen (t : Trek) (guards : List Guard) (j : Trek.Journey) (script : List
     s := j.next marks (t.step beat s a)
     if s.world.steps % every = 0 then
       let time := t.level.time s.world
-      if guards.any fun w => w.notices t.level time s.player.at_ s.world.removed then out := out.push time
+      if guards.any fun w => w.notices t.level time s.player.at_ (s.world.removed ++ s.world.open_) then out := out.push time
   return out.toList
 
 end Gamelib.Blockout

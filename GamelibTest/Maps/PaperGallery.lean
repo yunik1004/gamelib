@@ -62,14 +62,17 @@ def dog : Foe := {
   fighter := {health := 99, damage := 1, reach := 1.2, windup := 0.6, recover := 1.5, speed := 2.6}}
 /-- A paper crane walks to the door of the store and back. It gives up soon. -/
 def crane : Foe := {
-  patrol := {stops := #[⟨-3,6,0⟩,⟨-10,6,0⟩,⟨-3,6,0⟩,⟨-3,1.5,0⟩], period := 24, range := 9, cone := 60}, lose := 2, leash := 14
+  patrol := {stops := #[⟨-3,6,0⟩,⟨-10,6,0⟩,⟨-3,6,0⟩,⟨-3,1.5,0⟩], period := 24, range := 6, cone := 60}, lose := 2, leash := 14
   fighter := {health := 99, damage := 1, reach := 1.6, windup := 0.3, recover := 1.5, speed := 3.4}}
 def lesson (hunter : Foe) (start : Vec) (stops : List (Vec × Float)) : Clash :=
   (gallery).clash player [hunter] start (.visit stops) 60 1 [] [niche]
 /-- Run from the dog through the door of the workshop, after some seconds. -/
 def runAway (late : Float) : Clash := lesson dog bed [(bed,late),(store,0)]
-/-- Hide behind the curtain for some seconds, then leave the store. -/
-def hideAway (time : Float) : Clash := lesson crane store [(⟨-15,1,0⟩,time),(wake,0)]
+/-- Walk to a first place, hide behind the curtain for some seconds and leave the store. The first place is next to the curtain, away
+from the crane. -/
+def hideAway (time : Float) (first : Vec := ⟨-14,3.5,0⟩) : Clash := lesson crane store [(first,0),(⟨-15,1,0⟩,time),(wake,0)]
+/-- The middle of the store. The way to the curtain is as long as the one along the curtain. -/
+def middle : Vec := ⟨-10,6.5,0⟩
 
 /-- Walk to the places in order and wait at each of them. -/
 def play (stops : List (Vec × Float)) (hunters : List Foe := [statue]) (screen : Float := 5) : Clash :=
@@ -112,7 +115,7 @@ def flow : Flow := {beats := [
 def measures : List Flow.Measure :=
   let way := lure 10
   let time (n : Nat) : Float := (play (way.take n)).time
-  [{beat := "Paper dog", best := some (runAway 0).time},{beat := "Crane at the store", best := some (hideAway 14).time},
+  [{beat := "Paper dog", best := some (runAway 0).time},{beat := "Crane at the store", best := some (hideAway 16).time},
     {beat := "Key in the north room", best := some (time 1)},{beat := "First sight of the statue", best := some (time 2 - time 1)},
     {beat := "Closet", best := some (time 3 - time 2)},{beat := "Exit door", best := some (time way.length - time 3)}]
 
@@ -142,8 +145,10 @@ def brief : List (Brief Nat) := [
     .sample "A player who runs from the dog at once keeps all petals" (unhurt (runAway 0) && (runAway 0).chased != []),
     .sample "A player who waits for ten seconds still has a petal" (let c := runAway 10; c.won && 0 < c.health && c.health < 5),
     .sample "The crane tears one petal of a player who does not hide" (let c := lesson crane store [(wake,0)]; c.won && c.health == 4),
-    .sample "The crane does not see a player who waits behind the curtain until it turns"
-      ([14,16,18].all fun time => let c := hideAway time; c.chased == [] && unhurt c),
+    .sample "The crane does not see a player who walks along the curtain and waits behind it until the crane turns"
+      ([16,17,18].all fun time => let c := hideAway time; c.chased == [] && unhurt c),
+    .sample "The crane sees a player who leaves the curtain too early" ([6,8,10,12].all fun time => (hideAway time).chased != []),
+    .sample "The crane sees a player who crosses the middle of the store" ((hideAway 16 middle).chased != []),
     .review "Watch whether a new player tries the curtain before the crane comes."]⟩,
   ⟨8,"Flow of play",[``flow],[
     .sample "Each beat has a time, a role and a strain" flow.complete,
@@ -174,7 +179,9 @@ def aims : List (Brief.Aim Nat) := [
     .limit "A player who runs from the dog at once keeps all petals" (.derived [``dog,``player] "The dog is slower than the player."),
     .limit "A player who waits for ten seconds still has a petal" fit,
     .limit "The crane tears one petal of a player who does not hide" (.derived [``crane] "A harmless crane gives no reason to hide."),
-    .limit "The crane does not see a player who waits behind the curtain until it turns" fit],[]⟩,
+    .limit "The crane does not see a player who walks along the curtain and waits behind it until the crane turns" fit,
+    .limit "The crane sees a player who leaves the curtain too early" fit,
+    .limit "The crane sees a player who crosses the middle of the store" fit],[]⟩,
   ⟨8,"Always knows a next wish and gets a rest after each peak.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do

@@ -3,13 +3,18 @@ import Gamelib.Time.Wave
 import Gamelib.Core.Frontier
 import Gamelib.Core.Budget
 import Gamelib.Core.Rounding
+import Gamelib.Simulation.DeckRun
 import Gamelib.Simulation.Exchange.Batch
+import Gamelib.Simulation.Perk
 import Gamelib.Simulation.SlotBag
 import Gamelib.Simulation.SlotCraft.Preview
 import Gamelib.Simulation.StackBag
 import Gamelib.Simulation.StockAttempt
 import Gamelib.Verification.Balance
+import Gamelib.Verification.Balance.Audit
+import Gamelib.Verification.Balance.Career
 import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Stages
 import Gamelib.Verification.Economy
 import Gamelib.Verification.Ledger
 import Gamelib.Verification.Orbit
@@ -339,6 +344,174 @@ end EconomyExamples.BalanceLab
 Use {name Gamelib.Lab.trap}`trap` to find a plan that is worse than chance for a single hero. Use {name Gamelib.Lab.agree}`agree` and `drift` to compare predictions with records of real players. [A comparison with eight real fights](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/OpeningFights.lean) found most of the order and missed the exact values.
 
 The simulation shows what your plans do. It does not show what people do or whether they enjoy it. [Lantern Descent](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/LanternDescent.lean) applies all steps to a run through eight floors.
+
+## Review matchups, picks, growth and luck
+%%%
+tag := "economy-balance-audit"
+%%%
+
+A win rate hides many problems. Ask for each of them. All limits below are choices for this example.
+
+Import `Gamelib.Verification.Balance.Audit`.
+
+```lean
+namespace EconomyExamples.Audit
+open Gamelib Lab
+
+/-- Percent of won games for the row against the column. -/
+def table : List (List Nat) := [[50,55,40],[45,50,58],[60,42,50]]
+def rate (a b : Nat) : Rat := ((table.getD a []).getD b 0 : Nat)/100
+#guard inconsistent [0,1,2] rate == []
+#guard lopsided [0,1,2] rate ⟨45/100,55/100⟩ == [(0,2),(1,2),(2,0),(2,1)]
+-- Each character has somebody who beats it.
+#guard uncountered [0,1,2] rate (1/2) == []
+
+/-- Won and played games of each build. -/
+def builds : List Build := [⟨"axe",600,1200⟩,⟨"bow",50,200⟩,⟨"bell",70,100⟩]
+def taste : Taste := { most := 7/10, rare := 1/10, rate := ⟨3/10,6/10⟩ }
+#guard taste.check builds == [("axe",.crowded),("bow",.loved),("bell",.hidden)]
+
+/-- The damage after each hour. The player gets nothing useful between the hours one and four. -/
+def power : List Rat := [100,110,111,112,113,130]
+#guard flats power (110/100) 3 == [(1,4)] && leaps power 2 == []
+
+/-- Hours until the best armor. -/
+def armor : List (String × Option Nat) := [("short sessions",some 30),("long sessions",some 5)]
+#guard pace armor 4 40 5 == [.grind 30 5]
+
+def streams : List Cashflow := [⟨"quests",.source,500⟩,⟨"shop",.sink,300⟩,⟨"market",.trade,900⟩]
+#guard net streams == 200
+end EconomyExamples.Audit
+```
+
+Use {name Gamelib.Lab.luck}`luck` on the results of many runs. It gives an unlucky, a usual and a lucky result. {name Gamelib.Lab.Taste.check}`Taste.check` needs the
+picks of real players. {name Gamelib.Lab.net_trade}`net_trade` proves that trade between players does not remove money.
+
+## Test a run with a deck of cards
+%%%
+tag := "economy-deck-run"
+%%%
+
+A run with a deck of cards joins a map, fights, rewards and shops. Write the cards, the enemies and the rules for the map as tables. The library plays them.
+
+Import `Gamelib.Simulation.DeckRun`, `Gamelib.Verification.Balance.Stages`.
+
+```lean
+namespace EconomyExamples.DeckRun
+open Gamelib Lab CardFight
+open Gamelib.DeckRun (Room)
+
+/-- Enemies announce the next move, so the player can choose between damage and block. -/
+def rules : Rules := {
+  cards := #[
+    {name := "Cut",cost := 1,effects := [.hit 6]},
+    {name := "Wall",cost := 1,effects := [.block 5]},
+    {name := "Axe",cost := 2,effects := [.hit 15]},
+    {name := "Lens",cost := 0,effects := [.draw 1]}]
+  kinds := #[
+    {name := "Rat",low := 14,high := 18,moves := #[
+      {damage := 6,next := [1]},{block := 5,mine := {power := 1},next := [0]}]},
+    {name := "King",low := 70,high := 70,moves := #[
+      {damage := 13,next := [1]},{damage := 5,hits := 3,next := [0]}]}]}
+#guard rules.issues == []
+
+/-- Rules for a map. No route has two rests in a row. -/
+def tower : Climb.Spec Room := {
+  floors := 7,width := 3,paths := 3,top := .boss,base := .fight
+  rooms := [(.fight,4),(.elite,2),(.rest,2)],fixed := [(0,.fight),(5,.rest)],apart := [.rest]}
+def maps : List (Climb Room) := (List.range 30).map fun k => (tower.draw (.ofSeed k)).1
+#guard maps.all fun m => m.issues == []
+-- `often` bounds all routes of a map, not a sample of routes.
+#guard maps.all fun m => (m.often (· == .rest)).any (1 ≤ ·.1)
+
+def run : DeckRun := {
+  rules,map := tower,health := 40
+  deck := List.replicate 5 0 ++ List.replicate 4 1
+  fights := [(0,[[0]]),(3,[[0,0]])],elites := [(0,[[0,0]])],bosses := [[1]]}
+def player : DeckRun.Player := {cards := [(2,60),(1,30)],taste := [(.rest,10),(.elite,-10)]}
+def results : List DeckRun.Result := many 200 (run.run player fun _ => true)
+#guard results.all fun r => !r.stalled
+-- The boss is a wall in this draft. It ends more than half of the runs that reach it.
+#guard spikes (hazard 7 (results.map (·.fell))) (1/2) == [6]
+
+-- The lens pays for itself, so enough copies make a turn without an end.
+#guard rules.loops == [[(3,1)]]
+#guard (TurnPlay.bound? ⟨3,5⟩ (rules.turnPlays [] run.deck)).map (·.2) == some 3
+end EconomyExamples.DeckRun
+```
+
+1. Check the tables with {name Gamelib.DeckRun.issues}`DeckRun.issues` first.
+2. Bound the rooms of all routes with {name Gamelib.Climb.often}`Climb.often`. Use {name Gamelib.Climb.Spec.drawWith}`Spec.drawWith` to take only maps with fair routes.
+   Compare players with different tastes on the same maps. Use `dominant` to find a way that is always best.
+3. Give one more copy of a card to several decks and measure the change. Use {name Gamelib.Lab.idle}`idle` to find a card that no deck wants and
+   {name Gamelib.Lab.staples}`staples` to find a card that all decks want.
+4. Use {name Gamelib.CardFight.Rules.loops}`Rules.loops` to find cards that feed themselves. If the list is empty, {name Gamelib.TurnPlay.bound?}`TurnPlay.bound?` searches for a limit.
+   {name Gamelib.TurnPlay.most_sound}`TurnPlay.most_sound` proves the limit for every order and every shuffle.
+5. Use {name Gamelib.Lab.spikes}`spikes` for a floor that ends too many runs and {name Gamelib.Lab.within}`within` for the length of the fights.
+
+The computer player searches one turn and rates cards with your list. It guesses the worth of a draw and of a lasting effect, so a card can be better than its result. [Hollow Bell](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Balance/HollowBell.lean) applies all steps to a run through fifteen floors.
+
+## Test growth over many runs
+%%%
+tag := "economy-careers"
+%%%
+
+In some games a lost run buys permanent upgrades for the next one. Test the upgrades of a run and the growth between the runs.
+
+Import `Gamelib.Simulation.Perk`, `Gamelib.Verification.Balance.Career`.
+
+```lean
+namespace EconomyExamples.Careers
+open Gamelib Lab
+
+/-- Upgrades of one run. They change the damage. A build has one hook. -/
+def pool : List (Perk String String String Nat) := [
+  { key := "salt hook", family := "salt", slot := some "hook", apply := fun tier n => n + 2 + tier },
+  { key := "fire hook", family := "fire", slot := some "hook", apply := fun tier n => n + 3 + tier },
+  { key := "ember", family := "fire", needs := [["fire hook"]], apply := fun _ n => 2*n }]
+#guard Perk.issues pool == []
+#guard Perk.legal pool [] ["fire hook","ember"] && !Perk.legal pool [] ["salt hook","ember"]
+#guard Perk.build pool [("fire hook",1),("ember",0)] 4 == 16
+-- The hooks share a slot, so nobody can meet both needs.
+def steam : Perk String String String Nat :=
+  { key := "steam", family := "both", needs := [["salt hook"],["fire hook"]], apply := fun _ n => n + 9 }
+#guard Perk.issues (steam :: pool) == [.unreachable "steam"]
+
+/-- Permanent upgrades. The second item needs the first one. -/
+def shop : Career.Shop := { items := [⟨"health",[10,20,30],[]⟩,⟨"lamp",[25],[(0,1)]⟩] }
+#guard shop.stuck == []
+
+/-- Six rooms. Each level helps in each room. A room gives four coins. -/
+def run (levels : List Nat) (_past : List Nat) (dice : Dice) : Nat × Nat := Id.run do
+  let mut d := dice
+  for room in [0:6] do
+    let (hit,next) := d.chance (50 + 10*levels.sum)
+    d := next
+    if !hit then return (room,4*room)
+  return (6,24)
+def careers (runs : Nat) (shop : Career.Shop) : List (List (Career.Entry Nat)) :=
+  sweep 200 fun seed => Career.play shop shop.cheapest run runs (.ofSeed seed)
+def players := careers 30 shop
+
+-- Few players win in the first run, and most of them win within 30 runs.
+#guard Career.wonBy players (· == 6) 1 < 1/10 && 9/10 < Career.wonBy players (· == 6) 30
+def progress (l : List (List (Career.Entry Nat))) : List Rat :=
+  Career.blocks 5 (Career.curve l fun rooms => rooms)
+#guard Career.walls (progress players) 3 (1/10) == []
+-- With prices ten times as high, the players get no better.
+def dear : Career.Shop := { items := [⟨"health",[100,200,300],[]⟩] }
+#guard Career.walls (progress (careers 30 dear)) 3 (1/10) != []
+end EconomyExamples.Careers
+```
+
+1. Clear the list of {name Gamelib.Perk.issues}`Perk.issues`. Each upgrade then has a legal order that leads to it.
+2. Write a run as a function of the owned levels, the earlier results and the dice. Return the result and the income.
+3. Use {name Gamelib.Career.wonBy}`Career.wonBy` to compare the wins by run number with your target.
+4. Use {name Gamelib.Career.walls}`Career.walls` to find stretches without progress. Use
+   {name Gamelib.Career.drought}`Career.drought` to find long times without a purchase.
+5. Test a player who never learns as well as one who does. The earlier results let your function change the skill or the difficulty.
+
+{name Gamelib.Lab.sweep}`Lab.sweep` shares the seeds between tasks. The rates hold for your rules and your plans, not for real players. [Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) applies the steps to an action game with eight rooms and 28 upgrades.
 
 ## Bound cash over any number of trades
 %%%

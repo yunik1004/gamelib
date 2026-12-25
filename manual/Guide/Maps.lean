@@ -1,8 +1,11 @@
 import VersoManual
 import Gamelib.Simulation.Knockout
+import Gamelib.Simulation.RoundEconomy
 import Gamelib.Space.AreaMap.Vital
+import Gamelib.Space.Blockout.Brawl
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
+import Gamelib.Space.Blockout.Skirmish
 import Gamelib.Tactic.Brief.Maps
 import Gamelib.Tactic.Brief.Probe
 
@@ -19,10 +22,13 @@ Build maps from rooms, solids and land in meters. Then test them. Complete brief
 
 * [Cloud Isles](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/CloudIsles.lean) has a world map and five side-view courses with clouds, enemies, a spring, water, a ferry and a lift.
 * [The Night Conservatory](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightConservatory.lean) has 23 rooms on one plan, health, a chase, hiding places and three endings.
+* [Echo Locks](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EchoLocks.lean) has three puzzle rooms with portals, a crate and a check of every placement.
 * [Paper Gallery](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/PaperGallery.lean) has three rooms in meters with a hunter and a closet.
+* [Salt Quay](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SaltQuay.lean) has a harbor for two teams with guns, eight plans, smokes, a searched defense and money.
 * [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has turning logs, seesaws and loose logs with real sizes and weights.
 * [Timber Cup](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has rising slime, false doors, a ball round, a
   team round and a raft whose plates disappear.
+* [Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) has eight rooms with waves of enemies, 28 upgrades and a shop between repeated runs.
 * [Ember Ridge](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EmberRidge.lean) needs a thrown shell, an animal and a flight.
 * [Slope Hollow](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SlopeHollow.lean) is a side-view course with round hills, stomps and an icy slide.
 * [Windrest Isle](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/WindrestIsle.lean) has smooth hills, a village, three bells, a storm, a cliff and a floating shrine.
@@ -154,9 +160,47 @@ end MapExamples.Logs
 
 The log turns around its own axis and carries the player on its surface. Without the log the gap is too wide.
 {name Gamelib.Blockout.Trail.run?}`Trail.run?` returns `stuck` with the last position if it finds no run. This result
-is not a proof. See {ref "maps-limits"}[the next section] for a proof. A {name Gamelib.Blockout.Kind}`Kind` makes an item, a cloud, a vine or a warp from a solid. Solids can also break after a
+is not a proof. See {ref "maps-limits"}[the next section] for a proof. A {name Gamelib.Blockout.Kind}`Kind` makes an item, a cloud, a vine, a warp or a portal from a solid. Solids can also break after a
 touch or move players like a conveyor. A solid with `toss` can be carried and thrown. Use {name Gamelib.Blockout.keeps}`Blockout.keeps` to find checkpoints that a solid can hit, and
 {name Gamelib.Blockout.Trail.race}`Trail.race` to see where a crowd falls.
+
+# Turn a fall into a flight
+%%%
+tag := "maps-portals"
+%%%
+
+A player who falls through a portal keeps the speed. The exit turns its direction. The pit in this room is too wide for a jump,
+so the player drops from a tower into a portal in the floor and flies out of a wall.
+
+Import `Gamelib.Space.Blockout.Play`.
+
+```lean
+namespace MapExamples.Fling
+open Gamelib Blockout
+open Solid (box portal)
+
+def room (height : Float) (more : List Solid) : Blockout :=
+  { solids := (box "tower" ⟨0,0,height/2⟩ ⟨4,6,height⟩ :: box "yard" ⟨5,0,-0.5⟩ ⟨6,6,1⟩ ::
+      box "wall" ⟨9,0,2⟩ ⟨2,12,14⟩ :: box "far side" ⟨26,0,-0.5⟩ ⟨8,6,1⟩ :: more).toArray
+    runner := { drag := some 1 } }
+def portals : List Solid :=
+  [portal "floor" "exit" ⟨4,0,0.05⟩ ⟨0,0,1⟩ 3 3,portal "exit" "floor" ⟨10.05,0,6⟩ ⟨1,0,0⟩]
+def trail (height : Float) (more : List Solid := portals) : Trail :=
+  { level := room height more, start := ⟨-1,0,height⟩, marks := [⟨4,0,0⟩], near := 1, high := some 1
+    finish := ⟨⟨26,0,1⟩,⟨8,6,2⟩⟩ }
+-- The player can also steer back in the air.
+def passes (t : Trail) : Bool := (t.run? { angles := [0,-35,35,180] }).script?.any (t.confirms ·)
+
+#guard (room 10 portals).issues == []
+-- A tower of ten meters gives enough speed. The search finds no way from a tower of one meter
+-- or without portals.
+#guard passes (trail 10) && !passes (trail 1) && !passes (trail 10 [])
+end MapExamples.Fling
+```
+
+With {name Gamelib.Blockout.Trail.high}`Trail.high` the mark at the floor counts only for a player who has come down to it. Otherwise
+the search takes it from the tower and then avoids the fall. Both openings are boxes whose third axis points to the player. {name Gamelib.Blockout.Runner.drag}`Runner.drag` tells how fast extra
+speed fades in the air. A door with {name Gamelib.Blockout.Solid.pressed}`Solid.pressed` stays open while a player or a crate stands on its plates.
 
 # Prove that nobody gets past an obstacle
 %%%
@@ -283,6 +327,129 @@ a room and waits there. Use it with `hides` to test a hiding place. A list of
 {name Gamelib.Blockout.Reaction}`Reaction` rules changes the damage of one element after another or
 freezes the target. Set `shot` to send missiles that the player can avoid.
 
+# Compare two teams on a map with guns
+%%%
+tag := "maps-skirmish"
+%%%
+
+{name Gamelib.Blockout.Skirmish}`Skirmish` plays rounds of two teams. The attackers plant a charge at a site. The
+defenders stop them or defuse it.
+
+Import `Gamelib.Space.Blockout.Skirmish`.
+
+```lean
+namespace MapExamples.Teams
+open Gamelib Blockout Blockout.Skirmish
+
+def yard : Blockout := { solids := #[
+  { name := "ground", shape := .box ⟨60,24,1⟩, at_ := ⟨0,0,-0.5⟩ },
+  { name := "shed", shape := .box ⟨20,8,4⟩, at_ := ⟨-8,0,2⟩ }] }
+def store : Zone := ⟨⟨12,0,1⟩,⟨6,6,3⟩⟩
+def rifle : Gun := { name := "rifle", damage := 36, every := 0.3, hit := 0.35, near := 12 }
+def soldier (x : Float) (to : Vec) (i : Nat) : Soldier :=
+  { start := ⟨x,i.toFloat*2,0⟩, stops := [(to,99)], gun := rifle }
+def match_ : Skirmish :=
+  { level := yard, sites := #[store]
+    attack := (List.range 3).map (soldier (-28) ⟨12,0,0⟩)
+    defend := (List.range 3).map (soldier 28 ⟨18,0,0⟩) }
+#guard match_.issues == []
+-- The defenders are nearer to the site.
+def early : Nat × Option Float × Option Float → Bool
+  | (_,some a,some d) => d < a
+  | _ => false
+#guard match_.arrivals.all early
+def rich : Skirmish := { match_ with attack := match_.attack.map ({ · with armor := 0.5 }) }
+#guard rate (match_.bouts 60) < rate (rich.bouts 60)
+end MapExamples.Teams
+```
+
+{name Gamelib.Blockout.Skirmish.contact?}`Skirmish.contact?` gives the first moment at which the teams can see each
+other. {name Gamelib.Blockout.Skirmish.posts}`Skirmish.posts` searches for places of the defenders that hold against
+all listed plans. Give each {name Gamelib.Blockout.Raid}`Raid` its smokes. A defense that was found without smokes can
+fail against one smoke. Test the places on seeds that the search did not use.
+
+Money connects the rounds. {name Gamelib.RoundEconomy}`RoundEconomy` holds prices and rewards.
+
+Import `Gamelib.Simulation.RoundEconomy`.
+
+```lean
+namespace MapExamples.Money
+open Gamelib RoundEconomy
+
+def shop : RoundEconomy :=
+  { kits := #[⟨"pistol",0⟩,⟨"rifle",3900⟩], start := 800, cap := 12000, win := 3250
+    loss := [1400,1900,2400] }
+#guard shop.issues == []
+-- Three lost rounds in a row pay for a rifle.
+#guard shop.recovery == some 3
+
+/-- The chance of the attackers for each pair of kits. -/
+def odds (attack defend : Nat) : Rat :=
+  if attack = defend then 1/2 else if attack < defend then 1/5 else 4/5
+#guard (shop.report odds eager eager 200).opening < 3/4
+end MapExamples.Money
+```
+
+Take the chances from {name Gamelib.Blockout.Skirmish.bouts}`Skirmish.bouts`. Then a changed gun also changes the
+result of a match.
+
+# Fight waves of enemies in a room
+%%%
+tag := "maps-brawl"
+%%%
+
+Use {name Gamelib.Blockout.Brawl}`Brawl` for action rooms with one hero. An attack has an area, a warning and a pause.
+The player leaves the area on foot or dashes through it.
+
+Import `Gamelib.Space.Blockout.Brawl`.
+
+```lean
+namespace MapExamples.Brawls
+open Gamelib Blockout
+
+def slab (name : String) (x0 x1 : Float) : Solid :=
+  .box name ⟨(x0+x1)/2,4,-0.5⟩ ⟨x1-x0,8,1⟩
+/-- Two shelves with a gap of three meters. -/
+def shelves : Blockout := { solids := #[slab "west" 0 8,slab "east" 11 16] }
+
+def slam (windup : Float) : Brawl.Strike :=
+  { name := "slam", area := .ring 2.5, damage := 20, windup, recover := 1, every := 3 }
+def crab (windup : Float := 1) : Brawl.Enemy := { name := "crab", health := 60, strikes := [slam windup] }
+def room (at_ : Vec) (windup : Float := 1) : Brawl :=
+  { name := "shelves", level := shelves, start := ⟨2,4,0⟩,
+    waves := [{ foes := [(crab windup,at_)] }] }
+def ground := (room ⟨7,4,0⟩).ground
+def far := room ⟨13,4,0⟩
+#guard (room ⟨7,4,0⟩).issues ground == []
+-- A crab on the other shelf never gets here. A short warning is too fast.
+#guard far.issues far.ground == [.noWay "crab"]
+#guard (room ⟨7,4,0⟩ 0.2).issues ground == [.sudden "crab" "slam"]
+-- A player with five meters per second leaves the long slam in time.
+#guard ((slam 1).slack 5 0.3).any (0 < ·) && ((slam 0.6).slack 5 0.3).any (· < 0)
+
+def hook : Brawl.Strike :=
+  { name := "hook", area := .arc 2 120, damage := 15, windup := 0.15, recover := 0.2, push := 3 }
+def diver : Brawl.Hero := { strikes := [hook] }
+def fight (seed : Nat) : Brawl.Fight := (room ⟨7,4,0⟩).fight ground diver {} (.ofSeed seed)
+#guard (List.range 20).all fun seed => (fight seed).won
+-- The hook throws the crab into the gap in some of the fights.
+#guard (List.range 20).any fun seed => 0 < (fight seed).falls
+end MapExamples.Brawls
+```
+
+1. Build the room from solids. Make passages and pits at least two meters wide.
+2. Call {name Gamelib.Blockout.Brawl.ground}`Brawl.ground` once and use the result for all checks of the room.
+   Call it again if a fighter moves to another island.
+3. Clear the list of {name Gamelib.Blockout.Brawl.issues}`Brawl.issues`. Then use
+   {name Gamelib.Blockout.Brawl.Strike.slack}`Strike.slack` to find attacks that need a dash.
+4. Play many fights. Compare the lost health of the rooms, and of a {name Gamelib.Blockout.Brawl.Pilot}`Pilot` who sees
+   few attacks with one who sees most of them.
+5. Move the start by one meter in each direction and compare again.
+
+The hero of the simulation follows simple rules, and heights do not count.
+[Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) uses these steps for
+eight rooms.
+
 # Remove players after each round
 %%%
 tag := "maps-knockout"
@@ -343,7 +510,10 @@ end MapExamples.Topics
 
 Start with {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`,
 {name Gamelib.DesignDoc.Brief.MapTopic.rooms}`MapTopic.rooms`,
-{name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition` or
+{name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition`,
+{name Gamelib.DesignDoc.Brief.MapTopic.chambers}`MapTopic.chambers`,
+{name Gamelib.DesignDoc.Brief.MapTopic.delve}`MapTopic.delve`,
+{name Gamelib.DesignDoc.Brief.MapTopic.rivalry}`MapTopic.rivalry` or
 {name Gamelib.DesignDoc.Brief.MapTopic.arenas}`MapTopic.arenas`.
 Append {name Gamelib.DesignDoc.Brief.MapTopic.courses}`courses`,
 {name Gamelib.DesignDoc.Brief.MapTopic.danger}`danger` or
