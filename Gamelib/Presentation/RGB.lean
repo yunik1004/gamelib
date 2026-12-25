@@ -9,7 +9,7 @@ structure RGB where
   red : UInt8
   green : UInt8
   blue : UInt8
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Relative luminance from three linear-light channels in the sRGB primaries. -/
 def RGB.weighted (r g b : Rat) := 2126/10000 * r + 7152/10000 * g + 722/10000 * b

@@ -347,6 +347,9 @@ tag := "tasks-routes-and-ai"
   * {ref "maps-blockout"}[Build a level from solid bodies]
   * {name}`Blockout.issues`, {name}`Blockout.Trail.run?`, {name}`Blockout.keeps`, {name}`Blockout.Trail.race`
 *
+  * {ref "maps-portals"}[Turn a fall into a flight]
+  * {name}`Blockout.Solid.portal`, {name}`Blockout.Runner.drag`, {name}`Blockout.Solid.pressed`
+*
   * {ref "maps-limits"}[Prove that nobody gets past an obstacle]
   * {name}`Blockout.Trail.bars`, {name}`Blockout.Trail.barred`, {name}`Blockout.Trek.sealed`, {name}`Envelope.survey_proved`
 *
@@ -355,6 +358,12 @@ tag := "tasks-routes-and-ai"
 *
   * {ref "maps-clash"}[Play rounds, chases and fights on solids]
   * {name}`Blockout.Trail.play`, {name}`Blockout.Rules`, {name}`Blockout.Trek.clash`, {name}`Blockout.nav`, {name}`Blockout.Trek.dodgeNeeded`
+*
+  * {ref "maps-brawl"}[Fight waves of enemies in a room]
+  * {name}`Blockout.Brawl.issues`, {name}`Blockout.Brawl.fight`, {name}`Blockout.Brawl.Strike.slack`
+*
+  * {ref "maps-skirmish"}[Compare two teams on a map with guns]
+  * {name}`Blockout.Skirmish.bouts`, {name}`Blockout.Skirmish.posts`, {name}`Blockout.Skirmish.contact?`, {name}`RoundEconomy.report`
 *
   * {ref "maps-knockout"}[Remove players after each round]
   * {name}`Knockout.cut`, {name}`Knockout.issues`, {name}`Knockout.play`, {name}`Knockout.cut_fair`
@@ -884,6 +893,15 @@ tag := "tasks-economy-and-strategy"
 *
   * {ref "economy-balance-lab"}[Test the balance of a whole game with repeatable runs and compare versions]
   * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.dead`, {name}`Lab.mistimed`, {name}`Lab.combos`, {name}`Lab.rivals`, {name}`Lab.misplaced`, {name}`Lab.tune`, {name}`Lab.moved`
+*
+  * {ref "economy-careers"}[Test growth and permanent upgrades over many runs]
+  * {name}`Perk.issues`, {name}`Perk.offer`, {name}`Career.play`, {name}`Career.wonBy`, {name}`Career.walls`
+*
+  * {ref "economy-balance-audit"}[Review matchups, picks, growth, goals and luck]
+  * {name Gamelib.Lab.lopsided}`Lab.lopsided`, {name Gamelib.Lab.Taste.check}`Lab.Taste.check`, {name Gamelib.Lab.flats}`Lab.flats`, {name Gamelib.Lab.pace}`Lab.pace`, {name Gamelib.Lab.luck}`Lab.luck`, {name Gamelib.Lab.net}`Lab.net`
+*
+  * {ref "economy-deck-run"}[Test a run with a branching map, a deck of cards, relics and shops]
+  * {name Gamelib.DeckRun.run}`DeckRun.run`, {name Gamelib.CardFight.fight}`CardFight.fight`, {name Gamelib.Climb.often}`Climb.often`, {name Gamelib.Climb.span_bounds}`Climb.span_bounds`, {name Gamelib.TurnPlay.most_sound}`TurnPlay.most_sound`, {name Gamelib.Lab.spikes}`Lab.spikes`, {name Gamelib.Lab.idle}`Lab.idle`
 *
   * {ref "economy-replay-recorded-payouts"}[Replay recorded payouts and check the final inventory]
   * {name}`FirstHit.replayStock`, {name}`FirstHit.replayStock_spec`
@@ -1494,6 +1512,9 @@ tag := "tasks-animation-and-particles"
 *
   * {ref "assets-budget-overlapping-particle-effects"}[Size a particle pool and locate the first budget overrun]
   * {name}`Particle.Emitter`, {name}`Particle.peak`, {name}`Particle.firstOverload`
+*
+  * {ref "assets-check-the-picture-of-a-skill"}[Compare the picture of a skill with its hits]
+  * {name}`SpellEffect.Skill.issues`, {name}`SpellEffect.upstaged`, {name}`SpellEffect.covered`
 *
   * {ref "assets-sample-a-late-tick-in-a-looping-effect"}[Sample delayed effects after many loops]
   * {name}`Particle.loopLoadAt`

@@ -42,6 +42,12 @@ structure Trial where
 search did not use. -/
 def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) : Trial := ⟨(Array.range runs).map fun k => play (.ofSeed (first+k))⟩
 
+/-- The results of `f` for all numbers below `count`, in their order. `tasks` tasks share the work. The interpreter evaluates a
+definition without arguments again when a task reads it. The compiler can also move a `let` into `f`. So write a function that receives a large value as an argument and calls `sweep`. -/
+def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
+  let size := max 1 ((count + tasks - 1)/max 1 tasks)
+  ((List.range (count/size+1)).map fun k => Task.spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i => if i < count then some (f i) else none).flatMap Task.get
+
 namespace Trial
 def runs (t : Trial) : Nat := t.wins.size
 def won (t : Trial) : Nat := t.wins.countP id
@@ -165,8 +171,11 @@ def groups (items : List A) (size : Nat := 3) : List (List A) :=
 /-- Combinations that are worth much more than their parts. `gain` is the advantage of a set over no item. A set is listed if its gain
 is at least `factor` times the sum of the single gains and more than `margin` above the best smaller part of it. -/
 def combos (items : List A) (gain : List A → Rat) (size : Nat := 3) (factor : Rat := 3/2) (margin : Rat := 1/20) : List (List A × Rat) :=
-  (groups items size).filterMap fun g =>
-    let single := g.map fun a => max 0 (gain [a])
+  -- Each single gain can be a long simulation, so compute it once.
+  let singles := (items.map fun a => max 0 (gain [a])).toArray
+  (groups items.zipIdx size).filterMap fun row =>
+    let g := row.map (·.1)
+    let single := row.map fun (_,i) => singles.getD i 0
     let sum := single.sum
     let part := (single ++ (groups g (g.length-1)).map gain).foldl max 0
     let all := gain g

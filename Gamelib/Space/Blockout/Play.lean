@@ -15,6 +15,9 @@ structure Trail where
   finish : Zone
   near : Float := 2
   takes : List String := []
+  /-- A mark counts only for a player at most this many meters above it. Set it if the player must come down to a mark,
+  for example to a portal in the floor. `none` ignores the height. -/
+  high : Option Float := none
   deriving Repr, Inhabited
 
 /-- Hold an input for some steps. -/
@@ -51,7 +54,7 @@ private def Trail.stocked (w : World) : Bool := c.takes.all fun n => (c.level.in
 /-- The number of the next mark for a player at `p` who runs to `aim`, a place at mark `m`. -/
 private def Trail.passed (targets : Array Vec) (w : World) (m : Nat) (aim p : Vec) : Nat :=
   match targets[m]? with
-  | some t => if m+1 < targets.size && (aim - p).flat.length < c.near && (c.lacks w).all (fun s => c.near < (s.at_ - t).flat.length) then m+1 else m
+  | some t => if m+1 < targets.size && (aim - p).flat.length < c.near && c.high.all (p.z - t.z ≤ ·) && (c.lacks w).all (fun s => c.near < (s.at_ - t).flat.length) then m+1 else m
   | none => m
 
 private def Trail.advance (beats : Array Beat) (targets : Array Vec) (r : Run) (i : Input) : Run :=
@@ -158,7 +161,7 @@ def Trail.run? (hunt : Hunt := {}) (steps : Nat := 0) : Outcome := Id.run do
         if c.fallen s || (hunt.clean && r.player.hits < s.player.hits) then continue
         let a := s.player.at_
         let key := ((a.x*2).round.toInt64.toInt,(a.y*2).round.toInt64.toInt,(a.z*2).round.toInt64.toInt,
-          s.player.ground.isSome,s.mark,s.world.removed,s.player.held.isSome,(s.player.flight*2).round.toInt64.toInt)
+          s.player.ground.isSome,s.mark,s.world.removed ++ s.world.open_,s.player.held.isSome,(s.player.flight*2).round.toInt64.toInt)
         if seen.contains key then continue
         seen := seen.insert key
         next := next.push (remaining targets s,s,{input := i,steps := used} :: path)
@@ -249,7 +252,7 @@ private def unitRandom (s : UInt64) : Float := (s >>> 33).toNat.toFloat / 214748
 
 /-- Ground at most half a meter below a point of the world at this step. -/
 private def footing (scene : Array Scene) (w : World) (p : Vec) : Bool :=
-  scene.any fun c => c.solid.kind.stands && !w.removed.contains c.index &&
+  scene.any fun c => c.solid.kind.stands && !w.absent c.index &&
     let f := (((w.bodies[c.index]?).join).map (·.frame)).getD c.next
     [0.0,0.25].any fun d => (c.touch f (p - ⟨0,0,d⟩) 0.3).isSome
 
@@ -398,7 +401,7 @@ def Trail.play (rules : Rules) (bots : List Bot) (time : Float) (seed : Nat := 1
       let aimed := p.held.isSome && scene.any fun c =>
         let d := c.now.at_ - p.at_
         let along := d.dot p.facing
-        !world.removed.contains c.index && ((c.solid.hurts && 0 < c.solid.launch) || c.solid.breaks.isSome) &&
+        !world.absent c.index && ((c.solid.hurts && 0 < c.solid.launch) || c.solid.breaks.isSome) &&
           1.5 < along && along < 9 && (d - p.facing.scale along).flat.length < 1
       if aimed then rested := rested.set! i (t + parts (1/g.tick))
       let plan := {plan with hold := bot.throws && !aimed && rested.getD i 0 ≤ t}

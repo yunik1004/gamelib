@@ -1,7 +1,14 @@
+import Gamelib.Simulation.DeckRun
 import Gamelib.Simulation.Knockout
+import Gamelib.Simulation.Perk
+import Gamelib.Simulation.RoundEconomy
 import Gamelib.Space.AreaMap.Vital
+import Gamelib.Space.Blockout.Brawl
+import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
+import Gamelib.Space.Blockout.Skirmish
 import Gamelib.Tactic.Brief.Measure
+import Gamelib.Verification.Balance.Career
 import Gamelib.Verification.Balance.Lab
 import Lean.Meta.Tactic.Delta
 
@@ -40,6 +47,23 @@ def blockout : List MapTopic := [
   ⟨"Player body",[``Blockout.Runner]⟩, ⟨"Complete run",[``Blockout.Trail]⟩, ⟨"Checkpoints",[]⟩,
   ⟨"Crowd and hard places",[``Blockout.Race]⟩]
 
+/-- Topics for rooms with a puzzle that one player solves with a device, for example portals or a crate. Try every
+placement of the device to find solutions that the designer did not plan. -/
+def chambers : List MapTopic := [
+  ⟨"Solids",[``Blockout]⟩, ⟨"Player body",[``Blockout.Runner]⟩, ⟨"Complete run",[``Blockout.Trail]⟩,
+  ⟨"Every placement",[]⟩, ⟨"Needed device",[``Blockout.Barrier]⟩, ⟨"Lessons in order",[]⟩]
+
+/-- Topics for a map on which two teams with guns fight for places. `RoundEconomy` holds the money between the rounds. -/
+def rivalry : List MapTopic := [
+  ⟨"Solids",[``Blockout]⟩, ⟨"Arrival times",[``Blockout.Skirmish]⟩, ⟨"Sightlines",[]⟩, ⟨"Attack plans",[``Blockout.Raid]⟩,
+  ⟨"Defense",[``Blockout.Skirmish]⟩, ⟨"Weapons",[``Blockout.Gun]⟩, ⟨"Economy",[``RoundEconomy]⟩, ⟨"Win rate target",[``Lab.Band]⟩]
+
+/-- Topics for a game of repeated runs through rooms with fights: one hero, waves of enemies, upgrades for one run and permanent upgrades between the runs. -/
+def delve : List MapTopic := [
+  ⟨"Solids",[``Blockout]⟩, ⟨"Hero",[``Blockout.Brawl.Hero]⟩, ⟨"Enemies",[``Blockout.Brawl.Enemy]⟩, ⟨"Room fights",[``Blockout.Brawl]⟩,
+  ⟨"Doors",[]⟩, ⟨"Upgrades",[``Perk]⟩, ⟨"Combinations",[]⟩, ⟨"Build variety",[]⟩, ⟨"Permanent upgrades",[``Career.Shop]⟩,
+  ⟨"Results by run",[``Career.Entry]⟩, ⟨"Win rate target",[``Lab.Band]⟩]
+
 /-- Topics for a tense scene in rooms with real sizes. -/
 def scene : List MapTopic := [
   ⟨"Rooms",[``Blockout,``Blockout.Trek]⟩, ⟨"Doors",[]⟩, ⟨"Player",[``Blockout.Fighter]⟩, ⟨"Way through",[``Blockout.Clash]⟩,
@@ -60,6 +84,12 @@ def expedition : List MapTopic := [
 def balance : List MapTopic := [
   ⟨"Rules",[]⟩, ⟨"Parameters",[``Lab.Knob]⟩, ⟨"Win rate target",[``Lab.Band]⟩, ⟨"Choices",[]⟩,
   ⟨"Combinations",[]⟩, ⟨"Income and prices",[]⟩, ⟨"Saved results",[``Lab.Mark]⟩]
+
+/-- Topics for a run with a deck of cards over a branching map. `DeckRun` and `CardFight` play the run, and `TurnPlay` bounds the plays of a turn. -/
+def deckRun : List MapTopic := [
+  ⟨"Cards and enemies",[``CardFight.Rules]⟩, ⟨"Map",[``Climb.Spec]⟩, ⟨"Every route",[]⟩, ⟨"Choice of routes",[]⟩, ⟨"Win rate target",[``Lab.Band]⟩,
+  ⟨"Plans",[``DeckRun.Player]⟩, ⟨"Dead and forced cards",[]⟩, ⟨"Combinations",[]⟩, ⟨"Endless turns",[``TurnPlay]⟩, ⟨"Fight length",[]⟩,
+  ⟨"Difficulty by floor",[]⟩, ⟨"Relics",[]⟩, ⟨"Gold and shops",[]⟩, ⟨"Parameters",[``Lab.Knob]⟩, ⟨"Saved results",[``Lab.Mark]⟩]
 
 /-- Add this topic to every map list. A map without a flow does not say what the player does, learns and
 gains. Run `guardBriefFlow` to stop a brief that hides the problems of its flow. -/
