@@ -163,6 +163,8 @@ run_cmd do
   let rows := brief
   guardBrief (List.range' 1 7) rows
   guardBriefSamples rows ``brief (tries := 200) (tools := [``solutions,``solve?,``toward,``flight,``pairs,``echoes,``measures,``carrying,``steer,``bare])
+    -- A changed tower makes the search slow, so this row names its own broken room: from eight meters a way exists.
+    (broken := [("The search finds no way from a tower of one meter",solutions (fling 8 ·) (wellPanels 8) == [])])
   guardBriefMap rows (Brief.MapTopic.chambers ++ Brief.MapTopic.direction) [("Solids",[1]),("Player body",[2]),("Complete run",[3,4,6]),
     ("Every placement",[3,4]),("Needed device",[5]),("Lessons in order",[7]),("Flow of play",[7])]
   guardBriefFlow aims 7 flow measures
