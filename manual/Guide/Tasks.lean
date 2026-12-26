@@ -339,7 +339,7 @@ tag := "tasks-routes-and-ai"
   * API
 *
   * {ref "maps-rooms"}[Plan rooms and find a dead end]
-  * {name}`Plan.issues`, {name}`Plan.links`, {name}`Plan.solids`, {name}`Plan.reached`, {name}`AreaMap.walkthrough`, {name}`AreaMap.softlock`, {name}`AreaMap.issues`
+  * {name}`AreaMap.reaches?`, {name}`AreaMap.alwaysReaches?`, {name}`Plan.issues`, {name}`Plan.links`, {name}`Plan.solids`, {name}`Plan.reached`, {name}`AreaMap.walkthrough`, {name}`AreaMap.softlock`, {name}`AreaMap.issues`
 *
   * {ref "maps-vital"}[Check that lost health cannot trap the player]
   * {name}`AreaMap.Vital.softlock`, {name}`AreaMap.Vital.walkthrough`, {name}`AreaMap.Vital.step_pos`
@@ -362,8 +362,26 @@ tag := "tasks-routes-and-ai"
   * {ref "maps-brawl"}[Fight waves of enemies in a room]
   * {name}`Blockout.Brawl.issues`, {name}`Blockout.Brawl.fight`, {name}`Blockout.Brawl.Strike.slack`
 *
+  * {ref "maps-rig"}[Climb and carry with two hands]
+  * {name}`Blockout.Rig.issues`, {name}`Blockout.Rig.tally`, {name}`Blockout.Rig.way?`, {name}`Blockout.Rig.leak`, {name}`Blockout.Rig.traps`
+*
+  * {ref "maps-crew"}[Let players solve a level together]
+  * {name}`Blockout.Crew.Stage.explore`, {name}`Blockout.Crew.spare`, {name}`Blockout.Crew.unused`, {name}`Blockout.Crew.bound`, {name}`Blockout.Crew.verdict`, {name}`AreaMap.Crew.softlock`, {name}`Blockout.Crew.Stage.compare`, {name}`Blockout.Crew.Stage.creep`
+*
+  * {ref "maps-rumble"}[Let many players throw each other out]
+  * {name}`Blockout.Rumble.issues`, {name}`Blockout.Rumble.play`, {name}`Lab.outlast`, {name}`PointMatch.story`
+*
   * {ref "maps-skirmish"}[Compare two teams on a map with guns]
   * {name}`Blockout.Skirmish.bouts`, {name}`Blockout.Skirmish.posts`, {name}`Blockout.Skirmish.contact?`, {name}`RoundEconomy.report`
+*
+  * {ref "maps-workshop"}[Test a kitchen against the clock]
+  * {name}`Blockout.Workplace.fit`, {name}`Workshop.Engine.rounds`, {name}`Workshop.Engine.bound`, {name}`Workshop.starMisses`, {name}`Workshop.Engine.whatIf`
+*
+  * {ref "maps-siege"}[Defend a road with towers against waves]
+  * {name}`Siege.Site.issues`, {name}`Siege.play`, {name}`Siege.sample`, {name}`Siege.learner`, {name}`Siege.run_frames`
+*
+  * {ref "maps-tactics"}[Lead a squad turn by turn, with cover, threatened cells and permanent loss]
+  * {name}`Board.range`, {name}`BoardBattle.Site.games`, {name}`BoardBattle.Site.threat`, {name}`BoardBattle.Rules.faults`, {name}`Roster.run`
 *
   * {ref "maps-knockout"}[Remove players after each round]
   * {name}`Knockout.cut`, {name}`Knockout.issues`, {name}`Knockout.play`, {name}`Knockout.cut_fair`
@@ -804,6 +822,12 @@ tag := "tasks-routes-and-ai"
   * {ref "modeling-test-a-doorway-with-different-footprints"}[Check whether an actor fits through a doorway]
   * {name}`FloorPlan.route`, {name}`FloorPlan.follow`
 *
+  * {ref "modeling-racing"}[Test the vehicles, drivers and courses of a racing game]
+  * {name Gamelib.Vehicle.snake}`Vehicle.snake`, {name Gamelib.Road.hard}`Road.hard`, {name Gamelib.Racing.Course.of?}`Course.of?`, {name Gamelib.Racing.Course.detour}`Course.detour`, {name Gamelib.Racing.races}`races`
+*
+  * {ref "modeling-viewpoint"}[Check what a 3D camera shows, hides and changes at a cut]
+  * {name Gamelib.Viewpoint.faults}`Viewpoint.faults`, {name Gamelib.Viewpoint.crosses}`Viewpoint.crosses`, {name Gamelib.Viewpoint.Chase.along}`Chase.along`, {name Gamelib.Viewpoint.swing}`Viewpoint.swing`
+*
   * {ref "modeling-checkpoint-crossings"}[Score race checkpoints strictly before a collision]
   * {name}`Crossing.Trigger`, {name}`Crossing.fraction?`, {name}`Crossing.sweep`,
     {name}`Crossing.ranked_ties`, {name}`Crossing.sweep_cutoff`, {name}`Crossing.fraction?_split`
@@ -836,6 +860,12 @@ tag := "tasks-economy-and-strategy"
 *
   * Task
   * API
+*
+  * {ref "economy-factory"}[Count the machines for a recipe, and find the rate, the bottleneck and a deadlock of a belt layout]
+  * {name Gamelib.RecipeBook.machinesFor?}`RecipeBook.machinesFor?`, {name Gamelib.Belts.rate?}`Belts.rate?`, {name Gamelib.Belts.stuck?}`Belts.stuck?`, {name Gamelib.Belts.bottlenecks}`Belts.bottlenecks`, {name Gamelib.Placement.Rules.faults}`Placement.Rules.faults`
+*
+  * {ref "economy-expansion"}[Find out when the player of an idle game, a farm or a factory can buy what]
+  * {name Gamelib.Expansion.run}`Expansion.run`, {name Gamelib.Expansion.Rule.payback}`Rule.payback`, {name Gamelib.Expansion.State.longestWait}`State.longestWait`, {name Gamelib.Expansion.closed}`Expansion.closed`
 *
   * {ref "modeling-combine-stat-modifiers"}[Combine stat modifiers and find the choices that reach each extreme]
   * {name}`Modifier.bounds`, {name}`Tuning.validWith`
@@ -897,11 +927,32 @@ tag := "tasks-economy-and-strategy"
   * {ref "economy-careers"}[Test growth and permanent upgrades over many runs]
   * {name}`Perk.issues`, {name}`Perk.offer`, {name}`Career.play`, {name}`Career.wonBy`, {name}`Career.walls`
 *
+  * {ref "economy-levels"}[Review a list of levels and follow players through them, with a tile puzzle as the example]
+  * {name Gamelib.TileMatch.Engine.faults}`Engine.faults`, {name Gamelib.Lab.crowdedDebuts}`Lab.crowdedDebuts`, {name Gamelib.Lab.offTarget}`Lab.offTarget`, {name Gamelib.Lab.rateIn}`Lab.rateIn`, {name Gamelib.Campaign.Road.travels}`Road.travels`
+*
   * {ref "economy-balance-audit"}[Review matchups, picks, growth, goals and luck]
   * {name Gamelib.Lab.lopsided}`Lab.lopsided`, {name Gamelib.Lab.Taste.check}`Lab.Taste.check`, {name Gamelib.Lab.flats}`Lab.flats`, {name Gamelib.Lab.pace}`Lab.pace`, {name Gamelib.Lab.luck}`Lab.luck`, {name Gamelib.Lab.net}`Lab.net`
 *
+  * {ref "economy-dial"}[Test if a choice of an amount is a real choice]
+  * {name Gamelib.Lab.Dial.verdict}`Lab.Dial.verdict`, {name Gamelib.Lab.Dial.shift}`Lab.Dial.shift`, {name Gamelib.Lab.Dial.paired}`Lab.Dial.paired`
+*
   * {ref "economy-deck-run"}[Test a run with a branching map, a deck of cards, relics and shops]
   * {name Gamelib.DeckRun.run}`DeckRun.run`, {name Gamelib.CardFight.fight}`CardFight.fight`, {name Gamelib.Climb.often}`Climb.often`, {name Gamelib.Climb.span_bounds}`Climb.span_bounds`, {name Gamelib.TurnPlay.most_sound}`TurnPlay.most_sound`, {name Gamelib.Lab.spikes}`Lab.spikes`, {name Gamelib.Lab.idle}`Lab.idle`
+*
+  * {ref "economy-two-sides"}[Compare the records of games between two sides, with draws and both seats]
+  * {name Gamelib.Lab.plays}`Lab.plays`, {name Gamelib.Lab.Match}`Lab.Match`, {name Gamelib.Lab.rate}`Lab.rate`, {name Gamelib.Lab.bothSeats}`Lab.bothSeats`, {name Gamelib.Lab.Pairs.of}`Lab.Pairs.of`, {name Gamelib.Lab.Band.judgeWins}`Lab.Band.judgeWins`
+*
+  * {ref "economy-players"}[Let computer players test any game, and find a simple strategy that wins too often]
+  * {name Gamelib.Lab.Game}`Lab.Game`, {name Gamelib.Lab.Player}`Lab.Player`, {name Gamelib.Lab.Player.slips}`Lab.Player.slips`, {name Gamelib.Lab.Player.reacts}`Lab.Player.reacts`, {name Gamelib.Lab.Model.ahead}`Lab.Model.ahead`, {name Gamelib.Lab.Arena.ideas}`Lab.Arena.ideas`, {name Gamelib.Lab.beaters}`Lab.beaters`
+*
+  * {ref "economy-card-duel"}[Test a card duel of two players with own decks, hidden hands and answers]
+  * {name Gamelib.CardDuel.table}`CardDuel.table`, {name Gamelib.Lab.openers}`Lab.openers`, {name Gamelib.CardDuel.improve}`CardDuel.improve`, {name Gamelib.CardDuel.Rules.unclear}`Rules.unclear`, {name Gamelib.CardDuel.Rules.loops}`Rules.loops`, {name Gamelib.TurnFlow.most_sound}`TurnFlow.most_sound`, {name Gamelib.Lab.shares}`Lab.shares`
+*
+  * {ref "economy-luck-battle"}[Test a card battle with dice, hidden choices or damage that a card can cancel]
+  * {name Gamelib.Pool.damage}`Pool.damage`, {name Gamelib.Deck.Mix.ready}`Deck.Mix.ready`, {name Gamelib.Reveal.sums}`Reveal.sums`, {name Gamelib.Showdown.solve}`Showdown.solve`, {name Gamelib.Lab.luckShare}`Lab.luckShare`, {name Gamelib.Lab.Forecast.fits}`Lab.Forecast.fits`
+*
+  * {ref "economy-days-and-seasons"}[Test a farm or life game with a calendar, crops, friendship, fishing and lines of talk]
+  * {name Gamelib.Almanac.earliest}`Almanac.earliest`, {name Gamelib.Grower.lastStart?}`Grower.lastStart?`, {name Gamelib.Bond.pace}`Bond.pace`, {name Gamelib.Chatter.never}`Chatter.never`, {name Gamelib.DayLife.live}`DayLife.live`, {name Gamelib.Tracking.won}`Tracking.won`
 *
   * {ref "economy-replay-recorded-payouts"}[Replay recorded payouts and check the final inventory]
   * {name}`FirstHit.replayStock`, {name}`FirstHit.replayStock_spec`
@@ -1515,6 +1566,9 @@ tag := "tasks-animation-and-particles"
 *
   * {ref "assets-check-the-picture-of-a-skill"}[Compare the picture of a skill with its hits]
   * {name}`SpellEffect.Skill.issues`, {name}`SpellEffect.upstaged`, {name}`SpellEffect.covered`
+*
+  * {ref "assets-check-a-flat-figure"}[Check a flat figure that bends with parameters or bones]
+  * {name}`Puppet.Keyed.faults`, {name}`Puppet.Model.audit`, {name}`Puppet.Motion.faults`, {name}`Puppet.Attack.faults`
 *
   * {ref "assets-sample-a-late-tick-in-a-looping-effect"}[Sample delayed effects after many loops]
   * {name}`Particle.loopLoadAt`
@@ -2221,6 +2275,9 @@ tag := "tasks-controls-and-focus"
   * {ref "layout-screen-flow"}[Follow compound gestures and resize the active screen]
   * {name Gamelib.CompoundGesture.accepts}`CompoundGesture.accepts`, {name Gamelib.ScreenFlow.system}`ScreenFlow.system`, {name Gamelib.ScreenFlow.firstIssue?}`ScreenFlow.firstIssue?`, {name Gamelib.ScreenFlow.session}`ScreenFlow.session`, {name Gamelib.ScreenFlow.firstSessionIssue?}`ScreenFlow.firstSessionIssue?`
 *
+  * {ref "layout-bold-menu"}[Check a bold menu with slanted plates and fast input]
+  * {name}`Menu.Screen.faults`, {name}`Menu.Nav.faults`, {name}`Menu.Nav.quickest`, {name}`Menu.Change.faults`
+*
   * {ref "layout-responsive"}[Move a toolbar at a viewport breakpoint]
   * {name Gamelib.Breakpoint.select?}`Breakpoint.select?`, {name Gamelib.Breakpoint.place}`Breakpoint.place`, {name Gamelib.VisualState.transition}`VisualState.transition`
 *
@@ -2474,7 +2531,16 @@ tag := "tasks-text-and-accessibility"
   * {name}`Palette.diagnose`
 *
   * {ref "verification-dialogue-knowledge"}[Find a line that reveals an unknown fact]
-  * {name Gamelib.Dialogue.Script.auditKnowledge}`Dialogue.Script.auditKnowledge`, {name Gamelib.Dialogue.Script.auditKnowledgeIndexed}`Dialogue.Script.auditKnowledgeIndexed`, {name Gamelib.Dialogue.Script.conflict?}`Dialogue.Script.conflict?`, {name Gamelib.Dialogue.Script.auditKnowledge_spec}`Dialogue.Script.auditKnowledge_spec`
+  * {name Gamelib.Dialogue.Script.auditKnowledgeAt}`Dialogue.Script.auditKnowledgeAt`, {name Gamelib.Dialogue.Script.auditKnowledge}`Dialogue.Script.auditKnowledge`, {name Gamelib.Dialogue.Script.auditKnowledgeIndexed}`Dialogue.Script.auditKnowledgeIndexed`, {name Gamelib.Dialogue.Script.conflict?}`Dialogue.Script.conflict?`, {name Gamelib.Dialogue.Script.auditKnowledge_spec}`Dialogue.Script.auditKnowledge_spec`
+*
+  * {ref "verification-case-file"}[Check the case, the lies and the clues of a detective story]
+  * {name Gamelib.CaseFile.pairFaults}`CaseFile.pairFaults`, {name Gamelib.CaseFile.statementFaults}`CaseFile.statementFaults`, {name Gamelib.CaseFile.chance}`CaseFile.chance`, {name Gamelib.CaseFile.onlookers}`CaseFile.onlookers`, {name Gamelib.Needed.smallest}`Needed.smallest`, {name Gamelib.Needed.vital}`Needed.vital`, {name Gamelib.Disclosure.settles}`Disclosure.settles`
+*
+  * {ref "verification-story-measure"}[Measure choices, reading time and replay of a story]
+  * {name Gamelib.Dialogue.Script.plays?}`Dialogue.Script.plays?`, {name Gamelib.Dialogue.Script.luck?}`Dialogue.Script.luck?`, {name Gamelib.Dialogue.Script.idleChoices?}`Dialogue.Script.idleChoices?`, {name Gamelib.Dialogue.Script.tally?}`Dialogue.Script.tally?`, {name Gamelib.Dialogue.Play.secondPlay?}`Dialogue.Play.secondPlay?`
+*
+  * {ref "maps-hints"}[Give a stuck player a hint, and check walk times, views and clues in rooms]
+  * {name Gamelib.AreaMap.hint?}`AreaMap.hint?`, {name Gamelib.AreaMap.unguided}`AreaMap.unguided`, {name Gamelib.AreaMap.losing}`AreaMap.losing`, {name Gamelib.Plan.paces}`Plan.paces`, {name Gamelib.Plan.views}`Plan.views`, {name Gamelib.Blockout.clueFaults}`Blockout.clueFaults`
 *
   * {ref "verification-contextual-dialogue"}[Change a dialogue page or ending with the current state]
   * {name Gamelib.Dialogue.Script.contextual}`Dialogue.Script.contextual`, {name Gamelib.Dialogue.Script.contextual_step}`Dialogue.Script.contextual_step`
@@ -2755,6 +2821,12 @@ tag := "tasks-audio-timing-and-rhythm"
 *
   * {ref "modeling-judge-inputs-in-beats"}[Judge inputs and rests in beats]
   * {name}`Tempo.due`, {name}`Tempo.window?`, {name}`Tempo.prompt?`
+*
+  * {ref "modeling-lane-chart"}[Check a chart with lanes for hands, difficulty and score]
+  * {name}`LaneChart.plan?`, {name}`LaneChart.Chart.rate`, {name}`LaneChart.tally`
+*
+  * {ref "modeling-fighting-game"}[Check the frame data, combos and commands of a fighting game]
+  * {name}`Bout.Rules.frame`, {name}`Bout.Rules.endless`, {name}`CommandInput.mistaken`
 *
   * {ref "modeling-calibrate-recorded-hits"}[Calibrate recorded hits]
   * {name}`TimingSample.offsets?`, {name}`TimingSample.accepts`

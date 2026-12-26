@@ -2,11 +2,18 @@ import Gamelib.Simulation.DeckRun
 import Gamelib.Simulation.Knockout
 import Gamelib.Simulation.Perk
 import Gamelib.Simulation.RoundEconomy
+import Gamelib.Simulation.Workshop.Audit
+import Gamelib.Space.AreaMap.Crew
 import Gamelib.Space.AreaMap.Vital
 import Gamelib.Space.Blockout.Brawl
+import Gamelib.Space.Blockout.Crew
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
+import Gamelib.Space.Blockout.Rig.Explore
+import Gamelib.Space.Blockout.Rig.Power
+import Gamelib.Space.Blockout.Rumble.Contest
 import Gamelib.Space.Blockout.Skirmish
+import Gamelib.Space.Blockout.Workplace
 import Gamelib.Tactic.Brief.Measure
 import Gamelib.Verification.Balance.Career
 import Gamelib.Verification.Balance.Lab
@@ -18,11 +25,11 @@ namespace Gamelib.DesignDoc
 open Lean
 
 /-- A topic that the brief must cover. If `types` is not empty, a row of the topic must
-link a declaration of the design that has one of these types or gives a value with one of them. -/
+link a declaration of the design that has one of these types, holds one in a field or gives a value with one of them. -/
 structure Brief.MapTopic where
   title : String
   types : List Name := []
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace Brief.MapTopic
 
@@ -64,15 +71,32 @@ def delve : List MapTopic := [
   ⟨"Doors",[]⟩, ⟨"Upgrades",[``Perk]⟩, ⟨"Combinations",[]⟩, ⟨"Build variety",[]⟩, ⟨"Permanent upgrades",[``Career.Shop]⟩,
   ⟨"Results by run",[``Career.Entry]⟩, ⟨"Win rate target",[``Lab.Band]⟩]
 
+/-- Topics for a team that works against the clock, for example in a kitchen: stations, recipes, orders, stars and the use of each worker. -/
+def workshops : List MapTopic := [
+  ⟨"Solids",[``Blockout]⟩, ⟨"Stations",[``Blockout.Workplace]⟩, ⟨"Recipes",[``Workshop.Step]⟩, ⟨"Orders",[``Workshop.Stream]⟩, ⟨"Teams",[``Workshop.Staff]⟩,
+  ⟨"Possible scores",[]⟩, ⟨"Stars",[``Workshop.StarGoal]⟩, ⟨"Bottleneck",[]⟩, ⟨"Use of each worker",[]⟩, ⟨"Narrow places",[]⟩, ⟨"Fixed roles",[]⟩,
+  ⟨"Changing floor",[``Blockout.Solid]⟩, ⟨"Lessons in order",[]⟩]
+
 /-- Topics for a tense scene in rooms with real sizes. -/
 def scene : List MapTopic := [
   ⟨"Rooms",[``Blockout,``Blockout.Trek]⟩, ⟨"Doors",[]⟩, ⟨"Player",[``Blockout.Fighter]⟩, ⟨"Way through",[``Blockout.Clash]⟩,
   ⟨"Hunter",[``Blockout.Foe]⟩, ⟨"Hiding places",[``Blockout.Zone]⟩]
 
+/-- Topics for puzzles with a soft body that grips with two hands and moves heavy things. Other ways and lost things need a search, because players do not follow the plan. -/
+def ragdoll : List MapTopic := [
+  ⟨"Solids",[``Blockout.Rig]⟩, ⟨"Body",[``Blockout.Puppet]⟩, ⟨"Joints and ropes",[``Blockout.Rig]⟩, ⟨"Planned way",[``Blockout.Rig.Act]⟩,
+  ⟨"Clumsy players",[``Blockout.Rig.Clumsy]⟩, ⟨"Other ways",[``Blockout.Rig.Probe]⟩, ⟨"One hand",[]⟩, ⟨"Lost things",[``Blockout.Zone]⟩, ⟨"Wedged body",[]⟩]
+
 /-- Topics for team rounds and survival rounds on solid shapes. -/
 def arenas : List MapTopic := [
   ⟨"Rounds",[``Knockout.Round]⟩, ⟨"Solids",[``Blockout]⟩, ⟨"Moving solids",[``Blockout.Solid]⟩,
   ⟨"Team round",[``Blockout.Rules,``Blockout.Race]⟩, ⟨"Survival round",[``Blockout.Race]⟩]
+
+/-- Topics for a physical brawl of many players in several arenas: everybody against everybody, with grabs, throws, knockouts and weapons, and a match of several rounds. -/
+def brawlParty : List MapTopic := [
+  ⟨"Characters",[``Blockout.Rumble.Brawler]⟩, ⟨"Solids",[``Blockout.Rumble]⟩, ⟨"Dangers",[``Blockout.Rumble]⟩, ⟨"Round length",[]⟩, ⟨"Ways to leave",[]⟩,
+  ⟨"Fair starts",[``Lab.Band]⟩, ⟨"Fair characters",[``Lab.Band]⟩, ⟨"Weapons",[``Blockout.Rumble.Weapon]⟩, ⟨"Knockouts",[``Blockout.Rumble.Sleep]⟩, ⟨"Waiting",[]⟩,
+  ⟨"New players",[``Blockout.Rumble.Pilot]⟩, ⟨"Teams",[``Blockout.Rumble]⟩, ⟨"Points of a match",[``PointMatch]⟩, ⟨"Crowding on the leader",[]⟩]
 
 /-- Topics for open land with real sizes, stamina and guards. -/
 def expedition : List MapTopic := [
@@ -91,6 +115,14 @@ def deckRun : List MapTopic := [
   ⟨"Plans",[``DeckRun.Player]⟩, ⟨"Dead and forced cards",[]⟩, ⟨"Combinations",[]⟩, ⟨"Endless turns",[``TurnPlay]⟩, ⟨"Fight length",[]⟩,
   ⟨"Difficulty by floor",[]⟩, ⟨"Relics",[]⟩, ⟨"Gold and shops",[]⟩, ⟨"Parameters",[``Lab.Knob]⟩, ⟨"Saved results",[``Lab.Mark]⟩]
 
+/-- Topics for a level that two or more players solve together. Try the level with one player less, and look for states from which nobody can finish. -/
+def together : List MapTopic := [
+  ⟨"Level and players",[``Blockout.Crew]⟩, ⟨"Player body",[``Blockout.Runner]⟩, ⟨"Complete solution",[]⟩, ⟨"Fewer players",[]⟩,
+  ⟨"Exact map",[``AreaMap.Crew]⟩, ⟨"Dead ends",[]⟩, ⟨"Waiting",[]⟩, ⟨"Timing",[]⟩]
+
+/-- Add these topics to `together` if the players have different powers. -/
+def powers : List MapTopic := [⟨"Powers",[``Blockout.Crew.Power]⟩, ⟨"Needed powers",[]⟩]
+
 /-- Add this topic to every map list. A map without a flow does not say what the player does, learns and
 gains. Run `guardBriefFlow` to stop a brief that hides the problems of its flow. -/
 def direction : List MapTopic := [⟨"Flow of play",[``Flow]⟩]
@@ -108,8 +140,26 @@ private def resultNames (name : Name) : MetaM (Array Name) := do
     let full ← Lean.Meta.deltaExpand result fun n => getReducibilityStatusCore env n matches .reducible
     return result.getUsedConstants ++ full.getUsedConstants
 
+/-- Add the types inside of the given types, up to `depth` levels deep: a list of records with a map in a field contains a map. -/
+private def inside (depth : Nat) (names : Array Name) : MetaM (Array Name) := do
+  let env ← getEnv
+  let mut out := names
+  let mut now := names
+  for _ in [0:depth] do
+    let mut next := #[]
+    for n in now do
+      let some (.inductInfo i) := env.find? n | continue
+      for c in i.ctors do
+        let some info := env.find? c | continue
+        let found ← Meta.forallTelescope info.type fun xs _ => xs.flatMapM fun x => return (← Meta.inferType x).getUsedConstants
+        for t in found do unless out.contains t do
+          out := out.push t
+          next := next.push t
+    now := next
+  return out
+
 /-- Give the row keys for each topic. Require all topics, a sample for each topic and the
-linked map types. A library function or an argument of a function does not count as a map. List every problem. Other rows of the brief need no topic.
+linked map types. A type counts too if one of its fields holds the wanted type, up to three levels deep. A library function or an argument of a function does not count as a map. List every problem. Other rows of the brief need no topic.
 Run `guardBrief` too. This check does not read the result or the meaning of a sample. -/
 def guardBriefMap {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K))
     (topics : List Brief.MapTopic) (assignments : List (String × List K)) :
@@ -130,7 +180,7 @@ def guardBriefMap {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K)
     unless group.any fun row => row.findings.any fun | .sample .. => true | _ => false do
       issues := issues.push s!"map topic '{topic.title}' has no sample"
     let linked ← (group.flatMap (·.links)).anyM fun name =>
-      return (← Elab.Command.liftTermElabM (resultNames name)).any topic.types.contains
+      return (← Elab.Command.liftTermElabM (do inside 3 (← resultNames name))).any topic.types.contains
     unless topic.types.isEmpty || linked do
       issues := issues.push s!"map topic '{topic.title}' links no {String.intercalate " or " (topic.types.map toString)}"
   unless issues.isEmpty do throwError "{String.intercalate "\n" issues.toList}"

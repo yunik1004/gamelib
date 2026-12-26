@@ -15,6 +15,7 @@ structure Knockout.Round where
   title : String
   places : Nat → Nat
   ties : Knockout.Ties := .order
+  deriving Inhabited
 
 namespace Knockout
 variable {Id : Type}

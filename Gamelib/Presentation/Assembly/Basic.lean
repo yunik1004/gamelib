@@ -7,7 +7,7 @@ namespace Gamelib
 structure Mount (Slot Id : Type) where
   slot : Slot
   child : Id
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 structure Part (Id Slot Data : Type) where
   asset : Asset Id Data

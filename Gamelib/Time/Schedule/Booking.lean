@@ -8,6 +8,7 @@ structure Booking (Owner Task : Type) where
   owner : Owner
   task : Task
   slot : Window
+  deriving Inhabited
 
 namespace Capacity
 variable {T I : Type} [DecidableEq I] (owner : I) (bookings : List (Booking I T))

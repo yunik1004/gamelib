@@ -10,7 +10,7 @@ structure Cue (Event Channel Id : Type) where
   cause : Event
   channel : Channel
   asset : Id
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Count accepted variants within an inclusive delay range. A maximum of zero forbids a cue. -/
 structure CueRule (Event Channel Id : Type) where

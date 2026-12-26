@@ -1,4 +1,4 @@
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 
 /-! Growth between repeated runs: permanent upgrades with prices, players who save for them, and the results by run number. Your simulation plays the single
 runs. The checks find walls, long times without a purchase and players who never win. -/
@@ -163,7 +163,7 @@ def curve (careers : List (List (Entry R))) (value : R → Rat) : List Rat :=
   let most := careers.foldl (fun n c => max n c.length) 0
   (List.range most).map fun k =>
     let row := careers.filterMap fun c => (c[k]?).map fun e => value e.result
-    row.sum/row.length
+    Lab.mean row
 
 /-- Wins and runs from the run number `first` on, for `count` runs of each career. Give both numbers to `Lab.Band.judge`. -/
 def tally (careers : List (List (Entry R))) (won : R → Bool) (first count : Nat) : Nat × Nat :=

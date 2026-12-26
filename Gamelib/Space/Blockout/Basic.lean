@@ -121,6 +121,7 @@ structure Runner where
   /-- How fast the speed above `speed` fades in the air. `none` means `airAccel`. With a small number a player keeps
   the speed from a fall, a launch or a portal, and an input ahead or to the side only turns it. -/
   drag : Option Float := none
+  /-- The speed upward at the start of a jump. Zero means that the body cannot jump. -/
   jump : Float := 7
   slope : Float := 45
   sturdy : Float := 3.5
@@ -303,7 +304,7 @@ def issues : List Issue :=
     | .portal to => if s.drive == .still && (s.shape matches .box _) && g.solids.any (fun o => o.name == to && o.kind matches .portal _)
         then none else some (.badPortal s.name)
     | _ => none) ++
-  (if pos r.radius && 2*r.radius ≤ r.height && pos r.mass && pos r.speed && pos r.jump &&
+  (if pos r.radius && 2*r.radius ≤ r.height && pos r.mass && pos r.speed && 0 ≤ r.jump && r.jump.isFinite &&
       pos g.gravity && pos g.tick && [r.accel,r.airAccel,r.slope,r.sturdy,r.down,r.fly].all (·.isFinite) && r.drag.all (fun k => 0 ≤ k && k.isFinite) then [] else [.badRunner])
 
 def begin_ : World where
@@ -424,7 +425,7 @@ def Scene.touch (c : Scene) (f : Frame) (p : Vec) (r : Float) : Option (Float ×
 
 /-- All contacts of a body in frame `f` with a solid in frame `e`: the points, the directions to the body and the depths.
 Two boxes meet with their faces and edges. Otherwise the balls or corners of one shape touch the other. `move` is the relative velocity. -/
-private def Scene.meet (c : Scene) (f : Frame) (o : Scene) (e : Frame) (move : Vec) : Array (Vec × Vec × Float) :=
+def Scene.meet (c : Scene) (f : Frame) (o : Scene) (e : Frame) (move : Vec) : Array (Vec × Vec × Float) :=
   let d := f.at_ - e.at_
   let far := c.reach + o.reach
   if far*far < d.dot d then #[] else
@@ -585,7 +586,8 @@ private def latch (scene : Array Scene) (old w : World) : World :=
     if ready || caught then some d.index else none
   {w with open_,treads := []}
 
-/-- Advance the solids that react to forces. Contacts use Coulomb friction. `calm` gives the solids
+/-- Advance the solids that react to forces. Contacts use Coulomb friction, and each hard contact bounces with a quarter of its speed. There is no wind and no rolling resistance, so a round solid
+on a flat floor rolls on without an end. `calm` gives the solids
 after this step if no player touches them. Then the step computes only the touched ones and those next to a removed or a moved solid.
 A fast body moves until its first contact and not through a thin solid. The check of this way includes the turn. A fast thin solid takes the bodies on its way along. -/
 def stepBodies (scene : Array Scene) (w : World) (calm : Option World := none) : World := Id.run do
@@ -971,6 +973,8 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
             pushed := true
           clear := false
           at_ := at_ + n.scale depth
+          -- The contact before this one can have pushed the same body.
+          let body := (bodies[c.index]?).join
           let spot := q - n.scale (r.radius - depth)
           let under := match body with
             | some b => pointSpeed b spot
@@ -1014,8 +1018,11 @@ def stepPlayer (scene : Array Scene) (w : World) (p : Player) (input : Input) : 
       if long then at_ := past + way.unit.scale most
       -- A movement that ends deeper in a still solid does not take place. Nothing presses a player through a floor.
       if long || !clear then
+        -- A body in a cloud is not deep in a solid. Otherwise a player in a cloud could go into the wall behind it.
         let deep (p : Vec) := near.foldl (init := (0 : Float)) fun m c => if !(c.solid.drive matches .still) then m else
-          levels.foldl (fun m h => ((c.touch c.next (p + ⟨0,0,h⟩) r.radius).map (·.1)).elim m (max m)) m
+          levels.foldl (fun m h => match c.touch c.next (p + ⟨0,0,h⟩) r.radius with
+            | some (depth,n) => if c.solid.kind == .cloud && !(h == r.radius && 0.7 < n.z && depth < 0.3) then m else max m depth
+            | none => m) m
         let now := deep at_
         let old := deep past
         if 0.05 < now && old < now then

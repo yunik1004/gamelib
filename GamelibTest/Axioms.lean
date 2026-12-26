@@ -20,11 +20,12 @@ set_option maxHeartbeats 0 in
 run_cmd do
   let env ← getEnv
   let mut checked := 0
-  for (decl, _) in env.constants do
+  for (decl, info) in env.constants do
     let some idx := env.getModuleIdxFor? decl | continue
     let mod := env.header.moduleNames[idx.toNat]!
     unless mod.getRoot == `Gamelib do continue
-    let extra := unexpected (← collectAxioms decl)
+    -- `lcProof` marks a cast in the core library. The kernel lets no proof and no safe definition use an unsafe one, so it cannot reach a theorem.
+    let extra := (unexpected (← collectAxioms decl)).filter fun ax => !(info.isUnsafe && ax == ``lcProof)
     unless extra.isEmpty do
       throwError "{mod}: {decl} depends on unexpected axioms {extra}"
     checked := checked + 1

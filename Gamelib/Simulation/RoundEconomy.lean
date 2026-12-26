@@ -1,4 +1,4 @@
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 
 /-! Money of two teams over the rounds of a match: rewards, bonuses for lost rounds, kits and the decision to save. -/
 
@@ -103,9 +103,6 @@ def play (odds : Nat → Nat → Rat) (one two : Policy) (dice : Lab.Dice) : Lis
 /-- Rounds of the first and of the second team. -/
 def score (l : List Entry) : Nat × Nat := (l.countP (·.firstWins),l.countP (!·.firstWins))
 
-/-- The share of `l` with `p`, or zero for an empty list. -/
-private def share {A : Type} (l : List A) (p : A → Bool) : Rat := (l.countP p : Rat)/l.length
-
 /-- What many matches show. A share without a case is zero.
 `first`: the first team wins, and a draw counts as half. `opening`: the winner of the first round wins the match. `chained`: the winner of a round wins the next
 round of the same half. `level`: both teams have the best kit. `poor`: the most rounds in a row that a team plays without the best kit. -/
@@ -127,12 +124,12 @@ def report (odds : Nat → Nat → Rat) (one two : Policy) (runs : Nat) (seed : 
   let worth (l : List Entry) : Rat := let (a,b) := score l; if b < a then 1 else if a = b then 1/2 else 0
   let rounds := games.flatten
   let next := games.flatMap fun l => (l.zip (l.drop 1)).filter fun (a,b) => a.firstAttacks = b.firstAttacks
-  {first := (games.map worth).sum/games.length
-   opening := (games.map fun l => if (l.head?).any (·.firstWins) then worth l else 1 - worth l).sum/games.length
-   chained := share next fun (a,b) => a.firstWins = b.firstWins
-   level := share rounds fun r => r.first = best && r.second = best
+  {first := Lab.mean (games.map worth)
+   opening := Lab.mean (games.map fun l => if (l.head?).any (·.firstWins) then worth l else 1 - worth l)
+   chained := Lab.share next fun (a,b) => a.firstWins = b.firstWins
+   level := Lab.share rounds fun r => r.first = best && r.second = best
    poor := games.foldl (init := 0) fun m l => max m (max (longest (l.map (·.first < best))) (longest (l.map (·.second < best))))
-   attack := share rounds fun r => r.firstAttacks = r.firstWins}
+   attack := Lab.share rounds fun r => r.firstAttacks = r.firstWins}
 
 inductive Issue where
   /-- The first kit has a price, or a later kit is not more expensive than the one before it. -/

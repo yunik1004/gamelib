@@ -6,7 +6,7 @@ namespace Gamelib
 structure Sequence (Time Value : Type) where
   segments : List (Value × Time)
   last : Value
-  deriving Repr
+  deriving Repr, Inhabited
 
 variable {T V W : Type}
 

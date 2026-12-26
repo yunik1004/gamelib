@@ -60,6 +60,22 @@ run_cmd guardBrief [1] [{sale with findings := [.option "  "]}]
 /-- error: brief row '1' failed sample 'price' -/
 #guard_msgs in
 run_cmd guardBrief [1] [{sale with findings := [.review "listen",.sample "price" false]}]
+def torn : Brief Nat := ⟨2,"Refund",[``price],[.sample "whole" false,.sample "price" true,.sample "half" false]⟩
+/--
+error: brief row '1' failed sample 'price'
+brief row '2' failed sample 'whole'
+brief row '2' failed sample 'half'
+-/
+#guard_msgs in
+run_cmd guardBrief [1,2] [{sale with findings := [.sample "price" false,.sample "cost" true]},torn]
+-- Another fault does not hide the failed samples, wherever its row is.
+/--
+error: brief row '2' failed sample 'whole'
+brief row '2' failed sample 'half'
+brief row '1' has no links
+-/
+#guard_msgs in
+run_cmd guardBrief [1,2] [{sale with links := []},torn]
 /-- error: brief row '2' needs review: Listen at checkout -/
 #guard_msgs in
 run_cmd guardBrief [1,2] [sale,audio] true

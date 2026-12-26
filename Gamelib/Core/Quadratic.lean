@@ -9,7 +9,7 @@ structure Quadratic where
   a : Rat
   b : Rat
   c : Rat
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Quadratic
 variable (q : Quadratic)

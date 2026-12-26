@@ -24,6 +24,13 @@ def stream (seed count : Nat) : List Nat := Id.run do
 
 /-! Rates and targets -/
 #guard (trial 0 fun _ => true).rate == 0
+/-- One thread, as a comparison for the workers. -/
+def alone (runs first : Nat) (play : Dice → Bool) : Array Bool := (Array.range runs).map fun k => play (.ofSeed (first+k))
+-- The number of workers changes nothing, also with no worker, with more workers than runs and with a last block that is not full.
+#guard [0,1,7,8,9,64,65].all fun runs => [0,1,3,8,100].all fun tasks => (trial runs (fun d => (d.chance 30).1) 5 tasks).wins == alone runs 5 fun d => (d.chance 30).1
+#guard [0,1,7,8,9,64,65].all fun n => [0,1,3,8,100].all fun tasks => sweep n (· * 2) tasks == (List.range n).map (· * 2) && parallel (List.range n) (· + 1) tasks == (List.range n).map (· + 1)
+example (runs first tasks : Nat) (play : Dice → Bool) : (trial runs play first tasks).wins = (Array.range runs).map fun k => play (.ofSeed (first+k)) := trial_wins runs play first tasks
+example (l : List Nat) (f : Nat → Nat) (tasks : Nat) : parallel l f tasks = l.map f := parallel_eq l f tasks
 #guard (Trial.mk #[true,true,false,false]).flips ⟨#[true,false,true,false]⟩ == ([1],[2])
 def band : Band := ⟨45/100,55/100⟩
 #guard band.judge 500 1000 == .inside
@@ -93,6 +100,9 @@ def one : List (Knob Int) := [⟨"n",id,fun _ v => v,0,1000000⟩]
 #guard (List.range 100).any fun s => let p := (mutate knobs (5,50) (.ofSeed s)).1; p.1 != 5 && p.2 != 50
 #guard let (p,loss) := tune knobs (0,0) (fun p => ((p.1-7 : Int) : Rat).abs + ((p.2-31 : Int) : Rat).abs) 30 20; p == (7,31) && loss == 0
 #guard (tune knobs (3,4) (fun _ => 1) 3 5) == ((3,4),1)
+-- The search finds the same design with each number of workers.
+#guard [0,1,3,8,50].all fun tasks => let loss (p : Int × Int) : Rat := ((p.1-7 : Int) : Rat).abs + ((p.2-31 : Int) : Rat).abs
+  tune knobs (0,0) loss 4 9 (tasks := tasks) == tune knobs (0,0) loss 4 9
 #guard (tune ([] : List (Knob Nat)) 3 (fun _ => 1) 2 2) == (3,1)
 -- Different dice give different searches.
 #guard (mutate knobs (5,50) (.ofSeed 1)).1 != (mutate knobs (5,50) (.ofSeed 2)).1

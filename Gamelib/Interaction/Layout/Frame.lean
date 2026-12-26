@@ -8,7 +8,7 @@ structure Insets where
   top : Nat := 0
   right : Nat := 0
   bottom : Nat := 0
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Return the interior only when both axes retain at least one pixel. -/
 def Rect.inset (r : Rect) (m : Insets) : Option Rect :=

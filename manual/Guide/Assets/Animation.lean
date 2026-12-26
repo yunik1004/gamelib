@@ -9,6 +9,7 @@ import Gamelib.Presentation.Placement.Contact
 import Gamelib.Presentation.Placement.Paths
 import Gamelib.Presentation.Placement.Slide
 import Gamelib.Presentation.Placement.Ticks
+import Gamelib.Presentation.Puppet
 import Gamelib.Space.Rotation
 import Gamelib.Time.CycleIndices
 import Gamelib.Time.PausePlan
@@ -728,3 +729,62 @@ end AssetsExamples.AnchorJump
 {name Gamelib.Animation.BlendMachine.firstJump?}`BlendMachine.firstJump?` compares the poses before and after the trigger at tick zero. For a fade, set the last tick to the fade duration. The check compares each subsequent sample with the previous tick in the parent frame. It permits displacement equal to the limit. It cannot detect motion between samples.
 
 Use {name Gamelib.Animation.BlendMachine.checkTransition}`checkTransition` to require a matching route. Supply the bone inventory for each state. The check rejects an empty probe list, a fade in progress or a missing bone. It includes the last tick of the fade.
+
+# Check a flat figure that bends
+%%%
+tag := "assets-check-a-flat-figure"
+%%%
+
+Bend a drawn face with two parameters. Give a form for each pair of keys. If the form for a corner is missing, the check names it.
+
+Import `Gamelib.Presentation.Puppet`.
+
+```lean
+namespace AssetsExamples.Head
+open Gamelib Puppet
+
+def face : Shape := .oval ⟨0,0⟩ 100 130
+def turned (turn nod : Float) : Array Pt :=
+  face.points.map fun (p : Pt) =>
+    let round := 1-(p.x/110)*(p.x/110)
+    ⟨p.x*(1-0.15*turn.abs)+30*turn*round,p.y+20*nod*round-8*turn*nod*p.x/100⟩
+def head : Keyed := .across "turn" [-1,0,1] "nod" [-1,0,1] turned
+
+#guard head.faults face 0.5 1.5 == []
+#guard (head.without 2 2).faults face 0.5 1.5 == [.corner 1 1]
+end AssetsExamples.Head
+```
+
+{name Gamelib.Puppet.Keyed.faults}`Keyed.faults` also checks each blend between the forms of one layer. A triangle must keep half of its area here, and no edge may become more than half as long again. The search divides each blend until its bounds decide the case, and reports a case that stays undecided. It computes the bounds with exact fractions of the given numbers. {name Gamelib.Puppet.Model.audit}`Model.audit` checks a complete portrait with parents and gaps, but only in the poses that it samples. Random poses seldom reach a corner of many parameters, so add the corners yourself.
+
+Let a foot move back while it carries the body. The walk of the game must have the same speed.
+
+Continue in the same file.
+
+```lean
+namespace AssetsExamples.Steps
+open Gamelib Puppet
+
+def leg : Skeleton where
+  bones := [{name := "foot", joint := ⟨0,10⟩, tip := ⟨20,0⟩}]
+  slots := [⟨"foot","foot",some "boot"⟩]
+  skins := [⟨"plain",[{slot := "foot", name := "boot", shape := .grid ⟨-10,0⟩ ⟨20,15⟩}]⟩]
+
+def walk (speed : Float) : Motion where
+  clip := {
+    name := "walk", length := 24, loops := true, events := [⟨12,"step"⟩]
+    tracks := [(⟨"foot",.x⟩,[⟨0,-30,.line⟩,⟨12,30,.line⟩,⟨24,-30,.line⟩])]}
+  stances := [⟨"foot",⟨0,0⟩,12,24⟩]
+  speed
+
+def slides (speed : Float) : Bool :=
+  !((walk speed).faults leg "plain" {kink := 1000}).isEmpty
+#guard !slides 150
+#guard slides 200
+#guard ((walk 150).clip.fired 0 24).length == 1
+end AssetsExamples.Steps
+```
+
+The foot moves 60 pixels in 12 ticks, which is 150 pixels in a second. {name Gamelib.Puppet.Motion.faults}`Motion.faults` finds the slide if the game moves the figure at 200 pixels in a second. It also checks the seam of the loop, the limits of joints, targets out of reach and bones that a skin lacks. {name Gamelib.Puppet.Motion.allMixes}`Motion.allMixes` looks for snaps between clips, and {name Gamelib.Puppet.Attack.faults}`Attack.faults` compares a strike with the rules of the game.
+
+These checks compare numbers. They cannot tell whether a face is appealing or whether a motion has weight. Show the figure to an artist and to players. The model is not the exact math of any animation product, so test the final figure in your engine too.

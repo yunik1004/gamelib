@@ -8,7 +8,7 @@ namespace Gamelib
 structure Unlock (F : Type) where
   requires : List F
   grants : F
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace Unlock
 

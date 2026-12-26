@@ -3,7 +3,7 @@ namespace Gamelib
 structure Change (State Event : Type) where
   state : State
   signals : List Event := []
-  deriving Repr
+  deriving Repr, Inhabited
 
 structure Transition (State Action Event : Type) where
   enabled : State → Action → Bool

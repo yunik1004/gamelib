@@ -4,11 +4,12 @@ abbrev Point := Int × Int
 structure Box where
   halfX : Nat
   halfY : Nat
-  deriving Repr
+  deriving Repr, Inhabited
 
 structure Body where
   box : Box
   center : Point
+  deriving Inhabited
 
 def Box.hasArea (b : Box) : Bool := b.halfX > 0 && b.halfY > 0
 

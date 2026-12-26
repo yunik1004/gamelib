@@ -8,7 +8,7 @@ structure Caption (C : Type) where
   booking : Nat
   content : C
   slot : Window
-  deriving Repr
+  deriving Repr, Inhabited
 
 namespace Caption
 

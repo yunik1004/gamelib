@@ -9,6 +9,7 @@ structure Recharge where
   period : Nat
   positive : 0 < period := by decide
   deriving Repr
+instance : Inhabited Recharge := ⟨⟨1,1,by decide⟩⟩
 
 namespace Recharge
 
@@ -17,6 +18,7 @@ structure State (pool : Recharge) where
   debt : Nat
   bounded : debt ≤ pool.capacity * pool.period
   deriving Repr
+instance (pool : Recharge) : Inhabited (State pool) := ⟨⟨0,Nat.zero_le _⟩⟩
 
 def full (pool : Recharge) : State pool := ⟨0,Nat.zero_le _⟩
 
@@ -70,7 +72,7 @@ end State
 structure Request where
   elapsed : Nat
   amount : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- The delay starts at the rejected request. A missing delay means the
 request exceeds capacity. -/

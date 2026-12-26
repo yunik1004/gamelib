@@ -4,7 +4,7 @@ structure Input (Agent Control Value : Type) where
   actor : Agent
   control : Control
   value : Value
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 structure Binding (Context InputType Action : Type) where
   resolve : Context → InputType → Option Action

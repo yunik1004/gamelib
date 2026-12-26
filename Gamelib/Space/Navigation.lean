@@ -203,6 +203,7 @@ structure Gate (Fact : Type) where
   required : List Fact := []
   forbidden : List Fact := []
   alternatives : List (List Fact) := []
+  deriving Inhabited
 
 /-- Require every required fact and reject any forbidden fact. With no alternatives
 there is no further condition. An empty path also passes the alternative check. -/

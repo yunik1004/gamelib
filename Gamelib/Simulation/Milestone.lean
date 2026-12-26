@@ -8,6 +8,7 @@ across exits, re-entry and saved games. -/
 structure Milestone (S K : Type) where
   keys : List K
   active : S → K → Bool
+  deriving Inhabited
 
 namespace Milestone
 

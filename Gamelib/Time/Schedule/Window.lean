@@ -10,6 +10,7 @@ structure Window where
   stop : Nat
   ordered : start < stop := by first | decide | omega | split <;> omega
   deriving Repr, DecidableEq
+instance : Inhabited Window := ⟨⟨0,1,by decide⟩⟩
 
 /-- Build a half-open window from runtime ticks. Reject equal or reversed bounds. -/
 def Window.ofBounds? (start stop : Nat) : Option Window :=

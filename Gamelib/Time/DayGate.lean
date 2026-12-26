@@ -12,7 +12,7 @@ structure DayGate (A : Type) where
   latest : Nat
   last : Option Nat := none
   pending : Option (Nat × A) := none
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace DayGate
 

@@ -54,7 +54,7 @@ end Shared
 structure Entry (C : Type) where
   level : Int
   seen : List C := []
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 structure Report (C : Type) where
   before : Int

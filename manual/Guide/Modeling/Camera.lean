@@ -8,6 +8,7 @@ import Gamelib.Space.Interpolation.Timed
 import Gamelib.Space.Occlusion
 import Gamelib.Space.ShakeReview.Basic
 import Gamelib.Space.ShakeTransition
+import Gamelib.Space.Viewpoint
 import Gamelib.Space.Zoom
 import Gamelib.Time.TickGrid
 import Gamelib.Time.TickGrid.Rate
@@ -637,3 +638,50 @@ Use `checkMove` for a yes or no answer. It checks the base move and both endpoin
 Use `review` to locate every violation. The compiled search looks up the combined displacement once per hold and shares it between panel and edge checks. It checks the final tick separately because a new hold can start there.
 
 `review_iff` proves that `passed` is equivalent to `SafeMove`. It checks the base camera leg and the shifted projections throughout the move, including a new offset at the final tick. The two settings stay fixed for the duration of each check. Use `firstExcess?` separately for a limit on shake amplitude.
+
+# Check what a 3D camera shows
+%%%
+tag := "modeling-viewpoint"
+%%%
+
+Two people talk at a table. The picture must show both faces, and a cut must not change their sides.
+
+Import `Gamelib.Space.Viewpoint`.
+
+```lean
+namespace ModelingExamples.TableTalk
+open Gamelib Blockout Viewpoint
+
+def ida : Vec := ⟨0,0,1.2⟩
+def tom : Vec := ⟨2,0,1.2⟩
+def room : Blockout := {solids := #[
+  .box "pillar" ⟨-0.5,-2,1.5⟩ ⟨0.4,0.4,3⟩,.box "floor" ⟨1,0,-0.1⟩ ⟨12,12,0.2⟩]}
+def scene : Array Scene := Scene.blocks room
+
+def pair : Viewpoint := {at_ := ⟨1,-3.5,1.5⟩, aim := ⟨1,0,1.1⟩, tall := 40}
+/-- Each face fills at least a fifteenth of the height of the picture. -/
+def faces : List Subject := [⟨"Ida",ida,0.3,1/15⟩,⟨"Tom",tom,0.3,1/15⟩]
+#guard (pair.faults scene faces).isEmpty
+-- From the left side the pillar hides Ida.
+#guard ({pair with at_ := ⟨-1,-4,1.5⟩} : Viewpoint).faults scene faces == [.hidden "Ida"]
+
+-- A camera on the other side of the table changes the sides of the two.
+def far : Viewpoint := {pair with at_ := ⟨1,3.5,1.5⟩}
+#guard pair.crosses far ida tom
+#guard !pair.crosses {pair with at_ := ⟨2.5,-2,1.5⟩} ida tom
+
+/-- A camera behind a runner who turns by 90 degrees at once. -/
+def path : List (Float × Vec × Float) :=
+  (List.range 20).map fun k => (k.toFloat/10,{},if k < 5 then 0 else 90)
+def chase : Chase := {back := 4, up := 2}
+#guard 500 < swing (chase.along path)
+#guard swing ({chase with lag := 0.6}.along path) < 150
+end ModelingExamples.TableTalk
+```
+
+1. Compute the solids once with {name Gamelib.Blockout.Scene.blocks}`Scene.blocks`. {name Gamelib.Viewpoint.faults}`Viewpoint.faults` then names each subject that is outside, hidden or too small.
+2. Test each cut with {name Gamelib.Viewpoint.crosses}`Viewpoint.crosses` and {name Gamelib.Viewpoint.jumps}`Viewpoint.jumps`.
+3. Follow a target with {name Gamelib.Viewpoint.Chase.along}`Chase.along`. {name Gamelib.Viewpoint.swing}`Viewpoint.swing` gives the fastest turn, and {name Gamelib.Viewpoint.warning}`Viewpoint.warning` gives the time in which a point stays in sight.
+4. Use {name Gamelib.Viewpoint.arcOf}`Viewpoint.arcOf` for the visual angle on a real screen. It also works for a part of a split screen.
+
+A subject is one point. The checks look only at the moments that you give. A person must judge whether a movement is comfortable.

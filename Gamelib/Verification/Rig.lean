@@ -12,7 +12,7 @@ structure KeyTrack where
   kind : String
   timesMs : List Nat
   varying : Bool
-  deriving Repr
+  deriving Repr, Inhabited
 
 structure MotionClip where
   name : String

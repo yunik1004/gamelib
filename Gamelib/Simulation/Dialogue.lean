@@ -14,6 +14,7 @@ structure Reply (Node State Action Key Event : Type) where
   label : Key
   target : Node
   effects : List (Effect State Event) := []
+  deriving Inhabited
 
 /-- Use a speaker type with a narrator case when the script includes narration. -/
 inductive Page (Node State Action Speaker Key Ending Event : Type) where

@@ -48,6 +48,19 @@ private def taste : Taste := {most := 7/10, rare := 1/10, rate := âŸ¨3/10,6/10âŸ
 #guard pace [("short",none),("usual",some 41),("long",some 3)] 4 40 20 == [.never "short",.late "usual",.early "long"]
 #guard pace [] 0 0 1 == []
 
+/-! ## Upgrades -/
+
+-- Three steps of 50, 100 and 100 coins. The last one adds little. A free step and an empty list have no worth.
+#guard stepWorth [(50,100),(100,300),(100,320)] == [2,2,1/5] && stepWorth [(50,100)] 80 == [2/5] && stepWorth [(0,7)] == [0] && stepWorth [] == []
+-- Stage 1 splits into 2 and 3. Stage 3 is better for one enemy, and stage 2 for a crowd.
+private def worth (k : Nat) (crowd : Bool) : Rat := match k,crowd with | 2,true => 9 | 3,false => 5 | 4,_ => 1 | _,_ => 3
+#guard deadEnds [[1],[2,3]] [true,false] worth == [] && deadEnds [[1],[2,3]] [true] worth == [(3,2)] && deadEnds [[1],[2,3]] ([] : List Bool) worth == []
+-- Only choices of the same step compete, so a cheap first stage is no dead end. A margin forgives small gaps.
+#guard deadEnds [[1],[2,3,4],[4]] [true,false] worth == [(4,2)] && deadEnds [[2,3,4]] [true,false] worth 8 == [] && deadEnds [] [true] worth == []
+-- A case in which both are equal does not save the worse one, although `dead` finds nothing.
+private def tied (k : Nat) (far : Bool) : Rat := if far then 7 else k
+#guard deadEnds [[1,2]] [true,false] tied == [(1,2)] && dead [1,2] [true,false] tied == [] && deadEnds [[1,2]] [true] tied == []
+
 /-! ## Luck and shares -/
 
 #guard luck (List.range 101) == some (5,50,95) && luck [] == none && luck [7] == some (7,7,7)

@@ -5,7 +5,7 @@ namespace Gamelib
 structure Track (Channel AssetId : Type) where
   channel : Channel
   asset : AssetId
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 inductive Playback (C I : Type) where
   | start (track : Track C I)

@@ -8,7 +8,7 @@ structure Rect where
   y : Nat
   width : Nat
   height : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace Rect
 def contains (r : Rect) (p : Point2) : Bool :=

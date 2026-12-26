@@ -55,4 +55,30 @@ private def floor (more : List (Door Nat String) := []) : AreaMap Nat String :=
   let m : AreaMap Nat Nat := {places := [0,1,2], doors}
   match m.softlock 0 (·.place == 2) 9 with | .safe _ => safe | .trapped _ => !safe | _ => false
 
+/-! More kinds of conditions -/
+
+#guard AreaMap.combos 2 [1,2,3] == [[1,2],[1,3],[2,3]]
+#guard AreaMap.combos 0 [1,2] == [[]] && AreaMap.combos 3 [1,2] == ([] : List (List Nat))
+/-- Two of three clues open the vault. Fewer than two false names keep the good end. The player thinks in each room. -/
+private def inquest : AreaMap Nat String where
+  places := [0,1]
+  doors := AreaMap.both 0 1
+  finds := ["ink","rope","ash"].map (⟨0,·,[],[]⟩) ++ ["Ann","Ben"].map (⟨1,·,[],[]⟩) ++
+    ((⟨0,"idea",[],[]⟩ : AreaMap.Find Nat String).needsOf 2 ["ink","rope","ash"]).flatMap (·.anywhere [0,1]) ++
+    (⟨1,"good",["idea"],[]⟩ : AreaMap.Find Nat String).lacksOf 1 ["Ann","Ben"] ++ [⟨1,"bad",["Ann","Ben"],[]⟩]
+private def closed := inquest.ending ["good","bad"]
+private def holds (l : List String) (s : AreaMap.Spot Nat String) : Bool := l.all s.held.contains
+#guard inquest.issues == [] && closed.issues == [] && inquest.finds.length == 14
+#guard inquest.walkthrough 1 (holds ["idea"]) 9 ["ink"] matches .found [.go 0,.take _,.take "idea"]
+#guard inquest.walkthrough 1 (holds ["idea"]) 9 ["ink","ash"] == .found [.take "idea"]
+#guard {inquest with finds := inquest.finds.drop 2}.walkthrough 0 (holds ["idea"]) 9 == .unreachable
+#guard inquest.walkthrough 1 (holds ["good"]) 9 ["idea","Ann"] == .found [.take "good"]
+#guard inquest.walkthrough 1 (holds ["good"]) 9 ["idea","Ann","Ben"] == .unreachable
+-- Without an end of the game the player can get both ends.
+#guard inquest.walkthrough 0 (holds ["good","bad"]) 12 matches .found _
+#guard closed.walkthrough 0 (holds ["good","bad"]) 12 == .unreachable
+#guard (closed.walkthrough 0 (holds ["good"]) 12 matches .found _) && (closed.walkthrough 0 (holds ["bad"]) 12 matches .found _)
+-- A door that gives a fact shuts too. A plain door stays open.
+#guard ({places := [0,1,2], doors := [⟨0,1,[],[],["x"]⟩,⟨0,2,[],[],[]⟩]} : AreaMap Nat String).ending ["end"] |>.doors.map (·.without) |> (· == [["end"],[]])
+
 end GamelibTest.AreaMap

@@ -38,40 +38,49 @@ def Brief.outstanding (rows : List (Brief K)) : List (K × Finding) :=
 
 /-- Check a nonempty source list and its rows in the same order. Reject
 duplicate keys, blank key text, blank findings or titles, missing declarations
-and failed samples. Require distinct sample labels within each row.
+and failed samples. One error lists the failed samples of all rows in row order. If the rows have another fault too,
+the first such fault comes last. Require distinct sample labels within each row.
 By default, allow manual checks, options and conflicts. Set `requireSamplesOnly`
 to reject those entries. Neither mode checks the meaning of a link. -/
 def guardBrief [DecidableEq K] [ToString K] (keys : List K) (rows : List (Brief K))
     (requireSamplesOnly := false) : Elab.Command.CommandElabM Unit := do
-  if keys.isEmpty then throwError "empty source brief"
+  let failed := rows.flatMap fun row => row.findings.filterMap fun
+    | .sample label false => if Text.isBlank label then none else some s!"brief row '{row.key}' failed sample '{label}'"
+    | _ => none
+  match ← fault with
+  | some text => throwError "{"\n".intercalate (failed ++ [text])}"
+  | none => unless failed.isEmpty do throwError "{"\n".intercalate failed}"
+where fault : Elab.Command.CommandElabM (Option String) := do
+  if keys.isEmpty then return some s!"empty source brief"
   let env ← getEnv
   let mut seen := []
   let mut rest := rows
   for k in keys do
     let id := toString k
-    if Text.isBlank id then throwError "blank source key"
-    if seen.contains k then throwError "duplicate source key '{id}'"
+    if Text.isBlank id then return some s!"blank source key"
+    if seen.contains k then return some s!"duplicate source key '{id}'"
     seen := k :: seen
-    let row :: tail := rest | throwError "missing brief row '{id}'"
+    let row :: tail := rest | return some s!"missing brief row '{id}'"
     rest := tail
-    if row.key != k then throwError "expected brief row '{id}', got '{toString row.key}'"
-    if Text.isBlank row.title then throwError "brief row '{id}' has no title"
-    if row.links.isEmpty then throwError "brief row '{id}' has no links"
+    if row.key != k then return some s!"expected brief row '{id}', got '{toString row.key}'"
+    if Text.isBlank row.title then return some s!"brief row '{id}' has no title"
+    if row.links.isEmpty then return some s!"brief row '{id}' has no links"
     for n in row.links do
-      unless env.contains n do throwError "brief row '{id}' refers to unknown declaration '{n}'"
-    if row.findings.isEmpty then throwError "brief row '{id}' has no findings"
+      unless env.contains n do return some s!"brief row '{id}' refers to unknown declaration '{n}'"
+    if row.findings.isEmpty then return some s!"brief row '{id}' has no findings"
     let mut samples : Std.HashSet String := ∅
     for f in row.findings do
       let label := match f with
         | .sample s _ | .review s | .option s | .conflict s => s
-      if Text.isBlank label then throwError "brief row '{id}' has a blank finding"
+      if Text.isBlank label then return some s!"brief row '{id}' has a blank finding"
       match f with
       | .sample _ true =>
-        if samples.contains label then throwError "brief row '{id}' has duplicate sample labels"
+        if samples.contains label then return some s!"brief row '{id}' has duplicate sample labels"
         samples := samples.insert label
-      | .sample _ false => throwError "brief row '{id}' failed sample '{label}'"
-      | _ => if requireSamplesOnly then throwError "brief row '{id}' needs review: {label}"
-  if let row :: _ := rest then throwError "unexpected brief row '{toString row.key}'"
+      | .sample _ false => pure ()
+      | _ => if requireSamplesOnly then return some s!"brief row '{id}' needs review: {label}"
+  if let row :: _ := rest then return some s!"unexpected brief row '{toString row.key}'"
+  return none
 
 /-- Record the source key, title and sample labels that a revision must keep. -/
 structure Brief.Baseline (K : Type) where

@@ -2,6 +2,7 @@ import Gamelib.Verification.Orbit.Basic
 import Gamelib.Verification.Orbit.Totals
 import Gamelib.Verification.Orbit.Reserve
 import Gamelib.Verification.Orbit.Shortage
+import Gamelib.Verification.Orbit.Repeat
 
 /-! Deterministic timelines, cumulative changes, reserves and first shortages. -/
 

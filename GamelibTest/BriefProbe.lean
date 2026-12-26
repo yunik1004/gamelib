@@ -96,6 +96,15 @@ run_cmd do
   let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``light)
   unless found.toList == [("Little drag",.alive "GamelibTest.BriefProbe.drag: 0.1 → 0.4")] do throwError "{repr found}"
 
+-- A comparison holds its values twice, and the check changes both places. The second sample compares long lists: with one changed place only, the check of the types would not end.
+private def few (n : Nat) : Bool := n ≤ 5
+private def crowd (b : Bool) : Nat := (List.replicate 3000000 b).countP id
+private def quiet : Bool := crowd false ≤ 10
+private def compared : List (Brief Nat) := [⟨1,"Few",[``few,``quiet],[.sample "Five" (few 5 && !few 6),.sample "Quiet" (quiet && if crowd false ≤ 9 then true else false)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``compared (tools := [``crowd]))
+  unless found.toList.map (·.2) == [.alive "GamelibTest.BriefProbe.few: 5 → 16",.alive "GamelibTest.BriefProbe.quiet: false → true"] do throwError "{repr found}"
+
 -- The check cannot build a changed copy of a recursive definition. It says so and does not call the sample empty.
 private def climb : Nat → Nat | 0 => 0 | n+1 => climb n + jump
 private partial def fall (n : Nat) : Nat := if n = 0 then 0 else fall (n-1) + jump
@@ -127,5 +136,107 @@ run_cmd do
   let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``large (room := 0))
   let linux ← (System.FilePath.pathExists "/proc/self/status" : IO Bool)
   unless !linux || found.toList.map (·.2) == [.heavy] do throwError "{repr found}"
+
+-- The message names all samples that the check cannot read alone.
+def local_ : List (Brief Nat) := let n := gap; [⟨1,"Local",[``gap],[.sample "First" (n == 3),.sample "Free" (gap == 3),.sample "Second" (n < 4)]⟩]
+/--
+error: sample 'First' depends on a local variable of 'GamelibTest.BriefProbe.local_'
+sample 'Second' depends on a local variable of 'GamelibTest.BriefProbe.local_'
+-/
+#guard_msgs in run_cmd guardBriefSamples local_ ``local_
+
+-- Lean splits a list of 33 or more entries. `Brief.fails` keeps each statement a `Bool`.
+private def rules : List (Brief Nat) := [
+  ⟨1,"Low",[``jump],[
+    .sample "Rule 0" (jump ≤ 0+4), .sample "Rule 1" (jump ≤ 1+4), .sample "Rule 2" (jump ≤ 2+4),
+    .sample "Rule 3" (jump ≤ 3+4), .sample "Rule 4" (jump ≤ 4+4), .sample "Rule 5" (jump ≤ 5+4),
+    .sample "Rule 6" (jump ≤ 6+4), .sample "Rule 7" (jump ≤ 7+4), .sample "Rule 8" (jump ≤ 8+4),
+    .sample "Rule 9" (jump ≤ 9+4), .sample "Rule 10" (jump ≤ 10+4), .sample "Rule 11" (jump ≤ 11+4),
+    .sample "Rule 12" (jump ≤ 12+4), .sample "Rule 13" (jump ≤ 13+4), .sample "Rule 14" (jump ≤ 14+4),
+    .sample "Rule 15" (jump ≤ 15+4), .sample "Rule 16" (jump ≤ 16+4), .sample "Rule 17" (jump ≤ 17+4)]⟩,
+  ⟨2,"High",[``jump],[
+    .sample "Rule 18" (jump ≤ 18+4), .sample "Rule 19" (jump ≤ 19+4), .sample "Rule 20" (jump ≤ 20+4),
+    .sample "Rule 21" (jump ≤ 21+4), .sample "Rule 22" (jump ≤ 22+4), .sample "Rule 23" (jump ≤ 23+4),
+    .sample "Rule 24" (jump ≤ 24+4), .sample "Rule 25" (jump ≤ 25+4), .sample "Rule 26" (jump ≤ 26+4),
+    .sample "Rule 27" (jump ≤ 27+4), .sample "Rule 28" (jump ≤ 28+4), .sample "Rule 29" (jump ≤ 29+4),
+    .sample "Rule 30" (jump ≤ 30+4), .sample "Rule 31" (jump ≤ 31+4), .sample "Rule 32" (jump ≤ 32+4),
+    .sample "Rule 33" (jump ≤ 33+4), .sample "Rule 34" (jump ≤ 34+4), .sample "Rule 35" (jump ≤ 35+4)]⟩]
+run_cmd guardBriefSamples rules ``rules (broken := [
+  Brief.fails "Rule 0" (0+4 < jump), Brief.fails "Rule 1" (1+4 < jump), Brief.fails "Rule 2" (2+4 < jump),
+  Brief.fails "Rule 3" (3+4 < jump), Brief.fails "Rule 4" (4+4 < jump), Brief.fails "Rule 5" (5+4 < jump),
+  Brief.fails "Rule 6" (6+4 < jump), Brief.fails "Rule 7" (7+4 < jump), Brief.fails "Rule 8" (8+4 < jump),
+  Brief.fails "Rule 9" (9+4 < jump), Brief.fails "Rule 10" (10+4 < jump), Brief.fails "Rule 11" (11+4 < jump),
+  Brief.fails "Rule 12" (12+4 < jump), Brief.fails "Rule 13" (13+4 < jump), Brief.fails "Rule 14" (14+4 < jump),
+  Brief.fails "Rule 15" (15+4 < jump), Brief.fails "Rule 16" (16+4 < jump), Brief.fails "Rule 17" (17+4 < jump),
+  Brief.fails "Rule 18" (18+4 < jump), Brief.fails "Rule 19" (19+4 < jump), Brief.fails "Rule 20" (20+4 < jump),
+  Brief.fails "Rule 21" (21+4 < jump), Brief.fails "Rule 22" (22+4 < jump), Brief.fails "Rule 23" (23+4 < jump),
+  Brief.fails "Rule 24" (24+4 < jump), Brief.fails "Rule 25" (25+4 < jump), Brief.fails "Rule 26" (26+4 < jump),
+  Brief.fails "Rule 27" (27+4 < jump), Brief.fails "Rule 28" (28+4 < jump), Brief.fails "Rule 29" (29+4 < jump),
+  Brief.fails "Rule 30" (30+4 < jump), Brief.fails "Rule 31" (31+4 < jump), Brief.fails "Rule 32" (32+4 < jump),
+  Brief.fails "Rule 33" (33+4 < jump), Brief.fails "Rule 34" (34+4 < jump), Brief.fails "Rule 35" (35+4 < jump)])
+
+/-! Texts and names. No two actions may need the same finger. -/
+
+private inductive Finger where | thumb | index | ring deriving BEq
+private def pads : List (String × Finger) := [("jump",.thumb),("fire",.index),("block",.ring)]
+private def grip : List (Brief Nat) := [⟨1,"Pads",[``pads],[
+  .sample "One finger each" (pads.all fun a => pads.all fun b => a.1 == b.1 || a.2 != b.2),
+  .sample "One action each" ((pads.map (·.1)).eraseDups.length == pads.length)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``grip)
+  unless found.toList.map (·.2) == [.alive "GamelibTest.BriefProbe.pads: thumb → index",.alive "GamelibTest.BriefProbe.pads: 'jump' → 'fire'"] do throwError "{repr found}"
+-- A label that nobody reads makes no sample alive.
+private def titled : String × String × Nat := ("low","high",4)
+private def title : List (Brief Nat) := [⟨1,"Title",[``titled],[.sample "Same" (titled.1 == titled.1)]⟩]
+/-- error: sample 'Same' passed after 4 changes of the design -/
+#guard_msgs in run_cmd guardBriefSamples title ``title
+
+/-! A changed list can be too short for a read. The message of the read stays quiet, in the tasks of the sample too, and such a failure alone proves nothing. -/
+
+private def lanes : Array Nat := #[5,6,7]
+private def lane : Nat := 2
+private def reads : List (Brief Nat) := [⟨1,"Lanes",[``lanes],[
+  .sample "Third lane" (lanes[lane]! == 7),
+  .sample "Read in tasks" ((((List.range 3).map fun i => Task.spawn fun _ => lanes[i]!).map Task.get).sum == 18),
+  .sample "Only the read" (lanes.contains lanes[lane]!)]⟩]
+run_cmd do
+  let quiet ← IO.mkRef ""
+  let note (s : String) : BaseIO Unit := quiet.modify (· ++ s)
+  let stream : IO.FS.Stream := {flush := pure (), read := fun _ => pure .empty, write := fun b => note (String.fromUTF8! b), getLine := pure "", putStr := fun s => note s, isTty := pure false}
+  let old ← IO.setStderr stream
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``reads)
+  let _ ← IO.setStderr old
+  unless (← quiet.get) == "" do throwError "{← quiet.get}"
+  unless found.toList.map (·.2) == [.alive "GamelibTest.BriefProbe.lane: 2 → 0",
+    .alive "GamelibTest.BriefProbe.lanes: 5 → 16",.shaken "GamelibTest.BriefProbe.lanes: without entry 1"] do throwError "{repr found}"
+
+-- This sample reads outside of its list from the start, so a message says nothing about a change.
+private def early : List (Brief Nat) := [⟨1,"Lanes",[``lanes],[.sample "Always outside" (lanes[9]! + lanes.size == 3)]⟩]
+run_cmd do
+  let quiet : IO.FS.Stream := {flush := pure (), read := fun _ => pure .empty, write := fun _ => pure (), getLine := pure "", putStr := fun _ => pure (), isTty := pure false}
+  let old ← IO.setStderr quiet
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``early)
+  let _ ← IO.setStderr old
+  unless found.toList.map (·.2) == [.alive "GamelibTest.BriefProbe.lanes: without entry 1"] do throwError "{repr found}"
+
+/-! A busy computer must not change a result. Many threads work during this check. -/
+
+/-- Run `act` while `count` threads do nothing useful. -/
+private def crowded {A : Type} (count : Nat) (act : Lean.MetaM A) : Lean.MetaM A := do
+  let stop ← IO.mkRef false
+  for _ in [0:count] do
+    let _ ← (IO.asTask (do while !(← stop.get) do pure () : IO Unit) .dedicated : BaseIO _)
+  try act finally stop.set true
+/-- Each change needs about half a second on a quiet computer and still passes. -/
+private def work (n : Nat) : Bool := (List.range n).foldl (fun h x => mixHash h (hash x)) 7 != 3
+private def busy : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Work" (steps == 4 || work 3000000)]⟩]
+private def endless : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Endless" (steps == 4 || spin 1000000000000)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``busy (tools := [``work]) (patience := 1)))
+  unless found.toList.map (·.2) == [.idle 2] do throwError "{repr found}"
+-- A change without an end is still late.
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``endless (patience := 1)))
+  unless found.toList.map (·.2) == [.late 2 2] do throwError "{repr found}"
 
 end GamelibTest.BriefProbe

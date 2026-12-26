@@ -4,6 +4,7 @@ import Gamelib.Interaction.Interface
 import Gamelib.Interaction.Focus.Basic
 import Gamelib.Interaction.FocusScroll
 import Gamelib.Interaction.Layout
+import Gamelib.Interaction.Menu
 import Gamelib.Interaction.Pagination
 import Gamelib.Interaction.Pointer.Aim
 import Gamelib.Interaction.Responsive
@@ -202,6 +203,85 @@ end LayoutExamples.Toolbar
 {name Gamelib.Breakpoint.select?}`Breakpoint.select?` picks the first rule whose two minima fit. Put the fallback last. {name Gamelib.Breakpoint.place}`Breakpoint.place` returns `none` if the selected frame cannot fit. Pass the {ref "layout-place-widgets-inside-a-safe-area"}[inset rectangle] to account for protected edges.
 
 {name Gamelib.VisualState.transition}`VisualState.transition` keeps fractional edges so you can start another transition from any sample. A duration of zero displays the target immediately.
+
+# Check a bold menu with slanted plates
+%%%
+tag := "layout-bold-menu"
+%%%
+
+A shop lists two goods on slanted plates. The style names each color and each type size once. The check walks from the text to the plates below it and tests each color on this way.
+
+Import `Gamelib.Interaction.Menu`.
+
+```lean
+namespace LayoutExamples.Bold
+open Gamelib Menu
+
+def style : Style where
+  colors := [⟨"ink",⟨14,14,26⟩,"a plate with text"⟩,⟨"paper",⟨250,244,226⟩,"text"⟩,
+    ⟨"coral",⟨255,120,92⟩,"the choice"⟩,⟨"tide",⟨16,74,92⟩,"the ground"⟩]
+  faces := [⟨"body",{size := 40},"names of goods"⟩]
+def label (i : Nat) (text : String) (chosen : Bool) : Label where
+  text
+  face := "body"
+  ink := if chosen then "ink" else "paper"
+  at_ := ⟨if chosen then 276 else 240,312+90*i⟩
+  width := 500
+def good (i : Nat) (name : String) (chosen : Bool) : Element where
+  name
+  shape := .slant (if chosen then 236 else 200) (300+90*i) 600 72 24
+  fill := .flat (if chosen then "coral" else "ink")
+  opens := some name
+  order := i+1
+  labels := [label i name chosen]
+def shop (row : Nat) (second : String := "Rope") : Screen where
+  name := "shop"
+  width := 1920
+  back := .flat "tide"
+  elements := [good 0 "Lamp" (row == 0),good 1 second (row == 1)]
+
+#guard style.faults == []
+#guard (shop 0).faults style.look == []
+#guard (shop 0 "A very long rope from the harbor").faults style.look ==
+  [.cut "A very long rope from the harbor" "A very long rope from the harbor"]
+#guard (shop 0).marks (shop 1) "Lamp" == [.shape,.paint]
+end LayoutExamples.Bold
+```
+
+{name Gamelib.Menu.Screen.faults}`Screen.faults` sees only the screens that you build. Give it each language, width and text size with the longest names. {name Gamelib.Menu.Screen.marks}`Screen.marks` shows that the chosen plate also moves, so a player does not need its color.
+
+Write the pages of the menu apart from their pictures. Then count the presses for a task, and test input that comes during the motion.
+
+Continue in the same file.
+
+```lean
+namespace LayoutExamples.BoldFlow
+open Gamelib Menu
+
+def sell (first : List Entry) : Page :=
+  {name := "sure", entries := first, asks := true, remembers := false}
+def keep : Entry := {name := "keep", does := .act "keep" 1}
+def gone : Entry := {name := "sell", does := .act "sell" 1, harm := true}
+def nav (question : List Entry) : Nav where
+  roots := ["town"]
+  pages := [{name := "town", entries := [{name := "shop", does := .go "shop"}], closes := false},
+    {name := "shop", entries := [{name := "buy", does := .act "buy"},{name := "sell", does := .go "sure"}]},
+    sell question]
+def menu : Nav := nav [keep,gone]
+
+#guard menu.faults == []
+#guard (nav [gone,keep]).faults == [.habit "sure" "sell",.eager "sure"]
+#guard menu.quickest (menu.start "town") ["buy"] == some [.ok,.ok]
+
+def fast (policy : Policy) : Desk At Cmd :=
+  .run (fun s c => (menu.press s c).2) (fun _ _ => 15) policy {state := menu.start "town"}
+    [(0,.ok),(5,.down),(10,.ok)]
+#guard (fast .drop).lost == 2
+#guard (fast .cut).state.stack.map Prod.fst == ["sure","shop","town"]
+end LayoutExamples.BoldFlow
+```
+
+If the question starts on the loss, a second fast press sells the thing. {name Gamelib.Menu.Nav.faults}`Nav.faults` finds this habit. The policy `drop` ignores presses for 15 ticks after each press, so two presses are lost. {name Gamelib.Menu.Desk.cut_keeps}`Desk.cut_keeps` and {name Gamelib.Menu.Desk.same_end}`Desk.same_end` prove that `cut` loses none at any speed. {name Gamelib.Menu.Player.seconds}`Player.seconds` turns presses into seconds with a simple model. Its numbers come from desktop keyboards, so measure real players too.
 
 # Check a map after a swipe and a resize
 %%%

@@ -6,6 +6,7 @@ structure Edge (State Action : Type) where
   source : State
   action : Action
   target : State
+  deriving Inhabited
 
 abbrev Transitions (S A : Type) := List (Edge S A)
 namespace Transitions

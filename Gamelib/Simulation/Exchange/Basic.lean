@@ -9,7 +9,7 @@ namespace Gamelib
 structure Exchange (Kind : Type) where
   costs : List (Kind × Nat)
   outputs : List (Kind × Nat)
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Exchange
 variable {K : Type} [DecidableEq K]

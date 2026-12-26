@@ -158,7 +158,7 @@ structure Fund (K : Type) where
   key : K
   balance : Nat
   limit : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 variable {K : Type}
 
@@ -168,7 +168,7 @@ structure Debit (K : Type) where
   key : K
   paid : Nat
   remaining : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 structure Coverage (K : Type) where
   debits : List (Debit K)

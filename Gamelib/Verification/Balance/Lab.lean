@@ -1,3 +1,4 @@
+import Gamelib.Core.Spawn
 import Init.Data.Rat.Lemmas
 
 /-! Check the balance of a whole game with a simulation that you supply. Play the same seeds before and after a change, compare
@@ -38,15 +39,65 @@ structure Trial where
   wins : Array Bool
   deriving Repr, DecidableEq, Inhabited
 
-/-- Play the seeds from `first` on. Compare two versions on the same seeds. After a search, test the result on seeds that the
-search did not use. -/
-def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) : Trial := ⟨(Array.range runs).map fun k => play (.ofSeed (first+k))⟩
-
-/-- The results of `f` for all numbers below `count`, in their order. `tasks` tasks share the work. The interpreter evaluates a
-definition without arguments again when a task reads it. The compiler can also move a `let` into `f`. So write a function that receives a large value as an argument and calls `sweep`. -/
+/-- The results of `f` for all numbers below `count`, in their order. At most `tasks` workers share the work, eight without another number. `sweep_eq` proves that the number of workers does not
+change the results. A sweep inside another one multiplies the workers. The interpreter evaluates a definition without arguments again when a task reads it. The compiler can also move a `let` into `f`.
+So write a function that receives a large value as an argument and calls `sweep`. -/
 def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
-  let size := max 1 ((count + tasks - 1)/max 1 tasks)
-  ((List.range (count/size+1)).map fun k => Task.spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i => if i < count then some (f i) else none).flatMap Task.get
+  let tasks := max 1 tasks
+  let size := max 1 ((count + tasks - 1)/tasks)
+  ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i => if i < count then some (f i) else none).flatMap Task.get
+
+private theorem blocks (size n : Nat) : (List.range n).flatMap (fun k => (List.range size).map (k*size + ·)) = List.range (n*size) := by
+  induction n with
+  | zero => simp
+  | succ n ih => rw [List.range_succ,List.flatMap_append,ih,Nat.succ_mul,List.range_add]; simp
+
+private theorem cut {A : Type} (count more : Nat) (f : Nat → A) :
+    ((List.range (count+more)).filterMap fun i => if i < count then some (f i) else none) = (List.range count).map f := by
+  rw [List.range_add,List.filterMap_append]
+  have first : (List.range count).filterMap (fun i => if i < count then some (f i) else none) = (List.range count).map f := by
+    have all : ∀ i ∈ List.range count, i < count := fun i h => List.mem_range.mp h
+    generalize List.range count = l at all ⊢
+    induction l with
+    | nil => rfl
+    | cons a l ih => simp [all a (by simp),ih fun i h => all i (by simp [h])]
+  have rest : ((List.range more).map (count + ·)).filterMap (fun i => if i < count then some (f i) else none) = [] := by
+    simp [List.filterMap_eq_nil_iff]
+  rw [first,rest,List.append_nil]
+
+/-- The workers give the same list as one thread. -/
+theorem sweep_eq {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat) : sweep count f tasks = (List.range count).map f := by
+  simp only [sweep]
+  generalize h : max 1 ((count + max 1 tasks - 1)/max 1 tasks) = size
+  have pos : 0 < size := by omega
+  have enough : count ≤ (count + size - 1)/size*size := by
+    have := Nat.div_add_mod (count + size - 1) size
+    have := Nat.mod_lt (count + size - 1) pos
+    rw [Nat.mul_comm]
+    omega
+  obtain ⟨more,eq⟩ := Nat.exists_eq_add_of_le enough
+  simp only [List.flatMap_map,spawn,Task.spawn]
+  rw [← List.filterMap_flatMap,blocks,eq,cut]
+
+/-- `sweep` for the entries of a list: the results of `f` in the order of the list, with at most `tasks` workers. -/
+def parallel {A B : Type} (l : List A) (f : A → B) (tasks : Nat := 8) : List B :=
+  let l := l.toArray
+  (sweep l.size (fun i => l[i]?.map f) tasks).filterMap id
+
+theorem parallel_eq {A B : Type} (l : List A) (f : A → B) (tasks : Nat) : parallel l f tasks = l.map f := by
+  simp only [parallel,sweep_eq,List.size_toArray,List.getElem?_toArray]
+  induction l with
+  | nil => rfl
+  | cons a l ih => simpa [List.range_succ_eq_map,List.filterMap_map,Function.comp_def] using ih
+
+/-- Play the seeds from `first` on. At most `tasks` workers share the runs, eight without another number, and `trial_wins` proves that they give the same results as one thread. Compare two versions on the same
+seeds. After a search, test the result on seeds that the search did not use. -/
+def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) (tasks : Nat := 8) : Trial := ⟨(sweep runs (fun k => play (.ofSeed (first+k))) tasks).toArray⟩
+
+theorem trial_wins (runs : Nat) (play : Dice → Bool) (first tasks : Nat) :
+    (trial runs play first tasks).wins = (Array.range runs).map fun k => play (.ofSeed (first+k)) := by
+  apply Array.toList_inj.mp
+  simp [trial,sweep_eq]
 
 namespace Trial
 def runs (t : Trial) : Nat := t.wins.size
@@ -190,6 +241,7 @@ structure Knob (P : Type) where
   set : P → Int → P
   low : Int
   high : Int
+  deriving Inhabited
 
 /-- The design as it is, each knob at its two ends, and all knobs at their low and at their high ends. -/
 def corners (knobs : List (Knob P)) (p : P) : List (String × P) :=
@@ -272,14 +324,15 @@ def mutate (knobs : List (Knob P)) (p : P) (dice : Dice) : P × Dice := Id.run d
 def better (best : P × Rat) (next : P × Rat) : P × Rat := if next.2 < best.2 then next else best
 
 /-- Search for values of many knobs with a small `loss`, such as the sum of `Band.miss` over all targets. Each round tries `brood`
-changes of the best design in parallel. The search can stop at a design that is only good in its surroundings, and a design that fits
+changes of the best design, and at most `tasks` workers share them, eight without another number. The number of workers does not change the result. If `loss` plays with `trial` or `sweep`, each of
+these calls starts its own workers too. Then give one of both a smaller number. The search can stop at a design that is only good in its surroundings, and a design that fits
 the seeds of the loss can fail on others. So test the result with new seeds. -/
-def tune (knobs : List (Knob P)) (p : P) (loss : P → Rat) (rounds brood : Nat) (dice : Dice := .ofSeed 0) : P × Rat :=
+def tune (knobs : List (Knob P)) (p : P) (loss : P → Rat) (rounds brood : Nat) (dice : Dice := .ofSeed 0) (tasks : Nat := 8) : P × Rat :=
   ((List.range rounds).foldl (init := ((p,loss p),dice)) fun (best,dice) _ =>
     let (next,dice) := (List.range brood).foldl (init := (([] : List P),dice)) fun (out,d) _ =>
       let (q,d) := mutate knobs best.1 d
       (q :: out,d)
-    let results := (next.map fun q => Task.spawn fun _ => (q,loss q)).map Task.get
+    let results := parallel next (fun q => (q,loss q)) tasks
     (results.foldl better best,dice)).1
 
 private theorem better_le (best next : P × Rat) : (better best next).2 ≤ best.2 := by
@@ -293,8 +346,8 @@ private theorem foldl_better_le (l : List (P × Rat)) (best : P × Rat) : (l.fol
   | cons a l ih => exact Rat.le_trans (ih _) (better_le ..)
 
 /-- The search never makes the design worse. -/
-theorem tune_le (knobs : List (Knob P)) (p : P) (loss : P → Rat) (rounds brood : Nat) (dice : Dice) :
-    (tune knobs p loss rounds brood dice).2 ≤ loss p := by
+theorem tune_le (knobs : List (Knob P)) (p : P) (loss : P → Rat) (rounds brood : Nat) (dice : Dice) (tasks : Nat := 8) :
+    (tune knobs p loss rounds brood dice tasks).2 ≤ loss p := by
   unfold tune
   generalize hs : ((p,loss p),dice) = s
   have start : s.1.2 ≤ loss p := by subst hs; exact Rat.le_refl
@@ -356,7 +409,7 @@ structure Mark where
   name : String
   value : Rat
   slack : Rat := 0
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Results that differ from the marks, with the old and the new value. A result that moved by more than its slack has both values. A mark without
 a result has no new value. A result without a mark has no old value, so a new hero or item cannot enter without a review.

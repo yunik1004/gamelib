@@ -8,7 +8,7 @@ namespace Gamelib
 /-- A proposed assignment. Supply the expected players and team sizes separately. -/
 structure TeamRoster (Team Player : Type) where
   teams : List (Team × List Player)
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace TeamRoster
 variable {T P S : Type} (r : TeamRoster T P)

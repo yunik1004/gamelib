@@ -17,7 +17,7 @@ structure Voice (T : Type) where
   index : Nat
   task : T
   slot : Window
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 -- Keep classical voice membership in existing playback proofs when Classical is open.
 attribute [instance 1] instDecidableEqVoice
