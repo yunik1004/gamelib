@@ -16,7 +16,7 @@ structure Stimulus (Node : Type) where
 
 /-- Select the nearest signal that reaches the observer. Break distance ties by
 ascending ID and keep input order when both keys match. -/
-def perceive {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
+def perceive {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
     (signals : List (Stimulus N)) : Option (Stimulus N) :=
   let reached := signals.filterMap fun s =>
     (g.distance s.origin atNode s.radius).map fun d => (d,s)
@@ -57,7 +57,7 @@ private theorem nearer_total {N : Type} (a b : Nat × Stimulus N) :
   · exact .inr (.inl h)
 
 /-- Choose the first reachable signal in distance and ID order. -/
-theorem perceive_eq_bestBy? {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
+theorem perceive_eq_bestBy? {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
     (signals : List (Stimulus N)) :
     perceive g atNode signals =
       (bestBy? (preferBy [ascending Prod.fst, ascending (fun x => x.2.id)])
@@ -68,7 +68,7 @@ theorem perceive_eq_bestBy? {N : Type} [DecidableEq N] (g : Network N) (atNode :
 
 /-- The chosen signal belongs to the input and reaches the listener. Every other
 audible signal is farther away or has an equal distance and no smaller ID. -/
-theorem perceive_spec {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
+theorem perceive_spec {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
     {signals : List (Stimulus N)} {s : Stimulus N} (found : perceive g atNode signals = some s) :
     s ∈ signals ∧ ∃ d, g.distance s.origin atNode s.radius = some d ∧
       ∀ t ∈ signals, ∀ e, g.distance t.origin atNode t.radius = some e →
@@ -93,13 +93,13 @@ theorem perceive_spec {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
     let x := (d,s)
     some (current.elim x (fun y => if nearer y x then y else x))
 
-private def perceiveScan {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
+private def perceiveScan {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
     (signals : List (Stimulus N)) : Option (Stimulus N) :=
   let lookup := fun s : Stimulus N => g.distance s.origin atNode s.radius
   (signals.foldl (fun best s => consider lookup best s) none).map Prod.snd
 
-@[csimp] private theorem perceive_fast : @perceive = @perceiveScan := by
-  funext N inst g atNode signals
+private theorem perceive_eq_scan {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
+    (signals : List (Stimulus N)) : perceive g atNode signals = perceiveScan g atNode signals := by
   rw [perceive_eq_bestBy?, bestBy?, List.foldl_filterMap]
   unfold perceiveScan
   congr 2
@@ -136,20 +136,19 @@ private theorem radius_bound (signals : List (Stimulus N)) {s : Stimulus N} (mem
       omega
     · exact h
 
-/-- Search once per distinct origin, up to its largest radius. Each signal still
-uses its own inclusive radius. The final scan preserves input order on ties. -/
-def perceiveIndexed (g : Network N) (atNode : N) (signals : List (Stimulus N)) :
+-- Search once per distinct origin, up to its largest radius. Each signal still uses its own radius.
+private def perceiveFast (g : Network N) (atNode : N) (signals : List (Stimulus N)) :
     Option (Stimulus N) :=
   let radii := signals.foldl extendRadius (∅ : Std.HashMap N Nat)
-  let distances := radii.map fun src r => g.distanceIndexed src atNode r
+  let distances := radii.map fun src r => g.distance src atNode r
   let lookup := fun s : Stimulus N =>
     (distances.getD s.origin none).filter fun d => decide (d ≤ s.radius)
   (signals.foldl (fun best s => consider lookup best s) none).map Prod.snd
 
-/-- Grouping distance searches by origin selects the same signal as separate searches. -/
-@[simp] theorem perceiveIndexed_eq (g : Network N) (atNode : N) (signals : List (Stimulus N)) :
-    perceiveIndexed g atNode signals = perceive g atNode signals := by
-  rw [perceive_fast]
+@[csimp] private theorem perceive_fast : @perceive = @perceiveFast := by
+  funext N _ _ g atNode signals
+  rw [perceive_eq_scan]
+  symm
   have agree (f h : Stimulus N → Option Nat) (xs : List (Stimulus N)) (acc)
       (same : ∀ x ∈ xs, f x = h x) :
       xs.foldl (consider f) acc = xs.foldl (consider h) acc := by
@@ -160,19 +159,19 @@ def perceiveIndexed (g : Network N) (atNode : N) (signals : List (Stimulus N)) :
         simp only [consider, same x List.mem_cons_self]
       rw [List.foldl_cons, List.foldl_cons, eq]
       exact ih _ fun y hy => same y (List.mem_cons_of_mem _ hy)
-  unfold perceiveIndexed perceiveScan
+  unfold perceiveFast perceiveScan
   apply congrArg (Option.map Prod.snd)
   apply agree
   intro s mem
   obtain ⟨r, hr, bound⟩ := radius_bound signals mem
   simp only [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_map, hr,
-    Option.map_some, Option.getD_some, Network.distanceIndexed_eq]
+    Option.map_some, Option.getD_some]
   exact g.distance_restrict s.origin atNode bound
 
 end Indexed
 
 /-- No signal reaches the observer within its own radius. -/
-theorem perceive_eq_none_iff {N : Type} [DecidableEq N] (g : Network N) (atNode : N)
+theorem perceive_eq_none_iff {N : Type} [DecidableEq N] [Hashable N] (g : Network N) (atNode : N)
     (signals : List (Stimulus N)) :
     perceive g atNode signals = none ↔
       ∀ s ∈ signals, g.distance s.origin atNode s.radius = none := by

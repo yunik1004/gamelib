@@ -1,6 +1,6 @@
 import Gamelib.Space.Transitions
 import Gamelib.Verification.Reachability.Search
-import Gamelib.Verification.Flow
+import Gamelib.Verification.Flow.Basic
 
 /-!
 # Shortest inputs through a transition table
@@ -69,7 +69,7 @@ def Strands (start : S) (goals : List S) (xs : List A) : Prop :=
   ∃ s, edges.follow start xs = some s ∧
     ¬ ∃ ys t, t ∈ goals ∧ edges.follow s ys = some t
 
-theorem strands_iff (start : S) (goals : List S) (xs : List A) :
+theorem strands_iff [Hashable S] [Hashable A] (start : S) (goals : List S) (xs : List A) :
     edges.Strands start goals xs ↔
       ∃ s, edges.follow start xs = some s ∧ s ∈ (edges.audit [] start goals).stranded := by
   simp only [Strands,mem_stranded,path_iff_follow]
@@ -77,11 +77,11 @@ theorem strands_iff (start : S) (goals : List S) (xs : List A) :
 
 /-- Find a shortest trace into any stranded state. The limit bounds only the trace to
 the trap. Escape analysis covers all finite continuations, including the empty one. -/
-def findStranded [Hashable S] (start : S) (goals : List S) (limit : Nat) : RouteResult A :=
+def findStranded [Hashable S] [Hashable A] (start : S) (goals : List S) (limit : Nat) : RouteResult A :=
   let traps := (edges.audit [] start goals).stranded
   if traps.isEmpty then .unreachable else edges.findRoute start limit traps.contains
 
-theorem findStranded_sound [Hashable S] {start : S} {goals : List S} {limit : Nat}
+theorem findStranded_sound [Hashable S] [Hashable A] {start : S} {goals : List S} {limit : Nat}
     {result : RouteResult A} (h : edges.findStranded start goals limit = result) :
     RouteResult.Spec (edges.Strands start goals) limit result := by
   unfold findStranded at h
@@ -97,7 +97,7 @@ theorem findStranded_sound [Hashable S] {start : S} {goals : List S} {limit : Na
 
 /-- Report the shortest input sequence into a trap, its endpoint and all states
 still reachable there. The endpoint comes first. Ties follow table order. -/
-def diagnoseStranded [Hashable S] (start : S) (goals : List S) (limit : Nat) :
+def diagnoseStranded [Hashable S] [Hashable A] (start : S) (goals : List S) (limit : Nat) :
     RouteReport S A (List S) :=
   match edges.findStranded start goals limit with
   | .found path =>
@@ -108,7 +108,7 @@ def diagnoseStranded [Hashable S] (start : S) (goals : List S) (limit : Nat) :
   | .cutoff => .cutoff
   | .invalidCertificate => .invalidCertificate
 
-variable [Hashable S]
+variable [Hashable S] [Hashable A]
 
 /-- Attaching the reachable states preserves the selected path and all search outcomes. -/
 theorem diagnoseStranded_route (start : S) (goals : List S) (limit : Nat) :

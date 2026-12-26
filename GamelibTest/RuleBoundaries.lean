@@ -42,10 +42,7 @@ private def prices : List (Nat × Nat) := [(1,2),(1,2),(2,5),(1,3)]
 
 example : prices.eraseDups.Nodup := eraseDups_nodup prices
 
-example : keyConflictIndexed? Prod.fst Prod.snd prices = keyConflict? Prod.fst Prod.snd prices :=
-  keyConflictIndexed?_eq _ _ _
-
-#guard (keyConflictIndexed? Prod.fst Prod.snd prices).isSome
+#guard (keyConflict? Prod.fst Prod.snd prices).isSome
 
 -- Sorting by key preserves both price records and their order on ties.
 example : ((prices.mergeSort (fun a b => a.1 ≤ b.1)).filter (·.1 == 1)) =
@@ -123,9 +120,11 @@ private def earliest (target : Nat) :=
 
 #guard earliest 0 == some 0 && earliest 1 == some 0 && earliest 2 == none
 
-private def refuse : VoicePool.Admission Nat := fun active next => (active,some next)
+private def refuse : VoicePool.Admission Nat where
+  admit active next := (active,some next)
+  perm _ next := List.perm_append_comm (l₂ := [next])
 
-#guard (VoicePool.Admission.frames refuse (VoicePool.prepareRequests
+#guard (refuse.frames (VoicePool.prepareRequests
   (VoicePool.requests true tasks))).map (·.lost.map (·.task)) == [[3],[5]]
 
 private def pool : VoicePool Nat := ⟨1,id⟩

@@ -2,7 +2,7 @@ import Gamelib.Interaction.DoubleTap.Replay
 import Gamelib.Interaction.Hold.Recording
 import Gamelib.Time.Spacetime.Order
 
-/-! Remove or insert clock ticks while preserving replay. -/
+/-! Remove or insert clock ticks while preserving replay. `Hold.compact` prepares the recording for both controllers. -/
 
 namespace Gamelib.DoubleTap
 
@@ -148,44 +148,21 @@ theorem skip_tick (s : State K) {b : Nat} {i : Timed Nat (Hold.Input K)}
   cases tail : (system config gap).runFrom (out.state,last.state) rest <;>
     simp [System.runFrom,firstStep,next,both,tail]
 
-/-- Remove intermediate ticks while keeping a final tick, the last tick
-before cancellation and any update needed to detect a backward timestamp. -/
-def compactFrom (now : Nat) : Timeline Nat (Hold.Input K) → Timeline Nat (Hold.Input K) :=
-  Hold.compactFrom now
-
 theorem compactFrom_eq (s : State K) (xs : Timeline Nat (Hold.Input K)) :
-    (system config gap).runFrom s (compactFrom s.1.now xs) =
+    (system config gap).runFrom s (Hold.compactFrom s.1.now xs) =
       (system config gap).runFrom s xs :=
   Hold.runFrom_compactFrom (system config gap) (fun s => s.1.now)
     (step_now config gap) (skip_tick config gap) s xs
 
-/-- Compact a recording for replay from the initial state. -/
-def compact (xs : Timeline Nat (Hold.Input K)) := compactFrom 0 xs
-
 theorem replay_compact (xs : Timeline Nat (Hold.Input K)) :
-    (system config gap).replay (compact xs) = (system config gap).replay xs :=
+    (system config gap).replay (Hold.compact xs) = (system config gap).replay xs :=
   compactFrom_eq config gap (system config gap).initial xs
-
-theorem compactFrom_sublist (now : Nat) (xs : Timeline Nat (Hold.Input K)) :
-    (compactFrom now xs).Sublist xs :=
-  Hold.compactFrom_sublist now xs
-
-@[simp] theorem compactFrom_idem (now : Nat) (xs : Timeline Nat (Hold.Input K)) :
-    compactFrom now (compactFrom now xs) = compactFrom now xs :=
-  Hold.compactFrom_idem now xs
-
-@[simp] theorem compact_idem (xs : Timeline Nat (Hold.Input K)) : compact (compact xs) = compact xs :=
-  Hold.compact_idem xs
-
-/-- Count key changes and cancellations independently of clock updates. -/
-def nonTick (i : Timed Nat (Hold.Input K)) : Bool :=
-  Hold.nonTick i
 
 /-- Inserting ticks into a chronological recording without cancellation
 preserves all events if the original run ends idle. Trailing ticks may
 advance the final clock. -/
 theorem insert_ticks {xs ys : Timeline Nat (Hold.Input K)} (sub : xs.Sublist ys)
-    (count : xs.countP nonTick = ys.countP nonTick)
+    (count : xs.countP Hold.nonTick = ys.countP Hold.nonTick)
     (ordered : ys.Pairwise fun x y => x.atTime ≤ y.atTime)
     (keep : ∀ i ∈ ys, i.event ≠ .cancel)
     {s : State K} (start : ∀ i ∈ ys, s.1.now ≤ i.atTime)
@@ -195,15 +172,15 @@ theorem insert_ticks {xs ys : Timeline Nat (Hold.Input K)} (sub : xs.Sublist ys)
   induction sub generalizing s signals with
   | slnil => exact ⟨t,run⟩
   | @cons xs ys i sub ih =>
-    have le := sub.countP_le (p := nonTick)
+    have le := sub.countP_le (p := Hold.nonTick)
     rw [List.countP_cons] at count
-    have zero : nonTick i = false := by split at count <;> simp_all only <;> omega
+    have zero : Hold.nonTick i = false := by split at count <;> simp_all only <;> omega
     obtain ⟨a,ev⟩ := i
-    cases ev <;> simp [nonTick,Hold.nonTick] at zero
+    cases ev <;> simp [Hold.nonTick] at zero
     obtain ⟨ab,rest⟩ := List.forall_mem_cons.mp start
     obtain ⟨bc,ord⟩ := List.pairwise_cons.mp ordered
     obtain ⟨_,safe⟩ := List.forall_mem_cons.mp keep
-    have eq : xs.countP nonTick = ys.countP nonTick := by simpa [nonTick,Hold.nonTick] using count
+    have eq : xs.countP Hold.nonTick = ys.countP Hold.nonTick := by simpa [Hold.nonTick] using count
     cases ys with
     | nil =>
       have empty : xs = [] := by simpa using sub
@@ -216,7 +193,7 @@ theorem insert_ticks {xs ys : Timeline Nat (Hold.Input K)} (sub : xs.Sublist ys)
       exact ih eq ord safe rest run
   | @cons_cons xs ys i sub ih =>
     obtain ⟨bc,ord⟩ := List.pairwise_cons.mp ordered
-    have eq : xs.countP nonTick = ys.countP nonTick := by simpa [List.countP_cons] using count
+    have eq : xs.countP Hold.nonTick = ys.countP Hold.nonTick := by simpa [List.countP_cons] using count
     rw [System.runFrom] at run
     cases h : (system config gap).step s i <;> rw [h] at run
     · cases run

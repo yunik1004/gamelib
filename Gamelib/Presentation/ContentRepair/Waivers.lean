@@ -2,6 +2,8 @@ import Gamelib.Core.Foundation.Lists
 import Gamelib.Presentation.Assembly.Audit
 import Gamelib.Presentation.ContentRepair.Rules
 
+/-! Audit scoped exceptions and classify them as active, satisfied or stale. -/
+
 namespace Gamelib
 
 /-- Exceptions grouped by their effect on the current assembly. -/

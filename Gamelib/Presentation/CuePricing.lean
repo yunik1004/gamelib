@@ -4,6 +4,8 @@ import Gamelib.Core.BudgetIndex
 import Gamelib.Core.Charge
 import Gamelib.Presentation.CuePool.Choice
 
+/-! Minimize upgrade charges across pools while preserving hard limits. -/
+
 namespace Gamelib
 
 variable {E C I : Type} (rates : List (CuePool E C I × Charge))

@@ -124,9 +124,9 @@ def startRight := {game with initial := true}
 
 abbrev Fault := MountIssue String String Rule
 
-def identityOf : Fault → (String × Rule) ⊕ Fault
-  | .atPath _ _ (.rejected id rule) => .inl (id,rule)
-  | other => .inr other
+def identityOf : Fault → String
+  | .atPath _ _ (.rejected id rule) => s!"{id} breaks {reprStr rule}"
+  | other => reprStr other
 
 def bothHands : Plan := {carry blue with
   rules := fun right => [⟨"body",[hand right],[.palette [ice]],none⟩]}
@@ -148,7 +148,7 @@ In the faulty pose, the geometry error comes first. Filtering `replayAudit` sees
 
 The opening list uses `.before`. Each accepted step checks both poses again, so a persistent fault can appear in consecutive reports. Filtering snapshot errors cannot enable comparisons that `auditStep` skipped. Use {ref "verification-report-failures-after-the-first-error"}[a timeline] to inspect all matching observations.
 
-Pass `faulty.audit` to {ref "verification-snapshot-regressions"}[a regression check] to find the return of a snapshot error. The full error includes the mount path. In `bothHands` the lantern violates the same palette rule in either hand. {name Gamelib.ReplayAudit.changesBy}`ReplayAudit.changesBy` uses `identityOf` to compare rejected assets by ID and rule. Other failures keep their full identity. A new occurrence still carries its original mount path. The ice tint passes both snapshots but violates a handoff rule. Use `fullAudit` for such comparisons.
+Pass `faulty.audit` to {ref "verification-snapshot-regressions"}[a regression check] to find the return of a snapshot error. The full error includes the mount path. In `bothHands` the lantern violates the same palette rule in either hand. {name Gamelib.ReplayAudit.changesBy}`ReplayAudit.changesBy` uses `identityOf` to compare rejected assets by ID and rule. Other failures keep their full identity. A key must be hashable, so the example uses the printed form. A new occurrence still carries its original mount path. The ice tint passes both snapshots but violates a handoff rule. Use `fullAudit` for such comparisons.
 
 # Detect duplicated or lost attachments
 %%%
@@ -250,7 +250,7 @@ Choose the owner list from the design for each state. Deriving it from the parts
 
 Use `MountPlan.attachment_balance_of_valid` when you have a proof that the pooled audit holds. For every successful replay, each required owner remains present at the end and the final counts match the opening stock adjusted by events. Use `MountPlan.attachment_balance` for the same guarantee after an exhaustive search covering all enabled inputs.
 
-For many item kinds, `attachmentAuditIndexed` requires `Hashable` on the item key. For many owner and item pairs, `ownerAuditIndexed` also requires `Hashable` on owner IDs. Use `MountPlan.attachmentAuditIndexed_eq` or `MountPlan.ownerAuditIndexed_eq` to apply the corresponding balance theorem.
+Both audits count items in a hash map. `attachmentAudit` requires `Hashable` on the item key. `ownerAudit` also requires it on owner IDs.
 
 Use `team.ownerAudit owners select entries opening` when the event stream specifies who should receive each item. Supply owner and item pairs in `opening` and record each handoff with {ref "economy-verify-the-sender-and-recipient"}[`Exchange.transfer`]. A silent handoff then fails even if the party total stays constant. `MountPlan.owner_balance` relates the ordered events to each owner's final holdings for every successful replay of a valid audit. Moving an item between slots on the same character leaves their count unchanged. Use a {ref "assets-check-the-destination-slot-of-a-move"}[placement audit] to verify the recorded slot.
 
@@ -290,12 +290,7 @@ def moves (_ : Unit) : List (Exchange (Place × String)) :=
   [.transfer hand (pocket "front") "lamp" 1]
 
 def checkMove (destination : String) :=
-  (outfit destination).placementAuditIndexed owners lamps moves [(hand,"lamp")]
-
-example (destination : String) :
-    checkMove destination =
-      (outfit destination).placementAudit owners lamps moves [(hand,"lamp")] := by
-  rw [checkMove, MountPlan.placementAuditIndexed_eq]
+  (outfit destination).placementAudit owners lamps moves [(hand,"lamp")]
 
 #guard (checkMove "front").findIssue stow [()] 2 == .unreachable
 #guard (checkMove "back").findIssue stow [()] 1 == .found [()]
@@ -306,7 +301,7 @@ end AssetsExamples.CheckTheDestinationSlotOfAMove
 
 `placementLedger` tracks each selected item by root and slot sequence. `placementAudit` also checks required owners and mount rules. For exchanges that include grants or costs, record the changed path of each selected item. For pure moves, {ref "assets-move-a-container-with-its-contents"}[move the whole container]. The ledger checks the final positions after each accepted input. It checks affordability at each exchange within the input. Use separate inputs if intermediate placements must satisfy mount rules.
 
-For many distinct placements, `placementAuditIndexed` uses hash maps to reconcile counts. It hashes the owner, every slot in the path and the item. It still walks the assembly and checks mount rules first. The example rewrites the indexed audit to use the same proofs as `placementAudit`.
+The audit uses hash maps to reconcile counts. It hashes the owner, every slot in the path and the item. It walks the assembly and checks mount rules first.
 
 `MountPlan.placement_stock` gives the exact count at a path. A listed owner's nonempty path contributes one when it resolves to the selected item in a valid assembly, within the assembly depth bound. Other paths contribute zero. For a valid audit, `MountPlan.placement_balance` proves that the opening placements and ordered exchanges reproduce the final counts on every successful replay.
 

@@ -1,5 +1,7 @@
 import VersoManual
+import Gamelib.Core.Grouping.Completion
 import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Grouping.Ready
 import Gamelib.Interaction.Loop
@@ -294,7 +296,7 @@ tag := "transitions-missing-objectives"
 The exit needs a key, a map and a pass. The log contains two key pickups
 and an optional coin. Counting three pickups would open the exit too soon.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Completion`, `Gamelib.Core.Grouping.Distinct`.
 
 ```lean
 namespace TransitionsExamples.Objectives
@@ -339,7 +341,7 @@ The reward requires three objectives. The first list shows only two IDs.
 Wait for the third ID before you decide whether to issue the reward.
 Exclude the reward itself from the total and the list.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Completion`.
 
 ```lean
 namespace TransitionsExamples.Catalog
@@ -392,7 +394,7 @@ tag := "transitions-run-objectives"
 Each row records a run ID and a completed objective ID. The reward requires
 both objectives in one run. A replay of objective 7 cannot replace objective 9.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Completion`.
 
 ```lean
 namespace TransitionsExamples.RunObjectives
@@ -446,7 +448,7 @@ Use one row per finish. Put the time in the first field and the racer ID
 in the second field. A lower time wins. A tie for first place leaves
 the prize open. A later racer can still beat both times.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Lookup`.
 
 ```lean
 namespace TransitionsExamples.Winner
@@ -477,7 +479,7 @@ Use one revision number per save. Compare copies of the same profile.
 Here revision 3 contains two different checkpoints. Both copies of
 revision 4 give the same checkpoint.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Lookup`.
 
 ```lean
 namespace TransitionsExamples.CheckpointCopies
@@ -533,7 +535,7 @@ tag := "transitions-values-for"
 
 A log records the points from each round. List the points of one player in round order.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Lookup`.
 
 ```lean
 namespace TransitionsExamples.PlayerEntries
@@ -560,7 +562,7 @@ A save can contain rows for several profiles. Load a checkpoint only if
 exactly one row names the selected profile. Reject a duplicate even when
 both rows point to the same checkpoint.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Lookup`.
 
 ```lean
 namespace TransitionsExamples.Checkpoint
@@ -587,7 +589,7 @@ tag := "transitions-exclusive-controller"
 Before you resume play, check the selected player's controller.
 Two players share the blue controller. Only player 3 can resume.
 
-Import `Gamelib.Core.Grouping.Distinct`.
+Import `Gamelib.Core.Grouping.Lookup`.
 
 ```lean
 namespace TransitionsExamples.Controller

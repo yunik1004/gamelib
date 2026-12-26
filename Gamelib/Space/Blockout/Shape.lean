@@ -1,7 +1,11 @@
+import Gamelib.Core.Angle
+
 /-! Place solid shapes with real sizes and any angle. Lengths are meters and angles are degrees.
 The third axis points up. Values are floating-point numbers, as in a game engine. -/
 
 namespace Gamelib.Blockout
+
+open Angle (radians)
 
 structure Vec where
   x : Float := 0
@@ -22,13 +26,30 @@ def unit (a : Vec) : Vec := let n := a.length; if n < 1e-9 then ⟨0,0,1⟩ else
 /-- The horizontal part. -/
 def flat (a : Vec) : Vec := {a with z := 0}
 def up : Vec := ⟨0,0,1⟩
+/-- The direction on the ground for a heading: 0 is the first axis and 90 is the second one. -/
+def heading (degrees : Float) : Vec := let a := radians degrees; ⟨a.cos,a.sin,0⟩
+/-- Twelve directions on the ground, 30 degrees apart. -/
+def compass : Array Vec := (Array.range 12).map fun i => heading (30*i.toFloat)
+/-- Turn a direction on the ground to the left. The result has no height. -/
+def veer (d : Vec) (degrees : Float) : Vec :=
+  let a := radians degrees
+  ⟨d.x*a.cos - d.y*a.sin,d.x*a.sin + d.y*a.cos,0⟩
+/-- The direction of `a` lies within `half` degrees around the unit direction `dir`. -/
+def within (a dir : Vec) (half : Float) : Bool := (radians half).cos ≤ a.unit.dot dir
+/-- The direction of a vector, or `other` if the vector is shorter than `least` meters. -/
+def unitOr (a other : Vec) (least : Float := 0.01) : Vec := if a.length < least then other else a.unit
+/-- A unit direction at a right angle to a unit direction. -/
+def across (a : Vec) : Vec := (a.cross (if a.z.abs < 0.9 then up else ⟨1,0,0⟩)).unit
+/-- An attack in the unit direction `dir` hits a body of radius `radius` that stands `a` away. The attack reaches `reach` meters far and covers
+`degrees` on the ground. A body that touches the attacker is always hit. -/
+def struck (a dir : Vec) (reach degrees radius : Float) : Bool :=
+  let far := a.flat.length
+  far ≤ reach + radius && (far ≤ radius || a.flat.within dir (degrees/2))
 end Vec
 
 /-- The whole number of parts that covers `x`, at most `most`. A division by zero gives an endless number, and this
 limit keeps a loop over the parts finite. A number below zero or without a value gives zero. -/
 def parts (x : Float) (most : Nat := 1000000) : Nat := min most x.ceil.toUInt64.toNat
-
-def radians (degrees : Float) : Float := degrees * 3.141592653589793 / 180
 
 /-- The position of a shape and the directions of its three axes. -/
 structure Frame where
@@ -39,7 +60,9 @@ structure Frame where
   deriving Repr, BEq, Inhabited
 
 namespace Frame
-def toLocal (f : Frame) (p : Vec) : Vec := let d := p - f.at_; ⟨d.dot f.ex,d.dot f.ey,d.dot f.ez⟩
+/-- A direction of the world in the axes of the frame. -/
+def dirLocal (f : Frame) (v : Vec) : Vec := ⟨v.dot f.ex,v.dot f.ey,v.dot f.ez⟩
+def toLocal (f : Frame) (p : Vec) : Vec := f.dirLocal (p - f.at_)
 def dir (f : Frame) (v : Vec) : Vec := f.ex.scale v.x + f.ey.scale v.y + f.ez.scale v.z
 def toWorld (f : Frame) (v : Vec) : Vec := f.at_ + f.dir v
 

@@ -85,7 +85,7 @@ def step (solver : Solver) (s : State) (value : String → Float) (dt : Float) :
 
 /-- The values for the channels of the links. -/
 def out (s : State) (value : String → Float) : List (String × Float) :=
-  let angle (i : Nat) := degrees (s.swing.getD i (0,0)).1
+  let angle (i : Nat) := Angle.degrees (s.swing.getD i (0,0)).1
   h.links.zipIdx.map fun (l,i) => (l.out,l.gain*(angle i - match h.against with
     | .gravity => 0 | .root => h.lean value | .above => if i == 0 then h.lean value else angle (i-1)))
 
@@ -128,7 +128,7 @@ structure Wish where
   differ : Float := 0.25
   deriving Repr, BEq, Inhabited
 
-inductive Fault where
+inductive Issue where
   /-- The swing grows without an end or gives no number at this frame rate. -/
   | explodes (rate : String)
   | wide (rate : String) (swing : Float)
@@ -150,7 +150,7 @@ def settle (solver : Solver) (dts : List Float) (value : Float → String → Fl
     (peak,if far then t else time)) (0,0)
 
 /-- Move one channel and watch the part at several frame rates and in a game that stutters. -/
-def faults (solver : Solver) (value : Float → String → Float) (w : Wish) : List Fault :=
+def issues (solver : Solver) (value : Float → String → Float) (w : Wish) : List Issue :=
   let time := 2*w.latest+2
   let tests := ([60,144,30,15].map fun r => (s!"{r} per second",steady r time)) ++ [("uneven",uneven time)]
   let results := tests.map fun (n,dts) => (n,h.settle solver dts value w.calm)

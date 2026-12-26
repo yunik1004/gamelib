@@ -5,7 +5,7 @@ import Gamelib.Time.Spacetime.Order
 
 namespace Gamelib.Timeline
 
-variable {E K : Type} [DecidableEq K] (key : E → K) (gap : Nat)
+variable {E K : Type} [DecidableEq K] [Hashable K] (key : E → K) (gap : Nat)
 
 private def blocked (seen : List (K × Nat)) (e : Timed Nat E) :=
   seen.any fun (other,t) => other == key e.event && e.atTime < t + gap
@@ -31,11 +31,13 @@ private theorem debounce_eq (xs : Timeline Nat E) :
       cases h : blocked key gap seen e <;> simp [List.foldl_cons,step,h,accepted,ih]
   exact aux (xs.mergeSort Timed.noLater) [] []
 
+omit [Hashable K] in
 private theorem free_iff (seen : List (K × Nat)) (e : Timed Nat E) :
     blocked key gap seen e = false ↔
       ∀ row ∈ seen, row.1 = key e.event → row.2 + gap ≤ e.atTime := by
   simp [blocked,List.any_eq_false]
 
+omit [Hashable K] in
 private theorem accepted_spec (seen : List (K × Nat)) (xs : Timeline Nat E) :
     let ys := accepted key gap seen xs
     ys.Sublist xs ∧
@@ -81,6 +83,7 @@ theorem debounce_spaced (xs : Timeline Nat E) :
   rw [debounce_eq]
   exact (accepted_spec key gap _ _).2.1
 
+omit [Hashable K] in
 private theorem accepted_all (xs : Timeline Nat E) (seen : List (K × Nat))
     (spaced : xs.Pairwise (fun a b => key a.event = key b.event → a.atTime + gap ≤ b.atTime))
     (free : ∀ e ∈ xs, blocked key gap seen e = false) :

@@ -1,6 +1,9 @@
 import Gamelib.Presentation.Hierarchy.Basic
 import Gamelib.Verification.Assignment.Optimization.Minimum
 
+/-! Choose the least costly nested assembly, or the first least costly one among several
+layouts. Counts and limits apply to paths, so an asset on two paths counts twice. -/
+
 namespace Gamelib.AssetPlan
 
 variable {I S D : Type} [DecidableEq S] [DecidableEq I] (plan : AssetPlan I (List S) D)

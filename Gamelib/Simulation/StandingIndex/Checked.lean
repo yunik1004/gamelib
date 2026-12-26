@@ -12,24 +12,6 @@ variable {rules : K → Standing C}
 
 open Internal
 
-private def checkHistory [Hashable C] (r : Standing C) (e : Entry C) :
-    Decidable (WellFormed r e) := by
-  unfold WellFormed Valid
-  letI : Decidable e.seen.Nodup :=
-    if e.seen[8]?.isSome then decidable_of_bool _ (nodupIndexed_iff e.seen)
-    else inferInstance
-  infer_instance
-
-/-- Load a checkpoint with hashable cause IDs. Check histories longer than
-eight causes with a separate hash set per row. A cause may appear under
-different keys. Repeated causes within one row still invalidate the save. -/
-def loadIndexed? [Hashable C] (rules : K → Standing C) (rows : List (K × Entry C)) :=
-  loadFast checkHistory rules rows
-
-@[simp] theorem loadIndexed?_eq [Hashable C] (rules : K → Standing C)
-    (rows : List (K × Entry C)) : loadIndexed? rules rows = load? rules rows :=
-  (loadFast_eq checkHistory rules rows).symm
-
 /-- The first invalid saved row. Row and cause positions start at zero.
 A repeated cause points to its second occurrence within the row. -/
 inductive LoadIssue (K C : Type) where
@@ -45,7 +27,7 @@ private def inspectRow (rules : K → Standing C) (i : Nat) (k : K) (e : Entry C
     Option (LoadIssue K C) :=
   let r := rules k
   if r.low ≤ e.level ∧ e.level ≤ r.high then
-    (firstDuplicateIndexed? e.seen).map fun (j,c) => .duplicateCause i k j c
+    (firstDuplicate? e.seen).map fun (j,c) => .duplicateCause i k j c
   else some (.invalidLevel i k e.level r.low r.high)
 
 omit [DecidableEq K] [Hashable K] in
@@ -53,7 +35,7 @@ private theorem inspectRow_iff (rules : K → Standing C) (i : Nat) (k : K) (e :
     inspectRow rules i k e = none ↔ WellFormed (rules k) e := by
   unfold inspectRow
   dsimp only
-  split <;> simp_all [WellFormed,Valid,firstDuplicateIndexed?_eq_none_iff] <;> omega
+  split <;> simp_all [WellFormed,Valid,firstDuplicate?_eq_none_iff] <;> omega
 
 /-- Restore the saved index or report the first bad row. On that row, check
 the key first, then the level and finally the history. Different keys may
@@ -122,7 +104,7 @@ private theorem collect_evidence (rules : K → Standing C) (rows before : List 
       split at h
       · rename_i level
         obtain ⟨⟨i,c⟩,hit,rfl⟩ := Option.map_eq_some_iff.mp h
-        exact ⟨rfl,rfl,fresh,level,firstDuplicateIndexed?_evidence hit⟩
+        exact ⟨rfl,rfl,fresh,level,firstDuplicate?_evidence hit⟩
       · rename_i invalid
         cases h
         exact ⟨rfl,rfl,fresh,rfl,rfl,rfl,invalid⟩

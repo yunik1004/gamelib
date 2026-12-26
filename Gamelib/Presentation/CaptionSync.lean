@@ -2,6 +2,9 @@ import Gamelib.Presentation.CaptionFade
 import Gamelib.Presentation.CaptionLocale.Translation
 import Gamelib.Presentation.CaptionSchedule.Solver
 
+/-! Resolve one caption track in all locales, then find the least width at which one common
+schedule suits every locale. Text errors come before any layout result. -/
+
 namespace Gamelib.Caption
 
 variable {L K V T : Type}

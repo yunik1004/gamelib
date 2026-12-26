@@ -1,4 +1,5 @@
 import Gamelib.Simulation.Workshop.Limits
+import Gamelib.Simulation.Workshop.Round
 import Gamelib.Verification.Balance.Stages
 
 /-! Questions of a designer about a workshop: scores for each size of a team, stars, bottlenecks, workers without a use, fixed roles, narrow cells and the order of the
@@ -52,9 +53,10 @@ def jams (l : List Round) (count : Nat := 3) : List (Nat × Rat) :=
   let sums := (List.range size).map fun c => (c,meanOf l fun x => (x.jams.getD c 0 : Nat))
   ((sums.filter (0 < ·.2)).mergeSort fun a b => b.2 ≤ a.2).take count
 
-/-- Sizes of a team at which the last worker raises the score by less than the share `least` of the score of one worker. Nobody misses this worker. -/
+/-- Sizes of a team at which the last worker raises the score by less than the share `least` of the score of one worker. Nobody misses this worker.
+A worker who adds nothing always counts, also if one worker scores zero or less. So scores without a round never look good. -/
 def useless (scores : List Rat) (least : Rat) : List Nat :=
-  ((scores.zip (scores.drop 1)).zipIdx.filter fun ((a,b),_) => b - a < least*scores.headD 0).map (·.2+2)
+  ((scores.zip (scores.drop 1)).zipIdx.filter fun ((a,b),_) => b ≤ a || b - a < least*scores.headD 0).map (·.2+2)
 
 namespace Engine
 variable (r : Engine)
@@ -95,7 +97,7 @@ def pinches : List (Nat × Nat × List String × List String) :=
       let cut := {f with links := (f.links.map fun l => l.filter (·.1 != c)).setIfInBounds c #[]}
       -- Ways around the cell that are long do not count as a cut.
       let near := ((f.links.getD c #[]).map (·.1)).toList
-      let groups := near.map fun a => ((List.range w.stations.length).filter fun s => (f.touch.getD s #[]).any fun q => q != c && (reach cut a).getD q 1000000 < 1000000)
+      let groups := near.map fun a => ((List.range w.stations.length).filter fun s => (f.touch.getD s #[]).any fun q => q != c && (reach cut a).getD q noWay < noWay)
       let whole := (groups.flatten).eraseDups
       let lost := whole.filter fun s => groups.any fun g => !g.contains s
       if lost.isEmpty then none else
@@ -132,7 +134,7 @@ def lessons (w : Workshop) : List String :=
   let washing (s : Step) := s.inputs.all fun (i,_) => w.dishes.any (·.returns == some i)
   let first := w.layout.floors.getD (((w.layout.spans[0]?).map (·.2.1)).getD 0) default
   let far (cells goals : Array Nat) : Nat := cells.foldl (fun m c => let d := first.ticks w #[c]; goals.foldl (fun m q => max m (d.getD q 0)) m) 0
-  let split := first.touch.any fun a => a.any fun c => let d := first.ticks w #[c]; first.touch.any fun b => !b.isEmpty && b.all fun q => 1000000 ≤ d.getD q 0
+  let split := first.touch.any fun a => a.any fun c => let d := first.ticks w #[c]; first.touch.any fun b => !b.isEmpty && b.all fun q => noWay ≤ d.getD q 0
   let pass := split || w.stations.zipIdx.any fun (s,i) => let t := first.touch.getD i #[]; s.use.shelf? && passGap*w.pace ≤ far t t
   ((w.steps.filter (!washing ·)).map (·.at_)).eraseDups ++ (if w.steps.any washing then ["washing"] else []) ++
   (if w.steps.any (·.spoils.isSome) then ["food burns"] else []) ++ (if w.stations.any (·.use matches .belt ..) then ["belt"] else []) ++

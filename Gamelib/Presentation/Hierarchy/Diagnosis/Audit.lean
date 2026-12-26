@@ -4,6 +4,8 @@ import Gamelib.Core.SublistCost
 import Gamelib.Core.SublistCost.Length
 import Gamelib.Presentation.Hierarchy.Diagnosis.Search
 
+/-! Audit a claim across layouts, explain a uniform verdict and enforce it while preserving selected cases. -/
+
 namespace Gamelib.AssetPlan
 
 variable {I S D R L : Type} [DecidableEq S] [DecidableEq I]

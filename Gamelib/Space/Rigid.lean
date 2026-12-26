@@ -185,6 +185,16 @@ theorem rotate_sub (r : Rotation3) (a b : Vector3) :
     Quaternion.pure,Vector3.sub_eq,Vector3.mk.injEq]
   grind
 
+/-- A rotation keeps the angle between two vectors. -/
+theorem rotate_dot (r : Rotation3) (a b : Vector3) :
+    (r.rotate a).dot (r.rotate b) = a.dot b := by
+  have ha := r.rotate_norm a
+  have hb := r.rotate_norm b
+  have hab := r.rotate_norm (a - b)
+  rw [rotate_sub] at hab
+  simp only [Vector3.dot,Vector3.normSq,Vector3.sub_eq] at *
+  grind
+
 theorem rotate_inverse (r : Rotation3) (v : Vector3) :
     r.rotate (r.inverse.rotate v) = v := by
   have eq : r.inverse.inverse = r := by

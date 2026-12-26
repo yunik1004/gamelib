@@ -40,42 +40,7 @@ def conflict? (memory : Knowledge S P K F) (s : N × S) : Option (Conflict P K F
 private def candidates (s : N × S) : List (Input A) :=
   .advance :: (d.choices s).map fun row => .choose row.1
 
-variable [DecidableEq A] [BEq N] [Hashable N] [BEq S] [Hashable S]
-
-/-- Search by page and state, using the visible choices at each page. The memory sees the node and the state,
-so this function also fits a script from `contextual`: there `s.1.2` is the state of the story.
-The inclusive depth limit counts inputs from the opening page. -/
-def auditKnowledgeAt (knows : N × S → P → F → Bool) (needs : P → K → List (F × Bool)) (limit : Nat) :=
-  d.system.findRouteBy d.candidates limit fun s => (d.conflictAt? knows needs s).isSome
-
-/-- `auditKnowledgeAt` for a memory that sees the state only. Do not use it with a script from `contextual`:
-the state is `Unit` there, so the result `unreachable` means nothing about what the player told whom. -/
-def auditKnowledge (memory : Knowledge S P K F) (limit : Nat) :=
-  d.auditKnowledgeAt (fun s => memory.knows s.2) memory.requires limit
-
-theorem auditKnowledgeAt_spec [LawfulBEq N] [LawfulBEq S]
-    (knows : N × S → P → F → Bool) (needs : P → K → List (F × Bool)) (limit : Nat) :
-    RouteResult.Spec (fun path => ∃ out, d.system.replay path = some out ∧
-      (d.conflictAt? knows needs out.state).isSome = true) limit (d.auditKnowledgeAt knows needs limit) := by
-  unfold auditKnowledgeAt
-  apply System.findRouteBy_sound_of_coverage _ rfl
-  intro s _ a c h
-  cases a with
-  | advance => simp [candidates]
-  | choose a =>
-    have len := (d.choose_iff s a).mp (Option.isSome_iff_exists.mpr ⟨c,h⟩)
-    obtain ⟨row,m⟩ := List.exists_mem_of_ne_nil
-      ((d.choices s).filter fun row => decide (row.1 = a)) (by intro e; simp [e] at len)
-    obtain ⟨mem,eq⟩ := List.mem_filter.mp m
-    exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨row,mem,congrArg Input.choose (of_decide_eq_true eq)⟩)
-
-theorem auditKnowledge_spec [LawfulBEq N] [LawfulBEq S]
-    (memory : Knowledge S P K F) (limit : Nat) :
-    RouteResult.Spec (fun path => ∃ out, d.system.replay path = some out ∧
-      (d.conflict? memory out.state).isSome = true) limit (d.auditKnowledge memory limit) :=
-  d.auditKnowledgeAt_spec _ _ limit
-
-variable [Hashable A]
+variable [DecidableEq A] [Hashable A] [BEq N] [Hashable N] [BEq S] [Hashable S]
 
 -- Pair the menu with its lookup so the compiler cannot move index construction
 -- into the loop over individual inputs.
@@ -98,15 +63,40 @@ private theorem dispatch_eq (s : N × S) : d.dispatch s = (d.candidates s,d.step
   | choose a =>
     simp only [dispatch,groupValuesByKey_lookup,List.map_id]
     rfl
-/-- Index visible replies once per page and state in each search and certificate
-pass. A key with multiple visible replies still rejects the choice. -/
-def auditKnowledgeIndexed (memory : Knowledge S P K F) (limit : Nat) :=
-  System.Internal.findRouteWith d.system d.dispatch d.candidates limit fun s =>
-    (d.conflict? memory s).isSome
 
-@[simp] theorem auditKnowledgeIndexed_eq (memory : Knowledge S P K F) (limit : Nat) :
-    d.auditKnowledgeIndexed memory limit = d.auditKnowledge memory limit :=
-  System.Internal.findRouteWith_eq d.system d.dispatch _ _ _ d.dispatch_eq
+/-- Search by page and state, using the visible choices at each page. The memory sees the node and the state,
+so this function also fits a script from `contextual`: there `s.1.2` is the state of the story.
+The inclusive depth limit counts inputs from the opening page. The search indexes the visible replies once per position. -/
+def auditKnowledgeAt (knows : N × S → P → F → Bool) (needs : P → K → List (F × Bool)) (limit : Nat) :=
+  System.Internal.findRouteWith d.system d.dispatch d.candidates limit fun s =>
+    (d.conflictAt? knows needs s).isSome
+
+/-- `auditKnowledgeAt` for a memory that sees the state only. Do not use it with a script from `contextual`:
+the state is `Unit` there, so the result `unreachable` means nothing about what the player told whom. -/
+def auditKnowledge (memory : Knowledge S P K F) (limit : Nat) :=
+  d.auditKnowledgeAt (fun s => memory.knows s.2) memory.requires limit
+
+theorem auditKnowledgeAt_spec [LawfulBEq N] [LawfulBEq S]
+    (knows : N × S → P → F → Bool) (needs : P → K → List (F × Bool)) (limit : Nat) :
+    RouteResult.Spec (fun path => ∃ out, d.system.replay path = some out ∧
+      (d.conflictAt? knows needs out.state).isSome = true) limit (d.auditKnowledgeAt knows needs limit) := by
+  rw [auditKnowledgeAt,System.Internal.findRouteWith_eq d.system d.dispatch _ _ _ d.dispatch_eq]
+  apply System.findRouteBy_sound_of_coverage _ rfl
+  intro s _ a c h
+  cases a with
+  | advance => simp [candidates]
+  | choose a =>
+    have len := (d.choose_iff s a).mp (Option.isSome_iff_exists.mpr ⟨c,h⟩)
+    obtain ⟨row,m⟩ := List.exists_mem_of_ne_nil
+      ((d.choices s).filter fun row => decide (row.1 = a)) (by intro e; simp [e] at len)
+    obtain ⟨mem,eq⟩ := List.mem_filter.mp m
+    exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨row,mem,congrArg Input.choose (of_decide_eq_true eq)⟩)
+
+theorem auditKnowledge_spec [LawfulBEq N] [LawfulBEq S]
+    (memory : Knowledge S P K F) (limit : Nat) :
+    RouteResult.Spec (fun path => ∃ out, d.system.replay path = some out ∧
+      (d.conflict? memory out.state).isSome = true) limit (d.auditKnowledge memory limit) :=
+  d.auditKnowledgeAt_spec _ _ limit
 
 end Script
 end Gamelib.Dialogue

@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Time.Spacetime.Basic
 
+/-! Key changes and closed interval queries. -/
+
 namespace Gamelib
 
 structure KeyChange (K : Type) where

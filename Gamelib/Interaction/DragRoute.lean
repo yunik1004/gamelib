@@ -1,6 +1,8 @@
 import Gamelib.Verification.Reachability.Search
 import Gamelib.Interaction.DragArea
 
+/-! Shortest paths to infeasible drag requirements and concrete pointer recordings. -/
+
 namespace Gamelib.DragDrop
 
 /-- One action and the minimum usable rectangles required to perform it. -/

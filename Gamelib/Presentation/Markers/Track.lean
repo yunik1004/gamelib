@@ -3,6 +3,9 @@ import Std.Data.HashMap
 import Gamelib.Presentation.Animation
 import Gamelib.Presentation.Markers.Layer
 
+/-! Let only the strongest active track emit its markers at each tick. The first track wins a
+tie, and a silent track never leads. -/
+
 namespace Gamelib.Animation
 
 /-- A layer and its local markers for one group of mutually exclusive cues. -/
@@ -298,16 +301,12 @@ theorem events_inside (xs : List (MarkerTrack J E)) (start stop : Nat) (x : Time
 theorem events_append (xs : List (MarkerTrack J E)) (a b c : Nat)
     (ab : a ≤ b) (bc : b ≤ c) :
     events xs a b ++ events xs b c = events xs a c := by
-  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨events_ordered ..,
-    events_ordered ..,?_⟩) (events_ordered ..) ?_
-  · intro x mx y my
-    exact Nat.le_trans (Nat.le_of_lt (events_inside _ _ _ _ mx).2) (events_inside _ _ _ _ my).1
-  · intro t
-    rw [List.filter_append,events_at,events_at,events_at]
-    cases (leader xs t).bind (xs[·]?) with
-    | none => rfl
-    | some x =>
-      simp only [Option.map_some,Option.getD_some,← List.filter_append,Layer.events_append _ _ a b c ab bc]
+  refine Timed.read_append (events xs) (fun t => (((leader xs t).bind (xs[·]?)).map fun x =>
+    (x.markers.filter fun m => x.layer.localTick t == some m.atTime).map
+      fun m => ⟨t,m.event⟩).getD []) ?_ (events_ordered xs) ab bc
+  intro start stop t
+  rw [events_at]
+  cases (leader xs t).bind (xs[·]?) <;> simp [Layer.events_at]
 
 end MarkerTrack
 end Gamelib.Animation

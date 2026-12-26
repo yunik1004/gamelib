@@ -134,10 +134,11 @@ private def replayCached (index : Nat) (current : S × I) (rev : List E)
     | .ok (next,out) =>
       replayCached (index+1) out.state (out.signals.reverseAux rev) next keys
 
-/-- Replay keys from an arbitrary state and focus. Reuse the screen index
-across moves. After any activation, even a silent one, prepare the resulting
-screen on the next input. No equality test on game states is required. -/
-def replayFocusIndexed (start : S × I) (keys : List K) :=
+-- Reuse the screen index across moves. After any activation, even a silent one, prepare the
+-- resulting screen on the next input. No equality test on game states is required.
+private def replayFast {I S P K A E : Type} [DecidableEq I] [DecidableEq K]
+    (p : Panel I S P A) (game : System S A E) (plan : FocusPlan I S K A) [Hashable I] [Hashable K]
+    (start : S × I) (keys : List K) :=
   p.replayCached game plan 0 start [] none keys
 
 private theorem replayCached_eq (index : Nat) (current : S × I) (rev : List E)
@@ -162,10 +163,8 @@ private theorem replayCached_eq (index : Nat) (current : S × I) (rev : List E)
       rw [spec.1]
       exact ih _ _ _ _ spec.2
 
-/-- The indexed replay preserves the final change or the entire first-failure
-report, including the accepted prefix's signals. -/
-@[simp] theorem replayFocusIndexed_eq (start : S × I) (keys : List K) :
-    p.replayFocusIndexed game plan start keys = p.replayFocus game plan start keys :=
-  p.replayCached_eq game plan 0 start [] none keys (.inl rfl)
+@[csimp] private theorem replayFocus_fast : @replayFocus = @replayFast := by
+  funext I S P K A E _ _ p game plan _ _ start keys
+  exact (p.replayCached_eq game plan 0 start [] none keys (.inl rfl)).symm
 
 end Gamelib.Panel

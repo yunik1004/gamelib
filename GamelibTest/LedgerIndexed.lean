@@ -1,4 +1,4 @@
-import Gamelib.Verification.Ledger.Indexed
+import Gamelib.Verification.Ledger.Inventory
 
 namespace GamelibTest.LedgerIndexed
 open Gamelib
@@ -10,7 +10,7 @@ private inductive Item where
 private instance : Hashable Item := ⟨fun _ => 0⟩
 
 private def audit (before after : List Item) (steps : List (Exchange Item)) :=
-  Exchange.discrepancyIndexed? before after steps
+  Exchange.discrepancy? before after steps
 
 example (items : List Item) :
     Exchange.readStock (fun _ => 0) (Exchange.inventoryCounts items) = Exchange.inventory items :=
@@ -19,7 +19,7 @@ example (items : List Item) :
 example (before after : List Item) (steps : List (Exchange Item)) :
     audit before after steps = none ↔
       Exchange.run (Exchange.inventory before) steps = some (Exchange.inventory after) := by
-  rw [audit, Exchange.discrepancyIndexed_eq, Exchange.discrepancy_none]
+  rw [audit, Exchange.discrepancy_none]
 
 private def smelt : Exchange Item :=
   ⟨[(.ore,1),(.coal,0),(.ore,1)],[(.bar,1),(.coal,1),(.bar,2)]⟩
@@ -85,7 +85,7 @@ private def trades : List (Exchange Item) :=
   trades.all fun a => trades.all fun b =>
     let steps := [a,b]
     let expected := replay before after steps
-    audit before after steps == expected && Exchange.discrepancy? before after steps == expected
+    audit before after steps == expected
 
 private def distinct (n : Nat) : Bool :=
   let keys := List.range n
@@ -94,8 +94,8 @@ private def distinct (n : Nat) : Bool :=
   let payout : Exchange Nat := ⟨[],keys.map (fun k => (k,1))⟩
   keys.all (fun k => counts k == 1) && counts n == 0 &&
     Exchange.firstMissingItem? (keys ++ [n]) keys.reverse == some (n,1) &&
-    Exchange.discrepancyIndexed? keys keys.reverse [] == none &&
-    Exchange.discrepancyIndexed? [] (keys.take (n-1)) [payout] == some (.count (n-1) 1 0)
+    Exchange.discrepancy? keys keys.reverse [] == none &&
+    Exchange.discrepancy? [] (keys.take (n-1)) [payout] == some (.count (n-1) 1 0)
 
 #guard distinct 30000
 
@@ -104,8 +104,6 @@ private def distinct (n : Nat) : Bool :=
   let reordered := ore ++ [.coal]
   Exchange.firstMissingItem? ore (ore.drop 3) == some (.ore,3) &&
   audit (.coal :: ore) reordered [] == none &&
-    Exchange.discrepancy? (.coal :: ore) reordered [] == none &&
-    audit ore (ore ++ [.ore]) [] == some (.count .ore 50000 50001) &&
-    Exchange.discrepancy? ore (ore ++ [.ore]) [] == some (.count .ore 50000 50001)
+    audit ore (ore ++ [.ore]) [] == some (.count .ore 50000 50001)
 
 end GamelibTest.LedgerIndexed

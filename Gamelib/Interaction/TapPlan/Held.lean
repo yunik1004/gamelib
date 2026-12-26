@@ -4,6 +4,10 @@ import Gamelib.Core.Threshold.Basic
 import Gamelib.Core.Threshold.Prefix
 import Gamelib.Interaction.TapPlan.Spaced
 
+/-! Plan taps under a hold, a recovery and a gap per key. On failure, find the first
+blocking row, a conflict without spare rows and every single deletion that repairs the chart.
+A timing with only a gap covers instantaneous taps. -/
+
 namespace Gamelib.InputCue
 
 variable {K : Type} [DecidableEq K]
@@ -120,20 +124,24 @@ theorem planHeldChecked_spec (cs : List (InputCue K)) :
     obtain ⟨ys,_,fit⟩ := ok.sublist (List.take_sublist n rows)
     exact ⟨ys,fit⟩
 
+omit [DecidableEq K] in
+private theorem extendRest_gap (gap : K → Nat) :
+    extendRest (fun k => { gap := gap k }) = id := by
+  funext row
+  cases row <;> rfl
+
+omit [DecidableEq K] in
+/-- With zero hold and recovery, a fit is an instantaneous fit with a gap per key.
+The results of this module then apply to instantaneous taps. -/
+theorem heldFits_gap (gap : K → Nat) (cs : List (InputCue K)) (xs : Timeline Nat K) :
+    HeldFits (fun k => { gap := gap k }) cs xs ↔ Fits cs xs ∧ Spaced gap xs := by
+  simp [held_iff,extendRest_gap,Timing.spacing]
+
 /-- With zero hold and recovery, only the per-key gap affects planning. -/
 theorem planHeld_gap (gap : K → Nat) :
     planHeld (fun k => { gap := gap k }) = planSpaced gap := by
-  have unchanged : extendRest (fun k => { gap := gap k }) = id := by
-    funext row
-    cases row <;> rfl
   funext rows
-  simp [planHeld,unchanged,Timing.spacing]
-
-/-- With zero hold and recovery the checked planners agree on every tap
-and on the index of the first blocking row. -/
-theorem planHeldChecked_gap (gap : K → Nat) (cs : List (InputCue K)) :
-    planHeldChecked (fun k => { gap := gap k }) cs = planSpacedChecked gap cs := by
-  rw [planHeldChecked,planHeld_gap,planSpacedChecked]
+  simp [planHeld,extendRest_gap,Timing.spacing]
 
 omit [DecidableEq K] in
 private theorem heldFeasible_sublist {rows subrows : List (InputCue K)}

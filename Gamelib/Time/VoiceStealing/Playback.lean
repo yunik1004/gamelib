@@ -1,5 +1,4 @@
 import Gamelib.Time.Voices.Admission
-import Gamelib.Time.Voices.Measurement
 
 /-! Admit voices sequentially, protect incumbents and measure uninterrupted playback. -/
 
@@ -119,17 +118,6 @@ theorem keep_protected {active : List (Voice T)} {incoming v : Voice T} (mem : v
     apply List.mem_append_left
     exact (List.mem_eraseP_of_neg (by simp [safe,eq])).mpr mem
 
-/-- Process starts one by one. A later arrival can displace an earlier one
-at the same tick before the frame becomes audible. -/
-def frames (schedule : Prepared T) := Admission.frames policy.admit schedule
-
-theorem frames_bound (schedule : Prepared T) :
-    ∀ f ∈ policy.frames schedule, f.playing.length ≤ policy.limit := by
-  apply Admission.frames_invariant policy.admit schedule (fun active _ => active.length ≤ policy.limit)
-  · exact Nat.zero_le _
-  · exact fun active _ t ok => Nat.le_trans (List.length_filter_le _ active) ok
-  · exact fun _ _ v ok => policy.admit_bound ok v
-
 theorem admit_perm (active : List (Voice T)) (v : Voice T) :
     ((policy.admit active v).1 ++ (policy.admit active v).2.toList).Perm (v :: active) := by
   by_cases room : active.length < policy.limit
@@ -146,67 +134,33 @@ theorem admit_perm (active : List (Voice T)) (v : Voice T) :
       (.cons v ((List.perm_append_comm (l₁ := b ++ a) (l₂ := [w])).trans
         (List.perm_middle (l₁ := b) (l₂ := a) (a := w)).symm))
 
-variable {I : Type} [DecidableEq I] (bus : I) (bookings : List (Booking I T))
+/-- Use this rule to run a bus: `policy.rule.frames`, `policy.rule.durations`, `policy.rule.shortfalls`. -/
+def rule : Admission T := ⟨policy.admit,policy.admit_perm⟩
 
-theorem follows_frames :
-    Follows (requests bus bookings) [] (times (requests bus bookings))
-      (policy.frames (prepare bus bookings)) :=
-  Admission.follows_frames policy.admit policy.admit_perm bus bookings
-
-theorem frame_source (f : Frame T) (mem : f ∈ policy.frames (prepare bus bookings)) :
-    ∀ v ∈ f.playing ++ f.lost, v ∈ requests bus bookings ∧ v.slot.active f.tick :=
-  (policy.follows_frames bus bookings).source (by simp) f mem
-
-def durations := traceDurations bus bookings (policy.frames (prepare bus bookings))
-
-theorem durations_order :
-    (policy.durations bus bookings).map Prod.fst = requests bus bookings :=
-  traceDurations_order ..
-
-theorem duration_spec {v : Voice T} {n : Nat} (m : (v,n) ∈ policy.durations bus bookings) :
-    v ∈ requests bus bookings ∧ n ≤ v.slot.stop - v.slot.start ∧
-    ((n = v.slot.stop - v.slot.start ∧ ∀ f ∈ policy.frames (prepare bus bookings), v ∉ f.lost) ∨
-      ∃ f ∈ policy.frames (prepare bus bookings), v ∈ f.lost ∧
-        f.tick = v.slot.start + n ∧ f.tick < v.slot.stop) :=
-  traceDuration_spec bus bookings _ (fun f h w lost =>
-    policy.frame_source bus bookings f h w (List.mem_append_right _ lost)) m
-
-/-- The reported interval matches the final survivors at every tick. -/
-theorem duration_iff {v : Voice T} {n : Nat} (m : (v,n) ∈ policy.durations bus bookings)
-    (tick : Nat) :
-    v ∈ snapshot (policy.frames (prepare bus bookings)) tick ↔
-      v.slot.start ≤ tick ∧ tick < v.slot.start + n :=
-  (policy.follows_frames bus bookings).duration_iff bus bookings m tick
+theorem frames_bound (schedule : Prepared T) :
+    ∀ f ∈ policy.rule.frames schedule, f.playing.length ≤ policy.limit := by
+  apply policy.rule.frames_invariant schedule (fun active _ => active.length ≤ policy.limit)
+  · exact Nat.zero_le _
+  · exact fun active _ t ok => Nat.le_trans (List.length_filter_le _ active) ok
+  · exact fun _ _ v ok => policy.admit_bound ok v
 
 /-- A rejected or interrupted voice implies that the final survivors fill the pool. -/
 theorem full_of_loss (schedule : Prepared T) {f : Frame T}
-    (mem : f ∈ policy.frames schedule) (loss : f.lost ≠ []) :
+    (mem : f ∈ policy.rule.frames schedule) (loss : f.lost ≠ []) :
     f.playing.length = policy.limit := by
   refine Nat.le_antisymm (policy.frames_bound schedule f mem) ?_
-  exact Admission.frames_invariant policy.admit schedule
+  exact policy.rule.frames_invariant schedule
     (fun active lost => lost ≠ [] → policy.limit ≤ active.length) (by simp)
     (by simp) (by
       intro active lost v prior dropped
+      change lost ++ (policy.admit active v).2.toList ≠ [] at dropped
+      change policy.limit ≤ (policy.admit active v).1.length
       by_cases room : active.length < policy.limit
       · simp [admit,room] at dropped
         exact (Nat.not_le.mpr room (prior dropped)).elim
       · have len := (policy.admit_perm active v).length_eq
         rw [List.length_append,List.length_cons] at len
         cases h : (policy.admit active v).2 <;> simp [h] at len <;> omega) f mem loss
-
-variable (need : Voice T → Nat)
-
-/-- Every requested tick from the start of each booking survives admission. -/
-def Meets : Prop :=
-  ∀ v ∈ requests bus bookings, ∀ t, v.slot.start ≤ t → t < v.slot.start + need v →
-    v ∈ snapshot (policy.frames (prepare bus bookings)) t
-
-def shortfalls :=
-  (policy.durations bus bookings).filter fun (v,n) => n < need v
-
-theorem shortfalls_empty_iff :
-    policy.shortfalls bus bookings need = [] ↔ policy.Meets bus bookings need :=
-  (policy.follows_frames bus bookings).shortfalls_empty_iff bus bookings need
 
 end Stealing
 end Gamelib.VoicePool

@@ -1,6 +1,8 @@
 import Gamelib.Presentation.CaptionPanel
 import Gamelib.Presentation.CaptionSchedule.Timing
 
+/-! Specify timing allowances and apply content lookups to panels and tracks. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C T : Type} (p : Panel C T) (lead linger : Nat)

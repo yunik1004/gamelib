@@ -1,5 +1,8 @@
 import Gamelib.Presentation.ParticlePlayback
 
+/-! Bound the live particles of one emitter and of its periodic copies for all ticks. The bounds
+are safe but not always attained. -/
+
 namespace Gamelib.Particle.Emitter
 
 variable {I : Type} (e : Emitter I) (c : Cycle)

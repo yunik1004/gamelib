@@ -123,15 +123,13 @@ theorem components_norm (d : UnitDirection) :
 /-- The cosine of the angle between two directions. Use `RootRatio.atLeast`
 to test the inclusive edge of a viewing cone, including cones wider than 180°. -/
 def cosine (a b : UnitDirection) : RootRatio :=
-  ⟨a.axis.x*b.axis.x + a.axis.y*b.axis.y + a.axis.z*b.axis.z,
-   a.axis.normSq*b.axis.normSq,Rat.mul_pos a.positive b.positive⟩
+  ⟨a.axis.dot b.axis,a.axis.normSq*b.axis.normSq,Rat.mul_pos a.positive b.positive⟩
 
 theorem cosine_bounds (a b : UnitDirection) :
     0 ≤ (a.cosine b).square ∧ (a.cosine b).square ≤ 1 := by
   let u := a.axis
   let v := b.axis
-  have cross := Vector3.normSq_nonneg
-    ⟨u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x⟩
+  have cross := Vector3.normSq_nonneg (u.cross v)
   have pos := (a.cosine b).positive
   rw [RootRatio.square]
   constructor
@@ -144,7 +142,7 @@ theorem cosine_bounds (a b : UnitDirection) :
     change 0 ≤ t*t
     grind
   · rw [← Rat.not_lt,Rat.lt_div_iff pos,Rat.one_mul,Rat.not_lt]
-    simp only [u,v,cosine,Vector3.normSq] at cross ⊢
+    simp only [u,v,cosine,Vector3.normSq,Vector3.dot,Vector3.cross] at cross ⊢
     grind
 
 def rotate (d : UnitDirection) (r : Rotation3) : UnitDirection :=
@@ -152,13 +150,7 @@ def rotate (d : UnitDirection) (r : Rotation3) : UnitDirection :=
 
 theorem cosine_rotate (a b : UnitDirection) (r : Rotation3) :
     (a.rotate r).cosine (b.rotate r) = a.cosine b := by
-  have ha := r.rotate_norm a.axis
-  have hb := r.rotate_norm b.axis
-  have hab := r.rotate_norm (a.axis - b.axis)
-  rw [r.rotate_sub] at hab
-  simp only [cosine,rotate,RootRatio.mk.injEq,ha,hb,and_true]
-  simp only [Vector3.normSq,Vector3.sub_eq] at ha hb hab
-  grind
+  simp only [cosine,rotate,r.rotate_norm,r.rotate_dot]
 
 end UnitDirection
 end Gamelib

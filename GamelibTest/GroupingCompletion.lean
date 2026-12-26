@@ -1,4 +1,6 @@
+import Gamelib.Core.Grouping.Completion
 import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Words
 
 namespace GamelibTest.GroupingCompletion

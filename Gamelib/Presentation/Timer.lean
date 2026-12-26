@@ -1,5 +1,8 @@
 import Gamelib.Time.PausePlan
 
+/-! Convert ticks to displayed time units. Elapsed time rounds down and remaining time rounds
+up, so a countdown does not show zero before the deadline. -/
+
 namespace Gamelib
 
 inductive TimerLayout where

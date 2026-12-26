@@ -62,6 +62,8 @@ def next (l : Links) (c : Nat) : List Nat := (l.to_.extract (l.first.getD c 0) (
 def ofLists (rows : List (List Nat)) : Links := rows.foldl (fun l r => ⟨l.first.push (l.to_.size+r.length),l.to_ ++ r.toArray⟩) ⟨#[0],#[]⟩
 /-- Add one-way steps, such as ladders, jumps or tunnels. Add both directions for a two-way step. -/
 def with_ (l : Links) (more : List (Nat × Nat)) : Links := ofLists ((List.range l.size).map fun c => l.next c ++ (more.filter (·.1 = c)).map (·.2))
+/-- The steps to enter each cell once. No shortest way costs more, so this budget reaches every cell that a unit can reach. -/
+def whole (l : Links) (cost : Nat → Nat) : Nat := (List.range l.size).foldl (fun n c => n+cost c) 0
 /-- The same table in new memory, for one more task. -/
 def copy (l : Links) : Links := ⟨#[] ++ l.first,#[] ++ l.to_⟩
 theorem copy_eq (l : Links) : l.copy = l := by simp [copy]
@@ -91,8 +93,8 @@ where go : Nat → Nat → List Nat → List Nat
   | n+1,c,l => if c = r.start then l else go n (r.before.getD c r.start) (c :: l)
 end Range
 
-/-- All cells that a unit reaches from `start` with at most `budget` steps. `cost` gives the steps to enter a cell. Zero means that this unit cannot enter it, for example a wall or a cell with an enemy. The unit may
-pass a friend and not stop there, so remove such cells from the answer. -/
+/-- All cells that a unit reaches from `start` with at most `budget` steps. `cost` gives the steps to enter a cell. Zero means that this unit cannot enter it, for example a wall or a cell with an
+enemy. The unit may pass a friend and not stop there, so remove such cells from the answer. -/
 def range (links : Links) (cost : Nat → Nat) (start budget : Nat) : Range := Id.run do
   let mut best := Array.replicate links.size 0
   let mut before := Array.replicate links.size start
@@ -232,9 +234,9 @@ def Sight.copy (s : Sight) : Sight := {s with table := #[] ++ s.table}
 theorem Sight.copy_eq (s : Sight) : s.copy = s := by simp [Sight.copy]
 def Sight.sees (s : Sight) (c d : Nat) : Bool := (s.cover? c d).isSome
 
-/-- The cover of `target` against somebody at `from_`: the best cover among the neighbors of the target that stand between them. `cover` gives the cover that a cell gives to its neighbors. A neighbor counts if its
-direction is at most as far from the direction of the attacker as the limit says: the square of the cosine is at least `limit`. One half is 45 degrees, so an attack along the diagonal of a square board meets both sides.
-Whoever goes around it meets no cover. -/
+/-- The cover of `target` against somebody at `from_`: the best cover among the neighbors of the target that stand between them. `cover` gives the cover that a cell gives to its neighbors. A neighbor
+counts if its direction is at most as far from the direction of the attacker as the limit says: the square of the cosine is at least `limit`. One half is 45 degrees, so an attack along the diagonal
+of a square board meets both sides. Whoever goes around it meets no cover. -/
 def shelter (links : Links) (cover : Nat → Nat) (from_ target : Nat) (limit : Nat × Nat := (1,2)) : Nat :=
   let (tx,ty) := b.point target
   let tall : Int := match b.shape with | .hex => 3 | _ => 1
@@ -277,16 +279,16 @@ theorem mem_threatened (enemies : List Danger) (c : Nat) : c ∈ b.threatened en
 
 /-! ## Review of a map -/
 
-/-- Cells whose loss cuts the start off from a goal, so one unit can block the whole map there. The start and the goals do not count. Without an entry, each goal has two ways that share no single cell. A goal that is out of
-reach from the beginning gives all cells. -/
+/-- Cells whose loss cuts the start off from a goal, so one unit can block the whole map there. The start and the goals do not count. Without an entry, each goal has two ways that share no single
+cell. A goal that is out of reach from the beginning gives all cells. -/
 def chokepoints (links : Links) (cost : Nat → Nat) (start : Nat) (goals : List Nat) : List Nat :=
-  let most := (List.range links.size).foldl (fun n c => n+cost c) 0
+  let most := links.whole cost
   (List.range links.size).filter fun c => cost c ≠ 0 && c ≠ start && !goals.contains c &&
     let r := range links (fun d => if d = c then 0 else cost d) start most
     goals.any fun g => !r.reaches g
 /-- Goals that a unit cannot reach at all. -/
 def cutOff (links : Links) (cost : Nat → Nat) (start : Nat) (goals : List Nat) : List Nat :=
-  let r := range links cost start ((List.range links.size).foldl (fun n c => n+cost c) 0)
+  let r := range links cost start (links.whole cost)
   goals.filter fun g => !r.reaches g
 /-- Cells of `asked` from which the next cell of `safe` is more than `most` steps away. Use it for ground without cover, for healing places or for exits. -/
 def exposed (ways : Ways) (asked safe : List Nat) (most : Nat) : List Nat := asked.filter fun c => most < ways.nearest (most+1) safe c

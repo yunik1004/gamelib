@@ -1,6 +1,8 @@
 import Gamelib.Simulation.Dynamics.Pipe
 import Gamelib.Simulation.Dynamics.Reachability
 
+/-! React to rejected inputs and add presentation controls that preserve reachable game states. -/
+
 namespace Gamelib
 
 structure Feedback (Event Output : Type) where

@@ -1,6 +1,9 @@
 import Gamelib.Space.Rect
 import Gamelib.Interaction.Controls
 
+/-! Panels of widgets on integer pixels. The front visible widget receives a click, and a
+disabled front widget blocks the widgets behind it. -/
+
 namespace Gamelib
 
 structure Widget (Id Context Control Action : Type) where

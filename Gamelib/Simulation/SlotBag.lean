@@ -49,6 +49,11 @@ def items (s : State S K) := bag.slots.eraseDups.filterMap s
 
 variable [DecidableEq K]
 
+/-- The units of one kind in a slot. -/
+def Cell.count (c : Cell K) (k : K) : Nat := match c with
+  | none => 0
+  | some (j,n) => if j = k then n else 0
+
 private def propose (a : Action S) (x y : Cell K) : Except (Fault S) (Cell K × Cell K) :=
   match a.edit, x with
   | .swap, _ => .ok (y,x)
@@ -75,14 +80,10 @@ def applyEdit (s : State S K) (a : Action S) : Except (Fault S) (State S K) :=
       else if !bag.accepts a.dst y then .error (.invalid a.dst)
       else .ok fun i => if i = a.src then x else if i = a.dst then y else s i
 
-private def count (k : K) : Cell K → Nat
-  | none => 0
-  | some (j,n) => if j = k then n else 0
-
 omit [DecidableEq S] in
 private theorem propose_count {x y u v : Cell K} {a : Action S}
     (h : propose a x y = .ok (u,v)) (k : K) :
-    count k u + count k v = count k x + count k y := by
+    u.count k + v.count k = x.count k + y.count k := by
   unfold propose at h
   split at h
   · cases h
@@ -93,12 +94,12 @@ private theorem propose_count {x y u v : Cell K} {a : Action S}
     · dsimp only at h
       split at h
       · cases h
-        split <;> simp [count] <;> split <;> omega
+        split <;> simp [Cell.count] <;> split <;> omega
       · split at h
         · rename_i eq
           subst_vars
           cases h
-          split <;> simp [count] <;> split <;> omega
+          split <;> simp [Cell.count] <;> split <;> omega
         · contradiction
 
 variable {bag} {s t : State S K} {a : Action S}
@@ -107,8 +108,8 @@ private theorem effects (h : bag.applyEdit s a = .ok t) :
     a.src ∈ bag.slots ∧ a.dst ∈ bag.slots ∧ a.src ≠ a.dst ∧
     bag.accepts a.src (t a.src) ∧ bag.accepts a.dst (t a.dst) ∧
     (∀ i, i ≠ a.src → i ≠ a.dst → t i = s i) ∧
-    ∀ k, count k (t a.src) + count k (t a.dst) =
-      count k (s a.src) + count k (s a.dst) := by
+    ∀ k, (t a.src).count k + (t a.dst).count k =
+      (s a.src).count k + (s a.dst).count k := by
   unfold applyEdit at h
   split at h <;> try contradiction
   split at h <;> try contradiction
@@ -140,16 +141,16 @@ theorem valid_after (h : bag.applyEdit s a = .ok t) (ok : bag.valid s) :
 
 omit [DecidableEq S] in
 private theorem sum_count (ids : List S) (state : State S K) (k : K) :
-    Exchange.amount (ids.filterMap state) k = (ids.map fun i => count k (state i)).sum := by
+    Exchange.amount (ids.filterMap state) k = (ids.map fun i => (state i).count k).sum := by
   induction ids with
   | nil => rfl
   | cons i ids ih =>
     unfold Exchange.amount at *
     cases c : state i with
-    | none => simp [c, count, ih]
+    | none => simp [c, Cell.count, ih]
     | some p =>
       obtain ⟨j,n⟩ := p
-      by_cases e : j = k <;> simp [c, count, e, ih]
+      by_cases e : j = k <;> simp [c, Cell.count, e, ih]
 
 theorem conserved (h : bag.applyEdit s a = .ok t) :
     Exchange.amount (bag.items t) = Exchange.amount (bag.items s) := by
@@ -163,13 +164,13 @@ theorem conserved (h : bag.applyEdit s a = .ok t) :
   have nd := perm.nodup_iff.mp (eraseDups_nodup _)
   simp only [List.nodup_cons, List.mem_cons, not_or] at nd
   funext k
-  have untouched : (rest.map fun i => count k (t i)) = rest.map fun i => count k (s i) := by
+  have untouched : (rest.map fun i => (t i).count k) = rest.map fun i => (s i).count k := by
     apply List.map_congr_left
     intro i hi
     rw [same i (by grind) (by grind)]
   unfold items
-  rw [sum_count, sum_count, (perm.map fun i => count k (t i)).sum_nat,
-    (perm.map fun i => count k (s i)).sum_nat]
+  rw [sum_count, sum_count, (perm.map fun i => (t i).count k).sum_nat,
+    (perm.map fun i => (s i).count k).sum_nat]
   simp only [List.map_cons, List.sum_cons, untouched, ← Nat.add_assoc, pair]
 
 /-- Emit one action per accepted edit. Invalid actions stop replay. -/

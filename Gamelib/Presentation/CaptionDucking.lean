@@ -2,6 +2,8 @@ import Gamelib.Presentation.Captions.Basic
 import Gamelib.Time.Fade.Voices
 import Gamelib.Time.Ducking
 
+/-! First missing caption per voice across fades, interruptions and ducking intervals. -/
+
 namespace Gamelib.Caption
 open VoicePool
 

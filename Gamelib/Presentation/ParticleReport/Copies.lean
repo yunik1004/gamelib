@@ -3,6 +3,8 @@ import Gamelib.Presentation.ParticlePlayback
 import Gamelib.Presentation.ParticlePeak
 import Gamelib.Presentation.ParticleReport.CopyLimit
 
+/-! Fit synchronized copies by checking their combined load at coincident ticks. -/
+
 namespace Gamelib.Particle
 
 variable {E I : Type}

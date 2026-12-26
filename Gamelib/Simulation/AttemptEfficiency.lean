@@ -118,7 +118,7 @@ theorem allows_efficientPolicy : menu.Allows menu.efficientPolicy := by
   obtain ⟨a,h,eq⟩ := Option.map_eq_some_iff.mp hit
   exact ⟨a,(menu.efficient_choice h).1,eq⟩
 
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 theorem efficient_spec (s : S) (b n : Nat) :
     menu.efficientPolicy.successChance s b n = (menu.efficient s b n).score.chance ∧
@@ -192,8 +192,6 @@ structure EfficientSolution (S A : Type) where
   first : Decision A
   policy : AttemptPolicy S
   count : Nat
-
-variable [Hashable S]
 
 /-- Cache the minimum-spending policy among those with maximal success.
 Outside queries reuse prepared decisions across branches without changing the count. -/

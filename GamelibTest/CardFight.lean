@@ -71,11 +71,11 @@ def sharp : CardFight := {fightWith [5] [(2,20)] with foes := #[{kind := 2,healt
 def deck : List Nat := List.replicate 5 0 ++ List.replicate 4 2
 #guard (List.range 20).all fun k => (fight r {} deck [] [0] 30 30 (.ofSeed k)).cleared
 -- Random plays lose more health than the search.
-#guard let lost (slip : Nat) := (many 100 fun d => 30 - (fight r {slip} deck [] [0,2] 30 30 d).health).sum; lost 0 < lost 100
+#guard let lost (slip : Nat) := (plays 100 fun d => 30 - (fight r {slip} deck [] [0,2] 30 30 d).health).sum; lost 0 < lost 100
 #guard fight r {} deck [] [0,2] 30 30 (.ofSeed 7) == fight r {} deck [] [0,2] 30 30 (.ofSeed 7)
 -- A deck without damage never ends the fight, so nobody wins.
 #guard let f := fight r {} [2,2,2,2,2] [] [1] 30 30 (.ofSeed 0); !f.over && f.turn == r.turns
-#guard many 19 (fun d => d) == (List.range 19).map Dice.ofSeed && many 3 (fun d => d) 4 == [4,5,6].map Dice.ofSeed && many 0 (fun d => d) == []
+#guard plays 19 (fun d => d) == (List.range 19).map Dice.ofSeed && plays 3 (fun d => d) 4 == [4,5,6].map Dice.ofSeed && plays 0 (fun d => d) == []
 
 /-! Endless turns -/
 #guard r.loops == [[(3,1)]] && ({r with cards := cards.set! 3 {name := "Look",cost := 1,effects := [.draw 2]}} : Rules).loops == [[(3,1),(8,1)]]

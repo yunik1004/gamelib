@@ -71,7 +71,7 @@ structure Song where
 namespace Song
 variable (s : Song)
 
-/-- The clock of the song with one tick for each millisecond. A tempo that is not positive gives a clock of 60 beats per minute, and `Chart.faults` reports it. -/
+/-- The clock of the song with one tick for each millisecond. A tempo that is not positive gives a clock of 60 beats per minute, and `Chart.issues` reports it. -/
 def clock : TempoMap :=
   let first : TempoMap := ((Tempo.ofBpm? s.bpm 60000 s.lead).getD {bpm := 60,ticksPerMinute := 60000,origin := s.lead}).toMap
   s.changes.foldl (fun m (b,bpm) => if h : 0 < bpm then m.change b bpm h else m) first
@@ -89,7 +89,7 @@ def fill (parts : List (List (List Note))) : List Note :=
   (s.starts.zip parts).flatMap fun ((x,start),bars) =>
     (List.range (x.beats/max 1 s.bar)).flatMap fun k => ((bars[k % max 1 bars.length]?).getD []).map (·.shift ((start+k*s.bar : Nat) : Rat))
 
-inductive PreviewFault where
+inductive PreviewIssue where
   | outside
   /-- The loop is not a whole number of bars, so the beat jumps at the seam. -/
   | bars
@@ -103,7 +103,7 @@ inductive PreviewFault where
   deriving Repr, DecidableEq
 
 /-- Check the loop of the song menu. `low` and `high` limit its length in milliseconds and `rate` is the sample rate. The check cannot hear a tail of reverb that the seam cuts. -/
-def previewFaults (low high : Nat) (rate : Nat := 48000) : List PreviewFault :=
+def previewIssues (low high : Nat) (rate : Nat := 48000) : List PreviewIssue :=
   let (a,b) := s.preview
   let bpm := ((s.changes.filter (·.1 ≤ a)).getLast?.map (·.2)).getD s.bpm
   let long : Rat := (b-a)*60000/bpm
@@ -134,7 +134,7 @@ structure Hit where
 
 def Hit.stop (h : Hit) : Nat := ((h.path.getLast?).map (·.1)).getD h.start
 
-inductive Fault where
+inductive Issue where
   | empty
   /-- A tempo must be positive, and the changes must rise. -/
   | tempo
@@ -168,7 +168,7 @@ def hits : List Hit :=
   c.notes.zipIdx.map fun (n,row) => {row,start := m.due n.beat,lane := n.lane,path := n.path.map fun (b,l) => (m.due (n.beat+b),l),flick := n.flick}
 
 /-- Find errors in the data. `parts` lists the allowed divisions of a beat, for example 4 for sixteenth notes and 3 for triplets. -/
-def faults (lanes : Nat) (parts : List Nat := [4]) : List Fault :=
+def issues (lanes : Nat) (parts : List Nat := [4]) : List Issue :=
   let onGrid (b : Rat) : Bool := parts.any fun p => (b*p).den = 1
   let rows := c.notes.zipIdx
   (if c.notes.isEmpty then [.empty] else []) ++
@@ -181,7 +181,7 @@ def faults (lanes : Nat) (parts : List Nat := [4]) : List Fault :=
   ((rows.zip rows.tail).filterMap fun ((a,_),(b,j)) => if b.beat < a.beat then some (.order j) else none) ++
   crowds rows
 where
-  crowds : List (Note × Nat) → List Fault
+  crowds : List (Note × Nat) → List Issue
     | [] => []
     | (a,i) :: l => ((l.takeWhile fun (b,_) => b.beat ≤ a.stop).filterMap fun (b,j) => if a.meets b then some (.crowded i j) else none) ++ crowds l
 

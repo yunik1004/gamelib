@@ -66,7 +66,7 @@ def Model.act (m : Model) (actors : List Actor) (t : Float) : Values :=
       | none => (n,x)
       | some (_,y) => (n,match a.mode with | .set => x+w*(y-x) | .add => x+w*y | .scale => x*(1+w*(y-1)))
 
-inductive Actor.Fault where
+inductive Actor.Issue where
   /-- The part writes a parameter that the puppet lacks. -/
   | unknown (actor param : String)
   /-- Two parts set one parameter at this time. The later one wins. -/
@@ -81,10 +81,10 @@ inductive Actor.Fault where
 
 /-- Look at each picture until the end, `rate` times in a second. `quick` is the greatest speed of a parameter in whole ranges per second, with other numbers for the names in `own`.
 Report the first time for each pair of parts and each parameter. -/
-def Model.actFaults (m : Model) (actors : List Actor) (until_ : Float) (quick : Float := 8) (own : List (String × Float) := []) (rate : Nat := 60) : List Actor.Fault := Id.run do
+def Model.actIssues (m : Model) (actors : List Actor) (until_ : Float) (quick : Float := 8) (own : List (String × Float) := []) (rate : Nat := 60) : List Actor.Issue := Id.run do
   let mut out := #[]
-  let push (out : Array Actor.Fault) (f : Actor.Fault) : Array Actor.Fault :=
-    let like : Actor.Fault → Actor.Fault → Bool
+  let push (out : Array Actor.Issue) (f : Actor.Issue) : Array Actor.Issue :=
+    let like : Actor.Issue → Actor.Issue → Bool
       | .unknown a p,.unknown b q => a == b && p == q
       | .fight a b p _,.fight c d q _ | .lost a b p _,.lost c d q _ => a == c && b == d && p == q
       | .beyond p _ _,.beyond q _ _ | .snap p _ _,.snap q _ _ => p == q
@@ -164,7 +164,7 @@ def open_At (b : Blink) (starts : List Float) (t : Float) : Float :=
 def actor (b : Blink) (starts : List Float) (eyes : List String) : Actor :=
   {name := "blink", mode := .scale, value := fun t => eyes.map fun n => (n,b.open_At starts t)}
 
-inductive Fault where
+inductive Issue where
   /-- The times between the blinks are nearly equal. The number is the spread as a share of the mean. -/
   | regular (spread : Float)
   | rare (start wait : Float)
@@ -175,7 +175,7 @@ inductive Fault where
   deriving Repr, BEq
 
 /-- Check a list of blinks. Less than three blinks give no answer about the rhythm. -/
-def faults (b : Blink) (starts : List Float) (busy : List (Float × Float)) (spread : Float := 0.15) : List Fault :=
+def issues (b : Blink) (starts : List Float) (busy : List (Float × Float)) (spread : Float := 0.15) : List Issue :=
   let gaps := (starts.zip (starts.drop 1)).map fun (x,y) => (x,y-x)
   let n := gaps.length.toFloat
   let mean := gaps.foldl (fun s (_,g) => s+g) (0 : Float)/n
@@ -236,7 +236,7 @@ def follow (l : Lips) (line : List Phone) (dts : List Float) : Array (Float × F
 def actor (l : Lips) (line : List Phone) (dts : List Float) (form open_ : String) (wide : Float := 1) : Actor :=
   .table "lips" ((l.follow line dts).map fun (t,f,o) => (t,[(form,wide*f),(open_,o)]))
 
-inductive Fault where
+inductive Issue where
   /-- The lips never close during this sound. The number is their least opening. -/
   | open_ (phone : String) (start least : Float)
   /-- The lips are still open in a silence that has lasted for the given time. -/
@@ -249,7 +249,7 @@ inductive Fault where
 
 /-- Compare the opening of the lips with the line. `shut` is the greatest opening of closed lips, `calm` the time that the lips may need after the start of a silence, and `late` the greatest
 delay in either direction. The delay is the shift with the least squared difference, in steps of a hundredth of a second. -/
-def faults (rows : Array (Float × Float × Float)) (line : List Phone) (shut : Float := 0.15) (calm : Float := 0.15) (late : Float := 0.08) : List Fault :=
+def issues (rows : Array (Float × Float × Float)) (line : List Phone) (shut : Float := 0.15) (calm : Float := 0.15) (late : Float := 0.08) : List Issue :=
   let opening := rows.map fun (t,_,o) => (t,o)
   let closed := line.filter fun p => 0 < p.level && p.mouth.isNone
   let least (p : Phone) := opening.foldl (fun m (t,o) => if p.start ≤ t && t ≤ p.stop+late then min m o else m) 1

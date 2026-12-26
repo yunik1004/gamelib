@@ -1,5 +1,7 @@
 import Gamelib.Time.Schedule.Loop
 
+/-! Validate loop points and map local ticks inside the clip. -/
+
 namespace Gamelib
 
 /-- The same tick unit applies to the file duration and both loop points. -/

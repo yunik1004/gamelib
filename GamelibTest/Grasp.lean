@@ -13,7 +13,7 @@ def pad : Grasp Act := {name := "pad", keys := [⟨.steer,"left stick","left thu
 #guard pad.clashes [.steer,.gas,.item] == [(.gas,.item)]
 -- One button cannot do two things in one moment.
 #guard pad.clashes [.slide,.look] == [(.slide,.look)]
-#guard pad.faults [[.steer,.gas],[.gas,.slide,.item]] == [([.gas,.slide,.item],[(.gas,.item)])]
+#guard pad.issues [[.steer,.gas],[.gas,.slide,.item]] == [([.gas,.slide,.item],[(.gas,.item)])]
 -- The same action twice in a moment is no clash, and an action without a key needs no finger.
 #guard (pad.clashes [.gas,.gas]).isEmpty && (({pad with keys := pad.keys.drop 2} : Grasp Act).clashes [.steer,.gas,.item]).isEmpty
 #guard ({pad with keys := pad.keys.drop 2} : Grasp Act).missing [.steer,.slide] == [.steer]

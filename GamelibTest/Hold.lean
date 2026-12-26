@@ -1,6 +1,6 @@
 import Gamelib.Simulation.Dynamics.Pipe
 import Gamelib.Interaction.Hold.Recording
-import Gamelib.Interaction.HoldTuning.Indexed
+import Gamelib.Interaction.HoldTuning
 
 namespace HoldTest
 open Gamelib
@@ -110,31 +110,26 @@ private def presses : List (Hold.Trial Nat String) :=
   | .ok _ => false
   | .error (key,a,b) => key == 1 && a.output == "quick" && b.output == "early"
 
-example {K Id : Type} [DecidableEq K] [Hashable K] (config : K → Hold) (field : Hold.Field)
-    (trials : List (Hold.Trial K Id)) :
-    Hold.tuneIndexed config field trials = Hold.tune config field trials :=
-  Hold.tuneIndexed_eq config field trials
-
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  (Hold.tuneIndexed settings .period [presses[1],presses[2]]).toOption.any fun f =>
+  (Hold.tune settings .period [presses[1],presses[2]]).toOption.any fun f =>
     f 0 == {delay := 3,period := some ⟨3,by decide⟩} && f 1 == settings 1 && f 2 == settings 2
 
-#guard match Hold.tuneIndexed settings .period [⟨"repeat",1,10,2,none⟩] with
+#guard match Hold.tune settings .period [⟨"repeat",1,10,2,none⟩] with
   | .error (1,a,b) => a.output == "repeat" && b.output == "repeat" && a.stop == some 1
   | _ => false
 
 -- Key 1 occurs first even though the conflicting trial for key 0 arrives sooner.
 #guard
   let extra := [⟨"instant",0,0,1,none⟩,⟨"early",1,3,1,none⟩,⟨"tie",1,3,0,some 0⟩]
-  match Hold.tuneIndexed settings .delay (presses ++ extra) with
+  match Hold.tune settings .delay (presses ++ extra) with
   | .error (1,a,b) => (a.output,a.first,b.output,b.stop) == ("quick",4,"early",some 4)
   | _ => false
 
 #guard
   let keys := List.range 100000
   let trials : List (Hold.Trial Nat Unit) := keys.map fun k => ⟨(),k+1,k+2,0,some 0⟩
-  (Hold.tuneIndexed settings .delay trials).toOption.any fun f =>
+  (Hold.tune settings .delay trials).toOption.any fun f =>
     f 0 == settings 0 && keys.all (fun k => (f (k+1)).delay == k+3)
 
 private def checkLimit (k : Nat) (field : Hold.Field) (n duration : Nat) :=

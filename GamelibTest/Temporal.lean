@@ -27,7 +27,7 @@ private def optional := { finish with next := fun n => [n,n-1] }
 example : finish.Inevitable 2 := finish.mustFinish 2
 example : optional.SoftlockFree 2 := optional.canFinish 2
 example : ¬optional.descending := by decide
-#guard optional.faults.isEmpty && optional.stalls == [1,2]
+#guard optional.issues.isEmpty && optional.stalls == [1,2]
 #guard ({ finish with next := fun _ => [] } : Progress Nat).stalls == [1,2]
 #guard ({ finish with next := fun _ => [3] } : Progress Nat).stalls == [1,2]
 

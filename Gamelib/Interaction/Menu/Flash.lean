@@ -37,18 +37,16 @@ def general (l : List (Nat × RGB)) (rate : Nat) : Nat :=
   worst (swings (l.map fun (t,c) => (t,(Vision.gray.see c).1)) 0.1 fun low _ => low < 0.8) rate
 
 private def redness (c : RGB) : Float := let (r,g,b) := Vision.full.see c; 320*max 0 (r-g-b)
+/-- At least 0.8 of the linear light is in the red channel. -/
+private def saturated (c : RGB) : Bool := let (r,g,b) := Vision.full.see c; 0 < r && 0.8*(r+g+b) ≤ r
 /-- The place of a color in the CIE 1976 chromaticity diagram. Black gets the place of white. -/
 def chroma (c : RGB) : Float × Float :=
-  let (r,g,b) := Vision.full.see c
-  let x := 0.4124*r + 0.3576*g + 0.1805*b
-  let y := 0.2126*r + 0.7152*g + 0.0722*b
-  let z := 0.0193*r + 0.1192*g + 0.9505*b
+  let (x,y,z) := Vision.full.xyz c
   let n := x + 15*y + 3*z
   if n < 1e-9 then (0.1978,0.4683) else (4*x/n,9*y/n)
 
 /-- Ticks at which a color lies more than 0.2 from the color of the last such tick in the chromaticity diagram, if one of both is a saturated red. -/
 def reddish (l : List (Nat × RGB)) : List Nat := Id.run do
-  let saturated (c : RGB) : Bool := let (r,g,b) := Vision.full.see c; 0 < r && 0.8*(r+g+b) ≤ r
   let some (_,first) := l.head? | return []
   let mut last := first
   let mut out := #[]
@@ -64,7 +62,6 @@ def reddish (l : List (Nat × RGB)) : List Nat := Id.run do
 /-- Red flashes in the worst second. A color that is not a saturated red counts as zero, so a change
 between a saturated and another red can count more than in the rule. -/
 def red (l : List (Nat × RGB)) (rate : Nat) : Nat :=
-  let saturated (c : RGB) : Bool := let (r,g,b) := Vision.full.see c; 0 < r && 0.8*(r+g+b) ≤ r
   max (worst (swings (l.map fun (t,c) => (t,if saturated c then redness c else 0)) 20.000001) rate) (worst (reddish l) rate)
 
 /-- Show at most one new picture each `gap` ticks. The presses act at once, but a picture that comes too early waits and then shows the newest state. `next` is the first free tick,

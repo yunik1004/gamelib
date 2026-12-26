@@ -76,7 +76,7 @@ def Looker.best? (l : Looker) (map : Nav) (scene : Array Scene) (at_ : Vec) (hei
     let size := v.fills at_ height*l.lines
     if best.any (size ≤ ·.lines) || !v.sees scene (at_-d.unit.scale 0.06) then best else some ⟨map.place k,size⟩
 
-inductive ClueFault (K : Type) where
+inductive ClueIssue (K : Type) where
   /-- No place on foot within reach has a free view of the thing. -/
   | unseen (key : K)
   /-- The thing fills only this many lines at the best place. -/
@@ -84,7 +84,7 @@ inductive ClueFault (K : Type) where
   deriving Repr, BEq
 
 /-- Things that a player who walks from `start` cannot see, or sees in fewer than `least` lines. `level` holds the furniture and the open doors. A place in the picture says nothing about contrast, light or attention. -/
-def clueFaults {K : Type} (level : Blockout) (start : Vec) (clues : List (Clue K)) (least : Float := 40) (l : Looker := {}) (radius : Float := 100) : List (ClueFault K) :=
+def clueIssues {K : Type} (level : Blockout) (start : Vec) (clues : List (Clue K)) (least : Float := 40) (l : Looker := {}) (radius : Float := 100) : List (ClueIssue K) :=
   let map := nav level start radius
   let scene := Scene.blocks level
   clues.filterMap fun c => match l.best? map scene c.at_ c.height with

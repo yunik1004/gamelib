@@ -1,5 +1,7 @@
 import Gamelib.Interaction.ScrollReplay
 
+/-! Least common speed across recordings with interrupted focus changes. -/
+
 namespace Gamelib.FocusScroll
 
 variable {S I P A K E : Type} [DecidableEq I] (layout : FocusScroll S I)

@@ -1,6 +1,8 @@
 import Gamelib.Interaction.Scroll
 import Gamelib.Space.Occlusion
 
+/-! Minimum scroll distance for multiple targets and fixed overlays. -/
+
 namespace Gamelib
 
 inductive ScrollIssue where

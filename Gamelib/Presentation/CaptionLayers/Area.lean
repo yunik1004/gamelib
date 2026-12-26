@@ -2,6 +2,8 @@ import Gamelib.Presentation.CaptionLayers.Style
 import Gamelib.Space.Clearance.Region
 import Gamelib.Time.Runs.Duration
 
+/-! Find readable intervals and the first failing pixel across rectangular effects. -/
+
 namespace Gamelib.Caption
 
 /-- Rectangular background effects in back-to-front order above a uniform

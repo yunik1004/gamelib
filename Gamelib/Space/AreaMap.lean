@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Verification.Recovery.Analysis
 
 /-! Connect places with doors, items and events. Search for a complete route

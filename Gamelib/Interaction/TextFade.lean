@@ -3,6 +3,9 @@ import Gamelib.Interaction.Contrast.Basic
 import Gamelib.Interaction.Interface
 import Gamelib.Time.Fade.Thresholds
 
+/-! Compute the interval in which fading text meets its contrast target. Report the first
+required tick outside it, for one text or for each visible widget of a panel. -/
+
 namespace Gamelib
 
 /-- The display includes the fade. The required window specifies exactly

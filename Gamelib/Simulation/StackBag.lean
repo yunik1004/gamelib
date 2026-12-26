@@ -50,10 +50,10 @@ private theorem rows_count (keys : List K) (nd : keys.Nodup) (s : Stock K) (k : 
     · by_cases pos : 0 < s a <;> simp [pos, eq, Ne.symm eq, ih]
 
 /-- Merge repeated kinds, keeping the first occurrence and dropping empty rows. -/
-def pack (items : List (K × Nat)) :=
+def pack [Hashable K] (items : List (K × Nat)) :=
   rows (items.map Prod.fst).eraseDups (Exchange.amount items)
 
-theorem pack_count (items : List (K × Nat)) :
+theorem pack_count [Hashable K] (items : List (K × Nat)) :
     Exchange.amount (pack items) = Exchange.amount items := by
   funext k
   rw [pack, rows_count _ (eraseDups_nodup _)]
@@ -63,7 +63,7 @@ theorem pack_count (items : List (K × Nat)) :
     simp only [List.mem_eraseDups, List.mem_map, not_exists, not_and] at h
     exact (Exchange.amount_absent h).symm
 
-theorem pack_nodup (items : List (K × Nat)) : ((pack items).map Prod.fst).Nodup := by
+theorem pack_nodup [Hashable K] (items : List (K × Nat)) : ((pack items).map Prod.fst).Nodup := by
   simp only [pack,rows,List.map_map,Function.comp_def,List.map_id_fun']
   exact List.Nodup.sublist List.filter_sublist (eraseDups_nodup _)
 
@@ -79,7 +79,7 @@ private theorem packed_keys (xs : List (K × Nat)) (j : K) :
   omega
 
 /-- Two inventories with the same totals pack to the same rows up to order. -/
-theorem pack_perm_of_amount_eq {xs ys : List (K × Nat)}
+theorem pack_perm_of_amount_eq [Hashable K] {xs ys : List (K × Nat)}
     (counts : Exchange.amount xs = Exchange.amount ys) :
     (pack xs).Perm (pack ys) := by
   let keys := fun rows : List (K × Nat) =>
@@ -93,9 +93,16 @@ theorem pack_perm_of_amount_eq {xs ys : List (K × Nat)}
   rw [counts]
   exact perm.map _
 
+private def packFast [Hashable K] (items : List (K × Nat)) :=
+  rows (distinctFirst (items.map Prod.fst)) (Exchange.readStock (fun _ => 0) (Exchange.indexAmounts items))
+
+@[csimp] private theorem pack_fast : @pack = @packFast := by
+  funext K _ _ items
+  rw [packFast,distinctFirst_eq,Exchange.readStock_indexAmounts,pack]
+
 /-- Placing a pickup first combines its count with the original stock of
 that kind. The other packed rows retain their order. -/
-theorem pack_cons (k : K) (n : Nat) (items : List (K × Nat)) :
+theorem pack_cons [Hashable K] (k : K) (n : Nat) (items : List (K × Nat)) :
     pack ((k,n) :: items) =
       let total := n + Exchange.amount items k
       let rest := (pack items).filter (fun row => row.1 != k)
@@ -137,10 +144,10 @@ private def check (items : List (K × Nat)) : Except (Fault K) Nat :=
     if needed ≤ bag.slots then .ok needed else .error (.full needed bag.slots)
 
 /-- Minimum occupancy after merging, or the first excluded kind or slot deficit. -/
-def occupancy (items : List (K × Nat)) := bag.check (pack items)
+def occupancy [Hashable K] (items : List (K × Nat)) := bag.check (pack items)
 
 /-- A successful occupancy check counts the stacks of all packed rows. -/
-theorem occupancy_ok_iff (items : List (K × Nat)) (n : Nat) :
+theorem occupancy_ok_iff [Hashable K] (items : List (K × Nat)) (n : Nat) :
     bag.occupancy items = .ok n ↔
       (∀ row ∈ pack items, 0 < bag.limit row.1) ∧
       ((pack items).map (fun row => stacks (bag.limit row.1) row.2)).sum = n ∧ n ≤ bag.slots := by
@@ -165,7 +172,7 @@ theorem occupancy_ok_iff (items : List (K × Nat)) (n : Nat) :
 
 /-- When only one kind gains units, replace its old stack count with the new one.
 The two inventories may split and order rows differently. -/
-theorem occupancy_update {xs ys : List (K × Nat)} {used next : Nat} (k : K) (n : Nat)
+theorem occupancy_update [Hashable K] {xs ys : List (K × Nat)} {used next : Nat} (k : K) (n : Nat)
     (before : bag.occupancy xs = .ok used) (after : bag.occupancy ys = .ok next)
     (counts : ∀ j, Exchange.amount ys j = Exchange.amount xs j + if j = k then n else 0) :
     next = used - stacks (bag.limit k) (Exchange.amount xs k) +
@@ -197,7 +204,7 @@ theorem occupancy_update {xs ys : List (K × Nat)} {used next : Nat} (k : K) (n 
   omega
 
 /-- Check capacity after all costs and outputs. The opening bag may be over capacity. -/
-def settle (items : List (K × Nat)) (e : Exchange K) :
+def settle [Hashable K] (items : List (K × Nat)) (e : Exchange K) :
     Except (Fault K) (List (K × Nat)) :=
   match e.settle (Exchange.amount items) with
   | none => .error .unfunded
@@ -207,44 +214,22 @@ def settle (items : List (K × Nat)) (e : Exchange K) :
     | .error f => .error f
     | .ok _ => .ok out
 
-section Indexed
-
-variable [Hashable K]
-
-/-- Sum quantities by kind in a hash map. Even a zero row reserves its kind's
-position if a later row contributes units. Drop kinds whose final total is zero. -/
-def packIndexed (items : List (K × Nat)) :=
-  rows (distinctFirst (items.map Prod.fst)) (Exchange.readStock (fun _ => 0) (Exchange.indexAmounts items))
-
-theorem packIndexed_eq (items : List (K × Nat)) : packIndexed items = pack items := by
-  rw [packIndexed,distinctFirst_eq,Exchange.readStock_indexAmounts,pack]
-
-/-- Check the indexed inventory in first-occurrence order, reporting the same
-excluded kind or slot deficit as `occupancy`. -/
-def occupancyIndexed (items : List (K × Nat)) := bag.check (packIndexed items)
-
-theorem occupancyIndexed_eq (items : List (K × Nat)) :
-    bag.occupancyIndexed items = bag.occupancy items := by
-  rw [occupancyIndexed,packIndexed_eq,occupancy]
-
-/-- Index the opening stock, debit costs and credit outputs before checking
-capacity. New kinds follow all opening kinds in first-output order. -/
-def settleIndexed (items : List (K × Nat)) (e : Exchange K) :
-    Except (Fault K) (List (K × Nat)) :=
-  match e.settleIndexed (Exchange.readStock (fun _ => 0) (Exchange.indexAmounts items)) with
+-- Index the opening stock, debit the costs and credit the outputs before the capacity check.
+private def settleFast {K : Type} [DecidableEq K] (bag : StackBag K) [Hashable K]
+    (items : List (K × Nat)) (e : Exchange K) : Except (Fault K) (List (K × Nat)) :=
+  match e.settleInto (fun _ => 0) (Exchange.indexAmounts items) with
   | none => .error .unfunded
   | some s =>
-    let out := rows (distinctFirst ((items ++ e.outputs).map Prod.fst)) s
+    let out := rows (distinctFirst ((items ++ e.outputs).map Prod.fst)) (Exchange.readStock (fun _ => 0) s)
     match bag.check out with
     | .error f => .error f
     | .ok _ => .ok out
 
-theorem settleIndexed_eq (items : List (K × Nat)) (e : Exchange K) :
-    bag.settleIndexed items e = bag.settle items e := by
-  simp only [settleIndexed,Exchange.settleIndexed_eq,Exchange.readStock_indexAmounts,
-    distinctFirst_eq,settle]
-
-end Indexed
+@[csimp] private theorem settle_fast : @settle = @settleFast := by
+  funext K _ bag _ items e
+  rw [settle,settleFast,← Exchange.readStock_indexAmounts items,← Exchange.settleInto_eq]
+  cases e.settleInto (fun _ => 0) (Exchange.indexAmounts items) <;>
+    simp only [Option.map_none,Option.map_some,distinctFirst_eq]
 
 private theorem rows_settled {items : List (K × Nat)} {e : Exchange K} {s : Stock K}
     (h : e.settle (Exchange.amount items) = some s) :
@@ -260,7 +245,7 @@ private theorem rows_settled {items : List (K × Nat)} {e : Exchange K} {s : Sto
         Exchange.amount_absent (fun x hx => absent x (.inr hx))] at bal
     omega
 
-theorem settle_counts {items out : List (K × Nat)} {e : Exchange K}
+theorem settle_counts [Hashable K] {items out : List (K × Nat)} {e : Exchange K}
     (ok : bag.settle items e = .ok out) :
     e.settle (Exchange.amount items) = some (Exchange.amount out) := by
   unfold settle at ok
@@ -327,11 +312,11 @@ private theorem check_rows (keys : List K) (s : Stock K) :
       rintro ⟨f, hslots, hf⟩
       exact full (Nat.le_trans (bag.lower_bound _ f pos hf) hslots)
 
-theorem occupancy_iff (items : List (K × Nat)) :
+theorem occupancy_iff [Hashable K] (items : List (K × Nat)) :
     (∃ n, bag.occupancy items = .ok n) ↔ bag.FitsRows (pack items) :=
   bag.check_rows _ _
 
-theorem settle_fits {items out : List (K × Nat)} {e : Exchange K}
+theorem settle_fits [Hashable K] {items out : List (K × Nat)} {e : Exchange K}
     (ok : bag.settle items e = .ok out) :
     (out.map Prod.fst).Nodup ∧ bag.FitsRows out := by
   unfold settle at ok

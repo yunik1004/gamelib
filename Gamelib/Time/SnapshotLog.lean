@@ -132,12 +132,8 @@ theorem events_at (a b t : Nat) :
 
 include exactAt in
 theorem events_inside (a b : Nat) (x : Timed Nat E) (mem : x ∈ log.events read a b) :
-    a ≤ x.atTime ∧ x.atTime < b := by
-  have hit : x ∈ (log.events read a b).filter (·.atTime == x.atTime) := by simp [mem]
-  rw [log.events_at read batch exactAt] at hit
-  split at hit
-  · assumption
-  · contradiction
+    a ≤ x.atTime ∧ x.atTime < b :=
+  Timed.inside_of_at (log.events_at read batch exactAt a b) mem
 
 variable (ordered : ∀ s a b, (read s a b).Pairwise fun x y => x.atTime ≤ y.atTime)
 
@@ -145,12 +141,7 @@ include exactAt ordered in
 theorem events_ordered (a b : Nat) :
     (log.events read a b).Pairwise (fun x y => x.atTime ≤ y.atTime) := by
   have inside (s : S) (i j : Nat) (x : Timed Nat E) (mem : x ∈ read s i j) :
-      i ≤ x.atTime ∧ x.atTime < j := by
-    have hit : x ∈ (read s i j).filter (·.atTime == x.atTime) := by simp [mem]
-    rw [exactAt] at hit
-    split at hit
-    · assumption
-    · contradiction
+      i ≤ x.atTime ∧ x.atTime < j := Timed.inside_of_at (exactAt s i j) mem
   suffices aux : ∀ (xs : List S) (stop : Nat) (acc : Timeline Nat E),
       (∀ x ∈ acc, stop ≤ x.atTime) →
       acc.Pairwise (fun x y => x.atTime ≤ y.atTime) →
@@ -179,17 +170,9 @@ theorem events_ordered (a b : Nat) :
 
 include exactAt ordered in
 theorem events_append (a b c : Nat) (ab : a ≤ b) (bc : b ≤ c) :
-    log.events read a b ++ log.events read b c = log.events read a c := by
-  have ord := log.events_ordered read batch exactAt ordered
-  have bound := log.events_inside read batch exactAt
-  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨ord ..,ord ..,?_⟩) (ord ..) ?_
-  · intro x mx y my
-    exact Nat.le_trans (Nat.le_of_lt (bound _ _ _ mx).2) (bound _ _ _ my).1
-  · intro t
-    simp only [List.filter_append,log.events_at read batch exactAt]
-    by_cases h : t < b
-    · simp [h,show ¬b ≤ t by omega,show t < c by omega]
-    · simp [h,show a ≤ t by omega,show b ≤ t by omega]
+    log.events read a b ++ log.events read b c = log.events read a c :=
+  Timed.read_append (log.events read) _ (log.events_at read batch exactAt)
+    (log.events_ordered read batch exactAt ordered) ab bc
 
 end SnapshotLog
 end Gamelib

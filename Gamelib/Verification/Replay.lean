@@ -158,7 +158,7 @@ private theorem next_position (i : Nat) :
   · rw [show k+1 = l.stem.length+l.loop.length by omega]
     simp <;> omega
 
-theorem run_of_follows [DecidableEq S] {m : Model S} (h : l.follows m = true) :
+theorem run_of_follows [DecidableEq S] [Hashable S] {m : Model S} (h : l.follows m = true) :
     m.Run (l.read 0) l.read := by
   refine ⟨rfl,fun i => ?_⟩
   have edges := (Bool.and_eq_true_iff.mp h).2

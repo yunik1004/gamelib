@@ -1,25 +1,24 @@
 import Gamelib.Interaction.Menu.Screen
 
-/-! Style tokens, color vision, visual angle, line breaks and the faults of one screen. -/
+/-! Style tokens, color vision, visual angle, line breaks and the issues of one screen. -/
 namespace GamelibTest.MenuScreen
 open Gamelib Menu
 
-private def t {A : Type} (name : String) (value : A) (means : String) : Token A := ⟨name,value,means⟩
 private def style : Style where
-  colors := [t "night" ⟨16,18,40⟩ "ground",t "paper" ⟨250,246,230⟩ "text",t "sun" ⟨255,196,0⟩ "selected",t "brick" ⟨196,40,40⟩ "loss",t "moss" ⟨40,130,60⟩ "gain"]
-  faces := [t "body" {size := 32} "sentences",t "shout" {size := 80, least := 3} "titles"]
-  turns := [t "level" 0 "reading",t "kick" (-1/20) "titles"]
-  sounds := [t "tick" 4 "cursor"]
+  colors := [⟨"night",⟨16,18,40⟩,"ground"⟩,⟨"paper",⟨250,246,230⟩,"text"⟩,⟨"sun",⟨255,196,0⟩,"selected"⟩,⟨"brick",⟨196,40,40⟩,"loss"⟩,⟨"moss",⟨40,130,60⟩,"gain"⟩]
+  faces := [⟨"body",{size := 32},"sentences"⟩,⟨"shout",{size := 80, least := 3},"titles"⟩]
+  turns := [⟨"level",0,"reading"⟩,⟨"kick",(-1/20),"titles"⟩]
+  sounds := [⟨"tick",4,"cursor"⟩]
 private def look : Look := style.look
-#guard style.faults == []
-#guard Style.faults {style with colors := style.colors ++ [t "ink" ⟨16,18,40⟩ "ground"]} == [.synonyms "night" "ink",.same "night" "ink"]
-#guard Style.faults {style with turns := [t "level" (0 : Rat) "a",t "steep" (1/5) "b"]} matches [.steep "steep" _]
-#guard Style.faults {style with faces := style.faces ++ [t "note" {size := 28} "notes"]} == [.near "body" "note"]
-#guard {style with sounds := [t "" 4 "x"]}.faults == [.blank ""] && {style with sounds := [t "a" 4 "x",t "a" 4 "y"]}.faults == [.twice "a"]
-#guard style.faults {most := 4} == [.many "colors" 5]
+#guard style.issues == []
+#guard Style.issues {style with colors := style.colors ++ [⟨"ink",⟨16,18,40⟩,"ground"⟩]} == [.synonyms "night" "ink",.same "night" "ink"]
+#guard Style.issues {style with turns := [⟨"level",(0 : Rat),"a"⟩,⟨"steep",(1/5),"b"⟩]} matches [.steep "steep" _]
+#guard Style.issues {style with faces := style.faces ++ [⟨"note",{size := 28},"notes"⟩]} == [.near "body" "note"]
+#guard {style with sounds := [⟨"",4,"x"⟩]}.issues == [.blank ""] && {style with sounds := [⟨"a",4,"x"⟩,⟨"a",4,"y"⟩]}.issues == [.twice "a"]
+#guard style.issues {most := 4} == [.many "colors" 5]
 
 /-! Color vision: red and green differ for most eyes, but not without the red or the green cone. -/
-private def hues : Style := {style with colors := [t "brick" ⟨180,60,40⟩ "loss",t "moss" ⟨110,100,20⟩ "gain"]}
+private def hues : Style := {style with colors := [⟨"brick",⟨180,60,40⟩,"loss"⟩,⟨"moss",⟨110,100,20⟩,"gain"⟩]}
 #guard Vision.full.apart ⟨180,60,40⟩ ⟨110,100,20⟩ > 40 && Vision.red.apart ⟨180,60,40⟩ ⟨110,100,20⟩ < 20
 #guard (hues.confused [("brick","moss")] 25).any (·.2.2.1 == .red) && (hues.confused [("brick","moss")] 25).all (·.2.2.1 != .full)
 #guard Vision.full.apart ⟨9,9,9⟩ ⟨9,9,9⟩ == 0 && (Vision.gray.apart ⟨0,0,0⟩ ⟨255,255,255⟩-100).abs < 0.01
@@ -69,26 +68,26 @@ private def list (at_ : Nat) (names : List String := ["Tonic","Lamp"]) : Screen 
   width := 1920
   back := .flat "moss"
   elements := title :: names.zipIdx.map fun (n,i) => line i n (i == at_)
-#guard (list 0).faults look == []
+#guard (list 0).issues look == []
 private def edit (f : Element → Element) : Screen := {list 0 with elements := (list 0).elements.map fun e => if e.name == "row 0" then f e else e}
 private def label (f : Label → Label) : Screen := edit fun e => {e with labels := e.labels.map f}
-#guard (label fun l => {l with text := "A tonic with a very long name for one line"}).faults look matches [.cut "row 0" _]
-#guard (label fun l => {l with at_ := l.at_+⟨-40,0⟩}).faults look == [.spills "row 0" "Tonic",.faint "row 0" "Tonic" "moss"]
-#guard (label fun l => {l with ink := "paper"}).faults look == [.faint "row 0" "Tonic" "sun"]
-#guard (label fun l => {l with face := "shoot"}).faults look == [.token "row 0" "shoot",.cut "row 0" "Tonic"]
-#guard (edit fun e => {e with labels := e.labels ++ e.labels.map fun l => {l with text := "×99", at_ := l.at_+⟨60,0⟩}}).faults look == [.tangled "row 0" "Tonic" "×99"]
+#guard (label fun l => {l with text := "A tonic with a very long name for one line"}).issues look matches [.cut "row 0" _]
+#guard (label fun l => {l with at_ := l.at_+⟨-40,0⟩}).issues look == [.spills "row 0" "Tonic",.faint "row 0" "Tonic" "moss"]
+#guard (label fun l => {l with ink := "paper"}).issues look == [.faint "row 0" "Tonic" "sun"]
+#guard (label fun l => {l with face := "shoot"}).issues look == [.token "row 0" "shoot",.cut "row 0" "Tonic"]
+#guard (edit fun e => {e with labels := e.labels ++ e.labels.map fun l => {l with text := "×99", at_ := l.at_+⟨60,0⟩}}).issues look == [.tangled "row 0" "Tonic" "×99"]
 -- A pattern of two colors: each color must carry the text.
-#guard (edit fun e => {e with fill := .mix ["sun","brick"]}).faults look == [.faint "row 0" "Tonic" "sun,brick"]
-#guard (edit fun e => {e with order := 0}).faults look == [.silent "row 0"] && (edit fun e => {e with say := some " "}).faults look == [.mute "row 0"]
-#guard (edit fun e => {e with order := 3}).faults look == [.order "row 0" "row 1"]
-#guard (edit fun e => {e with shape := e.shape.map List.reverse}).faults look |>.contains (.shape "row 0")
-#guard (list 0).faults look {target := 90} == [.small "row 0",.small "row 1"] && (list 0).faults look {scale := 3} != []
-#guard {list 0 with safe := 1/8}.faults look |>.contains (.unsafe_ "title")
+#guard (edit fun e => {e with fill := .mix ["sun","brick"]}).issues look == [.faint "row 0" "Tonic" "sun,brick"]
+#guard (edit fun e => {e with order := 0}).issues look == [.silent "row 0"] && (edit fun e => {e with say := some " "}).issues look == [.mute "row 0"]
+#guard (edit fun e => {e with order := 3}).issues look == [.order "row 0" "row 1"]
+#guard (edit fun e => {e with shape := e.shape.map List.reverse}).issues look |>.contains (.shape "row 0")
+#guard (list 0).issues look {target := 90} == [.small "row 0",.small "row 1"] && (list 0).issues look {scale := 3} != []
+#guard {list 0 with safe := 1/8}.issues look |>.contains (.unsafe_ "title")
 -- A sticker over a text, and a sticker beside it.
 private def sticker (x : Rat) : Screen := {list 0 with elements := (list 0).elements ++ [{name := "star", shape := .box x 210 60 60, fill := .flat "brick", needed := false}]}
-#guard (sticker 300).faults look == [.covered "row 0" "star"] && (sticker 700).faults look == []
+#guard (sticker 300).issues look == [.covered "row 0" "star"] && (sticker 700).issues look == []
 -- Rows that overlap are ambiguous for a pointer. Their upright boxes may overlap.
-#guard (edit fun e => {e with shape := e.shape.shift ⟨0,25⟩, labels := [], say := some "Tonic"}).faults look == [.clash "row 0" "row 1"]
+#guard (edit fun e => {e with shape := e.shape.shift ⟨0,25⟩, labels := [], say := some "Tonic"}).issues look == [.clash "row 0" "row 1"]
 #guard (list 0).hit ⟨300,240⟩ == some "Tonic" && (list 0).hit ⟨205,202⟩ == none && (sticker 300).hit ⟨310,240⟩ == none
 #guard (list 0).spoken == ["BAG","Tonic","Lamp"]
 

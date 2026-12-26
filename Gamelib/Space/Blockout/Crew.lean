@@ -5,6 +5,8 @@ dead ends, `Crew.Timing` replays them, and `Crew.Compare` tests an exact map. -/
 
 namespace Gamelib.Blockout
 
+open Angle (radians)
+
 /-- What a power does to a solid while a player uses it.
 * `pin` stops the clock of a solid that spins, swings or follows a path. It goes on from the same place afterwards.
 * `show_` brings a solid of `Crew.hidden` into the level.

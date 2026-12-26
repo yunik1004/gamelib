@@ -4,6 +4,8 @@ import Gamelib.Time.Coverage
 import Gamelib.Time.PausePlan
 import Gamelib.Time.Schedule.Window
 
+/-! Earliest available taps with `plan`, failing row indices and feasibility proofs. -/
+
 namespace Gamelib.InputCue
 
 variable {K : Type} [DecidableEq K]

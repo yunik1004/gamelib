@@ -2,6 +2,8 @@ import Gamelib.Simulation.Dynamics.Basic
 import Gamelib.Time.Order
 import Gamelib.Time.Spacetime.Basic
 
+/-! Prove replay acceptance from a clock bound and chronological input. -/
+
 namespace Gamelib
 
 /-- For a system that accepts exactly the inputs at or after its clock and

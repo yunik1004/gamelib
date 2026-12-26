@@ -2,6 +2,9 @@ import Gamelib.Time.Order
 import Gamelib.Interaction.Rest
 import Gamelib.Interaction.Timing
 
+/-! Check a complete recording against hold, recovery and gap times per key. All keys must start
+and end released. Report the first violation of each key. -/
+
 namespace Gamelib.InputCue.Timing
 
 variable {K : Type}

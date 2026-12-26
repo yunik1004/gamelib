@@ -63,7 +63,7 @@ theorem Bend.matches_real {b : Bend} {p : Vector3} {sq : ℚ}
     lengthSq (b.jointReal - point p) = (sq : ℝ) := by
   have ortho : dotReal (point b.center - point p) (point b.direction) = 0 := by
     have h' := congrArg (fun q : ℚ => (q : ℝ)) h.2
-    simpa [dotReal,point,dot,Vector3.sub_eq] using h'
+    simpa [dotReal,point,Vector3.dot,Vector3.sub_eq] using h'
   have dir : lengthSq (point b.direction) = (b.direction.normSq : ℝ) := by
     simp [lengthSq,dotReal,point,Vector3.normSq]
   rw [jointReal,add_sub_right_comm,length_add,length_cast,dir,ortho,

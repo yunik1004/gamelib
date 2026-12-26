@@ -1,5 +1,8 @@
 import Gamelib.Core.Foundation.Lists
 
+/-! Build layouts as lists of slot paths. A layout needs the root and each parent. A search with
+a budget drops a layout as soon as its paths cost too much. -/
+
 namespace Gamelib.AssetPlan
 
 variable {S : Type} [DecidableEq S]

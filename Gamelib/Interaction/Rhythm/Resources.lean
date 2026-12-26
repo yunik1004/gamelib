@@ -8,6 +8,9 @@ import Gamelib.Time.Preparation.Planning
 import Gamelib.Time.Preparation.Demand
 import Gamelib.Time.Transition.Plan
 
+/-! Plan a musical cut whose scene preparation shares a limited capacity. Find the least wait,
+the least capacity, or all minimal pairs of both on the given beat grid. -/
+
 namespace Gamelib
 
 namespace TransitionRule

@@ -8,11 +8,12 @@ import Gamelib.Core.Foundation.Lists
 namespace Gamelib.Distribution
 variable {A : Type}
 
-variable [DecidableEq A]
+variable [DecidableEq A] [Hashable A]
 
 private def terms (xs : List A) (f : A → Rat) (x : A) :=
   (xs.map fun a => f a * (if x == a then (1 : Rat) else 0)).sum
 
+omit [Hashable A] in
 private theorem terms_eq (xs : List A) (nd : xs.Nodup) (f : A → Rat) (x : A) :
     terms xs f x = if x ∈ xs then f x else 0 := by
   induction xs with
@@ -25,6 +26,7 @@ private theorem terms_eq (xs : List A) (nd : xs.Nodup) (f : A → Rat) (x : A) :
     · simp [h,nd.1,Rat.add_zero]
     · simp [h,Rat.zero_add]
 
+omit [Hashable A] in
 /-- Evaluate a score over any duplicate-free list covering the table.
 Outcomes that only occur in another version of the table contribute zero. -/
 theorem expectation_on (d : Distribution A) (xs : List A) (nd : xs.Nodup)
@@ -202,7 +204,7 @@ theorem totalVariation_triangle (next : Distribution A) :
   change next.probability event - before.probability event ≤ _
   grind
 
-variable {B : Type} [DecidableEq B]
+variable {B : Type} [DecidableEq B] [Hashable B]
 
 /-- Grouping rewards by the same rule cannot increase the distance. -/
 theorem totalVariation_map (group : A → B) :

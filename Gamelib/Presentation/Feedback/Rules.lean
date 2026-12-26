@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Time.Spacetime.Basic
 
+/-! Match a cue to a trigger and check delay ranges, counts and conflicting limits. -/
+
 namespace Gamelib
 
 variable {I C E : Type} [DecidableEq I] [DecidableEq C]

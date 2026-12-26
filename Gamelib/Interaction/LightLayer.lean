@@ -3,6 +3,9 @@ import Gamelib.Time.Fade.Thresholds
 import Gamelib.Time.Runs.Duration
 import Gamelib.Time.Runs.Sampling
 
+/-! Blend fading layers over a background in linear light. Report the maximal tick intervals
+above a threshold or below a contrast ratio. Invalid luminances flag the whole window. -/
+
 namespace Gamelib
 
 open SRGB

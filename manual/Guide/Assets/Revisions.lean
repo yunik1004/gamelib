@@ -148,7 +148,7 @@ Use `before.contentDiff after` to replay the changes and `after.contentDiff befo
 
 When both versions are audit plans, `preview.contentDiff fitting` uses their existing indexes. It visits IDs in the order stored by the source plan, without building either part list. `AuditPlan.reviseMany_undo` proves that undo returns the original plan when it passes the restoration checks.
 
-For two large assembly lists, `before.contentDiffIndexed after` builds a hash table per list. Only IDs need a `Hashable` instance. Both indexed comparisons preserve the exact output of `Assembly.contentDiff`, even for malformed input. A repeated source ID can emit the same edit twice because each lookup uses the first matching part. Check `issues` before relying on unique IDs.
+For two assembly lists, `before.contentDiff after` builds a hash table per list. Only IDs need a `Hashable` instance. The comparison of plans gives the same output, even for malformed input. A repeated source ID can emit the same edit twice because each lookup uses the first matching part. Check `issues` before relying on unique IDs.
 
 For a successful `reviseMany` batch, `reviseMany_replay` proves that replay produces the exact edited assembly. `reviseMany_undo` proves that undo restores the original assembly when it passes the supplied restoration checks. Between arbitrary assemblies, `contentDiff` compares only payloads for shared IDs. It ignores added or removed parts, intent, links and ordering. An empty difference alone cannot establish assembly equality.
 

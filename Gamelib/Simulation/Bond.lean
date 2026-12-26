@@ -75,10 +75,12 @@ def deed? (used : List Nat) (name : String) : Option (Deed × List Nat) := do
   if rows.any fun (l,n) => l.deeds.contains name && l.most ≤ n then none else
     some (d,rows.map fun (l,n) => if l.deeds.contains name then n+1 else n)
 
+/-- The counts of the deeds at the start of a day. A limit whose block begins on this day starts again. -/
+def fresh (s : State) : List Nat := (b.limits.zip s.used).map fun (l,n) => if s.day % max 1 l.days = 0 then 0 else n
+
 /-- One day with its deeds in their order. The fading comes first, so a deed of the day can bring the meter back to its top. A level that `keeps` counts as reached at the end of the day. -/
 def step (s : State) (deeds : List String) : State :=
-  let fresh := (b.limits.zip s.used).map fun (l,n) => if s.day % max 1 l.days = 0 then 0 else n
-  let (sum,used,cared) := deeds.foldl (init := ((0 : Int),fresh,false)) fun (sum,used,cared) name => match b.deed? used name with
+  let (sum,used,cared) := deeds.foldl (init := ((0 : Int),b.fresh s,false)) fun (sum,used,cared) name => match b.deed? used name with
     | none => (sum,used,cared)
     | some (d,used) => (sum+d.points,used,cared || d.cares)
   let faded := max b.low (s.points - (b.wear : Int) - if cared then 0 else (b.fade : Int))
@@ -111,8 +113,7 @@ def emptyAt? (habit : Nat → List String) (most : Nat := 1000) (limit : Int := 
 def refused (habit : Nat → List String) (days : Nat) : List (Nat × String) :=
   let states := b.begin_ :: b.run habit days
   (states.take days).flatMap fun s =>
-    let fresh := (b.limits.zip s.used).map fun (l,n) => if s.day % max 1 l.days = 0 then 0 else n
-    ((habit s.day).foldl (init := (([] : List (Nat × String)),fresh)) fun (out,used) name => match b.deed? used name with
+    ((habit s.day).foldl (init := (([] : List (Nat × String)),b.fresh s)) fun (out,used) name => match b.deed? used name with
       | none => ((s.day,name) :: out,used)
       | some (_,used) => (out,used)).1.reverse
 /-- A habit that repeats after `turn` days and gains nothing in the last of `turns` turns, below the top level. The player works without an end and gets no nearer. `turn` must be a whole

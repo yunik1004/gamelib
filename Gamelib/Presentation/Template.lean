@@ -3,6 +3,8 @@ import Gamelib.Core.Probability.Bind
 import Gamelib.Core.Checked
 import Gamelib.Presentation.SlotRef
 
+/-! Inherited edits and parameter sampling. -/
+
 namespace Gamelib
 
 /-- Inherited edits run before the local override. -/

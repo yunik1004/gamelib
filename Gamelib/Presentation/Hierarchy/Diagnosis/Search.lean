@@ -2,6 +2,8 @@ import Gamelib.Verification.Assignment.Isolation
 import Gamelib.Presentation.Hierarchy.Diagnosis.Rules
 import Gamelib.Presentation.Hierarchy.Groups
 
+/-! Find the first feasible layout, isolate conflicts, minimize missed preferences and preview protected cases. -/
+
 namespace Gamelib.AssetPlan
 
 inductive TreeDiagnosis (I S D L : Type) where

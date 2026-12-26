@@ -2,6 +2,8 @@ import Gamelib.Interaction.Interface
 import Gamelib.Space.Clearance.Free
 import Gamelib.Space.Clearance.Patch
 
+/-! Prepare one target or an entire screen and report hit areas and gaps in focus order. -/
+
 namespace Gamelib.Panel
 variable {I S K A : Type} [DecidableEq I]
 

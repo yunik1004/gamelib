@@ -45,7 +45,7 @@ structure Clip (C : Type) where
 namespace Clip
 variable {C : Type} [BEq C]
 
-inductive Fault (C : Type) where
+inductive Issue (C : Type) where
   | empty
   /-- The keys do not rise or lie after the end. -/
   | keys (channel : C)
@@ -69,7 +69,7 @@ def value? (c : Clip C) (channel : C) (t : Float) : Option Float :=
 
 /-- Check the keys, the events and the seam. `jump` is the greatest step at the seam and `kink` the greatest change of speed, per second. With `turns` a difference of whole
 turns is no jump for this channel. -/
-def faults (c : Clip C) (jump kink : C → Float) (turns : C → Bool := fun _ => false) : List (Fault C) :=
+def issues (c : Clip C) (jump kink : C → Float) (turns : C → Bool := fun _ => false) : List (Issue C) :=
   if c.length == 0 || c.rate == 0 || c.tracks.isEmpty then [.empty] else
   let l := c.length.toFloat
   (c.tracks.flatMap fun (n,k) =>

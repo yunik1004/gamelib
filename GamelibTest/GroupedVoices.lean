@@ -33,18 +33,18 @@ private def tied : Grouped Nat Bool := { policy 2 2 1 with pool := ⟨2,fun _ _ 
 private def clip (task : Nat) : Booking Bool Nat := ⟨true,task,⟨0,5,by decide⟩⟩
 private def sounds : List (Booking Bool Nat) :=
   [⟨true,1,⟨5,8,by decide⟩⟩,clip 1,⟨false,3,⟨0,8,by decide⟩⟩,clip 1,clip 3,clip 1,clip 0]
-private def trace := (policy 2 1 1).frames (prepare true sounds)
+private def trace := (policy 2 1 1).rule.frames (prepare true sounds)
 
 #guard trace.map (fun f => f.lost.map Voice.index) == [[1,3,5],[]]
 #guard (snapshot trace 4).map Voice.index == [4,6]
 #guard (snapshot trace 5).map Voice.index == [0]
 #guard (snapshot trace 8).isEmpty
-#guard ((policy 2 1 1).durations true sounds).map (fun (v,n) => (v.index,n)) ==
+#guard ((policy 2 1 1).rule.durations true sounds).map (fun (v,n) => (v.index,n)) ==
   [(0,3),(1,0),(3,0),(4,5),(5,0),(6,5)]
-#guard ((policy 2 0 0).durations true sounds).map Prod.snd == [0,0,0,0,0,0]
+#guard ((policy 2 0 0).rule.durations true sounds).map Prod.snd == [0,0,0,0,0,0]
 
 private def missing (need : Voice Nat → Nat) :=
-  ((policy 2 1 1).shortfalls true sounds need).map (fun (v,n) => (v.index,n))
+  ((policy 2 1 1).rule.shortfalls true sounds need).map (fun (v,n) => (v.index,n))
 
 -- Booking 0 starts last and plays for exactly three ticks. Booking 5 is
 -- rejected at its start because the protected voice already owns its group.
@@ -57,10 +57,10 @@ private def missing (need : Voice Nat → Nat) :=
 -- when the next request from the same group arrives.
 private def staggered : List (Booking Bool Nat) :=
   [clip 0,clip 1,⟨true,3,⟨2,4,by decide⟩⟩,⟨true,1,⟨4,7,by decide⟩⟩]
-#guard ((policy 3 2 1).durations true staggered).map Prod.snd == [5,2,2,3]
-#guard ((policy 3 2 1).frames (prepare false staggered)).isEmpty
+#guard ((policy 3 2 1).rule.durations true staggered).map Prod.snd == [5,2,2,3]
+#guard ((policy 3 2 1).rule.frames (prepare false staggered)).isEmpty
 
-private def gap := (policy 1 1 1).frames (prepare true
+private def gap := (policy 1 1 1).rule.frames (prepare true
   [clip 3,⟨true,1,⟨8,10,by decide⟩⟩])
 #guard (snapshot gap 4).map Voice.index == [0]
 #guard (snapshot gap 6).isEmpty
@@ -84,7 +84,7 @@ private def check (tasks : List Nat) (total even odd : Nat) : Bool := Id.run do
       | some (_,j) =>
         lost := lost ++ [j]
         playing := (playing.filter (fun (_,k) => k != j)) ++ [(task,i)]
-  let frames := (policy total even odd).frames (prepare true (tasks.map clip))
+  let frames := (policy total even odd).rule.frames (prepare true (tasks.map clip))
   return frames.map (fun f => (f.playing.map Voice.index,f.lost.map Voice.index)) ==
     [(playing.map Prod.snd,lost)]
 

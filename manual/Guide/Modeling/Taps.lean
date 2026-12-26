@@ -8,7 +8,6 @@ import Gamelib.Interaction.TapPlan.Held
 import Gamelib.Interaction.TapPlan.Instant
 import Gamelib.Interaction.TapPlan.Repair
 import Gamelib.Interaction.TapPlan.Spaced
-import Gamelib.Interaction.TapPlan.Spaced.Diagnosis
 import Gamelib.Interaction.TapReplay
 
 open Verso.Genre Manual InlineLean
@@ -126,7 +125,7 @@ tag := "modeling-first-spaced-conflict"
 
 The first tap must land at tick 1. A two-tick gap leaves ticks 3 and 4 for the second tap. The third row requires silence at both ticks, so the planner reports row 2 even though another press follows it.
 
-Import `Gamelib.Interaction.TapPlan.Spaced`.
+Import `Gamelib.Interaction.TapPlan.Held`.
 
 ```lean
 namespace ModelingExamples.FirstSpacedConflict
@@ -136,20 +135,20 @@ def first : InputCue Nat :=
   .press { key := 0, start := 0, target := ⟨1,1,by decide⟩, stop := 1 }
 def second : InputCue Nat :=
   .press { key := 0, start := 2, target := ⟨2,4,by decide⟩, stop := 4 }
-def gap (_ : Nat) := 2
+def gap (_ : Nat) : Timing := {gap := 2}
 def rows := [first,second,.rest 0 ⟨3,4,by decide⟩,first]
 
-#guard (planSpacedChecked gap (rows.take 2)).toOption == some [⟨1,0⟩,⟨3,0⟩]
-def conflictIndex := match planSpacedChecked gap rows with
+#guard (planHeldChecked gap (rows.take 2)).toOption == some [⟨1,0⟩,⟨3,0⟩]
+def conflictIndex := match planHeldChecked gap rows with
   | .error i => some i
   | .ok _ => none
 #guard conflictIndex == some 2
 end ModelingExamples.FirstSpacedConflict
 ```
 
-`planSpacedChecked_spec` counts presses and rests from zero. After `.error i`, every prefix of length at most `i` admits a plan and every longer prefix fails. `planSpacedChecked_toOption` proves that discarding the index gives the same result as `planSpaced`. With zero hold and recovery, `planHeldChecked_gap` in `Gamelib.Interaction.TapPlan.Held` proves that both planners return the same taps or the same index.
+`planHeldChecked_spec` counts presses and rests from zero. After `.error i`, every prefix of length at most `i` admits a plan and every longer prefix fails. `planHeldChecked_toOption` proves that discarding the index gives the same result as `planHeld`. The example sets only a gap, so each tap releases at its own tick. `planHeld_gap` proves that `planHeld` then returns the taps of `planSpaced`.
 
-Both planners call `Threshold.checkPrefixes` from `Gamelib.Core.Threshold.Prefix`. To reuse it with another solver, make sure the solver accepts an empty list. A solution for any list must imply a solution for each shorter prefix. The search tries the full list once and uses binary search only on failure. If a later row can restore feasibility, the index guarantee does not apply.
+The planner calls `Threshold.checkPrefixes` from `Gamelib.Core.Threshold.Prefix`. To reuse it with another solver, make sure the solver accepts an empty list. A solution for any list must imply a solution for each shorter prefix. The search tries the full list once and uses binary search only on failure. If a later row can restore feasibility, the index guarantee does not apply.
 
 # Repair a spaced tap chart
 %%%
@@ -158,29 +157,29 @@ tag := "modeling-spaced-repairs"
 
 The tap at tick 1 forces the next tap to tick 3 or 4. A rest blocks both ticks. Removing any of these three rows fixes this conflict. A second rest at tick 1 leaves only one way to repair the full chart with a single deletion.
 
-Import `Gamelib.Interaction.TapPlan.Spaced.Diagnosis`.
+Import `Gamelib.Interaction.TapPlan.Held`.
 
 ```lean
 namespace ModelingExamples.SpacedRepairs
 open Gamelib Gamelib.InputCue
 
-def gap (_ : Nat) := 2
+def gap (_ : Nat) : Timing := {gap := 2}
 def rows : List (InputCue Nat) :=
   [.press { key := 0, start := 0, target := ⟨1,1,by decide⟩, stop := 1 },
    .press { key := 0, start := 2, target := ⟨2,4,by decide⟩, stop := 4 },
    .rest 0 ⟨3,4,by decide⟩, .rest 0 ⟨1,1,by decide⟩]
 
-#guard spacedConflict? gap rows == some [0,1,2]
-#guard spacedRepairs? gap (rows.take 3) == some [0,1,2]
-#guard spacedRepairs? gap rows == some [0]
-#guard spacedRepairs? gap (rows.eraseIdx 0) == none
-#guard spacedRepairs? gap (rows ++ rows) == some []
+#guard heldConflict? gap rows == some [0,1,2]
+#guard heldRepairs? gap (rows.take 3) == some [0,1,2]
+#guard heldRepairs? gap rows == some [0]
+#guard heldRepairs? gap (rows.eraseIdx 0) == none
+#guard heldRepairs? gap (rows ++ rows) == some []
 end ModelingExamples.SpacedRepairs
 ```
 
-`spacedConflict_spec` proves that every proper sublist of the reported conflict admits a plan. Its last index is the first blocking row. `spacedRepairs_spec` covers the entire chart. It distinguishes a playable chart (`none`) from one that needs more than one deletion (`some []`).
+`heldConflict_spec` proves that every proper sublist of the reported conflict admits a plan. Its last index is the first blocking row. `heldRepairs_spec` covers the entire chart. It distinguishes a playable chart (`none`) from one that needs more than one deletion (`some []`).
 
-Import `Gamelib.Interaction.TapPlan` for `heldConflict_gap` and `heldRepairs_gap`. Both prove that zero hold and recovery give the same row indices as the spaced planner.
+`heldFits_gap` states these results for instantaneous taps. With zero hold and recovery, a schedule passes exactly when it satisfies `Fits` and `Spaced`.
 
 # Repair a tick chart within budget
 %%%
@@ -199,11 +198,11 @@ def press (k : Nat) : InputCue Nat :=
   .press { key := k, start := 0, target := ⟨1,1,by decide⟩, stop := 1 }
 def rows := [press 0,press 1,press 0,press 1]
 def cost (i : Nat) := if i == 2 then 3 else 1
-def gap (_ : Nat) := 1
+def gap (_ : Nat) : Timing := {gap := 1}
 def timing (_ : Nat) : Timing := { hold := 1 }
 
-#guard repairSpaced gap (fun _ => true) cost 2 rows == some [0,3]
-#guard repairSpaced gap (· != 0) cost 2 rows == none
+#guard repairHeld gap (fun _ => true) cost 2 rows == some [0,3]
+#guard repairHeld gap (· != 0) cost 2 rows == none
 #guard repairHeld timing (· != 0) cost 4 rows == some [2,3]
 #guard (planHeld timing (Assignment.removeRows rows [2,3])).isSome
 end ModelingExamples.TickRepair
@@ -211,7 +210,7 @@ end ModelingExamples.TickRepair
 
 On the second key, rows 1 and 3 cost the same. The planner keeps row 1. Locking row 0 forces deletion of row 2 and raises the minimum total cost from two to four. The budget includes its upper endpoint.
 
-Use `repairSpaced` for instantaneous taps and `repairHeld` for hold and recovery rules. `repairHeld_gap` proves that both return the same indices when hold and recovery are zero. For rows in beats, {ref "modeling-repair-a-beat-chart-within-budget"}[validate and compile the chart] before editing. `BeatCue.compile_removeRows` proves that deleting the same original indices before or after compilation produces the same tick rows for a valid chart.
+A `Timing` with only a gap repairs a chart of instantaneous taps. Set `hold` and `recovery` when the release time matters. For rows in beats, {ref "modeling-repair-a-beat-chart-within-budget"}[validate and compile the chart] before editing. `BeatCue.compile_removeRows` proves that deleting the same original indices before or after compilation produces the same tick rows for a valid chart.
 
 # Plan hold and release times
 %%%

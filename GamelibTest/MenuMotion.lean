@@ -30,17 +30,21 @@ example : two.move tracks 12 = two := two.move_rests tracks (by decide)
 
 private def wipe : Wipe := {shape := .slant (-400) 0 2720 1080 400, fill := .flat "paper", from_ := ⟨-2800,0⟩, to_ := ⟨2800,0⟩, len := 12}
 private def change : Change := {old := one, new := two, enter := tracks, wipe := some wipe, swap := 6}
-#guard change.len == 17 && change.faults look 17 == [] && change.faults look 16 == [.long 17]
-#guard {change with swap := 4}.faults look 20 |>.contains .gap
-#guard {change with wipe := some {wipe with to_ := ⟨0,0⟩}}.faults look 20 |>.contains .stays
-#guard {change with leave := [{element := "a", len := 7}]}.faults look 20 == [.hurried] && {change with enter := [{element := "z"}]}.faults look 20 == [.lost "z"]
+#guard change.len == 17 && change.issues look 17 == [] && change.issues look 16 == [.long 17]
+#guard {change with swap := 4}.issues look 20 |>.contains .gap
+#guard {change with wipe := some {wipe with to_ := ⟨0,0⟩}}.issues look 20 |>.contains .stays
+#guard {change with leave := [{element := "a", len := 7}]}.issues look 20 == [.hurried] && {change with enter := [{element := "z"}]}.issues look 20 == [.lost "z"]
 -- The wipe hides the news at first. Later the same news is visible.
 private def news (t : Nat) : News := ⟨"health",(Shape.box 200 900 100 40).flatten,t,10⟩
-#guard change.faults look 17 [news 6] == [.hidden "health" 6] && change.faults look 17 [news 12] == [] && change.faults look 17 [news 0] == [.hidden "health" 0]
+#guard change.issues look 17 [news 6] == [.hidden "health" 6] && change.issues look 17 [news 12] == [] && change.issues look 17 [news 0] == [.hidden "health" 0]
+-- A plate on its way into the screen hides the news until it has passed. A plate that rests on the place is the ground of the news.
+private def passing : Change := {change with wipe := none, enter := [{element := "c", from_ := ⟨0,1400⟩, len := 10, pace := .even}]}
+#guard passing.issues look 17 [news 6] == [.hidden "health" 11] && passing.issues look 17 [news 14] == []
+#guard passing.issues look 17 [{news 6 with place := (Shape.box 220 220 40 20).flatten}] == []
 -- A text without a plate slides over a ground of its own color.
 private def bare : Screen := {two with elements := [{plate "c" "Gamma" 200 "night" "night" with shape := []},{plate "e" "" 200 "night" "paper" with shape := .box 900 200 600 80, labels := [], order := 0, needed := false}]}
 private def loose : Change := {old := two, new := {bare with elements := bare.elements.reverse}, enter := [{element := "c", from_ := ⟨900,0⟩, len := 6}]}
-#guard loose.new.faults look == [] && (loose.faults look 9).any (· matches .frame _ (.faint "c" ..))
+#guard loose.new.issues look == [] && (loose.issues look 9).any (· matches .frame _ (.faint "c" ..))
 #guard change.ready look == 15 && loose.ready look ≤ 6 && loose.ready look != 0
 
 /-! Flashes -/

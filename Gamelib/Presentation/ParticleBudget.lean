@@ -1,6 +1,9 @@
 import Gamelib.Presentation.Particles
 import Gamelib.Time.LoadIndex.Peak
 
+/-! Reduce initial bursts to fit a particle budget. Streams and minimum bursts stay. Each
+request in order then gets the largest burst that still fits. -/
+
 namespace Gamelib.Particle
 
 /-- A burst may shrink to its minimum. Continuous emission stays fixed. -/

@@ -112,8 +112,11 @@ def imagine (r : Rules) (d : CardDuel) (s : Bool) (pool : List Nat) (dice : Dice
   let q := d.seat !s
   let left := (q.grave ++ q.field.map (·.card)).foldl (·.erase ·) pool
   let (hand,left,dice) := deal q.hand.length left dice
-  let (covers,left,dice) := deal q.covers.length (left.filter fun c => (r.cards[c]?).any (·.kind == .trap)) dice
-  {d.edit (!s) fun p => {p with hand,deck := left,covers := (p.covers.zip (covers ++ List.replicate p.covers.length r.cards.size)).map fun (x,c) => {x with card := c}} with dream := none,dice,log := []}
+  let (covers,_,dice) := deal q.covers.length (left.filter fun c => (r.cards[c]?).any (·.kind == .trap)) dice
+  let left := covers.foldl (·.erase ·) left
+  -- Without enough traps in the pool, the other covers stay unknown.
+  let covers := covers ++ List.replicate q.covers.length r.cards.size
+  {d.edit (!s) fun p => {p with hand,deck := left,covers := (p.covers.zip covers).map fun (x,c) => {x with card := c}} with dream := none,dice,log := []}
 
 /-- Follow a plan in a known world. The other player answers, and the plan stops when it is no longer legal. -/
 def follow (r : Rules) (y z : Style) (d : CardDuel) (plan : List Move) : CardDuel := Id.run do

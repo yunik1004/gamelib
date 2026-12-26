@@ -1,4 +1,6 @@
 
+/-! Check asset IDs and channel bindings, including duplicate declarations. -/
+
 namespace Gamelib
 
 /-- An asset can support more than one channel. Duplicate IDs remain ambiguous. -/

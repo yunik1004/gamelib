@@ -4,6 +4,8 @@ import Gamelib.Time.Order
 import Gamelib.Core.Threshold.Basic
 import Gamelib.Interaction.Input
 
+/-! Check closed rest intervals against raw events or a per-key index. -/
+
 namespace Gamelib.KeyChange
 
 /-- True when the key stays up throughout a closed interval. Include prior held state. -/

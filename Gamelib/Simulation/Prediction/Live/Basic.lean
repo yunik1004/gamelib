@@ -21,15 +21,6 @@ variable {game : System S A E}
 def compact (p : Prediction game) : Live game :=
   ⟨p.confirmed.size,p.checkpoint.state,p.provisional,p.forecast,p.simulated⟩
 
-/-- View pending inputs as a local prediction with tick zero at the checkpoint. -/
-def Live.asPrediction (l : Live game) : Prediction {game with initial := l.base} where
-  confirmed := #[]
-  checkpoint := ⟨l.base,[]⟩
-  trusted := rfl
-  provisional := l.provisional
-  forecast := l.forecast
-  simulated := (game.runFrom_initial l.base l.base l.provisional).trans l.simulated
-
 /-- Begin at a supplied checkpoint. The first input runs at tick `first`.
 This validates the new segment alone. The caller supplies the checkpoint state. -/
 def Live.start (game : System S A E) (first : Nat) (base : S) (inputs : List A) :

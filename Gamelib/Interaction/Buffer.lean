@@ -2,6 +2,10 @@ import Gamelib.Simulation.Dynamics.Basic
 import Gamelib.Time.Spacetime.Basic
 import Gamelib.Time.Schedule.Window
 
+/-! Keep early action requests until the game accepts them. A request stays live through its
+deadline, also at that tick. Each step executes at most one action, and a full queue keeps the
+oldest requests. -/
+
 namespace Gamelib.InputBuffer
 
 /-- A press stays live through its deadline. A release cancels it before

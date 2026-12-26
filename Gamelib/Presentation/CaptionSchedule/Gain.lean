@@ -1,6 +1,8 @@
 import Gamelib.Presentation.CaptionSchedule.Timing
 import Gamelib.Presentation.CaptionGain.Audit
 
+/-! Transfer a zero-margin gain audit to a retimed track. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C : Type} (lead linger : Nat)

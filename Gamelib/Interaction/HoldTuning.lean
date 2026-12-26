@@ -169,11 +169,11 @@ variable (field : Field) (trials : List (Trial K Id))
 def constraints := trials.map fun t => (t.key,t.limit field (config t.key))
 
 /-- Pick the nearest valid delay or repeat period independently for each key. -/
-def tune : Except (K × Band Id × Band Id) (K → Hold) :=
+def tune [Hashable K] : Except (K × Band Id × Band Id) (K → Hold) :=
   (Band.fit (constraints config field trials) (fun k => field.value (config k))).map
     fun values k => field.set (config k) (values k)
 
-theorem tune_spec :
+theorem tune_spec [Hashable K] :
     match tune config field trials with
     | .error (k,a,b) => (k,a) ∈ constraints config field trials ∧
         (k,b) ∈ constraints config field trials ∧ ∀ n, ¬ (a.accepts n ∧ b.accepts n)

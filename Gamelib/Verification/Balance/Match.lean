@@ -2,8 +2,8 @@ import Gamelib.Verification.Balance.Luck
 import Gamelib.Verification.Balance.Metagame
 import Gamelib.Verification.Balance.Sample
 
-/-! Games of two sides: the rate of a side, the advantage of the first player, both seats of a pair and tables of everybody against everybody. A simulation gives an instance of `Match` for its record. Then all these
-questions have the same answer for draws and for empty lists. -/
+/-! Games of two sides: the rate of a side, the advantage of the first player, both seats of a pair and tables of everybody against everybody. A simulation gives an instance of `Match` for its
+record. Then all these questions have the same answer for draws and for empty lists. -/
 
 namespace Gamelib.Lab
 
@@ -41,7 +41,8 @@ structure Pairs (R : Type) where
   rows : List ((Nat × Nat) × List R)
   deriving Repr, Inhabited
 
-/-- Play each pair once. `play i j start` plays `runs` games from the seed `start` on. Each pair has a range of seeds of its own. With shared seeds, the results of the pairs would depend on each other. -/
+/-- Play each pair once. `play i j start` plays `runs` games from the seed `start` on. Each pair has a range of seeds of its own. With shared seeds, the results of the pairs would depend on each
+other. -/
 def Pairs.of (size runs : Nat) (play : Nat → Nat → Nat → List R) (first : Nat := 0) : Pairs R :=
   {size,rows := (List.range size).flatMap fun i => (List.range size).filterMap fun j =>
     if i < j then some ((i,j),play i j (first + (max 100000 runs)*(i*size+j))) else none}

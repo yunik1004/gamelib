@@ -8,8 +8,6 @@ open Gamelib Lab
 
 #guard plays 5 (fun d => d) 3 == [3,4,5,6,7].map Dice.ofSeed
 #guard plays 0 (fun d => d) == [] && plays 1 (fun d => d) 9 == [Dice.ofSeed 9]
--- The older name gives the same results.
-#guard (List.range 20).all fun n => CardFight.many n (fun d => (d.roll 100).1) 40 == plays n (fun d => (d.roll 100).1) 40
 
 /-- More tasks than work, one task and no task. -/
 def spread (count tasks : Nat) : List (Nat × Nat) := sweepWith count (fun _ => 7) (fun own k => (own,k)) tasks
@@ -22,10 +20,14 @@ def mixed (n seed : Nat) : List Nat := ((Dice.ofSeed seed).shuffle (Array.range 
 #guard mixed 0 1 == [] && mixed 1 1 == [0]
 -- Each of the six orders of three cards comes about 1000 times in 6000 tries. An order without the last step would be missing.
 #guard let l := (List.range 6000).map (mixed 3); let rows := l.eraseDups; rows.length == 6 && rows.all fun r => 900 ≤ l.count r && l.count r ≤ 1100
--- An array with one card needs no roll, so the dice stay the same.
+-- An empty array and an array with one card need no roll, so the dice stay the same.
+#guard let (l,d) := (Dice.ofSeed 5).shuffle (#[] : Array Nat); l.isEmpty && d == Dice.ofSeed 5
 #guard ((Dice.ofSeed 5).shuffle #[4]).2 == Dice.ofSeed 5
 
 /-! ## Shares and draws -/
+
+#guard [0,1,2,3,4].map (atLeast (· % 2 = 0) · [0,1,2,3]) == [true,true,true,false,false] && atLeast (fun _ : Nat => true) 0 [] && !atLeast (fun _ : Nat => true) 1 []
+example (l : List Nat) (k : Nat) (h : k ≤ l.countP (· < 5)) : atLeast (· < 5) k l = true := atLeast_iff.2 h
 
 #guard share [1,2,3,4] (· < 2) == 1/4 && share ([] : List Nat) (fun _ => true) == 0
 #guard mean [1,2,6] == 3 && mean [] == 0

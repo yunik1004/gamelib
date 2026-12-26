@@ -3,6 +3,9 @@ import Gamelib.Presentation.Assembly.Validation
 import Gamelib.Presentation.Selection.Model
 import Gamelib.Verification.Assignment.Constraints
 
+/-! Fill each slot with one asset so that all eligibility and pair rules hold. Duplicate asset
+IDs or slots fail before the search. -/
+
 namespace Gamelib
 
 namespace AssetPlan
@@ -13,6 +16,16 @@ inductive Result (I S D : Type) where
   | duplicateSlots
   | selected (bindings : List (S × Asset I D))
   | conflict (slots : List S)
+  deriving Repr
+
+/-- A result of a search under labeled counts or limits. A conflict lists labels
+that cannot hold together. Any smaller sublist of them can. -/
+inductive RuleDiagnosis (I S D R : Type) where
+  | duplicateIds
+  | duplicateSlots
+  | impossible
+  | assembled (parts : Assembly I S D)
+  | conflict (labels : List R)
   deriving Repr
 
 variable (plan : AssetPlan I S D)
@@ -187,6 +200,10 @@ private theorem joined_unique {root : Asset I D} {slots : List S} {bs : List (S 
   obtain ⟨b,m,hit⟩ := List.any_eq_true.mp (List.mem_filter.mp mem).2
   exact plan.fresh fit b m ((beq_iff_eq.mp hit).trans eq)
 
+theorem joined_root (root : Asset I D) (bs : List (S × Asset I D)) :
+    (plan.joined root bs).resolve root.id [] = some root := by
+  simp [Assembly.resolve,Assembly.findPart,joined]
+
 theorem joined_valid {root : Asset I D} {slots : List S} {bs : List (S × Asset I D)}
     (ids : (plan.catalog.map Asset.id).Nodup) (unique : slots.Nodup)
     (fit : (plan.forRoot root).Fits slots bs) :
@@ -237,12 +254,11 @@ theorem assemble_valid {root : Asset I D} {slots : List S} {parts : Assembly I S
   have ok := (plan.forRoot root).select_sound slots
   rw [selected] at ok
   obtain ⟨ids,unique,fit⟩ := ok
-  refine ⟨plan.joined_valid ids unique fit,?_,bs,selected,?_,plan.joined_resolves ids unique fit⟩
-  · simp [Assembly.resolve,Assembly.findPart,joined]
-  · refine ⟨fit.1,fun b m => ?_,fit.2.2⟩
-    have h := fit.2.1 b m
-    simp [forRoot] at h
-    exact ⟨h.1,h.2.2⟩
+  refine ⟨plan.joined_valid ids unique fit,plan.joined_root root bs,bs,selected,
+    ⟨fit.1,fun b m => ?_,fit.2.2⟩,plan.joined_resolves ids unique fit⟩
+  have h := fit.2.1 b m
+  simp [forRoot] at h
+  exact ⟨h.1,h.2.2⟩
 
 theorem assemble_iff (root : Asset I D) (slots : List S) :
     (plan.assemble root slots).isSome ↔

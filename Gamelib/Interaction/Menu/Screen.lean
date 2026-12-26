@@ -3,7 +3,7 @@ import Gamelib.Presentation.Wrapping
 
 /-! One picture of a game interface as data: irregular plates in drawing order with tilted text.
 
-`Screen.faults` finds the ground of each text by itself. It walks from the plate of the text to the plates below until one piece holds the whole text area. Each color on
+`Screen.issues` finds the ground of each text by itself. It walks from the plate of the text to the plates below until one piece holds the whole text area. Each color on
 this way must give enough contrast. The check also finds text that leaves its plate, breaks into too many lines, lies under another plate or outside of the safe area.
 
 Give one screen for each language, aspect ratio, text size and state, with the longest names and the greatest numbers. A check sees only the screens that it gets. -/
@@ -90,7 +90,7 @@ structure Screen.Limits where
   scale : Rat := 1
   deriving Repr
 
-inductive Screen.Fault where
+inductive Screen.Issue where
   /-- No token of the style has this name. -/
   | token (element name : String)
   | shape (element : String)
@@ -144,52 +144,68 @@ def paint (s : Screen) (p : P) : Fill := ((s.elements.reverse.find? (·.shape.ho
 /-- The entry that a pointer selects at a point. The front plate decides, and a plate without an entry blocks the plates below. -/
 def hit (s : Screen) (p : P) : Option String := (s.elements.reverse.find? (·.shape.holds p)).bind (·.opens)
 
+/-- What a screen reader says for one element. -/
+def _root_.Gamelib.Menu.Element.speech (e : Element) : String := e.say.getD (" ".intercalate (e.labels.map (·.text)))
+
 /-- What a screen reader says, in its order. -/
 def spoken (s : Screen) : List String :=
-  ((s.elements.filter (0 < ·.order)).mergeSort fun a b => a.order ≤ b.order).map fun e => e.say.getD (" ".intercalate (e.labels.map (·.text)))
+  ((s.elements.filter (0 < ·.order)).mergeSort fun a b => a.order ≤ b.order).map (·.speech)
 
-def faults (s : Screen) (look : Look) (l : Limits := {}) : List Fault := Id.run do
+/-- Issues of an element that opens something: its size, its place and later entries over it. -/
+private def entryIssues (s : Screen) (l : Limits) (e : Element) (later : List Element) : List Issue := Id.run do
   let mut out := #[]
-  let all := s.elements.toArray
-  let known (n : String) := (look.color? n).isSome
-  for c in s.back.colors do unless known c do out := out.push (.token "" c)
-  for e in all, i in [0:all.size] do
-    if all.any (fun f => f.name == e.name) (start := i+1) then out := out.push (.twice e.name)
+  let (a,b,c,d) := e.shape.bounds
+  if c-a < l.target || d-b < l.target || e.shape.isEmpty then out := out.push (.small e.name)
+  if e.needed && !e.shape.all (·.all s.safeArea.holds) then out := out.push (.unsafe_ e.name)
+  for f in later do
+    if f.opens.isSome && !e.shape.apart f.shape then out := out.push (.clash e.name f.name)
+  return out.toList
+
+/-- Issues of an element in the order of the screen reader. -/
+private def readerIssues (s : Screen) (e : Element) : List Issue :=
+  if e.order == 0 then if e.needed && !e.labels.isEmpty then [.silent e.name] else [] else
+  (if e.speech.trimAscii.isEmpty then [.mute e.name] else []) ++
+  match s.elements.find? fun f => f.name != e.name && f.order == e.order with
+  | some f => if e.name < f.name then [.order e.name f.name] else []
+  | none => []
+
+/-- Issues of one label of element `i`: its tokens, its lines, its place and its contrast on each ground. -/
+private def labelIssues (s : Screen) (look : Look) (l : Limits) (i : Nat) (e : Element) (later : List Element) (t : Label) : List Issue := Id.run do
+  let mut out := #[]
+  for (n,ok) in [(t.face,(look.face? t.face).isSome),(t.turn,(look.turn? t.turn).isSome),(t.ink,(look.color? t.ink).isSome)] do
+    unless ok do out := out.push (.token e.name n)
+  let some (_,q) := s.lay look.toStyle t l.scale | return (out.push (.cut e.name t.text)).toList
+  if !e.shape.isEmpty && !e.shape.carries q l.pad then out := out.push (.spills e.name t.text)
+  if e.needed && !q.corners.all s.safeArea.holds then out := out.push (.unsafe_ e.name)
+  if e.needed then
+    for f in later do
+      if !f.shape.apart [q.corners] then out := out.push (.covered e.name f.name)
+  let least := ((look.face? t.face).map (·.least)).getD 21
+  for g in s.grounds i q do
+    let ok := match g with
+      | .fade a b => look.clearRamp t.ink a b least
+      | g => g.colors.all (look.clear t.ink · least)
+    unless ok do out := out.push (.faint e.name t.text (",".intercalate g.colors))
+  return out.toList
+
+/-- All issues of the screen, element by element from the back to the front. -/
+def issues (s : Screen) (look : Look) (l : Limits := {}) : List Issue := Id.run do
+  let unknown (element : String) (f : Fill) : List Issue := (f.colors.filter fun c => (look.color? c).isNone).map (.token element)
+  let mut out := (unknown "" s.back).toArray
+  let mut later := s.elements
+  for e in s.elements, i in [0:s.elements.length] do
+    later := later.drop 1
+    if later.any fun f => f.name == e.name then out := out.push (.twice e.name)
     unless e.shape.isEmpty do
       unless e.shape.valid do out := out.push (.shape e.name)
-      for c in e.fill.colors do unless known c do out := out.push (.token e.name c)
-    if e.opens.isSome then
-      let (a,b,c,d) := e.shape.bounds
-      if c-a < l.target || d-b < l.target || e.shape.isEmpty then out := out.push (.small e.name)
-      if e.needed && !e.shape.all (·.all s.safeArea.holds) then out := out.push (.unsafe_ e.name)
-      for f in all.toSubarray (i+1) all.size do
-        if f.opens.isSome && !e.shape.apart f.shape then out := out.push (.clash e.name f.name)
-    if e.order == 0 then
-      if e.needed && !e.labels.isEmpty then out := out.push (.silent e.name)
-    else
-      if (e.say.getD (" ".intercalate (e.labels.map (·.text)))).trimAscii.isEmpty then out := out.push (.mute e.name)
-      if let some f := all.find? fun f => f.name != e.name && f.order == e.order then if e.name < f.name then out := out.push (.order e.name f.name)
+      out := out ++ unknown e.name e.fill
+    if e.opens.isSome then out := out ++ s.entryIssues l e later
+    out := out ++ s.readerIssues e
     let laid := e.labels.filterMap fun t => (s.lay look.toStyle t l.scale).map fun x => (t.text,x.2.corners)
     for (t,q) in laid, k in [0:laid.length] do
       for (u,r) in laid.drop (k+1) do
         unless q.apart r do out := out.push (.tangled e.name t u)
-    for t in e.labels do
-      for (n,ok) in [(t.face,(look.face? t.face).isSome),(t.turn,(look.turn? t.turn).isSome),(t.ink,known t.ink)] do
-        unless ok do out := out.push (.token e.name n)
-      match s.lay look.toStyle t l.scale with
-      | none => out := out.push (.cut e.name t.text)
-      | some (_,q) =>
-        if !e.shape.isEmpty && !e.shape.carries q l.pad then out := out.push (.spills e.name t.text)
-        if e.needed && !q.corners.all s.safeArea.holds then out := out.push (.unsafe_ e.name)
-        if e.needed then
-          for f in all.toSubarray (i+1) all.size do
-            if !f.shape.apart [q.corners] then out := out.push (.covered e.name f.name)
-        let least := ((look.face? t.face).map (·.least)).getD 21
-        for g in s.grounds i q do
-          let ok := match g with
-            | .fade a b => look.clearRamp t.ink a b least
-            | g => g.colors.all (look.clear t.ink · least)
-          unless ok do out := out.push (.faint e.name t.text (",".intercalate g.colors))
+    for t in e.labels do out := out ++ s.labelIssues look l i e later t
   return out.toList
 
 /-- Elements that use a color for another purpose. `uses` lists for a color token the first letters of the names of all elements that may show it, as paint or as ink. The list `back`
@@ -237,7 +253,9 @@ def marks (selected other : Screen) (entry : String) (move : Rat := 8) (reach : 
     let (x,y,z,w) := a.shape.bounds
     let near := Shape.box (x-reach) (y-reach) (z-x+2*reach) (w-y+2*reach)
     (if moved then [.shape] else []) ++
-    ((selected.elements.filter fun e => !e.shape.isEmpty && (other.element? e.name).all (fun f => !f.shape.flatten.all e.shape.flatten.contains) && e.name != a.name && e.opens.isNone && !e.shape.apart near).map (.extra ·.name)) ++
+    ((selected.elements.filter fun e =>
+      let changed := (other.element? e.name).all fun f => !f.shape.flatten.all e.shape.flatten.contains
+      !e.shape.isEmpty && changed && e.name != a.name && e.opens.isNone && !e.shape.apart near).map (.extra ·.name)) ++
     (if (a.labels.map fun l => (l.face,l.text)) != b.labels.map (fun l => (l.face,l.text)) then [.text] else []) ++
     if a.fill != b.fill || a.labels.map (·.ink) != b.labels.map (·.ink) then [.paint] else []
   | _,_ => []

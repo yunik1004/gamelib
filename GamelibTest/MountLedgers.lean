@@ -129,7 +129,7 @@ private def idle : System Unit Unit Unit := ⟨(),fun _ _ => none⟩
 -- All 4,094 placements survive a step that leaves the shared assembly unchanged.
 #guard
   let opening := (candidates 11).map fun path => (MountPath.mk 0 path,path.length)
-  let audit := (binaryPlan 11).placementAuditIndexed (fun _ => [0,0])
+  let audit := (binaryPlan 11).placementAudit (fun _ => [0,0])
     (some ∘ Asset.id) (fun _ => []) opening
   let stay : System Unit Unit Unit := ⟨(),fun _ _ => some ⟨(),[]⟩⟩
   opening.length == 4094 && audit.inspect stay [()] == .passed ()
@@ -208,32 +208,17 @@ private def checkPocket (name : String) :=
 #guard ((stow "front").placementAudit ada lantern movement [(hand,"lamp"),(hand,"lamp")]).findIssue
   logged keys 0 == .found []
 
-private def pooledIndex (p : Party) := p.attachmentAuditIndexed owners identify costs ["lamp"]
-private def ownerIndex (p : Party) := p.ownerAuditIndexed owners identify records [("ada","lamp")]
-private def pocketIndex (name : String) :=
-  (stow name).placementAuditIndexed ada lantern movement [(hand,"lamp")]
-
 -- A missing owner takes priority over a simultaneous count mismatch or failed transfer.
-#guard (pooledIndex vanished).diagnose logged [false,false] ==
+#guard (checkParty vanished).diagnose logged [false,false] ==
   some (.inl (.after (.atPath "bo" [] (.missingPart "bo"))))
-#guard (ownerIndex vanished).diagnose logged [false,false] ==
+#guard (personal vanished).diagnose logged [false,false] ==
   some (.inl (.after (.atPath "bo" [] (.missingPart "bo"))))
-#guard (pooledIndex party).diagnose logged [false,false] == some (.inr (.count "lamp" 1 0))
-#guard (ownerIndex party).diagnose logged [false,false] == some (.inr (.unfunded 0))
-#guard (pocketIndex "back").diagnose logged [false] ==
+#guard (checkParty party).diagnose logged [false,false] == some (.inr (.count "lamp" 1 0))
+#guard (personal party).diagnose logged [false,false] == some (.inr (.unfunded 0))
+#guard (checkPocket "back").diagnose logged [false] ==
   some (.inr (.count (pocket "back","lamp") 0 1))
-#guard (pocketIndex "front").inspect logged [true] == .rejected 0 0 true
-#guard (pocketIndex "front").inspect logged [false,true] == .passed 2
-
--- Compare full reports for every input sequence through length three.
-#guard
-  let paths := [] :: candidates 3
-  [game,logged].all fun system => paths.all fun path =>
-    ([party,vanished].all fun p =>
-      (pooledIndex p).inspect system path == (checkParty p).inspect system path &&
-      (ownerIndex p).inspect system path == (personal p).inspect system path) &&
-    ["front","back"].all fun name =>
-      (pocketIndex name).inspect system path == (checkPocket name).inspect system path
+#guard (checkPocket "front").inspect logged [true] == .rejected 0 0 true
+#guard (checkPocket "front").inspect logged [false,true] == .passed 2
 
 private def place (i : String) : Place := ⟨i,["hand"]⟩
 #guard (party.placementAudit owners identify

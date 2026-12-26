@@ -1,4 +1,4 @@
-/-! Shared list specification for ordered and hash-based conflict searches. -/
+/-! List specification of the first conflict. -/
 
 namespace Gamelib.KeyConflicts
 

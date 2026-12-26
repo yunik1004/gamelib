@@ -12,55 +12,37 @@ inductive Brief.SnapshotError where
   | capture (issue : CaptureError)
   deriving Repr, DecidableEq
 
-private def snapshotLinks (env : Environment) (scopes : List Name) (root : Name)
-    (budget : Nat) (links : List Name) (key : Option Expr) :
-    Except Brief.SnapshotError (List Source) := do
-  let some info := env.find? root | throw (.capture (.unknown root))
-  let .defnInfo decl := info | throw (.invalidRoot root)
-  unless decl.type.isAppOfArity ``List 1 && decl.type.appArg!.isAppOfArity ``Brief 1 &&
-      key.all (· == decl.type.appArg!.appArg!) do
-    throw (.invalidRoot root)
-  let localLinks := links.filter fun n =>
-    scopes.any (·.isPrefixOf (privateToUserName n))
-  let sources ← (capture env scopes (root :: localLinks) budget).mapError Brief.SnapshotError.capture
-  return sources.mergeSort fun a b => a.key ≤ b.key
-
 private def briefLinks {K : Type} (rows : List (Brief K)) : List Name :=
   rows.flatMap (·.links)
 
-/-- Capture the brief definition, its dependencies and local links in the supplied rows.
-The root must declare `List (Brief K)` with the exact key type from `Lean.toTypeExpr K`.
-The check does not unfold aliases or compare row values. Use `Brief.snapshotOf` to
-obtain the rows from the root or to use a key type without a `Lean.ToExpr` instance. -/
-def Brief.snapshot {K : Type} [ToExpr K] (rows : List (Brief K)) (env : Environment)
-    (scopes : List Name) (root : Name) (budget : Nat := 10000) :
-    Except SnapshotError (List Source) :=
-  snapshotLinks env scopes root budget (briefLinks rows) (some (toTypeExpr K))
-
-/-- Links from the named brief. Let Lean supply this argument to `Brief.snapshotOf`. -/
+/-- Links from the named brief. Let Lean supply this argument to `Brief.snapshot`. -/
 structure Brief.Root (name : Name) where
   private mk ::
   links : List Name
 
 open Lean.Elab.Tactic in
-/-- Resolve the root argument of `Brief.snapshotOf` from its quoted definition name. -/
+/-- Resolve the root argument of `Brief.snapshot` from its quoted definition name. -/
 def Brief.Root.resolve : TacticM Unit := do
   let target ← getMainTarget
   unless target.isAppOfArity ``Brief.Root 1 do throwError "Expected a brief root"
   let term := target.appArg!
   let some name := term.name? | throwError "Supply the quoted name of a brief definition"
   let links ← Meta.mkAppM ``briefLinks #[← mkConstWithLevelParams name]
-  closeMainGoal `snapshotOf (mkApp2 (mkConst ``Brief.Root.mk) term links)
+  closeMainGoal `snapshot (mkApp2 (mkConst ``Brief.Root.mk) term links)
 
-/-- Capture the definition and local links from one quoted name. Supply a closed
-definition with an explicit `List (Brief K)` type. Lean resolves the name during elaboration.
-Pass the current environment. The snapshot reads the links from the named definition.
-Keep the toolchain and scopes fixed. A change calls for review. It does not establish
+/-- Capture the definition of a brief, its dependencies and its local links from one quoted name. Supply a closed
+definition with an explicit `List (Brief K)` type. The check does not unfold an alias of this type. Lean resolves the name during elaboration.
+Pass the current environment. Keep the toolchain and scopes fixed. A change calls for review. It does not establish
 that a rule became weaker. External links stay outside the snapshot. -/
-def Brief.snapshotOf (env : Environment) (scopes : List Name) (root : Name)
+def Brief.snapshot (env : Environment) (scopes : List Name) (root : Name)
     (budget : Nat := 10000) (source : Root root := by run_tac Gamelib.DesignDoc.Brief.Root.resolve) :
-    Except SnapshotError (List Source) :=
-  snapshotLinks env scopes root budget source.links none
+    Except SnapshotError (List Source) := do
+  let some info := env.find? root | throw (.capture (.unknown root))
+  let .defnInfo decl := info | throw (.invalidRoot root)
+  unless decl.type.isAppOfArity ``List 1 && decl.type.appArg!.isAppOfArity ``Brief 1 do throw (.invalidRoot root)
+  let links := source.links.filter fun n => scopes.any (·.isPrefixOf (privateToUserName n))
+  let sources ← (capture env scopes (root :: links) budget).mapError SnapshotError.capture
+  return sources.mergeSort fun a b => a.key ≤ b.key
 
 /-- The first invalid source or citation in input order. -/
 inductive Brief.CitationError (K S : Type) where
@@ -73,6 +55,17 @@ inductive Brief.CitationError (K S : Type) where
   | unknown (key : K) (source : S)
   | repeated (key : K) (source : S)
   deriving Repr, DecidableEq
+
+/-- The problem as text. -/
+def Brief.CitationError.describe {S : Type} [ToString K] [ToString S] : CitationError K S → String
+  | .duplicateSource s => s!"source '{s}' is repeated"
+  | .duplicateRow k => s!"row '{k}' is repeated"
+  | .missingRow k => s!"row '{k}' is missing in the list of sources"
+  | .wrongRow k actual => s!"expected the sources of row '{k}', got those of row '{actual}'"
+  | .extraRow k => s!"the list of sources has an extra row '{k}'"
+  | .empty k => s!"row '{k}' has no source"
+  | .unknown k s => s!"row '{k}' has the unknown source '{s}'"
+  | .repeated k s => s!"row '{k}' repeats source '{s}'"
 
 /-- Check one nonempty citation list per row, in brief order. A source
 can support several rows. Return uncited sources in catalog order.
@@ -103,31 +96,6 @@ def Brief.auditCitations {S : Type} [DecidableEq K] [Hashable K] [DecidableEq S]
       used := used.insert source
   if let (k,_) :: _ := rest then throw (.extraRow k)
   return catalog.filter (!used.contains ·)
-
-/-- One entry per topic. An empty key list indicates a missing topic.
-Keep failed samples, reviews, options and conflicts in finding order. -/
-structure Brief.TopicReport (K T : Type) where
-  topic : T
-  keys : List K
-  unsampled : List K
-  outstanding : List (K × Finding)
-  deriving Repr, DecidableEq, ToJson
-
-/-- Group rows by topics from an independent checklist. Assign at least one
-topic to each row in brief order. Use the same validation as `auditCitations`,
-with topics as source IDs. Return topics in checklist order and keys in brief
-order. The check cannot tell whether a sample tests the assigned topic. -/
-def Brief.auditTopics {T : Type} [DecidableEq K] [Hashable K] [DecidableEq T] [Hashable T]
-    (rows : List (Brief K)) (topics : List T) (assignments : List (K × List T)) :
-    Except (CitationError K T) (List (TopicReport K T)) := do
-  let _ ← auditCitations rows topics assignments
-  let mut groups : Std.HashMap T (List (Brief K)) := ∅
-  for row in rows, (_, tags) in assignments do
-    for tag in tags do
-      groups := groups.insert tag (row :: groups.getD tag [])
-  return topics.map fun topic =>
-    let group := (groups.getD topic []).reverse
-    ⟨topic, group.map (·.key), Brief.unsampled group, Brief.outstanding group⟩
 
 /-- Separate a source statement from a modeling assumption or an open question.
 Use a page, section or time range to locate the statement. -/
@@ -254,16 +222,6 @@ def Brief.missingCitationPairs {S : Type} [DecidableEq K] [Hashable K]
         gaps := gaps.push (some key, pair)
   return gaps.toList
 
-/-- For each pair of locations, check every row that cites the first location.
-Return a missing report for the second location on each such row that lacks it.
-Keep pair order, repeated pairs and row order. An uncited first location adds
-no requirement. Use `rowsByLocation` to check that location separately.
-Run `auditNotes` first. This check compares locations only. -/
-def Brief.missingRelatedReports {S : Type} [DecidableEq K] [Hashable K]
-    [DecidableEq S] [Hashable S] (notes : List (K × List (Note S)))
-    (pairs : List ((S × String) × (S × String))) : List (K × S × String) :=
-  (missingCitationPairs notes pairs).filterMap fun (key,_,target) => key.map (·,target)
-
 /-- List open questions and disputes without a local decision. Preserve row and note order.
 Run `auditNotes` first to reject malformed entries. -/
 def Brief.openNotes {S : Type} (notes : List (K × List (Note S))) : List (K × Note S) :=
@@ -352,17 +310,10 @@ private def Brief.NoteError.describe {S : Type} [ToString K] [ToString S] :
   | .sameSource k i => s!"row '{k}' note {i} repeats a source in a dispute"
   | .missingStatement k i s => s!"row '{k}' note {i} needs a statement from source '{s}'"
   | .missingAlternative k i s => s!"row '{k}' note {i} needs two distinct statements from source '{s}'"
-  | .citation (.duplicateSource s) => s!"duplicate source '{s}'"
-  | .citation (.duplicateRow k) => s!"duplicate brief row '{k}'"
-  | .citation (.missingRow k) => s!"missing notes for row '{k}'"
-  | .citation (.wrongRow k actual) => s!"expected notes for row '{k}', got '{actual}'"
-  | .citation (.extraRow k) => s!"extra notes for row '{k}'"
-  | .citation (.empty k) => s!"row '{k}' has no reported statement"
-  | .citation (.unknown k s) => s!"row '{k}' cites unknown source '{s}'"
-  | .citation (.repeated k s) => s!"row '{k}' repeats source '{s}'"
+  | .citation e => e.describe
 
 /-- Run `Brief.auditNotes` and require a citation for every source.
-Report the first error or list all unused IDs in catalog order.
+Report the first error or list all unused sources in catalog order.
 Note indices start at zero. Use `guardBrief` separately to check the rows and samples. -/
 def guardBriefNotes {K S : Type} [DecidableEq K] [Hashable K] [ToString K]
     [DecidableEq S] [Hashable S] [ToString S] (rows : List (Brief K))
@@ -370,38 +321,6 @@ def guardBriefNotes {K S : Type} [DecidableEq K] [Hashable K] [ToString K]
     Elab.Command.CommandElabM Unit := do
   match Brief.auditNotes rows catalog notes with
   | .error issue => throwError "{issue.describe}"
-  | .ok [] => pure ()
-  | .ok unused => throwError "uncited source IDs: {String.intercalate ", " (unused.map toString)}"
-
-private def topicError {K T : Type} [ToString K] [ToString T] :
-    Brief.CitationError K T → String
-  | .duplicateSource t => s!"duplicate topic '{t}'"
-  | .duplicateRow k => s!"duplicate brief row '{k}'"
-  | .missingRow k => s!"missing topics for row '{k}'"
-  | .wrongRow k actual => s!"expected topics for row '{k}', got '{actual}'"
-  | .extraRow k => s!"extra topics for row '{k}'"
-  | .empty k => s!"row '{k}' has no topics"
-  | .unknown k t => s!"row '{k}' has unknown topic '{t}'"
-  | .repeated k t => s!"row '{k}' repeats topic '{t}'"
-
-/-- Require a nonempty checklist, a row for each topic and a sample in each row.
-Report the first assignment error. For valid assignments, list all missing topics
-in checklist order and all rows without samples in brief order.
-Run `guardBrief` separately to check sample results and declaration links. -/
-def guardBriefTopics {K T : Type} [DecidableEq K] [Hashable K] [ToString K]
-    [DecidableEq T] [Hashable T] [ToString T] (rows : List (Brief K))
-    (topics : List T) (assignments : List (K × List T)) : Elab.Command.CommandElabM Unit := do
-  if topics.isEmpty then throwError "empty topic checklist"
-  match Brief.auditTopics rows topics assignments with
-  | .error issue => throwError "{topicError issue}"
-  | .ok reports =>
-    let missing := reports.filterMap fun r => if r.keys.isEmpty then some r.topic else none
-    let unsampled := Brief.unsampled rows
-    let mut issues := #[]
-    unless missing.isEmpty do
-      issues := issues.push ("topics without rows: " ++ String.intercalate ", " (missing.map toString))
-    unless unsampled.isEmpty do
-      issues := issues.push ("rows without samples: " ++ String.intercalate ", " (unsampled.map toString))
-    unless issues.isEmpty do throwError "{String.intercalate "\n" issues.toList}"
+  | .ok unused => throwIssues (unused.map (s!"no row cites source '{·}'"))
 
 end Gamelib.DesignDoc

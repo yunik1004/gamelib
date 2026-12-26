@@ -8,12 +8,11 @@ check the results. They do not apply a time limit. -/
 namespace GamelibTest.StrategyBenchmark
 open Gamelib
 
-private def reports (indexed : Bool) (n : Nat) : Bool :=
+private def reports (n : Nat) : Bool :=
   let team : Belief Nat := ⟨List.range n⟩
   let ally : Belief Nat := ⟨team.worlds.reverse⟩
   let move (x : Nat) := [x,x+1]
-  let next := if indexed then (team.shareIndexed ally).predictIndexed move
-              else (team.share ally).predict move
+  let next := (team.share ally).predict move
   next.worlds == List.range (n+1)
 
 private def openings (limit : Nat) : Bool :=
@@ -22,8 +21,7 @@ private def openings (limit : Nat) : Bool :=
   crowd.auditSettlement settle [0,1,2,3] 1 limit == .cutoff &&
   crowd.auditSettlement settle [0,1,2,3] 0 limit == .failed [(0,0),(1,0),(2,0),(3,crowd.size)]
 
-#guard reports false 256
-#guard reports true 256
+#guard reports 256
 #guard openings 256
 
 private def timeCheck (label : String) (check : Nat → Bool) (n : Nat) : IO Unit := do
@@ -33,9 +31,8 @@ private def timeCheck (label : String) (check : Nat → Bool) (n : Nat) : IO Uni
   IO.println s!"{label} ({n}) {stop-start} ms"
 
 def run : IO Unit := do
-  timeCheck "List reports" (reports false) 10000
-  timeCheck "Indexed reports" (reports true) 10000
-  timeCheck "Indexed reports" (reports true) 100000
+  timeCheck "Reports" reports 10000
+  timeCheck "Reports" reports 100000
   timeCheck "Opening limit" openings 1000
 
 end GamelibTest.StrategyBenchmark

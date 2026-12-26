@@ -120,15 +120,15 @@ def paper : Picture := (m.pose m.rest).map fun q => match (m.layers.find? (·.na
   | some points => {q with shape := {q.shape with points}}
   | none => q
 
-inductive Fault where
+inductive Issue where
   /-- Two parts have one name. -/
   | twice (name : String)
   /-- The part names a parent, a parameter or a clip layer that does not exist, or a parent that comes later. -/
   | unknown (part name : String)
   /-- The range of the parameter is empty or does not contain its rest. -/
   | range (param : String)
-  | mesh (layer : String) (fault : Shape.Fault)
-  | form (part : String) (fault : Keyed.Fault)
+  | mesh (layer : String) (issue : Shape.Issue)
+  | form (part : String) (issue : Keyed.Issue)
   /-- No form and no hanging part reads the parameter. -/
   | idle (param : String)
   /-- The parameter moves no point by one pixel. -/
@@ -182,9 +182,31 @@ def effect (p : Param) : Float :=
       | some r => if r.shown != q.shown then max out 100 else (r.shape.points.zip q.shape.points).foldl (fun o (u,v) => max o (u-v).norm) out
       | none => out) out) 0
 
-/-- Faults of the data. The triangle limits hold for each layer and each grid on its own, for all values between the keys. A parent can add more, so check
+/-- Issues of the keys of one part against the ranges of the parameters. -/
+private def keyIssues (part : String) (k : Keyed) : List Issue := k.axes.flatMap fun a => match m.param? a.param with
+  | none => [.unknown part a.param]
+  | some p =>
+    let (lo,hi) := (a.keys.headD 0,a.keys.getLastD 0)
+    ((a.keys.filter fun x => x < p.low || p.high < x).map (.unreached part p.name)) ++
+    (if p.low < lo then [.frozen part p.name p.low] else []) ++ (if hi < p.high then [.frozen part p.name p.high] else []) ++
+    if !p.cyclic then [] else
+      let at_ x := k.at_ fun n => if n == p.name then x else ((m.param? n).map (·.rest)).getD 0
+      let gap : Float := ((at_ p.low).zip (at_ p.high)).foldl (fun o (u,v) => max o (u-v).norm) 0
+      if gap ≤ 0.5 then [] else [.seam part p.name gap]
+
+/-- Issues of a part against its parent, which must be one of the deformers `before` it. -/
+private def parentIssues (part : String) (parent : Option String) (points : Array Pt) (before : List Deformer) : List Issue :=
+  match parent with
+  | none => []
+  | some q => match before.find? (·.name == q) with
+    | none => [.unknown part q]
+    | some e => match e.bend with
+      | .warp a b .. => if points.all fun p => a.x-1 ≤ p.x && p.x ≤ b.x+1 && a.y-1 ≤ p.y && p.y ≤ b.y+1 then [] else [.outside part q]
+      | .turn .. => []
+
+/-- Issues of the data. The triangle limits hold for each layer and each grid on its own, for all values between the keys. A parent can add more, so check
 sampled poses with `Picture.audit` too. -/
-def faults (d : Demands) : List Fault := Id.run do
+def issues (d : Demands) : List Issue := Id.run do
   let mut out := #[]
   let names := m.params.map (·.name)
   let parts := m.deformers.map (·.name) ++ m.layers.map (·.name)
@@ -192,53 +214,36 @@ def faults (d : Demands) : List Fault := Id.run do
     for n in l.eraseDups do if 1 < l.count n then out := out.push (.twice n)
   for p in m.params do
     unless p.low < p.high && p.low ≤ p.rest && p.rest ≤ p.high do out := out.push (.range p.name)
-  let read (part : String) (k : Keyed) : List Fault := k.axes.flatMap fun a => match m.param? a.param with
-    | none => [.unknown part a.param]
-    | some p =>
-      let (lo,hi) := (a.keys.headD 0,a.keys.getLastD 0)
-      ((a.keys.filter fun x => x < p.low || p.high < x).map (.unreached part p.name)) ++
-      (if p.low < lo then [.frozen part p.name p.low] else []) ++ (if hi < p.high then [.frozen part p.name p.high] else []) ++
-      if !p.cyclic then [] else
-        let at_ x := k.at_ fun n => if n == p.name then x else ((m.param? n).map (·.rest)).getD 0
-        let gap : Float := ((at_ p.low).zip (at_ p.high)).foldl (fun o (u,v) => max o (u-v).norm) 0
-        if gap ≤ 0.5 then [] else [.seam part p.name gap]
   let value n := ((m.param? n).map (·.rest)).getD 0
   let mut before : List Deformer := []
-  let inside (part : String) (parent : Option String) (points : Array Pt) (before : List Deformer) : List Fault := match parent with
-    | none => []
-    | some q => match before.find? (·.name == q) with
-      | none => [.unknown part q]
-      | some e => match e.bend with
-        | .warp a b .. => if points.all fun p => a.x-1 ≤ p.x && p.x ≤ b.x+1 && a.y-1 ≤ p.y && p.y ≤ b.y+1 then [] else [.outside part q]
-        | .turn .. => []
   for e in m.deformers do
-    out := out ++ read e.name e.bend.form
+    out := out ++ m.keyIssues e.name e.bend.form
     match e.bend with
     | .warp a b nx ny k =>
-      out := out ++ inside e.name e.parent (Bend.net a b nx ny) before
+      out := out ++ parentIssues e.name e.parent (Bend.net a b nx ny) before
       -- A cell cannot fold if its four corner triangles keep their direction.
       let net : Shape := {points := Bend.net a b nx ny, tris := ((List.range ny).flatMap fun j => (List.range nx).flatMap fun i =>
         let n := j*(nx+1)+i
         let (r,u,v) := (n+1,n+nx+1,n+nx+2)
         [(n,r,u),(r,v,n),(v,u,r),(u,n,v)]).toArray}
       let (least,most) := d.limits e.name
-      out := out ++ (k.faults net least most).map (Fault.form e.name)
+      out := out ++ (k.issues net least most).map (Issue.form e.name)
     | .turn _ k =>
-      out := out ++ inside e.name e.parent #[] before
-      out := out ++ ((k.broken ++ if (k.form 0 0).size == 2 then [] else [Keyed.Fault.size 0]).map (Fault.form e.name))
+      out := out ++ parentIssues e.name e.parent #[] before
+      out := out ++ ((k.broken ++ if (k.form 0 0).size == 2 then [] else [Keyed.Issue.size 0]).map (Issue.form e.name))
     unless m.layers.any (·.parent == some e.name) || m.deformers.any (·.parent == some e.name) do out := out.push (.empty e.name)
     before := e :: before
   for l in m.layers do
-    out := out ++ read l.name l.form
-    if let some k := l.look then out := out ++ read l.name k ++ k.broken.map (Fault.form l.name)
+    out := out ++ m.keyIssues l.name l.form
+    if let some k := l.look then out := out ++ m.keyIssues l.name k ++ k.broken.map (Issue.form l.name)
     for c in l.clip do unless m.layers.any (·.name == c) do out := out.push (.unknown l.name c)
     let shape : Shape := {points := l.paper.getD (l.form.at_ value), tris := l.tris}
-    let bad := shape.faults
-    out := out ++ bad.map (Fault.mesh l.name)
-    out := out ++ inside l.name l.parent (l.form.at_ value) before
+    let bad := shape.issues
+    out := out ++ bad.map (Issue.mesh l.name)
+    out := out ++ parentIssues l.name l.parent (l.form.at_ value) before
     if bad.isEmpty then
       let (least,most) := d.limits l.name
-      out := out ++ (l.form.faults shape least most).map (Fault.form l.name)
+      out := out ++ (l.form.issues shape least most).map (Issue.form l.name)
   let keyed := (m.deformers.map (·.bend.form)) ++ m.layers.flatMap fun l => l.form :: l.look.toList
   for p in m.params do
     if !(keyed.any fun k => k.axes.any (·.param == p.name)) then
@@ -261,20 +266,20 @@ def cost : Cost × Nat × Nat :=
   (m.paper.cost,m.params.length,(forms.map fun k => k.forms.countP (·.isSome)).sum)
 
 /-- Push each hanging part with a quick change of each parameter that it reads, from the low to the high end. Report outputs beyond the range of their parameter
-and all faults of the swing. `wish` gives the limits for each part. -/
-def hangFaults (solver : Hang.Solver) (wish : String → Hang.Wish) : List (String × Hang.Fault) × List Fault := Id.run do
+and all issues of the swing. `wish` gives the limits for each part. -/
+def hangIssues (solver : Hang.Solver) (wish : String → Hang.Wish) : List (String × Hang.Issue) × List Issue := Id.run do
   let mut swings := #[]
   let mut stops := #[]
   for h in m.hangs do
     for q in h.pulls do
       let some p := m.param? q.channel | continue
       let value := Hang.nudge p.name p.low p.high
-      swings := swings ++ ((h.faults solver value (wish h.name)).map fun f => (s!"{h.name} by {p.name}",f)).toArray
+      swings := swings ++ ((h.issues solver value (wish h.name)).map fun f => (s!"{h.name} by {p.name}",f)).toArray
       let l := h.run solver (Hang.steady 60 (wish h.name).latest) value
       for n in h.links.map (·.out) do
         if let some r := m.param? n then
           let worst := l.foldl (fun x (_,o) => ((o.find? (·.1 == n)).map fun (_,y) => if x.abs < y.abs then y else x).getD x) 0
-          if worst < r.low || r.high < worst then stops := stops.push (Fault.stopped h.name n worst)
+          if worst < r.low || r.high < worst then stops := stops.push (Issue.stopped h.name n worst)
   return (swings.toList,stops.toList)
 
 end Model

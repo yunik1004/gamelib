@@ -10,10 +10,10 @@ def clips : List (Booking Bool String) :=
 
 def effects : Stealing String :=
   ⟨1,fun _ old => if old.task == "alert" then none else some 0⟩
-def triggers := effects.frames (prepare true clips)
+def triggers := effects.rule.frames (prepare true clips)
 def reductions := traceDucks true clips
   (fun v => if v.task == "bell" then some {depth := 6,release := 2} else none) triggers
-def speech := effects.frames (prepare false clips)
+def speech := effects.rule.frames (prepare false clips)
 def audit (rows : List (Caption Unit)) (cap : Rat) :=
   Caption.duckGaps rows false clips speech (fun _ => {}) (fun _ => 1)
     (fun _ => reductions) (fun _ => cap) (fun _ => true)

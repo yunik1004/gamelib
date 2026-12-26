@@ -5,6 +5,9 @@ import Gamelib.Verification.Reachability.Search
 import Std.Data.HashSet
 import Gamelib.Interaction.Interface
 
+/-! Compare control names after substitution and normalization in each locale. Report render
+errors, blank names and equal names, or a shortest input path to a screen with such an error. -/
+
 namespace Gamelib
 
 /-- Compare the final names of controls that players need to distinguish together. -/

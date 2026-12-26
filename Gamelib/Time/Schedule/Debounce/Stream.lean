@@ -1,4 +1,4 @@
-import Gamelib.Time.Schedule.Debounce.Indexed
+import Gamelib.Time.Schedule.Debounce
 import Gamelib.Time.Order
 
 /-! Carry cooldowns across chronological batches of input or sound triggers. -/
@@ -174,7 +174,7 @@ theorem push_start (xs : Timeline Nat E)
     (({} : Debouncer K).push key gap xs).map Prod.snd = some (debounce key gap xs) := by
   have ok := (TimeOrder.check_iff Timed.atTime xs).mpr ordered
   unfold TimeOrder.check at ok
-  simp [push,ok,debounceFrom_eq key gap xs ordered,debounceIndexed_eq]
+  simp [push,ok,debounceFrom_eq key gap xs ordered]
 
 private def collect (key : E → K) (gap : Nat) (state : Debouncer K)
     (rev : Timeline Nat E) : List (Timeline Nat E) → Option (Debouncer K × Timeline Nat E)

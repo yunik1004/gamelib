@@ -1,4 +1,5 @@
 import Gamelib.Interaction.DoubleTapTracks.Isolation
+import Std.Data.HashSet
 
 /-! Fit per-key release intervals and report incompatible trials or invalid recordings. -/
 
@@ -6,7 +7,7 @@ namespace Gamelib.DoubleTap
 
 namespace KeyTrack
 variable {K Id : Type}
-variable [DecidableEq K] (config : K → Hold) (gap : K → Option Nat)
+variable [DecidableEq K] [Hashable K] (config : K → Hold) (gap : K → Option Nat)
 variable (tracks : List (KeyTrack K Id))
 
 open KeyTrack.Internal (gather)
@@ -108,6 +109,7 @@ theorem fit_iff (next : K → Option Nat) :
         exact same
       simp [check]
 
+omit [Hashable K] in
 private theorem gather_issue (seen : List K) {err : Issue K Id}
     (bad : gather config gap seen tracks = .error err) :
     match err with
@@ -199,7 +201,7 @@ theorem fit_error {err : FitIssue K Id} (bad : fit config gap tracks extra = .er
 private def firstIssue (threshold : Nat) (ss : List (Group.Stroke Id)) :=
   ss.findSome? fun s => (s.issue threshold).map (s,·)
 
-omit [DecidableEq K] in
+omit [DecidableEq K] [Hashable K] in
 private theorem firstIssue_eq (k : K) (threshold wait a : Nat) (ss : List (Group.Stroke Id)) :
     firstIssue threshold ss =
       match Group.Stroke.record k threshold wait a ss with
@@ -218,20 +220,21 @@ private theorem firstIssue_eq (k : K) (threshold wait a : Nat) (ss : List (Group
       dsimp only
       cases Group.Stroke.record k threshold wait (a+x.elapsed) xs <;> rfl
 
-private def validate (seen : List K) : List (KeyTrack K Id) → Except (Issue K Id) Unit
+private def validate (seen : Std.HashSet K) : List (KeyTrack K Id) → Except (Issue K Id) Unit
   | [] => .ok ()
   | t :: ts =>
-    if t.key ∈ seen then .error (.duplicate t.key)
+    if seen.contains t.key then .error (.duplicate t.key)
     else match firstIssue (config t.key).delay (Group.strokes t.durations t.groups) with
     | some (s,why) => .error (.invalid t.key s why)
-    | none => validate (t.key :: seen) ts
+    | none => validate (seen.insert t.key) ts
 
-private theorem validate_eq (seen : List K) :
-    validate config seen tracks = (gather config gap seen tracks).map fun _ => () := by
-  induction tracks generalizing seen with
+private theorem validate_eq (keys : List K) (seen : Std.HashSet K)
+    (mem : ∀ k, seen.contains k ↔ k ∈ keys) :
+    validate config seen tracks = (gather config gap keys tracks).map fun _ => () := by
+  induction tracks generalizing keys seen with
   | nil => rfl
   | cons t ts ih =>
-    rw [validate,gather]
+    simp only [validate,gather,mem]
     split
     · rfl
     rw [firstIssue_eq t.key _ (latency (gap t.key)) t.start]
@@ -241,14 +244,17 @@ private theorem validate_eq (seen : List K) :
     | error e => cases e; rfl
     | ok =>
       dsimp only
-      rw [ih]
-      cases gather config gap (t.key :: seen) ts <;> rfl
+      rw [ih (t.key :: keys) _ (by
+        intro k
+        simp [Std.HashSet.contains_insert, mem]
+        rw [eq_comm])]
+      cases gather config gap (t.key :: keys) ts <;> rfl
 
 private def fitFast : Except (FitIssue K Id) (K → Option Nat) :=
   match tune gap (trials tracks ++ extra) with
   | .error (a,b) => .error (.conflict a b)
   | .ok next =>
-    match validate config [] tracks with
+    match validate config ∅ tracks with
     | .error issue => .error (.recording issue)
     | .ok _ => .ok next
 
@@ -260,13 +266,13 @@ private theorem fit_eq_fast : fit config gap tracks extra = fitFast config gap t
     dsimp only
     have spec := tune_spec gap (trials tracks ++ extra)
     rw [eq] at spec
-    rw [validate_eq config next,
+    rw [validate_eq config next tracks [] _ (by simp),
       audit_eq_of_fits config next tracks (fun r m => spec.1 r (List.mem_append_left _ m))]
     unfold combine
     cases gather config next [] tracks <;> rfl
 
 @[csimp] private theorem fit_fast : @fit = @fitFast := by
-  funext K Id inst config gap tracks extra
+  funext K Id _ _ config gap tracks extra
   exact fit_eq_fast config gap tracks extra
 
 theorem fit_ne_mismatch (k : K) (d : TraceDiff (Output K)) :
@@ -285,9 +291,9 @@ theorem fit_exists_iff :
       ∃ candidate : K → Option Nat,
         ∀ r ∈ trials tracks ++ extra, r.want.fits (candidate r.key) := by
   have valid : (∃ raw, combine config gap tracks = .ok raw) ↔
-      validate config [] tracks = .ok () := by
+      validate config ∅ tracks = .ok () := by
     unfold combine
-    rw [validate_eq config gap]
+    rw [validate_eq config gap tracks [] _ (by simp)]
     cases gather config gap [] tracks <;> simp [Except.map]
   rw [valid]
   simp only [fit_eq_fast,fitFast]
@@ -303,7 +309,7 @@ theorem fit_exists_iff :
       rw [same] at left
       exact (bad _ ⟨left,ok b hb⟩).elim
   · rename_i next
-    cases validate config [] tracks with
+    cases validate config ∅ tracks with
     | error => simp
     | ok => exact ⟨fun _ => ⟨rfl,next,spec.1⟩, fun _ => ⟨next,rfl⟩⟩
 

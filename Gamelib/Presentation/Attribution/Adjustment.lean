@@ -1,6 +1,9 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Presentation.Attribution.Linked
 
+/-! Compute the smallest early and late changes to an offset that a fixed assignment needs.
+Meeting them is necessary and sufficient for that assignment. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

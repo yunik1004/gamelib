@@ -154,10 +154,7 @@ still moves a little at each impact. `explore` does not try such long runs, so u
 stage at least this time. A small result is no proof, because only the listed rhythms count. -/
 def creep (who : List String) (solid : String) (toward : Vec := ⟨1,0,0⟩) (seconds : Float := 300) (tries : List Ram := rams) : Float × Ram := Id.run do
   let all := tries.toArray
-  -- Eight tasks share the rhythms.
-  let shares := (List.range 8).map fun i => spawn fun _ =>
-    ((List.range all.size).filter (· % 8 = i)).map fun j => let r := all.getD j default; (s.rammed who solid toward seconds r,r)
-  return (shares.flatMap Task.get).foldl (fun best r => if best.1 < r.1 then r else best) (0,all.getD 0 default)
+  return (Lab.sweep all.size fun j => let r := all.getD j default; (s.rammed who solid toward seconds r,r)).foldl (fun best r => if best.1 < r.1 then r else best) (0,all.getD 0 default)
 
 end Stage
 end Gamelib.Blockout.Crew

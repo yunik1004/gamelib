@@ -21,7 +21,7 @@ private def loop (seed : G) (r : Record S) : Nat → Replay G S
     match policy.offer budget limit r with
     | .error stop => ⟨r,some stop,[],seed,.complete⟩
     | .ok step =>
-      match src.runWide fuel seed [step.table] with
+      match src.run fuel seed [step.table] with
       | ⟨[],state,status⟩ => ⟨r,none,[],state,status⟩
       | ⟨row::_,state,_⟩ =>
         let next : Record S := ⟨row.outcome,r.spent+step.cost,r.attempts+1⟩
@@ -37,7 +37,7 @@ private def collect (seed : G) (r : Record S) (rev : List (TicketSource.Row (Rec
     match policy.offer budget limit r with
     | .error stop => ⟨r,some stop,rev.reverse,seed,.complete⟩
     | .ok step =>
-      match src.runWide fuel seed [step.table] with
+      match src.run fuel seed [step.table] with
       | ⟨[],state,status⟩ => ⟨r,none,rev.reverse,state,status⟩
       | ⟨row::_,state,_⟩ =>
         let next : Record S := ⟨row.outcome,r.spent+step.cost,r.attempts+1⟩
@@ -81,7 +81,7 @@ def resume (src : TicketSource G size) (extra budget limit : Nat) (saved : Repla
     match policy.offer budget limit r with
     | .error _ => saved
     | .ok step =>
-      match src.retryWide extra saved.trace.state used step.table with
+      match src.retry extra saved.trace.state used step.table with
       | ⟨[],state,status⟩ => ⟨r,none,saved.trace.rows,state,status⟩
       | ⟨row::_,state,_⟩ =>
         let next : Record S := ⟨row.outcome,r.spent+step.cost,r.attempts+1⟩
@@ -115,8 +115,8 @@ private theorem resume_loop (extra : Nat) (seed : G) (r : Record S) (n : Nat)
     | error => rfl
     | ok step =>
       dsimp only
-      rw [src.runWide_single_add]
-      cases hit : src.runWide fuel seed [step.table] with
+      rw [src.run_single_add]
+      cases hit : src.run fuel seed [step.table] with
       | mk rows state status =>
         cases rows with
         | nil =>
@@ -124,7 +124,7 @@ private theorem resume_loop (extra : Nat) (seed : G) (r : Record S) (n : Nat)
           | complete | tooLarge => rfl
           | exhausted used =>
             simp only [resume,choice,Distribution.totalWeight,src.exhausted_attempts hit]
-            cases src.retryWide extra state used step.table with
+            cases src.retry extra state used step.table with
             | mk rows state status =>
               cases rows with
               | nil => rfl
@@ -146,11 +146,11 @@ theorem resume_replay (extra : Nat) (seed : G) (start : S) :
 
 private theorem single (seed : G) (table : Distribution S) (row : TicketSource.Row S)
     (rows : List (TicketSource.Row S)) (state : G) (status : TicketSource.Status)
-    (draw : src.runWide fuel seed [table] = ⟨row::rows,state,status⟩) :
+    (draw : src.run fuel seed [table] = ⟨row::rows,state,status⟩) :
     table.draw? row.ticket = some row.outcome ∧ state = src.advance seed row.used := by
-  have ok := src.runWide_row fuel seed [table] 0 row (by simp [draw])
-  have count := src.runWide_status fuel seed [table]
-  have final := src.runWide_state fuel seed [table]
+  have ok := src.run_row fuel seed [table] 0 row (by simp [draw])
+  have count := src.run_status fuel seed [table]
+  have final := src.run_state fuel seed [table]
   simp [draw] at count final
   cases status <;> simp at count
   subst rows
@@ -160,11 +160,11 @@ private theorem single (seed : G) (table : Distribution S) (row : TicketSource.R
   exact ⟨hit,by simpa [TicketSource.Trace.consumed] using final⟩
 
 private theorem empty (seed : G) (table : Distribution S) (state : G) (status : TicketSource.Status)
-    (draw : src.runWide fuel seed [table] = ⟨[],state,status⟩) :
+    (draw : src.run fuel seed [table] = ⟨[],state,status⟩) :
     status ≠ .complete ∧ state = src.advance seed
       (TicketSource.Trace.consumed (⟨[],state,status⟩ : TicketSource.Trace G (Record S))) := by
-  have count := src.runWide_status fuel seed [table]
-  have final := src.runWide_state fuel seed [table]
+  have count := src.run_status fuel seed [table]
+  have final := src.run_state fuel seed [table]
   rw [draw] at count final
   exact ⟨fun h => by subst status; simp at count,final⟩
 
@@ -205,8 +205,8 @@ theorem replay_congr [DecidableEq S] (other : AttemptPolicy S) (seed : G) (start
     · rw [offers]
     · rename_i x y
       dsimp only
-      rw [← src.runWide_single_congr fuel seed offers.2]
-      cases draw : src.runWide fuel seed [x.table] with
+      rw [← src.run_single_congr fuel seed offers.2]
+      cases draw : src.run fuel seed [x.table] with
       | mk rows state status =>
         cases rows with
         | nil => rfl
@@ -215,7 +215,7 @@ theorem replay_congr [DecidableEq S] (other : AttemptPolicy S) (seed : G) (start
           have next := closed r valid x a row.ticket row.outcome hit
           simp only [← offers.1,ih _ state next]
 
-variable [DecidableEq S] (start : S)
+variable [DecidableEq S] [Hashable S] (start : S)
 
 private def possible (n : Nat) (r : Record S) : Prop :=
   0 < ((Distribution.certain ({state := start} : Record S)).evolve
@@ -279,7 +279,7 @@ private theorem loop_spec (seed : G) (r : Record S) (n : Nat)
     | ok step =>
       obtain ⟨openRun,enough,left,_⟩ := policy.offer_ok offer
       dsimp only
-      cases draw : src.runWide fuel seed [step.table] with
+      cases draw : src.run fuel seed [step.table] with
       | mk rows state status =>
         cases rows with
         | nil =>
@@ -349,6 +349,7 @@ def issue : Option (Issue G S) :=
     else if expected.reason ≠ saved.reason then some (.reason expected.reason saved.reason)
     else none
 
+omit [Hashable S] in
 theorem issue_eq_none : expected.issue saved = none ↔ expected = saved := by
   unfold issue
   cases h : expected.trace.issue saved.trace with
@@ -371,6 +372,7 @@ def Evidence : Issue G S → Prop
   | .reason x y => expected.trace = saved.trace ∧ expected.last = saved.last ∧
       expected.reason = x ∧ saved.reason = y ∧ x ≠ y
 
+omit [Hashable S] in
 theorem issue_evidence {bad : Issue G S} (hit : expected.issue saved = some bad) :
     expected.Evidence saved bad := by
   unfold issue at hit
@@ -403,6 +405,7 @@ def checkedResume (src : TicketSource G size) (fuel extra budget limit : Nat) (s
   | some bad => .error bad
   | none => .ok (policy.resume src extra budget limit saved)
 
+omit [Hashable S] in
 theorem checkedResume_ok_iff (extra : Nat) (seed : G) (saved out : Replay G S) :
     policy.checkedResume src fuel extra budget limit seed start saved = .ok out ↔
       saved = policy.replay src fuel budget limit seed start ∧
@@ -418,6 +421,7 @@ theorem checkedResume_ok_iff (extra : Nat) (seed : G) (saved out : Replay G S) :
       by rw [(Replay.issue_eq_none _ _).mpr eq.symm] at h; contradiction
     simp [ne]
 
+omit [Hashable S] in
 theorem checkedResume_error {extra : Nat} {seed : G} {saved : Replay G S} {bad : Replay.Issue G S}
     (hit : policy.checkedResume src fuel extra budget limit seed start saved = .error bad) :
     (policy.replay src fuel budget limit seed start).Evidence saved bad := by

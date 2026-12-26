@@ -42,21 +42,16 @@ private def fixed : System Nat Bool Bool := {game with
 #guard book.findIssue fixed [false,true] 3 == .unreachable
 
 -- Opening discrepancies precede rejected inputs and have an empty witness.
-#guard (book.auditIndexed [1,1]).inspect game [false] == .opening 0 (.count 1 2 0)
-#guard (book.auditIndexed [1,1]).findIssue game [false,true] 0 == .found []
-#guard (book.auditIndexed []).inspect game [false,true,true] == .rejected 0 0 false
-#guard (book.auditIndexed []).inspect game [true,false,true,true] ==
+#guard (book.audit [1,1]).inspect game [false] == .opening 0 (.count 1 2 0)
+#guard (book.audit [1,1]).findIssue game [false,true] 0 == .found []
+#guard (book.audit []).inspect game [false,true,true] == .rejected 0 0 false
+#guard (book.audit []).inspect game [true,false,true,true] ==
   .failed 3 1 true 2 [] (.count 1 1 2)
-#guard (book.auditIndexed []).inspect fixed [true,false,true,true] == .passed 2
+#guard (book.audit []).inspect fixed [true,false,true,true] == .passed 2
 
-#guard (book.auditIndexed []).findIssue game [false,true] 1 == .cutoff
-#guard (book.auditIndexed []).findIssue game [false,true] 2 == .found [true,true]
-#guard (book.auditIndexed []).findIssue fixed [false,true] 3 == .unreachable
-
-example (opening : List Nat) (actions : List Bool) (limit : Nat) :
-    (book.auditIndexed opening).findIssue game actions limit =
-      (book.audit opening).findIssue game actions limit := by
-  rw [Ledger.auditIndexed_eq]
+#guard (book.audit []).findIssue game [false,true] 1 == .cutoff
+#guard (book.audit []).findIssue game [false,true] 2 == .found [true,true]
+#guard (book.audit []).findIssue fixed [false,true] 3 == .unreachable
 
 -- Compare ordered debits and credits with direct signed balances.
 private def compare : Bool := Id.run do

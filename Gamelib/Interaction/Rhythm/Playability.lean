@@ -4,6 +4,10 @@ import Gamelib.Interaction.Rhythm.Cues
 import Gamelib.Interaction.TapPlan.Held
 import Gamelib.Interaction.HeldReplay
 
+/-! Plan key presses for a chart in beats. Report invalid rows first, then one irreducible
+timing conflict or the least costly rows to remove. All row indices refer to the original chart.
+-/
+
 namespace Gamelib.BeatCue
 open InputCue
 

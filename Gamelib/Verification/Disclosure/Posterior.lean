@@ -8,7 +8,7 @@ import Gamelib.Core.Probability.Conditional
 
 namespace Gamelib.Disclosure
 
-variable {S T P H : Type} [BEq P] [DecidableEq H]
+variable {S T P H : Type} [BEq P] [DecidableEq H] [Hashable H]
 variable (observe : T → S → P) (secret : S → H) (cases : List S)
 
 variable (prior : Distribution S)

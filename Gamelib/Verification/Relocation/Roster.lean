@@ -131,7 +131,7 @@ theorem run_members {owners final : List I} {items after : List (MountPath I K �
       · contradiction
       simpa [List.filterMap_cons,joined,departed] using ih ok
 
-variable (owners final : List I) (items after : List (MountPath I K × T))
+variable [Hashable I] [Hashable K] [Hashable T] (owners final : List I) (items after : List (MountPath I K × T))
   (edits : List (RosterEdit I K T))
 
 /-- Compare both membership and equipment, ignoring order and duplicate roster IDs. -/

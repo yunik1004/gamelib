@@ -11,7 +11,6 @@ private def openingFloor (start : S) (cap : Nat) (target : Rat) :=
   if menu.goal start ∨ target ≤ 0 then 0
   else (menu.actions start).foldr (fun a b => min (menu.draw start a).cost b) (cap+1)
 
-omit [Hashable S] in
 private theorem openingFloor_le (start : S) (cap n b : Nat) (target : Rat)
     (hit : target ≤ (menu.best start b n).value) : menu.openingFloor start cap target ≤ b := by
   unfold openingFloor
@@ -42,7 +41,7 @@ private theorem openingFloor_le (start : S) (cap n b : Nat) (target : Rat)
 /-- Minimal (attempt limit, budget) pairs that reach the target. Both caps are
 inclusive. Results appear in increasing order of attempts. -/
 def resourceFrontier (start : S) (maxAttempts maxBudget : Nat) (target : Rat) :=
-  Threshold.minimalPairsFrom (fun n b => menu.reachesCached start b n target)
+  Threshold.minimalPairsFrom (fun n b => menu.reaches start b n target)
     (menu.openingFloor start maxBudget target) maxAttempts maxBudget
 
 theorem resourceFrontier_spec (start : S) (maxAttempts maxBudget : Nat) (target : Rat) :
@@ -52,7 +51,7 @@ theorem resourceFrontier_spec (start : S) (maxAttempts maxBudget : Nat) (target 
       n ≤ maxAttempts ∧ b ≤ maxBudget ∧ target ≤ menu.policy.successChance start b n ∧
       ∀ k c, k ≤ n → c ≤ b → ∀ p, menu.Allows p → target ≤ p.successChance start c k →
         k = n ∧ c = b := by
-  simp only [resourceFrontier,reachesCached_eq,reaches_eq,policy_successChance]
+  simp only [resourceFrontier,reaches_eq,policy_successChance]
   obtain ⟨sorted,mem⟩ := Threshold.minimalPairsFrom_spec
     (fun n b => decide (target ≤ (menu.best start b n).value)) (by
       intro n b k c time funds ok

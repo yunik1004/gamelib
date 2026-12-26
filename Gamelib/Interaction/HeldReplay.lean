@@ -5,6 +5,8 @@ import Gamelib.Time.Order
 import Gamelib.Interaction.TapReplay
 import Gamelib.Interaction.TimingAudit
 
+/-! Fresh presses, rest exclusions and complete replay proofs for held inputs. -/
+
 namespace Gamelib.InputCue
 variable {K : Type}
 

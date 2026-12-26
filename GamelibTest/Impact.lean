@@ -1,3 +1,4 @@
+import Gamelib.Physics.JointImpact
 import Gamelib.Physics.RideCollision
 
 namespace GamelibTest.Impact

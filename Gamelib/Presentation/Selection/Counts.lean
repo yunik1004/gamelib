@@ -2,23 +2,18 @@ import Gamelib.Verification.Assignment.Isolation
 import Gamelib.Presentation.Selection.Basic
 import Gamelib.Verification.Assignment.Optimization.Feasibility
 
+/-! Search selections with required counts of bindings and a check on the finished assembly. An
+audit of a rule returns a passing and a failing assembly if both exist. -/
+
 namespace Gamelib
 namespace AssetPlan
 
 variable {I S D R : Type} (plan : AssetPlan I S D) [DecidableEq I] [DecidableEq S]
 
-/-- Build direct attachments in catalog order, backtracking when the completed
-assembly fails the final test. Duplicate IDs or slots give none. -/
-def assembleWhere (root : Asset I D) (slots : List S) (accept : Assembly I S D → Bool) :
-    Option (Assembly I S D) :=
-  if (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup then
-    let p := plan.forRoot root
-    (Assignment.solveWhere p.compatible (slots.map p.choices)
-      (fun bs => accept (plan.joined root bs))).map (plan.joined root)
-  else none
-
-/-- Count selected bindings, including repeated uses of one asset in distinct
-slots. Apply the optional final test only to complete assemblies. -/
+/-- Build direct attachments in catalog order, backtracking when a count or the
+final test fails. Count selected bindings, including repeated uses of one asset in
+distinct slots. Apply the optional final test only to complete assemblies.
+Duplicate IDs or slots give none. -/
 def assembleCounted (root : Asset I D) (slots : List S)
     (rules : List (Assignment.CountRule (S × Asset I D)))
     (accept : Assembly I S D → Bool := fun _ => true) : Option (Assembly I S D) :=
@@ -60,26 +55,37 @@ theorem assembleCounted_spec (root : Asset I D) (slots : List S)
       rw [h] at spec
       have fit := (p.fits_iff slots bs).mp spec.1
       obtain ⟨counts,pass⟩ := Bool.and_eq_true_iff.mp spec.2
-      exact ⟨plan.joined_valid ids unique fit,by simp [Assembly.resolve,Assembly.findPart,joined],
+      exact ⟨plan.joined_valid ids unique fit,plan.joined_root ..,
         pass,bs,fit,List.all_eq_true.mp counts,rfl,plan.joined_resolves ids unique fit⟩
   · rw [ite_eq_right valid]
     exact fun ids unique => (valid ⟨ids,unique⟩).elim
 
-section Counts
+theorem assembleCounted_iff (root : Asset I D) (slots : List S)
+    (rules : List (Assignment.CountRule (S × Asset I D))) (accept : Assembly I S D → Bool) :
+    (plan.assembleCounted root slots rules accept).isSome ↔
+      (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup ∧
+        ∃ bs, (plan.forRoot root).Fits slots bs ∧ (∀ r ∈ rules, r.accepts bs) ∧
+          accept (plan.joined root bs) := by
+  have spec := plan.assembleCounted_spec root slots rules accept
+  cases h : plan.assembleCounted root slots rules accept <;> rw [h] at spec
+  · refine iff_of_false (by simp) ?_
+    rintro ⟨ids,unique,bs,fit,counts,pass⟩
+    rw [spec ids unique bs fit counts] at pass
+    contradiction
+  · obtain ⟨_,_,pass,bs,fit,counts,rfl,_⟩ := spec
+    unfold assembleCounted at h
+    split at h
+    · rename_i valid
+      exact iff_of_true rfl ⟨valid.1,valid.2,bs,fit,counts,pass⟩
+    · contradiction
 
-inductive CountDiagnosis (I S D R : Type) where
-  | duplicateIds
-  | duplicateSlots
-  | impossible
-  | assembled (parts : Assembly I S D)
-  | conflict (labels : List R)
-  deriving Repr
+section Counts
 
 variable (root : Asset I D) (slots : List S) (rule : R → Assignment.CountRule (S × Asset I D))
 
 /-- Keep the slot list, root and final check fixed while removing redundant counts. -/
 def diagnoseCounts (labels : List R) (accept : Assembly I S D → Bool := fun _ => true) :
-    CountDiagnosis I S D R :=
+    RuleDiagnosis I S D R :=
   if (plan.catalog.map Asset.id).Nodup then
     if slots.Nodup then
       let attempt := fun rs => plan.assembleCounted root slots (rs.map rule) accept
@@ -120,17 +126,8 @@ theorem diagnoseCounts_spec (labels : List R) (accept : Assembly I S D → Bool)
   rw [ite_eq_left unique]
   let test := fun rs : List R => (plan.assembleCounted root slots (rs.map rule) accept).isSome
   let feasible := fun rs => plan.CountsFeasible root slots rule rs accept
-  have check : ∀ rs, test rs ↔ feasible rs := by
-    intro rs
-    have spec := plan.assembleCounted_spec root slots (rs.map rule) accept
-    unfold test
-    cases h : plan.assembleCounted root slots (rs.map rule) accept <;> rw [h] at spec
-    · refine iff_of_false (by simp) ?_
-      rintro ⟨bs,fit,counts,ok⟩
-      rw [spec ids unique bs fit (by simpa using counts)] at ok
-      contradiction
-    · obtain ⟨_,_,ok,bs,fit,counts,rfl,_⟩ := spec
-      exact iff_of_true rfl ⟨bs,fit,by simpa using counts,ok⟩
+  have check : ∀ rs, test rs ↔ feasible rs := fun rs => by
+    simp [test,feasible,assembleCounted_iff,CountsFeasible,ids,unique]
   have spec := plan.assembleCounted_spec root slots (labels.map rule) accept
   cases h : plan.assembleCounted root slots (labels.map rule) accept <;> rw [h] at spec
   · have bad : ¬ feasible labels := fun ok => by
@@ -151,39 +148,6 @@ theorem diagnoseCounts_spec (labels : List R) (accept : Assembly I S D → Bool)
   · exact ⟨⟨ids,unique⟩,by simpa using spec⟩
 
 end Counts
-
-theorem assembleWhere_spec (root : Asset I D) (slots : List S) (accept : Assembly I S D → Bool) :
-    match plan.assembleWhere root slots accept with
-    | some parts =>
-      parts.issues = [] ∧ parts.resolve root.id [] = some root ∧ accept parts ∧
-      ∃ bs, (plan.forRoot root).Fits slots bs ∧ parts = plan.joined root bs ∧
-        ∀ b ∈ bs, parts.resolve root.id [b.1] = some b.2
-    | none =>
-      (plan.catalog.map Asset.id).Nodup → slots.Nodup →
-        ∀ bs, (plan.forRoot root).Fits slots bs → accept (plan.joined root bs) = false := by
-  have eq : plan.assembleCounted root slots [] accept = plan.assembleWhere root slots accept := by
-    simp [assembleCounted,assembleWhere,Assignment.solveCounted_eq]
-  have spec := plan.assembleCounted_spec root slots [] accept
-  rw [eq] at spec
-  cases h : plan.assembleWhere root slots accept <;> rw [h] at spec <;> simpa using spec
-
-theorem assembleWhere_iff (root : Asset I D) (slots : List S) (accept : Assembly I S D → Bool) :
-    (plan.assembleWhere root slots accept).isSome ↔
-      (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup ∧
-        ∃ bs, (plan.forRoot root).Fits slots bs ∧ accept (plan.joined root bs) := by
-  have spec := plan.assembleWhere_spec root slots accept
-  cases h : plan.assembleWhere root slots accept <;> rw [h] at spec
-  · constructor
-    · intro bad; contradiction
-    · rintro ⟨ids,unique,bs,fit,pass⟩
-      rw [spec ids unique bs fit] at pass
-      contradiction
-  · obtain ⟨_,_,pass,bs,fit,rfl,_⟩ := spec
-    unfold assembleWhere at h
-    split at h
-    · rename_i valid
-      exact iff_of_true rfl ⟨valid.1,valid.2,bs,fit,pass⟩
-    · contradiction
 
 /-- Evidence for a rule across direct attachments. A uniform verdict always
 includes a complete assembly. Mixed results carry the pass first. -/
@@ -229,7 +193,7 @@ theorem admitted_valid
     parts.issues = [] ∧ parts.resolve root.id [] = some root ∧
     ∀ s ∈ slots, ∃ a, parts.resolve root.id [s] = some a ∧ a ∈ plan.catalog := by
   obtain ⟨ids,unique,_,bs,fit,_,rfl⟩ := ok
-  refine ⟨plan.joined_valid ids unique fit,by simp [Assembly.resolve,Assembly.findPart,joined],?_⟩
+  refine ⟨plan.joined_valid ids unique fit,plan.joined_root ..,?_⟩
   intro s mem
   rw [← fit.1] at mem
   obtain ⟨⟨slot,a⟩,ha,rfl⟩ := List.mem_map.mp mem

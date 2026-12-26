@@ -2,6 +2,8 @@ import Gamelib.Core.SublistCost
 import Gamelib.Presentation.Captions.Playback
 import Gamelib.Presentation.CaptionPanel
 
+/-! Least-cost caption bundles for playback, panel limits or custom durations. -/
+
 namespace Gamelib.Caption
 open VoicePool
 

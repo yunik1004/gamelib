@@ -1,5 +1,8 @@
 import Gamelib.Core.Foundation.Sum
 
+/-! Run start, stop and cue commands on persistent tracks. Report the first invalid command by
+its index from one, or the earliest peak load of a valid log. -/
+
 namespace Gamelib
 
 structure Track (Channel AssetId : Type) where

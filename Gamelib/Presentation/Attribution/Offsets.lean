@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Presentation.Feedback.Plan
 
+/-! Group and channel timing bounds generated from cue rules. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

@@ -1,4 +1,4 @@
-import Gamelib.Interaction.DoubleTapTracks.Indexed
+import Gamelib.Interaction.DoubleTapTracks.Fit
 
 namespace GamelibTest.DoubleTapTracks
 open Gamelib Gamelib.DoubleTap
@@ -80,31 +80,26 @@ private def fitted (ts : List Track) (extra : List (Trial Nat Nat)) :=
   | .error (.conflict _ _) => true
   | _ => false
 
-example {K Id : Type} [DecidableEq K] [Hashable K] (config : K → Hold) (old : K → Option Nat)
-    (tracks : List (KeyTrack K Id)) (extra : List (Trial K Id)) :
-    KeyTrack.fitIndexed config old tracks extra = KeyTrack.fit config old tracks extra :=
-  KeyTrack.fitIndexed_eq config old tracks extra
-
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  (KeyTrack.fitIndexed hold gap [a,pair] [⟨2,0,.singleAt 0⟩,⟨3,1,.pair 3⟩]).toOption.any
+  (KeyTrack.fit hold gap [a,pair] [⟨2,0,.singleAt 0⟩,⟨3,1,.pair 3⟩]).toOption.any
     fun next => [0,1,2].map next == [none,some 3,some 1]
 
 -- Conflicting requirements take precedence over recording errors.
-#guard match KeyTrack.fitIndexed hold gap [a,a,pair] [⟨2,1,.singleWithin 1⟩] with
+#guard match KeyTrack.fit hold gap [a,a,pair] [⟨2,1,.singleWithin 1⟩] with
   | .error (.conflict x y) => (x.id,y.id) == (1,2)
   | _ => false
-#guard match KeyTrack.fitIndexed hold gap [a,held,a] [] with
+#guard match KeyTrack.fit hold gap [a,held,a] [] with
   | .error (.recording (.invalid 1 s .hold)) => s.id == 1
   | _ => false
-#guard match KeyTrack.fitIndexed hold gap [a,a,held] [] with
+#guard match KeyTrack.fit hold gap [a,a,held] [] with
   | .error (.recording (.duplicate 0)) => true
   | _ => false
 
 private def manyKeys : Bool :=
   let keys := List.range 20000
   let tracks : List Track := keys.map fun k => {key := k, groups := [⟨k,0,some (k%4)⟩]}
-  let fit := KeyTrack.fitIndexed hold (fun _ => none)
+  let fit := KeyTrack.fit hold (fun _ => none)
   ((fit tracks []).toOption.any fun next =>
     (next 20000).isNone && keys.all fun k => next k == some (k%4)) &&
     match fit (tracks ++ [held]) [] with

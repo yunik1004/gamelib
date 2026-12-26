@@ -2,6 +2,8 @@ import Gamelib.Presentation.CaptionLayers.Style
 import Gamelib.Presentation.CaptionPanel
 import Gamelib.Time.Runs.Duration
 
+/-! Check line capacity and contrast and list rows with too little reading time. -/
+
 namespace Gamelib.Caption
 
 namespace Panel

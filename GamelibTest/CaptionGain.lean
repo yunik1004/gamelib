@@ -107,7 +107,7 @@ open VoicePool
 
 private def stealing : Stealing Nat :=
   ⟨1,fun _ old => if old.task == 2 then none else some 0⟩
-private def trace := stealing.frames (prepare true clips)
+private def trace := stealing.rule.frames (prepare true clips)
 private def volume (v : Voice Nat) : Rat := if v.task == 2 then 0 else 1/2
 private def mix (rows : List (Caption String)) :=
   Caption.auditMix rows true clips fade (fun _ => true) 0 0 (fun _ => 4)

@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Ordered
+import Gamelib.Core.Grouping.FirstConflict
 
 /-! Check whether a sequence of outputs distinguishes scenarios too early. -/
 
@@ -72,7 +72,7 @@ private theorem safe_append (past : List T) (t : T) :
       rw [← rev,← List.cons_append,← List.append_assoc] at eq
       exact prior pre u vs.reverse (List.append_singleton_inj.mp eq).1
 
-variable [Ord P] [DecidableEq V]
+variable [DecidableEq P] [Hashable P] [DecidableEq V]
 
 private def scan (past : List T) : List T → Option (Leak T S)
   | [] => none
@@ -83,8 +83,6 @@ private def scan (past : List T) : List T → Option (Leak T S)
 
 /-- Check the supplied order. Past disclosures remain available to the observer. -/
 def firstLeak? (steps : List T) := scan permit output cases [] steps
-
-variable [BEq P] [LawfulBEq P] [Std.TransOrd P] [Std.LawfulEqOrd P]
 
 private theorem scan_spec (past steps : List T) (prior : Safe permit output cases past.reverse) :
     match scan permit output cases past steps with

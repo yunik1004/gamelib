@@ -1,10 +1,10 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Core.Threshold.Basic
-import Gamelib.Core.Threshold.Prefix
 import Gamelib.Interaction.TapPlan.Instant
 import Gamelib.Interaction.TapPlan.Spaced.Search
 
-/-! Combine per-key tap schedules and diagnose minimum-gap failures in chart order. -/
+/-! Plan instantaneous taps under a minimum gap per key. A result fits the chart and
+the gaps. `none` excludes every schedule. `TapPlan.Held` finds the first failing row. -/
 
 namespace Gamelib.InputCue
 
@@ -219,33 +219,6 @@ theorem planSpaced_fits {cs : List (InputCue K)} {xs : Timeline Nat K} {gap : K 
   have spec := planSpaced_spec gap cs
   rw [ok] at spec
   exact spec.1
-
-/-- Return the same taps as `planSpaced` or the first zero-based row that
-makes its prefix infeasible. The index counts both presses and rests. -/
-def planSpacedChecked (gap : K → Nat) (cs : List (InputCue K)) : Except Nat (Timeline Nat K) :=
-  Threshold.checkPrefixes (planSpaced gap) cs
-
-theorem planSpacedChecked_toOption (gap : K → Nat) (cs : List (InputCue K)) :
-    (planSpacedChecked gap cs).toOption = planSpaced gap cs :=
-  Threshold.checkPrefixes_toOption _ _
-
-theorem planSpacedChecked_spec (gap : K → Nat) (cs : List (InputCue K)) :
-    match planSpacedChecked gap cs with
-    | .ok xs => Fits cs xs ∧ Spaced gap xs
-    | .error i => i < cs.length ∧
-        ∀ n, (∃ ys, Fits (cs.take n) ys ∧ Spaced gap ys) ↔ n ≤ i := by
-  have result := Threshold.checkPrefixes_spec (planSpaced gap) cs (fun rows xs => Fits rows xs ∧ Spaced gap xs) ?_ ?_ ?_
-  · unfold planSpacedChecked
-    cases h : Threshold.checkPrefixes (planSpaced gap) cs <;> rw [h] at result <;> exact result
-  · intro rows
-    have spec := planSpaced_spec gap rows
-    cases h : planSpaced gap rows <;> rw [h] at spec
-    · exact fun xs ok => spec xs ok.1 ok.2
-    · exact spec
-  · exact ⟨[],by simp [Fits,Matches,Spaced]⟩
-  · intro rows xs ok n
-    obtain ⟨ys,sub,fit⟩ := ok.1.sublist (List.take_sublist n rows)
-    exact ⟨ys,fit,List.Pairwise.sublist sub ok.2⟩
 
 /-- Largest feasible uniform same-key gap up to the supplied cap. -/
 def greatestGap (cs : List (InputCue K)) (cap : Nat) : Option Nat :=

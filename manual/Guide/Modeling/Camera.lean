@@ -540,9 +540,9 @@ def shake := play 0 10 [(1,(0,1))]
 def hits := crossings 0 shake pan startShot endShot [runner] [panel]
 
 #guard (startShot.obstructions endShot [runner] [panel]).isEmpty
-#guard hits.map Crossing.lower == [43/4]
-#guard hits.map Crossing.upper == [11]
-#guard hits.map Crossing.witness == [87/8]
+#guard hits.map (·.lower) == [43/4]
+#guard hits.map (·.upper) == [11]
+#guard hits.map (·.witness) == [87/8]
 end ModelingExamples.FindHudCrossingsDuringShake
 ```
 
@@ -610,7 +610,7 @@ def inspectPanel (y : Nat) :=
 #guard !(inspectPanel 1).passed
 #guard (inspectPanel 1).baseObstructions.length == 1
 #guard (inspectPanel 1).crossings.isEmpty
-#guard (inspectPanel 2).crossings.map Crossing.witness == [11]
+#guard (inspectPanel 2).crossings.map (·.witness) == [11]
 #guard (inspectPanel 3).passed
 end ModelingExamples.ReviewACameraMoveWithShakeOnAndOff
 ```
@@ -661,9 +661,9 @@ def scene : Array Scene := Scene.blocks room
 def pair : Viewpoint := {at_ := ⟨1,-3.5,1.5⟩, aim := ⟨1,0,1.1⟩, tall := 40}
 /-- Each face fills at least a fifteenth of the height of the picture. -/
 def faces : List Subject := [⟨"Ida",ida,0.3,1/15⟩,⟨"Tom",tom,0.3,1/15⟩]
-#guard (pair.faults scene faces).isEmpty
+#guard (pair.issues scene faces).isEmpty
 -- From the left side the pillar hides Ida.
-#guard ({pair with at_ := ⟨-1,-4,1.5⟩} : Viewpoint).faults scene faces == [.hidden "Ida"]
+#guard ({pair with at_ := ⟨-1,-4,1.5⟩} : Viewpoint).issues scene faces == [.hidden "Ida"]
 
 -- A camera on the other side of the table changes the sides of the two.
 def far : Viewpoint := {pair with at_ := ⟨1,3.5,1.5⟩}
@@ -679,7 +679,7 @@ def chase : Chase := {back := 4, up := 2}
 end ModelingExamples.TableTalk
 ```
 
-1. Compute the solids once with {name Gamelib.Blockout.Scene.blocks}`Scene.blocks`. {name Gamelib.Viewpoint.faults}`Viewpoint.faults` then names each subject that is outside, hidden or too small.
+1. Compute the solids once with {name Gamelib.Blockout.Scene.blocks}`Scene.blocks`. {name Gamelib.Viewpoint.issues}`Viewpoint.issues` then names each subject that is outside, hidden or too small.
 2. Test each cut with {name Gamelib.Viewpoint.crosses}`Viewpoint.crosses` and {name Gamelib.Viewpoint.jumps}`Viewpoint.jumps`.
 3. Follow a target with {name Gamelib.Viewpoint.Chase.along}`Chase.along`. {name Gamelib.Viewpoint.swing}`Viewpoint.swing` gives the fastest turn, and {name Gamelib.Viewpoint.warning}`Viewpoint.warning` gives the time in which a point stays in sight.
 4. Use {name Gamelib.Viewpoint.arcOf}`Viewpoint.arcOf` for the visual angle on a real screen. It also works for a part of a split screen.

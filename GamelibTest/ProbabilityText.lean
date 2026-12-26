@@ -100,8 +100,7 @@ private def formatRate (key : String) (p : Rat) := key ++ " " ++ toString p
   let retired := ("old","old 0")
   let check := fun shown => audit d shown formatRate
   let ordered := fun shown => auditOrdered d shown formatRate
-  labelsIndexed d formatRate == [key,coin] &&
-    labelsIndexed d formatRate == labels d formatRate &&
+  labels d formatRate == [key,coin] &&
     ordered [] == some (.missing "key" "key 1/4") &&
     ordered [key] == some (.missing "coin" "coin 3/4") &&
     [[coin,key], [coin,stale,retired], [key,stale,retired], [retired,stale]].all
@@ -150,7 +149,7 @@ private def formatRate (key : String) (p : Rat) := key ++ " " ++ toString p
     let expected := [0,1,2].filterMap fun k =>
       let p := d.probability (· == k)
       if p > 0 then some (k,toString p) else none
-    labels d == expected && labelsIndexed d == expected && (audit d expected.reverse).isNone &&
+    labels d == expected && (audit d expected.reverse).isNone &&
       (audit d expected.tail).isSome && (audit d (expected ++ expected)).isSome &&
       (audit d ((3,"0") :: expected)).isSome
 

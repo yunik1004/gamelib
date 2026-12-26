@@ -6,7 +6,7 @@ namespace VoiceStealingTest
 
 example (policy : Stealing Nat) (bus : Bool) (xs : List (Booking Bool Nat))
     (enough : required bus xs ≤ policy.limit) :
-    policy.durations bus xs = (requests bus xs).map fun v => (v,v.slot.stop - v.slot.start) :=
+    policy.rule.durations bus xs = (requests bus xs).map fun v => (v,v.slot.stop - v.slot.start) :=
   @Stealing.durations_full Nat policy Bool _ bus xs enough
 
 def effects : Stealing String where
@@ -21,7 +21,7 @@ def sounds : List (Booking String String) :=
    ⟨"fx","alert",⟨2,5,by decide⟩⟩, ⟨"fx","dialogue",⟨3,8,by decide⟩⟩,
    ⟨"fx","wind",⟨4,7,by decide⟩⟩, ⟨"fx","music",⟨5,8,by decide⟩⟩]
 
-def trace := effects.frames (prepare "fx" sounds)
+def trace := effects.rule.frames (prepare "fx" sounds)
 #guard trace.map (fun f => f.lost.map Voice.index) == [[],[],[1],[0],[4],[]]
 #guard (snapshot trace 4).map Voice.task == ["alert","dialogue"]
 #guard (snapshot trace 5).map Voice.task == ["dialogue","music"]
@@ -48,7 +48,7 @@ def check (xs : List Nat) (limit : Nat) : Bool := Id.run do
       | some old =>
         playing := (playing.filter (fun x => x.index != old.index)) ++ [v]
         lost := lost ++ [old.index]
-  let frames := (policy limit).frames (prepare () events)
+  let frames := (policy limit).rule.frames (prepare () events)
   return frames.map (fun f => (f.playing.map Voice.index,f.lost.map Voice.index)) ==
     [(playing.map Voice.index,lost)]
 
@@ -57,9 +57,9 @@ def checkAll (xs : List Nat) : Nat → Bool
   | n+1 => (List.range 3).all fun x => checkAll (x :: xs) n
 
 #guard checkAll [] 5
-#guard (effects.frames (prepare "other" sounds)).isEmpty
+#guard (effects.rule.frames (prepare "other" sounds)).isEmpty
 
-def lengths := effects.durations "fx" sounds
+def lengths := effects.rule.durations "fx" sounds
 #guard lengths.map Prod.snd == [3,1,3,5,0,3]
 def rows : List (Caption String) :=
   [⟨0,"Music",⟨0,4,by decide⟩⟩,⟨2,"Alert",⟨2,4,by decide⟩⟩,
@@ -69,7 +69,7 @@ def report := Caption.auditDurations rows lengths (·.slot.start) (·.task == "a
 #guard report.outside.map Caption.booking == [0,4]
 
 def simultaneous := [booking 0,booking 1,booking 2]
-def short := (policy 1).durations () simultaneous
+def short := (policy 1).rule.durations () simultaneous
 #guard short.map Prod.snd == [0,0,1]
 #guard (Caption.auditDurations [⟨0,"Wind",⟨1,2,by decide⟩⟩] short
   (·.slot.start) (fun _ => false) 10 10).outside.map Caption.booking == [0]
@@ -78,8 +78,8 @@ def choices : List (Booking Unit Nat) := (List.range 3).flatMap fun x =>
   [⟨(),x,⟨0,4,by decide⟩⟩,⟨(),x,⟨1,2,by decide⟩⟩,⟨(),x,⟨2,5,by decide⟩⟩]
 
 def durationsMatch (xs : List (Booking Unit Nat)) (limit : Nat) : Bool :=
-  let frames := (policy limit).frames (prepare () xs)
-  let ds := (policy limit).durations () xs
+  let frames := (policy limit).rule.frames (prepare () xs)
+  let ds := (policy limit).rule.durations () xs
   ds.all fun (v,n) =>
     (List.range 6).all fun t =>
       (snapshot frames t).any (·.index == v.index) ==
@@ -100,7 +100,7 @@ private def speech (v : Voice String) :=
 #guard match Stealing.minimumFor "fx" sounds (fun _ => 6) effects.score with
   | .error v => v.index == 2
   | .ok _ => false
-#guard ({effects with limit := 1}.shortfalls "fx" sounds speech).map
+#guard ({effects with limit := 1}.rule.shortfalls "fx" sounds speech).map
   (fun row : Voice String × Nat => (Voice.index row.1,row.2)) == [(3,0)]
 #guard Stealing.leastForDurations () simultaneous (policy 0).score
   (fun ds => ds.map Prod.snd == [0,0,1]) == some 1
@@ -112,7 +112,7 @@ private def checkMinimum (xs : List (Booking Unit Nat)) (mask : Nat) :=
   let need := fun (v : Voice Nat) =>
     if mask.testBit v.index then v.slot.stop - v.slot.start else 0
   let passes := fun limit =>
-    let frames := (policy limit).frames (prepare () xs)
+    let frames := (policy limit).rule.frames (prepare () xs)
     (requests () xs).all fun v =>
       (List.range (need v)).all fun t =>
         (snapshot frames (v.slot.start + t)).any (·.index == v.index)
@@ -131,7 +131,7 @@ example : ∃ v ∈ requests "fx" sounds, v.index = 2 ∧ v.task == "alert" ∧
     (∀ c ∈ rows, c.booking = 2 → ¬c.slot.active 4) ∧
     ∀ u, u < 4 → v ∈ snapshot trace u → ∃ c ∈ rows, c.booking = 2 ∧ c.slot.active u :=
   Caption.gapTrace_spec rows "fx" sounds (·.task == "alert") 0 0 trace
-    (effects.follows_frames "fx" sounds) (by native_decide)
+    (effects.rule.follows_frames "fx" sounds) (by native_decide)
 
 def fixed : List (Caption String) := [⟨2,"Alert",⟨2,5,by decide⟩⟩]
 #guard (Caption.auditTrace fixed "fx" sounds (·.task == "alert") 0 0 trace).ok
@@ -139,6 +139,6 @@ def fixed : List (Caption String) := [⟨2,"Alert",⟨2,5,by decide⟩⟩]
 example : ∀ v ∈ requests "fx" sounds, v.task == "alert" → ∀ t, v ∈ snapshot trace t →
     ∃ c ∈ fixed, c.booking = v.index ∧ c.slot.active t :=
   ((Caption.auditTrace_iff fixed "fx" sounds (·.task == "alert") 0 0 trace
-    (effects.follows_frames "fx" sounds)).mp (by native_decide)).1
+    (effects.rule.follows_frames "fx" sounds)).mp (by native_decide)).1
 
 end VoiceStealingTest

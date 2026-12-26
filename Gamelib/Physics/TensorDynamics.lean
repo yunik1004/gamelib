@@ -52,9 +52,6 @@ structure TensorBody where
   nonneg : 0 ≤ inverseMass := by decide +kernel
   deriving Repr, DecidableEq
 
-private def mulV (v : Vector3) (s : Rat) : Vector3 := ⟨v.x*s,v.y*s,v.z*s⟩
-private def crossV (a b : Vector3) : Vector3 :=
-  ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
 
 namespace TensorBody
 
@@ -69,7 +66,7 @@ def spin (b : TensorBody) : Vector3 :=
 /-- World velocity of a local anchor. -/
 def speed (b : TensorBody) (anchor : Vector3) : Vector3 :=
   (if b.inverseMass = 0 then ⟨0,0,0⟩ else b.velocity) +
-    crossV b.spin (b.pose.rotation.rotate anchor)
+    Vector3.cross b.spin (b.pose.rotation.rotate anchor)
 
 /-- Apply a pure world angular impulse, leaving the linear velocity fixed. -/
 def twist (b : TensorBody) (torqueImpulse : Vector3) : TensorBody :=
@@ -78,20 +75,20 @@ def twist (b : TensorBody) (torqueImpulse : Vector3) : TensorBody :=
 /-- Apply a world impulse at a body-local anchor. -/
 def kick (b : TensorBody) (anchor j : Vector3) : TensorBody :=
   {b with
-   velocity := b.velocity + mulV j b.inverseMass
+   velocity := b.velocity + Vector3.scale j b.inverseMass
    momentum := if b.inertia.isNone then b.momentum
-     else b.momentum + crossV (b.pose.rotation.rotate anchor) j}
+     else b.momentum + Vector3.cross (b.pose.rotation.rotate anchor) j}
 
 /-- Kick then drift with a first-order quaternion update. Nonpositive time
 leaves the body unchanged. The force uses world axes and a local anchor. -/
 def advance (b : TensorBody) (dt : Rat) (anchor force : Vector3) : TensorBody :=
   if dt ≤ 0 then b else
-  let c := b.kick anchor (mulV force dt)
-  let w := mulV c.spin (dt/2)
+  let c := b.kick anchor (Vector3.scale force dt)
+  let w := Vector3.scale c.spin (dt/2)
   let r := (Rotation3.ofQuaternion ⟨1,w.x,w.y,w.z⟩).getD .identity
   {c with pose := {
     position := if b.inverseMass = 0 then b.pose.position
-      else b.pose.position + mulV c.velocity dt
+      else b.pose.position + Vector3.scale c.velocity dt
     rotation := if b.inertia.isNone then b.pose.rotation else r.compose b.pose.rotation }}
 
 theorem free_momentum (b : TensorBody) (dt : Rat) (anchor : Vector3) :
@@ -99,7 +96,7 @@ theorem free_momentum (b : TensorBody) (dt : Rat) (anchor : Vector3) :
   unfold advance
   split
   · rfl
-  simp [kick,mulV,crossV,Vector3.add_eq,Rat.zero_mul,Rat.mul_zero,Rat.sub_self,Rat.add_zero]
+  simp [kick,Vector3.scale,Vector3.cross,Vector3.add_eq,Rat.zero_mul,Rat.mul_zero,Rat.sub_self,Rat.add_zero]
 
 private def peak (q : Quaternion) :=
   max (max q.w.abs q.x.abs) (max q.y.abs q.z.abs)
@@ -192,8 +189,8 @@ structure Translation where
 def translation (b : TensorBody) : Translation := ⟨b.pose.position,b.velocity⟩
 
 def Translation.advance (t : Translation) (inverseMass : Rat) (s : Step) : Translation :=
-  let v := t.velocity + mulV (mulV s.force s.dt) inverseMass
-  ⟨if inverseMass = 0 then t.position else t.position + mulV v s.dt,v⟩
+  let v := t.velocity + Vector3.scale (Vector3.scale s.force s.dt) inverseMass
+  ⟨if inverseMass = 0 then t.position else t.position + Vector3.scale v s.dt,v⟩
 
 /-- Replay the exact linear coordinates without constructing the exact rotations. -/
 theorem translation_fold (steps : List Step) (b : TensorBody) :
@@ -392,13 +389,13 @@ variable {K : Type} [DecidableEq K]
 def rate (j : AxisJoint K) (bs : K → TensorBody) :=
   let d := if j.angular then (bs j.a).spin - (bs j.b).spin
     else (bs j.a).speed j.u - (bs j.b).speed j.v
-  j.axis.x*d.x + j.axis.y*d.y + j.axis.z*d.z
+  j.axis.dot d
 
 def push (j : AxisJoint K) (bs : K → TensorBody) (s : Rat) : Memoized K TensorBody :=
   let applyImpulse := fun (body : TensorBody) anchor impulse =>
     if j.angular then body.twist impulse else body.kick anchor impulse
-  let a := applyImpulse (bs j.a) j.u (mulV j.axis s)
-  let b := applyImpulse (bs j.b) j.v (mulV j.axis (-s))
+  let a := applyImpulse (bs j.a) j.u (Vector3.scale j.axis s)
+  let b := applyImpulse (bs j.b) j.v (Vector3.scale j.axis (-s))
   ⟨fun k => if k = j.a then a else if k = j.b then b else bs k⟩
 
 /-- Build the full impulse response matrix. Solve for simultaneous impulses

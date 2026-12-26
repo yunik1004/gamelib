@@ -284,7 +284,7 @@ def mixer : VoicePool.Grouped Chime Unit :=
   ⟨⟨1,fun _ _ => none⟩,fun _ => (),fun _ => 2⟩
 
 def chimeFrames (voices : Nat) :=
-  (mixer.withCapacity voices).frames
+  (mixer.withCapacity voices).rule.frames
     (VoicePool.prepare () clips)
 
 def missed (frames : List (VoicePool.Frame Chime)) :=

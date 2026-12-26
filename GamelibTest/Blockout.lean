@@ -112,12 +112,12 @@ def crumble : Trail := {level := world [shell,bug 9],start := {},marks := [⟨2,
 def slope (angle : Float) : Solid := {box "slope" {} ⟨60,10,1⟩ with turns := [(Y,angle)]}
 def log (angle : Float) : Solid := {
   name := "log", shape := .cylinder 0.5 6, turns := [(X,90)], drive := .free 200 100
-  at_ := ⟨-20,0,20*(radians angle).tan⟩ + (slope angle).start.dir Z}
+  at_ := ⟨-20,0,20*(Angle.radians angle).tan⟩ + (slope angle).start.dir Z}
 def rolled (angle : Float) (steps : Nat) : Body :=
   let g : Blockout := {solids := #[slope angle,log angle]}
   (((g.beats steps).back?.bind fun b => (b.calm.bodies[1]?).join)).getD default
 #guard [10,15,20].all fun a => let b := rolled a 80
-  near (b.velocity.length / (2/3*18*(radians a).sin*2)) 1 0.05 && near (b.spin.length*0.5/b.velocity.length) 1 0.05
+  near (b.velocity.length / (2/3*18*(Angle.radians a).sin*2)) 1 0.05 && near (b.spin.length*0.5/b.velocity.length) 1 0.05
 #guard (rolled 15 120).frame.at_.y.abs < 0.1
 #guard let b := rolled 0 80; b.velocity.length < 0.1 && near b.frame.at_.z 1 0.03
 def seesaw (limit spring : Float) : Solid := {box "seesaw" ⟨0,0,3⟩ ⟨10,3,0.4⟩ with drive := .hinge 300 Y limit spring}
@@ -310,7 +310,7 @@ def lowest (l : List Solid) (n : Nat) : Float :=
 #guard [6,11,20].all fun a =>
   near (after {solids := #[box "floor" ⟨0,0,-0.1⟩ ⟨60,60,0.2⟩,{box "ramp" ⟨0,0,1.2⟩ ⟨20,6,0.2⟩ with turns := [(Y,a)]}],floor := -90} ⟨-8,0,0⟩ 200 ahead).2.at_.z 0 0.05
 -- A trench or a room that is a little too narrow holds the player up, and the player can walk on.
-def trench (tilt gap : Float) : List Solid := let y := 0.5 + gap/2 + 2*(radians tilt).tan
+def trench (tilt gap : Float) : List Solid := let y := 0.5 + gap/2 + 2*(Angle.radians tilt).tan
   [{box "left" ⟨0,y,0⟩ ⟨20,1,4⟩ with turns := [(X,-tilt)]},{box "right" ⟨0,-y,0⟩ ⟨20,1,4⟩ with turns := [(X,tilt)]},box "base" ⟨0,0,-2.5⟩ ⟨40,40,1⟩]
 #guard [(0.5,0.6),(2,0.6),(5,0.3)].all fun ((tilt,gap) : Float × Float) => 5 < (after {solids := (trench tilt gap).toArray,floor := -90} ⟨0,0,2.2⟩ 120 ahead).2.at_.x
 #guard [0.4,0.65].all fun gap => 5 < (after {solids := #[ground,box "left" ⟨0,0.5+gap/2,1⟩ ⟨3,1,3⟩,box "right" ⟨0,-0.5-gap/2,1⟩ ⟨3,1,3⟩]} {} 80 ahead).2.at_.x

@@ -40,8 +40,8 @@ private def actions : List Action := [.read,.skip,.sail,.returnHome,.free]
 private def rewards (award : Bool) :=
   (voyage true award).auditReward actions (· == .medal) (fun won _ => won) 4
 
-#guard story.auditKnowledgeIndexed memory 4 == .unreachable
-#guard (voyage false true).auditKnowledgeIndexed memory 4 == .found [.choose .skip]
+#guard story.auditKnowledge memory 4 == .unreachable
+#guard (voyage false true).auditKnowledge memory 4 == .found [.choose .skip]
 #guard rewards true == .unreachable
 #guard rewards false == .found [.choose .read,.choose .sail,.choose .free]
 

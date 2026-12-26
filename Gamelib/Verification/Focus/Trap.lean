@@ -1,11 +1,11 @@
 import Gamelib.Verification.Focus.Audit
-import Gamelib.Verification.FlowRoute.Search
+import Gamelib.Verification.Flow
 
 /-! Reproduce a focus trap with a shortest movement recording. -/
 
 namespace Gamelib.Panel
 
-variable {I S P K A : Type} [DecidableEq I] [DecidableEq K]
+variable {I S P K A : Type} [DecidableEq I] [DecidableEq K] [Hashable I] [Hashable K]
   (p : Panel I S P A) (plan : FocusPlan I S K A) (s : S)
   (start : I) (keys : List K) (exits : List I)
 
@@ -15,7 +15,7 @@ def TrapsFocus (path : List K) : Prop :=
     (p.movement plan s start).replay path = some out ∧
     ¬ ∃ exit ∈ exits, p.CanNavigate plan s keys out.state exit
 
-variable [Hashable I] (limit : Nat)
+variable (limit : Nat)
 
 /-- Find a shortest recording that traps focus, breaking ties in move declaration
 order. Report the endpoint and every widget still reachable from it. Only the entry

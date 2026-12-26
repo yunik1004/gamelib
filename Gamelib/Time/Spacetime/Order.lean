@@ -175,4 +175,31 @@ theorem merge_cut {t : Nat} {xs ys us vs : Timeline Nat E}
       · exact congrArg (List.cons x) (ih rest right)
       · exact congrArg (List.cons y) (next (List.forall_mem_cons.mp right).2)
 
+/-! ## Readers of a half-open tick range -/
+
+/-- A list that is empty at each tick outside [a,b) has no event outside [a,b). -/
+theorem inside_of_at {xs : Timeline Nat E} {a b : Nat} {batch : Nat → Timeline Nat E}
+    (exactAt : ∀ t, xs.filter (·.atTime == t) = if a ≤ t ∧ t < b then batch t else [])
+    {x : Timed Nat E} (mem : x ∈ xs) : a ≤ x.atTime ∧ x.atTime < b := by
+  have hit : x ∈ xs.filter (·.atTime == x.atTime) := by simp [mem]
+  rw [exactAt] at hit
+  split at hit
+  · assumption
+  · contradiction
+
+/-- Join two adjacent reads of an ordered reader that emits one fixed batch per tick. -/
+theorem read_append (read : Nat → Nat → Timeline Nat E) (batch : Nat → Timeline Nat E)
+    (exactAt : ∀ a b t, (read a b).filter (·.atTime == t) =
+      if a ≤ t ∧ t < b then batch t else [])
+    (ordered : ∀ a b, (read a b).Pairwise fun x y => x.atTime ≤ y.atTime)
+    {a b c : Nat} (ab : a ≤ b) (bc : b ≤ c) : read a b ++ read b c = read a c := by
+  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨ordered ..,ordered ..,?_⟩)
+    (ordered ..) ?_
+  · intro x mx y my
+    exact Nat.le_trans (Nat.le_of_lt (inside_of_at (exactAt a b) mx).2)
+      (inside_of_at (exactAt b c) my).1
+  · intro t
+    rw [List.filter_append,exactAt,exactAt,exactAt]
+    split <;> split <;> split <;> simp <;> omega
+
 end Gamelib.Timed

@@ -134,13 +134,6 @@ theorem fork_eq (tick : Nat) : reader.fork? tick = r.fork? tick := by
 
 end Reader
 
-/-- Query an indexed state. Keep `r.prepare` to share the index across calls. -/
-def stateReader : Nat → Option S :=
-  r.prepare.state?
-
-theorem stateReader_eq (tick : Nat) : r.stateReader tick = r.state? tick := by
-  exact r.prepare.state_eq tick
-
 theorem fork_state {branch : Recording game clock} {cut : Nat} (ok : r.fork? cut = some branch)
     (tick : Nat) :
     branch.state? tick = (r.frame? (min cut tick)).map (fun f => f.stateAt clock tick) := by

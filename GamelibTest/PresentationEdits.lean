@@ -323,12 +323,11 @@ private def diffSample (n : Nat) : Assembly Nat Nat Nat :=
     let parts := diffSample n
     (parts,parts.prepareAudit)
   samples.all fun (src,before) => samples.all fun (dst,after) =>
-    let expected := src.contentDiff dst
-    src.contentDiffIndexed dst == expected && before.contentDiff after == expected
+    before.contentDiff after == src.contentDiff dst
 
 #guard let parts := wide 10000
   let changed := parts.mapContent fun i v => if i % 2 == 0 then v+1 else v
-  parts.contentDiffIndexed changed ==
+  parts.contentDiff changed ==
     (List.range 5001).map fun i => ⟨⟨2*i,[]⟩,2*i+1⟩
 
 #guard let plan := dag.prepareAudit

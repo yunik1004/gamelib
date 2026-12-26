@@ -35,6 +35,8 @@ def s : State := {health := 40,most := 40,gold := 100,deck := t.deck}
 #guard let g := (t.shop p {s with gold := 39} (.ofSeed 3)).1; g.spent == 0 && g.deck == s.deck
 #guard let g := (t.shop p {s with gold := 75,relics := [0,1]} (.ofSeed 3)).1; g.removed == 1 && g.deck.count 0 == 4 && g.gold == 0
 #guard (t.shop p {s with gold := 75,relics := [0,1],removed := 1} (.ofSeed 3)).1.removed == 1
+-- The last card stays, so nobody pays for its removal.
+#guard let one := {s with gold := 75,relics := [0,1],deck := [0]}; let g := ({t with shopCards := 0} : DeckRun).shop p one (.ofSeed 3) |>.1; g == one
 #guard (List.range 40).all fun k => let g := (t.shop {p with blind := true} {s with gold := 300} (.ofSeed k)).1; g.gold + g.spent == 300
 
 /-! Events. An answer that costs too much is no choice, and a wounded player does not jump. -/

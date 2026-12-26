@@ -25,8 +25,8 @@ private def table := pool.limits () sounds (enough last)
 #guard !(table.passes (10^30))
 #guard pool.leastForDurations () sounds (enough last) == some 1
 #guard pool.minimumFor () sounds last == some 1
-#guard ((pool.withCapacity 1).durations () sounds).map Prod.snd == [0,0,3]
-#guard ((pool.withCapacity 2).durations () sounds).map Prod.snd == [3,3,0]
+#guard ((pool.withCapacity 1).rule.durations () sounds).map Prod.snd == [0,0,3]
+#guard ((pool.withCapacity 2).rule.durations () sounds).map Prod.snd == [3,3,0]
 
 -- No shared capacity can make both even tasks play in full.
 #guard pool.minimumFor () [clip 0,clip 2] (fun _ => 3) == none
@@ -47,7 +47,7 @@ private def order (lost : List Nat) (frames : List (Frame Nat)) :=
   frames.map (fun f => (f.tick,f.playing.map Voice.index,f.lost.map Voice.index)) ==
     [(0,[2,3],lost)]
 
-#guard (ranked false).durations () batch == (ranked true).durations () batch
+#guard (ranked false).rule.durations () batch == (ranked true).rule.durations () batch
 private def exactTwo := (ranked false).frameLimits () batch (order [0,1])
 #guard exactTwo == ⟨#[false,false,true,false],false⟩
 #guard ((ranked true).frameLimits () batch (order [0,1])).minimum == none
@@ -71,7 +71,7 @@ private def onlyNew := (ranked false).frameLimits () scene fun frames =>
 -- with a direct replay, including two sizes above peak demand.
 #guard [false,true].all fun swap =>
   let p := ranked swap
-  let runs := (List.range 7).map fun k => (p.withCapacity k).frames (prepare () batch)
+  let runs := (List.range 7).map fun k => (p.withCapacity k).rule.frames (prepare () batch)
   runs.all fun expected =>
     let limits := p.frameLimits () batch (· == expected)
     (List.range 7).map limits.passes == runs.map (· == expected)
@@ -84,7 +84,7 @@ private def check (xs : List (Booking Unit Nat)) (even odd mask : Nat) :=
   let test := enough need
   let sizes := List.range 6
   let verdicts := sizes.map fun k =>
-    let frames := (policy k even odd).frames (prepare () xs)
+    let frames := (policy k even odd).rule.frames (prepare () xs)
     xs.zipIdx.all fun (x,i) =>
       !mask.testBit i || (List.range (x.slot.stop-x.slot.start)).all fun dt =>
         (snapshot frames (x.slot.start+dt)).any (·.index == i)

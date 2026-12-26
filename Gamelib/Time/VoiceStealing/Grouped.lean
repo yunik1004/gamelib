@@ -1,81 +1,144 @@
-import Gamelib.Time.VoiceStealing.Group
+import Gamelib.Time.VoiceStealing.Playback
 
-/-! Schedule a bus with shared and per-group voice limits. -/
+/-! Run a bus with a shared voice pool limit and a separate limit for each group. -/
 
-namespace Gamelib.VoicePool.Grouped
+namespace Gamelib.VoicePool
 
-variable {T G : Type} (p : Grouped T G) [DecidableEq G]
+/-- Classify each task into one group. All groups share the pool's scoring policy. -/
+structure Grouped (T G : Type) where
+  pool : Stealing T
+  group : T → G
+  limit : G → Nat
 
-/-- Expire voices before processing new starts in booking order. A later
-start at the same tick can displace a voice before it becomes audible. -/
-def frames (schedule : Prepared T) := Admission.frames p.admit schedule
+namespace Grouped
+variable {T G : Type} (p : Grouped T G)
+
+/-- Change the shared capacity while keeping group limits and scoring fixed. -/
+def withCapacity (k : Nat) : Grouped T G :=
+  {p with pool := {p.pool with limit := k}}
+
+@[simp] theorem withCapacity_limit : p.withCapacity p.pool.limit = p := rfl
+
+variable [DecidableEq G]
+
+/-- Count active voices whose tasks belong to this group. -/
+def count (active : List (Voice T)) (g : G) : Nat :=
+  active.countP fun v => p.group v.task == g
+
+/-- Both the shared pool and each group stay within capacity. -/
+def Valid (active : List (Voice T)) : Prop :=
+  active.length ≤ p.pool.limit ∧ ∀ g, p.count active g ≤ p.limit g
+
+@[simp] theorem valid_nil : p.Valid [] := by simp [Valid,count]
+
+theorem valid_filter {active : List (Voice T)} (ok : p.Valid active) (f : Voice T → Bool) :
+    p.Valid (active.filter f) :=
+  ⟨Nat.le_trans List.filter_sublist.length_le ok.1,
+    fun g => Nat.le_trans List.filter_sublist.countP_le (ok.2 g)⟩
+
+private def localPool (size : Nat) : Stealing T where
+  limit := size
+  score v w := if p.group w.task = p.group v.task then p.pool.score v w else none
+
+/-- A full group can replace only its own voices, even with room in the pool.
+Otherwise use the shared policy. In either case, protected voices stay active. -/
+def admit (active : List (Voice T)) (incoming : Voice T) :=
+  let g := p.group incoming.task
+  if p.count active g < p.limit g then p.pool.admit active incoming
+  else (p.localPool active.length).admit active incoming
+
+/-- While both pools have space, the group limit decides admission in both. -/
+theorem admit_withCapacity_eq (k l : Nat) (active : List (Voice T)) (v : Voice T)
+    (hk : active.length < k) (hl : active.length < l) :
+    (p.withCapacity k).admit active v = (p.withCapacity l).admit active v := by
+  have eq : (p.withCapacity k).pool.admit active v = (p.withCapacity l).pool.admit active v := by
+    simp [Stealing.admit,withCapacity,hk,hl]
+  simp only [admit,eq]
+  rfl
+
+theorem admit_perm (active : List (Voice T)) (v : Voice T) :
+    ((p.admit active v).1 ++ (p.admit active v).2.toList).Perm (v :: active) := by
+  simp only [admit]
+  split <;> exact Stealing.admit_perm _ active v
+
+/-- Use this rule to run a bus: `mix.rule.frames`, `mix.rule.durations`, `mix.rule.shortfalls`. -/
+def rule : Admission T := ⟨p.admit,p.admit_perm⟩
+
+variable {active : List (Voice T)} {incoming v : Voice T}
+
+/-- A protected incumbent survives both shared and group capacity checks. -/
+theorem keep_protected (mem : v ∈ active) (safe : p.pool.score incoming v = none) :
+    v ∈ (p.admit active incoming).1 := by
+  simp only [admit]
+  split
+  · exact p.pool.keep_protected mem safe
+  · exact (p.localPool active.length).keep_protected mem (by simp [localPool,safe])
+
+/-- A full group cannot displace an incumbent in another group. -/
+theorem keep_other_of_full (mem : v ∈ active)
+    (full : p.limit (p.group incoming.task) ≤ p.count active (p.group incoming.task))
+    (other : p.group v.task ≠ p.group incoming.task) :
+    v ∈ (p.admit active incoming).1 := by
+  simp only [admit,ite_eq_right (Nat.not_lt.mpr full)]
+  exact (p.localPool active.length).keep_protected mem (by simp [localPool,other])
+
+/-- At the group limit, the lost voice is either a member of the same group
+or the incoming voice itself if no incumbent in that group can yield. -/
+theorem loss_of_full (full : p.limit (p.group v.task) ≤ p.count active (p.group v.task)) :
+    ∃ w, (p.admit active v).2 = some w ∧ p.group w.task = p.group v.task := by
+  simp only [admit,ite_eq_right (Nat.not_lt.mpr full)]
+  let q := p.localPool active.length
+  cases hit : q.victim v active with
+  | none =>
+    rw [q.reject active v (Nat.le_refl _) ((q.victim_none v active).mp hit)]
+    exact ⟨v,rfl,rfl⟩
+  | some w =>
+    obtain ⟨n,_,_,score,_⟩ := q.victim_spec hit
+    obtain ⟨_,_,_,out,_⟩ := q.replace_oldest (Nat.le_refl _) hit
+    refine ⟨w,by rw [out],?_⟩
+    simp [q,localPool] at score
+    exact score.1
+
+theorem admit_valid {active : List (Voice T)} (ok : p.Valid active) (incoming : Voice T) :
+    p.Valid (p.admit active incoming).1 := by
+  constructor
+  · simp only [admit]
+    split
+    · exact p.pool.admit_bound ok.1 incoming
+    · exact Nat.le_trans ((p.localPool active.length).admit_bound (Nat.le_refl _) incoming) ok.1
+  · intro g
+    have balance := (p.admit_perm active incoming).countP_eq (fun v => p.group v.task == g)
+    rw [List.countP_append,List.countP_cons] at balance
+    have bound := ok.2 g
+    unfold count at bound ⊢
+    by_cases same : p.group incoming.task = g
+    · subst g
+      simp only [beq_self_eq_true,ite_true] at balance
+      by_cases room : p.count active (p.group incoming.task) < p.limit (p.group incoming.task)
+      · unfold count at room
+        omega
+      · obtain ⟨w,loss,eq⟩ := p.loss_of_full (Nat.le_of_not_lt room)
+        simp [loss,eq] at balance
+        omega
+    · simp [same] at balance
+      omega
 
 /-- Every recorded set of survivors respects both kinds of limits. -/
 theorem frames_valid (schedule : Prepared T) :
-    ∀ f ∈ p.frames schedule, p.Valid f.playing :=
-  Admission.frames_invariant p.admit schedule (fun active _ => p.Valid active) p.valid_nil
+    ∀ f ∈ p.rule.frames schedule, p.Valid f.playing :=
+  p.rule.frames_invariant schedule (fun active _ => p.Valid active) p.valid_nil
     (fun _ _ _ ok => p.valid_filter ok _) (fun _ _ v ok => p.admit_valid ok v)
 
 /-- The same limits hold between events and after the last recorded frame. -/
 theorem snapshot_valid (schedule : Prepared T) (tick : Nat) :
-    p.Valid (snapshot (p.frames schedule) tick) := by
+    p.Valid (snapshot (p.rule.frames schedule) tick) := by
   unfold snapshot
   rw [List.findRev?_eq_find?_reverse]
   apply p.valid_filter
-  cases h : (p.frames schedule).reverse.find? (fun x => decide (x.tick ≤ tick))
+  cases h : (p.rule.frames schedule).reverse.find? (fun x => decide (x.tick ≤ tick))
   · exact p.valid_nil
   · rename_i f
     exact p.frames_valid schedule f (List.mem_reverse.mp (List.mem_of_find?_eq_some h))
 
-variable {I : Type} [DecidableEq I] (bus : I) (bookings : List (Booking I T))
-
-/-- Every active or arriving request occurs exactly once among survivors
-and losses at that tick. A lost voice never resumes. -/
-theorem follows_frames :
-    Follows (requests bus bookings) [] (times (requests bus bookings))
-      (p.frames (prepare bus bookings)) :=
-  Admission.follows_frames p.admit p.admit_perm bus bookings
-
-theorem frame_source (f : Frame T) (mem : f ∈ p.frames (prepare bus bookings)) :
-    ∀ v ∈ f.playing ++ f.lost, v ∈ requests bus bookings ∧ v.slot.active f.tick :=
-  (p.follows_frames bus bookings).source (by simp) f mem
-
-/-- Uninterrupted playback ticks in booking order, including zero for
-requests lost on arrival. -/
-def durations := traceDurations bus bookings (p.frames (prepare bus bookings))
-
-theorem durations_order :
-    (p.durations bus bookings).map Prod.fst = requests bus bookings :=
-  traceDurations_order ..
-
-theorem duration_spec {v : Voice T} {n : Nat} (m : (v,n) ∈ p.durations bus bookings) :
-    v ∈ requests bus bookings ∧ n ≤ v.slot.stop - v.slot.start ∧
-    ((n = v.slot.stop - v.slot.start ∧ ∀ f ∈ p.frames (prepare bus bookings), v ∉ f.lost) ∨
-      ∃ f ∈ p.frames (prepare bus bookings), v ∈ f.lost ∧
-        f.tick = v.slot.start + n ∧ f.tick < v.slot.stop) :=
-  traceDuration_spec bus bookings _ (fun f h w lost =>
-    p.frame_source bus bookings f h w (List.mem_append_right _ lost)) m
-
-/-- The reported interval matches the final survivors at every tick. -/
-theorem duration_iff {v : Voice T} {n : Nat} (m : (v,n) ∈ p.durations bus bookings)
-    (tick : Nat) :
-    v ∈ snapshot (p.frames (prepare bus bookings)) tick ↔
-      v.slot.start ≤ tick ∧ tick < v.slot.start + n :=
-  (p.follows_frames bus bookings).duration_iff bus bookings m tick
-
-variable (need : Voice T → Nat)
-
-/-- Every requested tick from the start of each booking survives admission. -/
-def Meets : Prop :=
-  ∀ v ∈ requests bus bookings, ∀ t, v.slot.start ≤ t → t < v.slot.start + need v →
-    v ∈ snapshot (p.frames (prepare bus bookings)) t
-
-/-- Return each voice whose playback ended before its required duration. -/
-def shortfalls :=
-  (p.durations bus bookings).filter fun (v,n) => n < need v
-
-theorem shortfalls_empty_iff :
-    p.shortfalls bus bookings need = [] ↔ p.Meets bus bookings need :=
-  (p.follows_frames bus bookings).shortfalls_empty_iff bus bookings need
-
-end Gamelib.VoicePool.Grouped
+end Grouped
+end Gamelib.VoicePool

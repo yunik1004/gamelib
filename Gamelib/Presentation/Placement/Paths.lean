@@ -2,7 +2,8 @@ import Std.Data.HashMap
 import Gamelib.Presentation.Assembly.Validation
 import Gamelib.Space.Rigid
 
-/-! Resolve individual and shared mount paths, change root poses and interpolate joints. -/
+/-! Compute the world pose of a part from the joints along its mount path. A malformed assembly
+is rejected even if the path avoids the defect. -/
 
 namespace Gamelib
 

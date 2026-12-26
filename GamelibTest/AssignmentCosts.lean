@@ -34,7 +34,7 @@ example (xs : List Bool) : price.penalty xs = 0 ↔ lights.accepts xs :=
 #guard
   let labels := List.replicate 100000 true
   let counts := Objective.counts (List.replicate 100000 price)
-  let excess := Objective.overages (fun _ => budget) (fun _ => 2) labels
+  let excess := Objective.overagesWith (fun _ => budget) (fun _ => .linear 2) labels
   budget.measure.score labels == 300000 &&
     budget.measure.bound [] (List.replicate 100000 [true,false]) == 100000 &&
     counts.score [] == 500000 && counts.bound [] [] == 500000 &&

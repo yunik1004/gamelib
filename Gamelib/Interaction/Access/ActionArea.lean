@@ -1,6 +1,8 @@
 import Gamelib.Interaction.Access.Target
 import Gamelib.Space.Clearance.Largest
 
+/-! Find fixed-size and maximum-scale targets that dispatch one action. -/
+
 namespace Gamelib.Panel
 variable {I S K A : Type} [DecidableEq I]
 variable [DecidableEq A] (p : Panel I S K A)

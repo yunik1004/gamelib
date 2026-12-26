@@ -96,55 +96,25 @@ theorem resolve_iff (entries : List (Entry C (Chord K) A)) (c : C) (input : K ×
 def compatible (x y : Entry C (Chord K) A) : Bool :=
   x.contexts.all (fun c => !y.contexts.contains c) || (x.key.overlap? y.key).isNone
 
-private theorem compatible_spec (x y : Entry C (Chord K) A) :
-    compatible x y ↔ ∀ c ∈ x.contexts, c ∈ y.contexts →
-      ∀ input, x.key.accepts input → ¬ y.key.accepts input := by
-  simp [compatible,← Option.not_isSome_iff_eq_none,overlap?_isSome_iff]
-  grind
-
 /-- Pairwise checking suffices for all contexts and all held-key combinations. -/
 theorem compatible_iff (entries : List (Entry C (Chord K) A)) :
     entries.Pairwise (fun x y => compatible x y) ↔
       ∀ c input, (owners entries c input).length ≤ 1 := by
-  induction entries with
-  | nil => simp [owners]
-  | cons e rest ih =>
-    rw [List.pairwise_cons,ih]
-    simp only [compatible_spec,owners,List.filter_cons]
-    constructor
-    · rintro ⟨safe,bound⟩ c input
-      split
-      · rename_i h
-        simp at h
-        simp [List.filter_eq_nil_iff]
-        grind
-      · exact bound c input
-    · intro unique
-      constructor
-      · intro y mem c hc hc' input hx hy
-        have bound := unique c input
-        simp [hc,hx,List.filter_eq_nil_iff] at bound
-        simp [bound y mem hc'] at hy
-      · intro c input
-        have bound := unique c input
-        split at bound
-        · rw [List.length_cons] at bound
-          omega
-        · exact bound
+  have spec (x y : Entry C (Chord K) A) : (compatible x y : Prop) ↔ ∀ i : C × K × List K,
+      (x.contexts.contains i.1 && x.key.accepts i.2) → ¬ (y.contexts.contains i.1 && y.key.accepts i.2) := by
+    simp [compatible,← Option.not_isSome_iff_eq_none,overlap?_isSome_iff]
+    grind
+  simp only [spec]
+  exact (pairwise_iff_sole (fun (i : C × K × List K) e => e.contexts.contains i.1 && e.key.accepts i.2) entries).trans
+    Prod.forall
 
 theorem resolves {entries : List (Entry C (Chord K) A)}
     (ok : entries.Pairwise (fun x y => compatible x y))
     {e : Entry C (Chord K) A} (mem : e ∈ entries) {c : C} (ctx : c ∈ e.contexts)
     {input : K × List K} (hit : e.key.accepts input) :
     (binding entries).resolve c input = some e.action := by
-  have bound := (compatible_iff _).mp ok c input
   have member : e ∈ owners entries c input := List.mem_filter.mpr ⟨mem,by simp [ctx,hit]⟩
-  apply (resolve_iff ..).mpr
-  refine ⟨e,?_,rfl⟩
-  generalize owners entries c input = xs at *
-  cases xs with
-  | nil => contradiction
-  | cons x rest => cases rest <;> simp_all
+  exact (resolve_iff ..).mpr ⟨e,eq_sole ((compatible_iff _).mp ok c input) member,rfl⟩
 
 /-- Keep exact chord locks and minimize the weight of missed preferences.
 Requests compare the declared lists in order, including duplicate keys. -/

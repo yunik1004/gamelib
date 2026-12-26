@@ -4,7 +4,7 @@ import Gamelib.Verification.Reachability.Result
 import Gamelib.Simulation.Exchange.Basic
 import Gamelib.Verification.Observation.Coverage
 import Gamelib.Verification.ReplayAudit.Basic
-import Gamelib.Verification.Ledger.Indexed
+import Gamelib.Verification.Ledger.Inventory
 
 namespace Gamelib
 
@@ -14,7 +14,7 @@ structure Ledger (S E K : Type) where
   entries : E → List (Exchange K)
 
 namespace Ledger
-variable {S A E K : Type} [DecidableEq K] (book : Ledger S E K) (game : System S A E)
+variable {S A E K : Type} [DecidableEq K] [Hashable K] (book : Ledger S E K) (game : System S A E)
 
 def stock (s : S) := Exchange.inventory (book.items s)
 
@@ -28,17 +28,6 @@ def diagnose (path : List A) := game.firstInputIssue book.issue game.initial pat
 def audit (opening : List K) : ReplayAudit S A E (LedgerIssue K) where
   initial s := Exchange.discrepancy? opening (book.items s) []
   step s a out := book.issue s a (some out)
-
-/-- Check the declared opening and each accepted transition using hash maps
-for item counts and exchange balances. -/
-def auditIndexed [Hashable K] (opening : List K) : ReplayAudit S A E (LedgerIssue K) where
-  initial s := Exchange.discrepancyIndexed? opening (book.items s) []
-  step s _ out := Exchange.discrepancyIndexed? (book.items s) (book.items out.state)
-    (out.signals.flatMap book.entries)
-
-theorem auditIndexed_eq [Hashable K] (opening : List K) :
-    book.auditIndexed (A := A) opening = book.audit opening := by
-  simp [auditIndexed, audit, issue, Exchange.discrepancyIndexed_eq]
 
 private theorem settle_replay
     (valid : ∀ s, game.Reachable s → ∀ a c, game.step s a = some c → book.issue s a (some c) = none)

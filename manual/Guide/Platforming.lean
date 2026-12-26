@@ -271,7 +271,7 @@ tag := "platforming-slide-or-bounce-after-impact"
 
 Use `Body.impact?` for one tick of motion. The obstacle keeps its velocity. A frictionless collision preserves the rider’s tangential velocity and reverses a fraction of the inward velocity relative to the obstacle. At a corner, both components can reverse.
 
-Import `Gamelib.Physics.Impact`.
+Import `Gamelib.Physics.JointImpact`.
 
 ```lean
 namespace PlatformingExamples.SlideOrBounceAfterImpact
@@ -293,7 +293,7 @@ The gap closes at 5 units per tick. Sliding sets the actor’s horizontal speed 
 
 `Trajectory.impact?` takes a step index and reports time relative to that tick. For a jump, use the trajectory from `Flight.path`. `Ride.impact?` uses the same arguments as `Ride.sweep` and returns an absolute time. Its outgoing velocity assumes the rider leaves the platform.
 
-A touch without subsequent overlap inside the step gives no impact. When the boxes already overlap at the start of the checked interval, `Impact.penetrating` is true and `outgoing?` returns `none`. Resolve the overlap first. `Impact.no_reentry` applies to one obstacle while both velocities stay constant. Simultaneous contacts with separate obstacles require a joint response.
+A touch without subsequent overlap inside the step gives no impact. When the boxes already overlap at the start of the checked interval, `Impact.penetrating` is true and `outgoing?` returns `none`. Resolve the overlap first. `Impact.no_reentry` applies to one obstacle while both velocities stay constant. `Impact.outgoing_bound` shows that the impact adds no speed relative to the obstacle. Simultaneous contacts with separate obstacles require a joint response.
 
 # Resolve simultaneous contacts
 %%%

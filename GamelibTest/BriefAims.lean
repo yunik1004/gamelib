@@ -42,7 +42,7 @@ row '1' derives 'One climb is too short' from unknown 'nowhere'
 row '1' has an incomplete play test for 'Watch a new player at the cliff.'
 -/
 #guard_msgs in run_cmd guardBriefAims rows (aims (.derived [`nowhere] " ") [{seen v with date := ""}]) v [2]
-/-- error: aims [1] do not match brief rows [1, 2] -/
+/-- error: the aims [1] do not match the rows [1, 2] -/
 #guard_msgs in run_cmd guardBriefAims rows ((aims good []).take 1) v [1,2]
 /--
 error: row '1' has no aim for the player
@@ -102,6 +102,6 @@ run_cmd do
 /-- error: row '2' repeats the limit for 'A climb covers twenty meters' -/
 #guard_msgs in run_cmd guardBriefAims rows ((aims good [seen v]).map fun a => if a.key == 2 then {a with evidence := a.evidence ++ a.evidence} else a) v [2]
 
-/-- error: blank design version -/
+/-- error: the design version is blank -/
 #guard_msgs in run_cmd guardBriefAims rows (aims good []) "" [1,2]
 end GamelibTest.BriefAims

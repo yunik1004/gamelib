@@ -1,4 +1,4 @@
-import Gamelib.Logic.Bands.Indexed
+import Gamelib.Logic.Bands.Conflict
 
 /-! Find all single-row deletions that restore a common setting for every key. -/
 

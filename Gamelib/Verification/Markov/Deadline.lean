@@ -10,7 +10,7 @@ namespace Gamelib
 
 namespace Chain
 
-variable {S : Type} (c : Chain S) [DecidableEq S]
+variable {S : Type} (c : Chain S) [DecidableEq S] [Hashable S]
 
 /-- First-hit recurrence with an inclusive deadline. This direct definition can
 expand a branching tree. Use byStep to share values across paths. -/
@@ -32,6 +32,7 @@ theorem within_eq_reached (goal : S → Bool) (n : Nat) (start : S) :
 
 private def tabulate (f : S → Rat) := c.states.map fun s => (s,f s)
 
+omit [Hashable S] in
 private theorem lookup_tabulate (f : S → Rat) {s : S} (hs : s ∈ c.states) :
     ((c.tabulate f).lookup s).getD 0 = f s := by
   unfold tabulate
@@ -167,6 +168,7 @@ private def indexedFill (rs : List (Option (Distribution Nat))) (start : Nat) :
   | n+1, values, out =>
     indexedFill rs start n (advance rs values) (out.push (values[start]?.getD 0))
 
+omit [Hashable S] in
 private theorem valueAt (f : S → Rat) {s : S} (hs : s ∈ c.states) :
     (c.states.map f).toArray[c.states.idxOf s]?.getD 0 = f s := by
   rw [List.getElem?_toArray,List.getElem?_map,List.getElem?_eq_getElem
@@ -204,7 +206,7 @@ private def indexedByStep (start : S) (goal : S → Bool) (deadline : Nat) : Opt
   else none
 
 @[csimp] private theorem byStep_fast : @byStep = @indexedByStep := by
-  funext S c inst start goal deadline
+  funext S c _ _ start goal deadline
   unfold byStep indexedByStep
   split
   · rename_i h

@@ -3,7 +3,6 @@ import Gamelib.Core.Budget
 import Gamelib.AI.Belief
 import Gamelib.AI.TeamLearning
 import Gamelib.Simulation.CurrencyNetwork
-import Gamelib.Simulation.EconomyStability
 import Gamelib.Simulation.LagCompensation
 import Gamelib.Simulation.MarketConvergence
 import Gamelib.Simulation.MarketDynamics
@@ -212,7 +211,7 @@ def fog : Belief Nat := ⟨[1,2,3,4]⟩
 def odd := fog.observe (· % 2) 1
 def near := fog.observe (fun n => decide (n < 3)) true
 def team := odd.share near
-#guard odd.shareIndexed near == team
+#guard odd.share near == team
 def attacks (_ : Nat) (_ : Nat × Nat) := [0,1]
 def safe (base : Nat) (guards : Nat × Nat) (offset : Nat) :=
   base + offset == guards.1 || base + offset == guards.2
@@ -220,11 +219,11 @@ def plans := [(1,3),(1,2),(2,1)]
 
 #guard odd.secure? attacks safe plans == none
 #guard team.secure? attacks safe plans == some (1,2)
-#guard (team.predictIndexed (fun base => [base,base+1])).worlds == [1,2]
+#guard (team.predict (fun base => [base,base+1])).worlds == [1,2]
 end SystemsExamples.Guards
 ```
 
-Use {name}`Gamelib.Belief.share` for reports from the same instant. After a hidden move, give {name}`Gamelib.Belief.predict` the possible destinations. For large sets of worlds, use {name}`Gamelib.Belief.shareIndexed` and {name}`Gamelib.Belief.predictIndexed`. These functions require a hash function for each world. They preserve the order and duplicate rules of the list operations.
+Use {name}`Gamelib.Belief.share` for reports from the same instant. After a hidden move, give {name}`Gamelib.Belief.predict` the possible destinations. Both functions require a hash function for each world and keep the order of the worlds.
 
 By {name}`Gamelib.Belief.secure?_sound`, the plan covers each listed reply in each remaining world. The team cannot choose a plan if the reports exclude all worlds. Reject a plan if it permits no replies in a remaining world.
 
@@ -409,25 +408,30 @@ tag := "systems-coupled-economy"
 
 Measure coins and tokens in the same value unit. Each round players keep half their coins and convert a quarter to tokens. They keep a quarter of their tokens and convert half to coins. The town then issues two units of coins and one of tokens.
 
-Import `Gamelib.Simulation.EconomyStability`.
+Import `Gamelib.Simulation.CurrencyNetwork`.
 
 ```lean
 namespace SystemsExamples.Town
 open Gamelib
 
-def town : EconomyStability :=
-  {keepA := 1/2, toB := 1/4, keepB := 1/4, toA := 1/2, mintA := 2, mintB := 1}
+-- `true` stands for coins and `false` for tokens.
+def town : CurrencyNetwork Bool where
+  keys := [true,false]
+  mint k := if k then 2 else 1
+  rate _ k := if k then 1/2 else 1/4
 
-#guard town.step (12,0) == (8,4)
+def full (k : Bool) : Rat := if k then 12 else 0
+#guard [true,false].map (town.step full) == [8,4]
 #guard town.stable 12
 #guard !town.stable 11
 
-example (rounds : Nat) : EconomyStability.Within 12 (town.advance (1,4) rounds) :=
-  town.advance_within (by decide +kernel) (by unfold EconomyStability.Within; decide +kernel) rounds
+def start (k : Bool) : Rat := if k then 1 else 4
+example (rounds : Nat) : town.Within 12 (town.advance start rounds) :=
+  town.advance_within (by decide +kernel) (by unfold CurrencyNetwork.Within; decide +kernel) rounds
 end SystemsExamples.Town
 ```
 
-By {name}`Gamelib.EconomyStability.stable_iff`, you can certify the cap for every nonnegative starting portfolio within it by testing two extremes. Place all 12 units in coins, then all 12 in tokens. Use {name}`Gamelib.EconomyStability.advance_within` to carry that guarantee through any number of rounds under the same policy.
+With nonnegative issues and rates, {name}`Gamelib.CurrencyNetwork.stable_iff` proves that the check accepts a cap exactly when no portfolio within it can leave it in one round. The test needs only the extreme portfolios. Place all 12 units in coins, then all 12 in tokens. Use {name}`Gamelib.CurrencyNetwork.advance_within` to carry that guarantee through any number of rounds under the same policy.
 
 # Bound value across a currency cycle
 %%%

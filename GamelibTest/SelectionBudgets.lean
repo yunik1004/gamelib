@@ -61,10 +61,10 @@ private def verifyLimits (mask n : Nat) :=
 example : ((List.range 64).all fun mask => (List.range 5).all (verifyLimits mask)) = true := by
   native_decide
 
-#guard (shared.repairLimits root [0,0] [] cap id [] []).isNone
-#guard (shared.repairLimits root allSlots [] cap id [0,2,4] []).isNone
-#guard (shared.repairLimits root allSlots [] cap id [] [] (fun _ => false)).isNone
-#guard (shared.repairLimits root allSlots [tinted 0] cap id [] [1,0,1]).any
+#guard (shared.repairLimitsWith root [0,0] [] cap (.linear ·) [] []).isNone
+#guard (shared.repairLimitsWith root allSlots [] cap (.linear ·) [0,2,4] []).isNone
+#guard (shared.repairLimitsWith root allSlots [] cap (.linear ·) [] [] (fun _ => false)).isNone
+#guard (shared.repairLimitsWith root allSlots [tinted 0] cap (.linear ·) [] [1,0,1]).any
   fun (_,changes,total) => changes == [(1,2),(0,3),(1,2)] && total == 4
 
 -- Assign each of six limits to the fixed, flexible or omitted group.
@@ -94,7 +94,7 @@ private def verifyIncreases (code : Nat) :=
       let ids := allSlots.filterMap fun s => (parts.resolve root.id [s]).map Asset.id
       valid ids && changes ids == report && bill ids == total &&
         options.all fun other => total ≤ bill other
-  adjusted && match shared.repairLimits root allSlots [tinted 2] cap price fixed flexible
+  adjusted && match shared.repairLimitsWith root allSlots [tinted 2] cap (.linear <| price ·) fixed flexible
       (fun parts => (parts.resolve root.id [0]).any (·.id != 2)) with
   | none => options.isEmpty
   | some (parts,report,total) =>
@@ -112,16 +112,16 @@ open Gamelib
 
 private def allSlots := [0,1,2]
 
-#guard (shared.balanceCounts root [] [] [⟨tinted 5,7,1⟩]).map Prod.snd == some 35
-#guard (shared.balanceCounts root allSlots [tinted 3] [⟨tinted 1,7,2⟩]).map Prod.snd == some 4
-#guard (shared.balanceCounts root [0,0] [] []).isNone
-#guard ({shared with catalog := catalog ++ catalog}.balanceCounts root [] [] []).isNone
-#guard (shared.balanceCounts root [] [tinted 1] []).isNone
-#guard (shared.balanceCounts root [] [] [] (fun _ => false)).isNone
+#guard (shared.minimizeWithin root [] [] [] (.counts [⟨tinted 5,7,1⟩])).map Prod.snd == some 35
+#guard (shared.minimizeWithin root allSlots [tinted 3] [] (.counts [⟨tinted 1,7,2⟩])).map Prod.snd == some 4
+#guard (shared.minimizeWithin root [0,0] [] [] (.counts [])).isNone
+#guard ({shared with catalog := catalog ++ catalog}.minimizeWithin root [] [] [] (.counts [])).isNone
+#guard (shared.minimizeWithin root [] [tinted 1] [] (.counts [])).isNone
+#guard (shared.minimizeWithin root [] [] [] (.counts []) (fun _ => false)).isNone
 
 -- Each row forces a hit. The first solution reaches the lower bound of 128.
-#guard (Assignment.balanceCounts (fun _ _ : Nat => true) (List.replicate 64 [1,2]) []
-  [⟨⟨(· > 0),⟨0,0,by decide⟩⟩,0,2⟩]).map Prod.snd == some 128
+#guard (Assignment.minimizeWith (fun _ _ : Nat => true) (List.replicate 64 [1,2]) []
+  (.counts [⟨⟨(· > 0),⟨0,0,by decide⟩⟩,0,2⟩])).map Prod.snd == some 128
 
 private def verifyBalance (mask n : Nat) :=
   let eligible := fun (slot i : Nat) => mask.testBit (3*slot+i)
@@ -138,9 +138,9 @@ private def verifyBalance (mask n : Nat) :=
       allSlots.all fun s => eligible s ids[s]!
   let expected := (valid.mergeSort (fun a b => cost a ≤ cost b)).head?.map fun ids =>
     (ids,cost ids)
-  let chosen := p.balanceCounts root allSlots
-    [⟨fun b => b.2.id == 1,⟨0,1,by decide⟩⟩]
-    [⟨tinted n,3,5⟩,⟨⟨fun b => b.2.id == 2,⟨1,2,by decide⟩⟩,2,4⟩]
+  let chosen := p.minimizeWithin root allSlots
+    [⟨fun b => b.2.id == 1,⟨0,1,by decide⟩⟩] []
+    (.counts [⟨tinted n,3,5⟩,⟨⟨fun b => b.2.id == 2,⟨1,2,by decide⟩⟩,2,4⟩])
     (fun parts => (parts.resolve root.id [1]).any (·.id != 2))
   -- Resource 3 is shared by all candidates. Resource 0 also appears
   -- on candidate 2, and candidate 1 lists its own key twice.
@@ -155,8 +155,8 @@ private def verifyBalance (mask n : Nat) :=
     (.additive fun b => (b.1+1) * (2-b.2.id) : Assignment.Objective (Nat × Asset Nat Piece))
       |>.add (.shared (fun b => [3,b.2.id,b.2.id % 2]) (· + 1))
       |>.add (.counts [⟨tinted n,3,5⟩,⟨⟨fun b => b.2.id == 2,⟨1,2,by decide⟩⟩,2,4⟩])
-  let actual := p.minimizeWith root allSlots
-    [⟨fun b => b.2.id == 1,⟨0,1,by decide⟩⟩] price
+  let actual := p.minimizeWithin root allSlots
+    [⟨fun b => b.2.id == 1,⟨0,1,by decide⟩⟩] [] price
     (fun parts => (parts.resolve root.id [1]).any (·.id != 2))
   let read := fun pair : Assembly Nat Nat Piece × Nat =>
     let (parts,total) := pair

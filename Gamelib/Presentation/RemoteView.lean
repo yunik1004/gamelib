@@ -1,5 +1,8 @@
 import Gamelib.Simulation.Outbox
 
+/-! Show data that arrives late or not at all. Only the pending request can replace the visible
+rows. After a failed request the view falls back to a usable cached value. -/
+
 namespace Gamelib
 
 /-- A request key identifies one generation of the visible panel. -/

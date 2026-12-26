@@ -1,5 +1,6 @@
 import Gamelib.Simulation.Racing.Course
 import Gamelib.Verification.Balance.Field
+import Gamelib.Verification.Balance.Sample
 
 /-! A race of many vehicles with items, other ways, collisions and help at the back, played by the drivers of `Gamelib.Simulation.Racing.Driver`.
 
@@ -104,123 +105,202 @@ private def placesOf (l : Array Racer) : List Nat :=
   let score (r : Racer) := match r.finish with | some t => 1e9-t | none => r.goal
   l.toList.map fun a => l.toList.countP fun b => score a < score b
 
+/-- Vehicles that touch push each other to the side. The heavy one moves less. The number counts the contacts. -/
+private def shoulder (seats : Array Seat) (l : Array Racer) : Array Racer × Nat := Id.run do
+  let mut l := l
+  let mut bumps := 0
+  for i in [0:l.size] do for j in [0:i] do
+    let (a,b) := (l[i]?.getD default,l[j]?.getD default)
+    if let (some x,some y) := (seats[i]?,seats[j]?) then
+      let (x,y) := (x.vehicle,y.vehicle)
+      let wide := (x.width+y.width)/2
+      let off := a.ride.d-b.ride.d
+      if a.finish.isNone && b.finish.isNone && a.way == b.way && (a.ride.s-b.ride.s).abs < (x.length+y.length)/2 && off.abs < wide then
+        let push := (wide-off.abs)*0.6*(if off < 0 then -1 else 1)/(x.mass+y.mass)
+        bumps := bumps+1
+        l := l.set! i {a with ride := {a.ride with d := a.ride.d+push*y.mass}}
+        l := l.set! j {b with ride := {b.ride with d := b.ride.d-push*x.mass}}
+  return (l,bumps)
+
+/-! ## One race in steps -/
+
+/-- What stays the same during a race. Element zero of `roads` and of each driver in `plans` is the main road, and the other ways follow. -/
+private structure Track where
+  g : Rules
+  c : Course
+  seats : Array Seat
+  roads : Array Road.Lane
+  plans : Array (Array Guide)
+
+/-- The state of a race. A trap has a place on the main road, a place across it and the time of its drop. A shot has its target and the seconds until the hit. -/
+private structure Progress where
+  racers : Array Racer
+  dice : Lab.Dice
+  traps : List (Float × Float × Float) := []
+  shots : List (Nat × Float) := []
+  laps : List (List Nat) := []
+  passes : Nat := 0
+  bumps : Nat := 0
+  helpless : Float := 0
+
+namespace Track
+variable (x : @& Track)
+
+private def tick : Float := x.g.world.tick
+/-- The length of all rounds. -/
+private def full : Float := x.c.laps.toFloat*x.c.main.length
+
+/-- The vehicles behind the start line, two in each row. -/
+private def grid : Array Racer := (Array.range x.seats.size).map fun i =>
+  {ride := {s := x.c.main.length-6-5*(i/2).toFloat-(i%2).toFloat*2, d := if i%2==0 then 2.5 else -2.5}, place := i}
+
+/-- Give everybody the present place. A better place after the first five seconds counts as a pass. -/
+private def rank (now : Float) (p : Progress) : Progress := Id.run do
+  let mut p := p
+  for (place,i) in (placesOf p.racers).zipIdx do
+    if 5 < now && place < (p.racers[i]?.getD default).place then p := {p with passes := p.passes+1}
+    p := {p with racers := p.racers.modify i fun r => {r with place}}
+  return p
+
+/-- Shots come nearer, and those that arrive hit their targets. -/
+private def shoot (p : Progress) : Progress :=
+  let dt := x.tick
+  {p with racers := p.shots.foldl (fun l (i,t) => if t ≤ dt then l.modify i (·.hit x.g) else l) p.racers
+          shots := p.shots.filterMap fun (i,t) => if t ≤ dt then none else some (i,t-dt)}
+
+/-- Choose a way 15 meters before its fork. A driver uses a boost for it, and a careful one takes it only with a boost. -/
+private def branch (s : Seat) (r : Racer) : Racer := Id.run do
+  let mut r := r
+  for (w,k) in x.c.ways.toList.zipIdx do
+    if w.fork-16 ≤ r.ride.s && r.ride.s < w.fork-14 && r.ride.out ≤ 0 then
+      if let some (Effect.boost t) := r.item.map (·.effect) then
+        if r.wait ≤ 0 && r.ride.boost < 1 then r := {r with item := none, used := r.used+1, ride := {r.ride with boost := t}}
+      if 1 < r.ride.boost || !s.driver.careful then r := {r with way := k+1}
+  return r
+
+/-- Return from a way to the main road at its end. -/
+private def rejoin (r : Racer) : Racer := match x.c.ways[r.way-1]? with
+  | some w => if w.join ≤ r.ride.s then {r with way := 0, ride := {r.ride with s := r.ride.s+w.saves}} else r
+  | none => r
+
+/-- The way to the side around a trap that is far enough to react and near enough to see. -/
+private def dodge (traps : List (Float × Float × Float)) (s : Seat) (r : Racer) : Float :=
+  traps.foldl (init := 0) fun aside (ts,td,_) =>
+    let gap := ts-x.c.along r.way r.ride.s
+    if s.driver.react*r.ride.v < gap && gap < 35 && (td-r.ride.d).abs < 2.2 then if 0 < td then -3 else 3 else aside
+
+/-- The part of the top speed: help behind the leader, less after an item of somebody behind, and less for a driver who lurks. -/
+private def pace (lead : Float) (s : Seat) (r : Racer) : Float :=
+  let gap := lead-r.goal
+  let help := 1+x.g.help*max 0 (min 1 (gap/max 1 x.g.far))
+  help*(if 0 < r.slow && r.sure ≤ 0 then r.part else 1)*(if 0 < s.lurk && gap < s.lurk && r.goal < x.full-x.c.main.length then 0.8 else 1)
+
+/-- Drive for one tick. -/
+private def drive (traps : List (Float × Float × Float)) (lead : Float) (i : Nat) (s : Seat) (r : Racer) : Racer :=
+  let dt := x.tick
+  let road := x.roads[r.way]?.getD x.c.main
+  let plan := (x.plans[i]?.getD #[])[r.way]?.getD default
+  let ride := s.vehicle.step x.g.world road r.ride (s.driver.wheel s.vehicle road plan r.ride r.slip (x.dodge traps s r)) (x.pace lead s r)
+  {r with ride, slow := max 0 (r.slow-dt), sure := max 0 (r.sure-dt), wait := max 0 (r.wait-dt)}
+
+/-- Take items from the boxes, use the pads and hit the traps between the places `before` and `after`. -/
+private def pass (now before after : Float) (s : Seat) (r : Racer) (p : Progress) : Racer × Progress := Id.run do
+  let ride := r.ride
+  let mut r := r
+  let mut p := p
+  for b in x.c.boxes do
+    if before < b && b ≤ after && r.item.isNone && ride.air ≤ 0 then
+      let (t,dice) := p.dice.roll (x.g.items.map fun x => x.weights.getD r.place 0).sum
+      p := {p with dice}
+      r := {r with item := draw x.g.items r.place t, wait := s.driver.react+x.g.roll}
+  for b in x.c.pads do
+    if before < b && b ≤ after && r.way == 0 && ride.d.abs < 3 then r := {r with ride := {r.ride with boost := max r.ride.boost x.g.pad}}
+  if r.way == 0 && ride.air ≤ 0 then
+    for (ts,td,born) in p.traps do
+      if before-0.5 < ts && ts ≤ after+0.5 && (td-ride.d).abs < x.g.trapWidth/2 && born+1 < now then
+        p := {p with traps := p.traps.filter fun x => x != (ts,td,born)}
+        r := r.hit x.g
+  return (r,p)
+
+/-- Use the item, if the rule of the driver for it holds. `after` is the present place on the main road. -/
+private def spend (now after : Float) (r : Racer) (p : Progress) : Racer × Progress :=
+  match r.item with
+  | none => (r,p)
+  | some item =>
+  if !(r.wait ≤ 0 && r.ride.out ≤ 0 && r.ride.air ≤ 0) then (r,p) else
+  let spent := {r with item := none, used := r.used+1}
+  match item.effect with
+  | .boost t =>
+    let road := x.roads[r.way]?.getD x.c.main
+    let near := r.way == 0 && x.c.ways.any fun w => r.ride.s < w.fork-14 && w.fork-150 < r.ride.s
+    (if !near && road.left r.ride.s == 0 && road.left (r.ride.s+25) == 0 && r.ride.boost ≤ 0 then {spent with ride := {r.ride with boost := t}} else r,p)
+  | .sure t => ({spent with sure := t, ride := {r.ride with boost := t}},p)
+  | .trap =>
+    if r.way == 0 && p.racers.any fun o => 0 < r.goal-o.goal && r.goal-o.goal < 25 then (spent,{p with traps := (after-2,r.ride.d,now) :: p.traps}) else (r,p)
+  | .shot speed warning reach =>
+    match (List.range p.racers.size).find? fun j => let o := p.racers[j]?.getD default; o.place+1 == r.place && o.finish.isNone with
+    | none => (r,p)
+    | some j =>
+      let o := p.racers[j]?.getD default
+      let gap := o.goal-r.goal
+      if gap < reach then (spent,{p with shots := (j,max warning (max 0 gap/max 1 (speed-o.ride.v))) :: p.shots}) else (r,p)
+  | .shield => (r,p)
+  | .slow t part =>
+    let mine := r.goal
+    (spent,{p with racers := p.racers.map fun o => if o.goal ≤ mine || 0 < o.sure then o
+      else if (o.item.map (·.effect)) == some .shield then {o with item := none, blocked := o.blocked+1} else {o with slow := t, part}})
+
+/-- Count the rounds, the time without control and the finish. A round ends on the main road only, so nobody can win a round on a way. -/
+private def count (now : Float) (r : Racer) : Racer :=
+  let size := x.c.main.length
+  let r := if r.way == 0 && size ≤ r.ride.s then {r with round := r.round+1, ride := {r.ride with s := r.ride.s-size}} else r
+  let goal := (r.round.toFloat-1)*size+x.c.along r.way r.ride.s
+  {r with
+    goal, helpless := if 0 < r.ride.out then r.helpless+x.tick else if 0 < r.ride.safe then r.helpless else 0
+    finish := if x.full ≤ goal then some (now+x.tick-(goal-x.full)/max 1 r.ride.v) else r.finish}
+
+/-- One tick of the driver `i`. With `slips` the driver makes new errors. -/
+private def turn (now lead : Float) (slips : Bool) (i : Nat) (p : Progress) : Progress :=
+  let r := p.racers[i]?.getD default
+  if r.finish.isSome then p else
+  match x.seats[i]? with
+  | none => p
+  | some s =>
+  let (r,p) := if slips then let (slip,dice) := s.driver.slip p.dice; ({r with slip},{p with dice}) else (r,p)
+  let r := if r.way == 0 then x.branch s r else x.rejoin r
+  let before := x.c.along r.way r.ride.s
+  let r := x.drive p.traps lead i s r
+  let after := x.c.along r.way r.ride.s
+  let (r,p) := x.pass now before after s r p
+  let (r,p) := x.spend now after r p
+  let r := x.count now r
+  {p with racers := p.racers.set! i r,helpless := max p.helpless r.helpless}
+
+end Track
+
 /-- One race. Two vehicles start in each row, and the seats give the order of the start. The race stops after `time` seconds, and a driver without a finish has no time.
 
 The drivers use a boost on a straight road, keep it for a fork that is less than 150 meters ahead, and take a way with a boost. A driver who is not careful takes each way. They drop a trap if somebody is less than 25 meters behind. All other items go off at once. -/
 def race (g : Rules) (c : Course) (seats : Array Seat) (seed : Nat) (time : Float := 300) : Heat := Id.run do
-  let n := seats.size
-  let size := c.main.length
   let dt := g.world.tick
-  let full := c.laps.toFloat*size
   let beat := max 1 (1/dt).round.toUInt64.toNat
-  let roads := (Array.range (c.ways.size+1)).map c.lane
-  let plans := seats.map fun s => (Array.range (c.ways.size+1)).map fun w => s.vehicle.guide g.world (c.lane w) (c.line w) s.driver.share
-  let mut dice := Lab.Dice.ofSeed seed
-  let mut l : Array Racer := (Array.range n).map fun i => {ride := {s := size-6-5*(i/2).toFloat-(i%2).toFloat*2, d := if i%2==0 then 2.5 else -2.5}, place := i}
-  let mut traps : List (Float × Float × Float) := []
-  let mut shots : List (Nat × Float) := []
-  let mut laps : List (List Nat) := []
-  let mut passes := 0
-  let mut bumps := 0
-  let mut helpless := 0.0
+  let ways := Array.range (c.ways.size+1)
+  let x : Track := {g,c,seats,roads := ways.map c.lane,plans := seats.map fun s => ways.map fun w => s.vehicle.guide g.world (c.lane w) (c.line w) s.driver.share}
+  let mut p : Progress := {racers := x.grid,dice := Lab.Dice.ofSeed seed}
   for tick in List.range (time/dt).toUInt64.toNat do
     let now := tick.toFloat*dt
     -- Places change four times in a second.
-    if tick%(max 1 (beat/4)) == 0 then
-      for (p,i) in (placesOf l).zipIdx do
-        if 5 < now && p < (l[i]?.getD default).place then passes := passes+1
-        l := l.modify i fun r => {r with place := p}
-    let lead := l.foldl (fun m r => max m r.goal) (-1e9)
-    for (i,t) in shots do if t ≤ dt then l := l.modify i (·.hit g)
-    shots := shots.filterMap fun (i,t) => if t ≤ dt then none else some (i,t-dt)
-    for i in [0:n] do
-      let mut r := l[i]?.getD default
-      if r.finish.isSome then continue
-      let some s := seats[i]? | continue
-      if tick%beat == 0 then
-        let (slip,d) := s.driver.slip dice
-        dice := d
-        r := {r with slip}
-      -- Choose a way 15 meters before the fork.
-      if r.way == 0 then
-        for (w,k) in c.ways.toList.zipIdx do
-          if w.fork-16 ≤ r.ride.s && r.ride.s < w.fork-14 && r.ride.out ≤ 0 then
-            if let some (Effect.boost t) := r.item.map (·.effect) then
-              if r.wait ≤ 0 && r.ride.boost < 1 then r := {r with item := none, used := r.used+1, ride := {r.ride with boost := t}}
-            if 1 < r.ride.boost || !s.driver.careful then r := {r with way := k+1}
-      else if let some w := c.ways[r.way-1]? then
-        if w.join ≤ r.ride.s then r := {r with way := 0, ride := {r.ride with s := r.ride.s+w.saves}}
-      let road := roads[r.way]?.getD c.main
-      -- Go around a trap that is far enough to react and near enough to see.
-      let mut aside := 0.0
-      for (ts,td,_) in traps do
-        let gap := ts-c.along r.way r.ride.s
-        if s.driver.react*r.ride.v < gap && gap < 35 && (td-r.ride.d).abs < 2.2 then aside := if 0 < td then -3 else 3
-      let gap := lead-r.goal
-      let help := 1+g.help*max 0 (min 1 (gap/max 1 g.far))
-      let most := help*(if 0 < r.slow && r.sure ≤ 0 then r.part else 1)*(if 0 < s.lurk && gap < s.lurk && r.goal < full-size then 0.8 else 1)
-      let plan := (plans[i]?.getD #[])[r.way]?.getD default
-      let before := c.along r.way r.ride.s
-      let ride := s.vehicle.step g.world road r.ride (s.driver.wheel s.vehicle road plan r.ride r.slip aside) most
-      let after := c.along r.way ride.s
-      r := {r with ride, slow := max 0 (r.slow-dt), sure := max 0 (r.sure-dt), wait := max 0 (r.wait-dt)}
-      for p in c.boxes do
-        if before < p && p ≤ after && r.item.isNone && ride.air ≤ 0 then
-          let (t,d) := dice.roll (g.items.map fun x => x.weights.getD r.place 0).sum
-          dice := d
-          r := {r with item := draw g.items r.place t, wait := s.driver.react+g.roll}
-      for p in c.pads do
-        if before < p && p ≤ after && r.way == 0 && ride.d.abs < 3 then r := {r with ride := {r.ride with boost := max r.ride.boost g.pad}}
-      if r.way == 0 && ride.air ≤ 0 then
-        for (ts,td,born) in traps do
-          if before-0.5 < ts && ts ≤ after+0.5 && (td-ride.d).abs < g.trapWidth/2 && born+1 < now then
-            traps := traps.filter fun x => x != (ts,td,born)
-            r := r.hit g
-      if r.wait ≤ 0 && r.ride.out ≤ 0 && r.ride.air ≤ 0 then if let some item := r.item then
-        let spent := {r with item := none, used := r.used+1}
-        match item.effect with
-        | .boost t =>
-          let near := r.way == 0 && c.ways.any fun w => r.ride.s < w.fork-14 && w.fork-150 < r.ride.s
-          if !near && road.left r.ride.s == 0 && road.left (r.ride.s+25) == 0 && r.ride.boost ≤ 0 then r := {spent with ride := {r.ride with boost := t}}
-        | .sure t => r := {spent with sure := t, ride := {r.ride with boost := t}}
-        | .trap =>
-          if r.way == 0 && l.any fun o => 0 < r.goal-o.goal && r.goal-o.goal < 25 then
-            r := spent
-            traps := (after-2,ride.d,now) :: traps
-        | .shot speed warning reach =>
-          if let some j := (List.range n).find? fun j => let o := l[j]?.getD default; o.place+1 == r.place && o.finish.isNone then
-            let gap := (l[j]?.getD default).goal-r.goal
-            if gap < reach then
-              r := spent
-              shots := (j,max warning (max 0 gap/max 1 (speed-(l[j]?.getD default).ride.v))) :: shots
-        | .shield => pure ()
-        | .slow t part =>
-          r := spent
-          let mine := r.goal
-          l := l.map fun o => if o.goal ≤ mine || 0 < o.sure then o else if (o.item.map (·.effect)) == some .shield then {o with item := none, blocked := o.blocked+1} else {o with slow := t, part}
-      -- A round ends on the main road only, so nobody can win a round on a way.
-      if r.way == 0 && size ≤ r.ride.s then r := {r with round := r.round+1, ride := {r.ride with s := r.ride.s-size}}
-      let goal := (r.round.toFloat-1)*size+c.along r.way r.ride.s
-      r := {r with goal, helpless := if 0 < r.ride.out then r.helpless+dt else if 0 < r.ride.safe then r.helpless else 0}
-      helpless := max helpless r.helpless
-      if full ≤ goal then r := {r with finish := some (now+dt-(goal-full)/max 1 r.ride.v)}
-      l := l.set! i r
-    -- Vehicles that touch push each other to the side. The heavy one moves less.
-    for i in [0:n] do for j in [0:i] do
-      let (a,b) := (l[i]?.getD default,l[j]?.getD default)
-      if let (some x,some y) := (seats[i]?,seats[j]?) then
-        let (x,y) := (x.vehicle,y.vehicle)
-        let wide := (x.width+y.width)/2
-        let off := a.ride.d-b.ride.d
-        if a.finish.isNone && b.finish.isNone && a.way == b.way && (a.ride.s-b.ride.s).abs < (x.length+y.length)/2 && off.abs < wide then
-          let push := (wide-off.abs)*0.6*(if off < 0 then -1 else 1)/(x.mass+y.mass)
-          bumps := bumps+1
-          l := l.set! i {a with ride := {a.ride with d := a.ride.d+push*y.mass}}
-          l := l.set! j {b with ride := {b.ride with d := b.ride.d-push*x.mass}}
-    if laps.length < c.laps && l.any (fun r => (laps.length+1).toFloat*size ≤ r.goal) then laps := laps ++ [placesOf l]
-    if l.all (·.finish.isSome) then break
-  let all := l.toList
-  return {times := all.map (·.finish), laps, hits := all.map (·.hits), falls := all.map (·.ride.falls), used := all.map (·.used), blocked := (all.map (·.blocked)).sum, passes, bumps, helpless}
+    if tick%(max 1 (beat/4)) == 0 then p := Track.rank now p
+    let lead := p.racers.foldl (fun m r => max m r.goal) (-1e9)
+    p := x.shoot p
+    for i in [0:seats.size] do p := x.turn now lead (tick%beat == 0) i p
+    let (racers,more) := shoulder seats p.racers
+    let laps := if p.laps.length < c.laps && racers.any (fun r => (p.laps.length+1).toFloat*c.main.length ≤ r.goal) then p.laps ++ [placesOf racers] else p.laps
+    p := {p with racers,laps,bumps := p.bumps+more}
+    if p.racers.all (·.finish.isSome) then break
+  let all := p.racers.toList
+  return {times := all.map (·.finish), laps := p.laps, hits := all.map (·.hits), falls := all.map (·.ride.falls), used := all.map (·.used), blocked := (all.map (·.blocked)).sum
+          passes := p.passes, bumps := p.bumps, helpless := p.helpless}
 
 namespace Heat
 variable (h : Heat)
@@ -242,27 +322,15 @@ structure Record where
   heat : Heat
   deriving Inhabited
 
-/-- Put a list into a random order. -/
-def shuffle {A : Type} [Inhabited A] (l : Array A) (dice : Lab.Dice) : Array A × Lab.Dice := Id.run do
-  let mut l := l
-  let mut d := dice
-  for i in [0:l.size] do
-    let (j,e) := d.roll (l.size-i)
-    d := e
-    l := l.swapIfInBounds i (i+j)
-  return (l,d)
-
 /-- Race `runs` times, each time on the next course. The seats get a random start order in each race, so the start place does not follow the driver. The same `first` gives the same start orders and the same seeds, so two versions of the rules can be compared race by race. -/
 def races (g : Rules) (courses : Array Course) (seats : Array Seat) (runs : Nat) (first : Nat := 0) : List Record :=
   if courses.isEmpty then [] else Lab.sweep runs fun k =>
-    let (seats,d) := shuffle seats (.ofSeed (first+k+500000))
+    let (seats,d) := (Lab.Dice.ofSeed (first+k+500000)).shuffle seats
     let c := courses[k%courses.size]?.getD default
     {course := c.name, seats, heat := race g c seats (d.roll 1000000).1}
 
 /-- The label and the place of each seat, for the checks in `Gamelib.Verification.Balance.Field`. -/
 def table {A : Type} (l : List Record) (label : Seat → A) : List (Lab.Table A) := l.map fun r => (r.seats.toList.map label).zip r.heat.places
-/-- The part of the races with a property, or zero without a race. -/
-def part (l : List Record) (test : Record → Bool) : Rat := (l.countP test : Rat)/l.length
 /-- The value in the middle of a list, for example of the gaps between the first and the last driver. -/
 def median (l : List Float) : Option Float := (l.mergeSort (· ≤ ·))[l.length/2]?
 

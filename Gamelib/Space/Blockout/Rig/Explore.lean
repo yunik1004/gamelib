@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Rig.Act
 
@@ -40,7 +41,7 @@ def fidget (p : Probe) (g : Ground) (s : State) (dice : Lab.Dice) (goal : Option
   let (leap,d) := d.roll 4
   let (keep,_) := d.roll 4
   let ahead : Vec := match goal with
-    | some q => let v := (q - s.part r.torso).flat; if v.length < 0.1 then ⟨1,0,0⟩ else v.unit
+    | some q => (q - s.part r.torso).flat.unitOr ⟨1,0,0⟩ 0.1
     | none => ⟨1,0,0⟩
   -- More than a third of the moves lead straight to the goal.
   let move : Vec := if way < 8 then Frame.spin Vec.up (45*way.toFloat) ahead else if way < 11 then ahead else {}

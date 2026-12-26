@@ -61,14 +61,14 @@ theorem focusTable_navigate {start : I} {table : Transitions I K}
 /-- Audit movement without a depth bound. Reject invalid panels and unavailable
 starts. An exit outside the scope appears in `undeclared`. Collisions count only
 retained rows. A blocked first destination prevents all fallback moves. -/
-def focusPlanAudit (start : I) (keys : List K) (exits : List I) :
+def focusPlanAudit [Hashable I] [Hashable K] (start : I) (keys : List K) (exits : List I) :
     Except (FocusIssue I) (Transitions.Audit I K) := do
   let table ← p.focusTable plan s start keys
   return table.audit (p.focusScope plan s) start exits
 
 /-- The report lists exactly the live widgets unreachable by device input
 and the reachable widgets from which no device input leads to an exit. -/
-theorem focusPlanAudit_spec {start : I} {exits : List I} {report : Transitions.Audit I K}
+theorem focusPlanAudit_spec [Hashable I] [Hashable K] {start : I} {exits : List I} {report : Transitions.Audit I K}
     (checked : p.focusPlanAudit plan s start keys exits = .ok report) (i : I) :
     (i ∈ report.unreachable ↔
       i ∈ p.focusScope plan s ∧ ¬ p.CanNavigate plan s keys start i) ∧

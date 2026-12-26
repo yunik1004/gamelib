@@ -2,6 +2,8 @@ import Gamelib.Interaction.Access.ActionArea
 import Gamelib.Interaction.Access.Exposure
 import Gamelib.Space.Clearance.Largest
 
+/-! Maximize hit target dimensions and bound the scale of a specific action. -/
+
 namespace Gamelib.Panel
 
 variable {I S K A : Type} [DecidableEq I] (p : Panel I S K A) (s : S) (id : I)

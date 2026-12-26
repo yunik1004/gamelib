@@ -78,7 +78,7 @@ theorem run_items {roots : List I} {index : Nat} {before after : List (MountPath
       have tail : run roots next rest (index+1) = .ok after := ok
       exact (ih tail).trans (move.applyMove_items h)
 
-variable [DecidableEq T] (roots : List I) (before after : List (MountPath I K × T))
+variable [DecidableEq T] [Hashable I] [Hashable K] [Hashable T] (roots : List I) (before after : List (MountPath I K × T))
   (moves : List (Relocation I K))
 
 /-- Preserve the first failed edit. On success compare the full placement list

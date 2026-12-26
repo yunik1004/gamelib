@@ -7,7 +7,7 @@ namespace GamelibTest.Production
 -- Settlement and opening requirements need only decidable equality.
 private inductive Material where
   | ore | fuel
-  deriving DecidableEq
+  deriving DecidableEq, Hashable
 
 private def refund : Exchange Material :=
   ⟨[(.ore,2),(.fuel,0),(.ore,1)],[(.ore,1),(.fuel,0),(.ore,4)]⟩

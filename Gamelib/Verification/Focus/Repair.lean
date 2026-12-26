@@ -6,7 +6,7 @@ import Gamelib.Verification.Focus.Audit
 
 namespace Gamelib.Panel
 
-variable {I S P K A : Type} [DecidableEq I] [DecidableEq K] [DecidableEq S]
+variable {I S P K A : Type} [DecidableEq I] [DecidableEq K] [Hashable I] [Hashable K] [DecidableEq S]
   (p : Panel I S P A) (plan : FocusPlan I S K A) (screen : S) (start : I)
   (keys : List K) (exits : List I)
 

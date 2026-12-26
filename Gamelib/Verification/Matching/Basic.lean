@@ -105,11 +105,11 @@ private def acceptsFast (owners : List Nat) :=
 
 private def subsetFast (bins : List Nat) :=
   let size := m.bounds.length
-  nodupIndexed bins && bins.all (· < size)
+  allDistinct bins && bins.all (· < size)
 
 private theorem subset_eq (bins : List Nat) : m.subsetFast bins = m.subset bins := by
   apply Bool.eq_iff_iff.mpr
-  simp [subsetFast,subset,nodupIndexed_iff]
+  simp [subsetFast,subset,allDistinct_iff]
 
 -- Certificates may name only a subset of the bins. Hash membership is
 -- independent of the order of those bins and retains repeated eligible edges.

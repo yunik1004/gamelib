@@ -2,6 +2,8 @@ import Gamelib.Presentation.Attribution.Eligibility
 import Gamelib.Verification.Assignment.Optimization.Counts
 import Gamelib.Verification.Assignment.Picks
 
+/-! Check a proposed list of causes and rule indices against the recording and count bounds. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

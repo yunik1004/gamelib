@@ -1,3 +1,5 @@
+
+/-! Calculate the maximum number of equal-cost copies alongside a fixed load. -/
 namespace Gamelib.Particle
 
 /-- How many copies fit alongside a fixed load. A maximum of

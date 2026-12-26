@@ -7,13 +7,8 @@ import Gamelib.Simulation.SlotBag
 namespace Gamelib.SlotBag
 variable {S K : Type} [DecidableEq S] [DecidableEq K] (bag : SlotBag S K)
 
-private def units (c : Cell K) (k : K) :=
-  match c with
-  | none => 0
-  | some (j,n) => if j = k then n else 0
-
 private def debit (need : Stock K) (c : Cell K) : Stock K :=
-  fun k => need k - units c k
+  fun k => need k - Cell.count c k
 
 private def choices (i : S) (keys : List K) (need : Stock K) : List (Cell K) :=
   ((keys.filter fun k => 0 < need k && 0 < bag.limit i k).map fun k =>
@@ -80,12 +75,12 @@ def craft (s : State S K) (e : Exchange K) : Option (State S K) := do
 omit [DecidableEq S] in
 private theorem amount_cons (i : S) (ids : List S) (t : State S K) (k : K) :
     Exchange.amount ((i :: ids).filterMap t) k =
-      units (t i) k + Exchange.amount (ids.filterMap t) k := by
+      Cell.count (t i) k + Exchange.amount (ids.filterMap t) k := by
   cases h : t i with
-  | none => simp [h, units]
+  | none => simp [h, Cell.count]
   | some p =>
     obtain ⟨j,n⟩ := p
-    by_cases eq : j = k <;> simp [h, units, Exchange.amount, eq]
+    by_cases eq : j = k <;> simp [h, Cell.count, Exchange.amount, eq]
 
 omit [DecidableEq S] [DecidableEq K] in
 /-- Equal cell contents on the selected slots give the same ordered stack list. -/
@@ -119,13 +114,13 @@ private theorem fill_sound (keys : List K) (ids : List S) (need : Stock K) (t : 
     split at h <;> try contradiction
     obtain ⟨pre,c,post,eq,hit,_⟩ := List.findSome?_eq_some_iff.mp (tryFirst_hit h)
     have mem : c ∈ bag.choices i keys need := by simp [eq]
-    have spec : bag.accepts i c ∧ ∀ k, units c k ≤ need k := by
+    have spec : bag.accepts i c ∧ ∀ k, Cell.count c k ≤ need k := by
       simp only [choices,List.mem_append,List.mem_map,List.mem_singleton] at mem
       rcases mem with ⟨j,hj,rfl⟩ | rfl
       · simp at hj
         refine ⟨by simp [accepts]; omega, fun k => ?_⟩
-        by_cases e : j = k <;> simp [units,e] <;> omega
-      · simp [accepts,units]
+        by_cases e : j = k <;> simp [Cell.count,e] <;> omega
+      · simp [accepts,Cell.count]
     obtain ⟨u,found,rfl⟩ := Option.map_eq_some_iff.mp hit
     obtain ⟨valid,counts⟩ := ih (debit need c) u tail
       (fun k hk => by simp [debit,support k hk]) found
@@ -150,20 +145,16 @@ private theorem capacity (ids : List S) (t : State S K) (k : K)
     apply Nat.add_le_add _ (ih valid.2)
     have ok := valid.1
     cases h : t i with
-    | none => simp [units]
+    | none => simp [Cell.count]
     | some p =>
       obtain ⟨j,n⟩ := p
       simp [h,accepts] at ok
-      by_cases eq : j = k <;> simp [units,eq] <;> grind
-
-omit [DecidableEq S] [DecidableEq K] in
-private theorem sum_zero (xs : List K) : (xs.map fun _ => (0 : Nat)).sum = 0 := by
-  induction xs <;> simp_all
+      by_cases eq : j = k <;> simp [Cell.count,eq] <;> grind
 
 omit [DecidableEq S] in
 private theorem cell_bound (i : S) (c : Cell K) (ok : bag.accepts i c)
     (group : List K) (nd : group.Nodup) :
-    (group.map (units c)).sum ≤ bag.peak i group := by
+    (group.map (Cell.count c)).sum ≤ bag.peak i group := by
   induction group with
   | nil => exact Nat.le_refl _
   | cons k ks ih =>
@@ -171,27 +162,20 @@ private theorem cell_bound (i : S) (c : Cell K) (ok : bag.accepts i c)
     specialize ih tail
     simp only [List.map_cons,List.sum_cons,peak,List.foldr_cons] at ih ⊢
     cases c with
-    | none => simpa [units] using Nat.le_trans ih (Nat.le_max_right (bag.limit i k) _)
+    | none => simpa [Cell.count] using Nat.le_trans ih (Nat.le_max_right (bag.limit i k) _)
     | some p =>
       obtain ⟨j,n⟩ := p
       by_cases eq : j = k
       · subst j
-        have zero : (ks.map (units (some (k,n)))).sum = 0 := by
-          have h : ks.map (units (some (k,n))) = ks.map (fun _ => 0) :=
-            List.map_congr_left fun a ha => by simp [units,show k ≠ a by grind]
-          rw [h,sum_zero]
+        have zero : (ks.map (Cell.count (some (k,n)))).sum = 0 := by
+          have h : ks.map (Cell.count (some (k,n))) = ks.map (fun _ => 0) :=
+            List.map_congr_left fun a ha => by simp [Cell.count,show k ≠ a by grind]
+          rw [h,sum_map_zero]
         simp [accepts] at ok
         rw [zero]
-        simp [units]
+        simp [Cell.count]
         omega
-      · simpa [units,eq] using Nat.le_trans ih (Nat.le_max_right (bag.limit i k) _)
-
-omit [DecidableEq K] in
-private theorem sum_add (xs : List K) (f g : K → Nat) :
-    (xs.map fun k => f k + g k).sum = (xs.map f).sum + (xs.map g).sum := by
-  induction xs with
-  | nil => rfl
-  | cons k ks ih => simp only [List.map_cons,List.sum_cons,ih]; omega
+      · simpa [Cell.count,eq] using Nat.le_trans ih (Nat.le_max_right (bag.limit i k) _)
 
 omit [DecidableEq S] in
 private theorem group_bound (ids : List S) (t : State S K) (group : List K) (nd : group.Nodup)
@@ -201,21 +185,11 @@ private theorem group_bound (ids : List S) (t : State S K) (group : List K) (nd 
   induction ids with
   | nil =>
     change (group.map (fun _ => 0)).sum ≤ 0
-    rw [sum_zero]; exact Nat.le_refl _
+    rw [sum_map_zero]; exact Nat.le_refl _
   | cons i ids ih =>
     simp only [List.forall_mem_cons] at valid
-    rw [funext (amount_cons i ids t),sum_add,List.map_cons,List.sum_cons]
+    rw [funext (amount_cons i ids t),sum_map_add,List.map_cons,List.sum_cons]
     exact Nat.add_le_add (bag.cell_bound i _ valid.1 group nd) (ih valid.2)
-
-omit [DecidableEq K] in
-private theorem sum_bound (xs : List K) (f g : K → Nat) (le : ∀ k ∈ xs, f k ≤ g k) :
-    (xs.map f).sum ≤ (xs.map g).sum := by
-  induction xs with
-  | nil => exact Nat.le_refl _
-  | cons k ks ih =>
-    simp only [List.forall_mem_cons] at le
-    simp only [List.map_cons,List.sum_cons]
-    exact Nat.add_le_add le.1 (ih le.2)
 
 omit [DecidableEq S] in
 private theorem shared_bound (keys : List K) (nd : keys.Nodup) (ids : List S) (need : Stock K)
@@ -229,7 +203,7 @@ private theorem shared_bound (keys : List K) (nd : keys.Nodup) (ids : List S) (n
     · exact List.filter_sublist
     · obtain ⟨i,_,rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp (List.mem_filter.mp mem).1)
       exact List.filter_sublist.trans List.filter_sublist
-  exact decide_eq_true (Nat.le_trans (sum_bound _ _ _ fun k hk => covers k (sub.subset hk))
+  exact decide_eq_true (Nat.le_trans (sum_map_le _ fun k hk => covers k (sub.subset hk))
     (bag.group_bound ids t group (nd.sublist sub) valid))
 
 omit [DecidableEq S] in
@@ -276,7 +250,7 @@ private theorem fill_complete (keys : List K) (nd : keys.Nodup) (ids : List S)
     cases h : t i with
     | none =>
       apply fails none empty
-      simpa [h,units,debit] using covers
+      simpa [h,Cell.count,debit] using covers
     | some p =>
       obtain ⟨j,n⟩ := p
       have ok := valid.1
@@ -289,9 +263,9 @@ private theorem fill_complete (keys : List K) (nd : keys.Nodup) (ids : List S)
           specialize covers k hk
           by_cases eq : j = k
           · subst k
-            simp [h,units,debit] at covers ⊢
+            simp [h,Cell.count,debit] at covers ⊢
             omega
-          · simpa [h,units,debit,eq] using covers
+          · simpa [h,Cell.count,debit,eq] using covers
       · apply fails none empty
         intro k hk
         specialize covers k hk
@@ -299,7 +273,7 @@ private theorem fill_complete (keys : List K) (nd : keys.Nodup) (ids : List S)
         · subst k
           have : need j = 0 := Nat.eq_zero_of_not_pos (fun pos => active ⟨hk,pos⟩)
           simp [debit,this]
-        · simpa [h,units,debit,eq] using covers
+        · simpa [h,Cell.count,debit,eq] using covers
 
 /-- The returned layout obeys every slot limit and exactly matches settlement. -/
 theorem craft_sound {s t : State S K} {e : Exchange K} (h : bag.craft s e = some t) :

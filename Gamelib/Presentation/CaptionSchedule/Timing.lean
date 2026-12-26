@@ -1,6 +1,8 @@
 import Gamelib.Presentation.Captions.Basic
 import Gamelib.Presentation.CaptionTiming.Window
 
+/-! Check that two tracks have the same bookings and content with the permitted timing changes. -/
+
 namespace Gamelib.Caption.Panel
 variable {C : Type} (lead linger : Nat)
 

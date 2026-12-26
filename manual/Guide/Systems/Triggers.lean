@@ -489,7 +489,7 @@ def recorded : Timeline Nat (Cue Nat Unit String) :=
   [⟨11,8,(),"bell"⟩,⟨12,7,(),"bell"⟩]
 
 #guard recorded.map CuePlan.knownCause == [bell 11 (some 8),bell 12 (some 7)]
-#guard (alerts.explainWith? 13 (recorded.map CuePlan.knownCause) []).isSome
+#guard (alerts.explain? 13 (recorded.map CuePlan.knownCause) []).isSome
 
 def three := {alerts with rules := [alert 7 10,alert 8 10,alert 9 12]}
 def observed := [bell 11,bell 11,bell 12]
@@ -505,7 +505,7 @@ Use `none` for an unknown cause and `some id` for a recorded one. Each solution 
 
 To check a proposed assignment, pass one pair per output to `Explains`. Each pair gives the cause ID and the zero-based rule index. At tick 11 both rules can own the bell. The second window closes at tick 13, so the recording cannot establish the final counts at tick 12. Assigning both bells to rule 0 violates both counts.
 
-For a fully labeled recording, use `trace.map CuePlan.knownCause` to keep every ID. `CuePlan.explainWith_known_iff` proves that inference succeeds exactly when `synchronize` finds an assignment under the same deadline and offsets. The two checks may choose different rule indices.
+For a fully labeled recording, use `trace.map CuePlan.knownCause` to keep every ID. `CuePlan.explain_known_iff` proves that inference succeeds exactly when `synchronize` finds an assignment under the same deadline and offsets. The two checks may choose different rule indices.
 
 `assignmentIssues_iff` separates plan checks from checks on each output. An output must arrive by the deadline, use a registered asset on an allowed channel and match at least one rule. A matching rule with a zero cap vetoes the output. `synchronize_iff` also requires valid offsets and a single assignment satisfying all counts and timing constraints.
 
@@ -519,7 +519,7 @@ The support check first finds a feasible assignment of outputs to rules. For eac
 
 `classifyCauses` checks a closed recording. Each output needs exactly one owner. A zero cap forbids a matching output for that cause even when another rule allows it. An unfinished window, invalid binding or impossible count gives `.impossible`. Check `plan.assignmentIssues through []` for plan errors before interpreting this result. Use `causeChoices` to inspect a single output before enforcing the counts across the recording.
 
-`classifyCauses_spec` proves the classification against `CuePlan.Explains`. For one witness, use `explain?`. It returns `none` exactly when there is no complete assignment, as proved by `explain_spec`. Classification uses the same matching solver. Then it excludes the first witness's cause at one output at a time until it finds a different sequence or exhausts the positions. The solver may choose different witnesses from earlier versions. Only the order of outputs within a witness is fixed. Its conclusions apply to the supplied rules and observations. They do not establish which event triggered playback.
+`classifyCauses_spec` proves the classification against `CuePlan.Explains`. For one witness, use `explain?`. It returns `none` exactly when there is no complete assignment, as proved by `explain_spec`. Classification uses the same matching solver. Then it excludes the first witness's cause at one output at a time until it finds a different sequence or exhausts the positions. Do not rely on the choice of the witnesses. Only the order of outputs within a witness is fixed. Its conclusions apply to the supplied rules and observations. They do not establish which event triggered playback.
 
 # Use channel timing to recover cause IDs
 %%%
@@ -553,18 +553,18 @@ def swapped := [(7,0),(8,3),(8,2),(7,1)]
 #guard decide (menu.ExplainsWith 14 observed lag [(7,0),(7,1),(8,2),(8,3)])
 
 #guard menu.causeSupport 14 observed == some [[7],[7,8],[8],[7,8]]
-#guard menu.causeSupportWith 14 observed lag == some [[7],[7],[8],[8]]
-#guard menu.classifyCausesWith 14 observed lag == .unique [(7,0),(7,1),(8,2),(8,3)]
-#guard (menu.fillCausesWith 14 observed lag).any fun filled =>
+#guard menu.causeSupport 14 observed lag == some [[7],[7],[8],[8]]
+#guard menu.classifyCauses 14 observed lag == .unique [(7,0),(7,1),(8,2),(8,3)]
+#guard (menu.fillCauses 14 observed lag).any fun filled =>
   filled.map (·.event.cause) == [some 7,some 7,some 8,some 8]
 end SystemsExamples.UseChannelTimingToRecoverCauseIds
 ```
 
 Each offset uses zero-based source and target rule indices. Its inclusive interval bounds the target tick minus the source tick. Negative values allow a lead. The check covers every pair of outputs assigned to those rules, regardless of recording order. Use {ref "systems-synchronize-each-trigger-occurrence-separately"}[group or channel offsets] to generate constraints.
 
-`explainWith?` finds one assignment. `classifyCausesWith` checks whether the cause sequence is unique. `causeSupportWith` lists all feasible causes per output, and `fillCausesWith` labels only the positions where they agree. These checks preserve recorded IDs. An out-of-range rule index or an offset from a rule to itself makes the constraints invalid. Use `Offset.valid` to check the indices separately.
+`explain?` finds one assignment. `classifyCauses` checks whether the cause sequence is unique. `causeSupport` lists all feasible causes per output, and `fillCauses` labels only the positions where they agree. These checks preserve recorded IDs. An out-of-range rule index or an offset from a rule to itself makes the constraints invalid. Use `Offset.valid` to check the indices separately.
 
-The swapped clicks meet both count limits. The click for confirmation 8 precedes its flash by one tick, and the click for confirmation 7 follows its flash by three ticks. Use `decide` on `ExplainsWith` to check the proposed assignment against the offsets. `explainsWith_nil` proves that an empty offset list recovers the original conditions. If the initial assignment violates a timing constraint, the search may explore exponentially many alternatives.
+The swapped clicks meet both count limits. The click for confirmation 8 precedes its flash by one tick, and the click for confirmation 7 follows its flash by three ticks. Use `decide` on `ExplainsWith` to check the proposed assignment against the offsets. The offsets are an optional last argument. `explainsWith_nil` proves that an empty list recovers the original conditions. If the initial assignment violates a timing constraint, the search may explore exponentially many alternatives.
 
 # Diagnose missing or excess outputs
 %%%
@@ -652,7 +652,7 @@ private def checkResult1 : Bool :=
   (alerts.minimumCauseSlack 13 heard targets).any fun (n,xs) =>
     let changes := CuePlan.causeAdjustments heard targets xs
     n == 2 && changes.map (fun b => (b.early,b.late)) == [(2,0),(0,1),(0,0)] &&
-      alerts.explainWith? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
+      alerts.explain? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
 #guard checkResult1
 end SystemsExamples.FindTheLeastTimingChangeWithMissingIds
 ```
@@ -665,7 +665,7 @@ Use `CuePlan.causeAdjustments` with the returned assignment to change only the e
 
 `explain_extensions_iff` proves that each change is necessary and sufficient for the selected assignment when combined with the other required changes. A different assignment can require different endpoints. `minimumCauseSlackWithin_required` verifies the individual caps, and `minimumCauseSlack_tight` proves that at least one endpoint needs the full allowance when the symmetric minimum is positive.
 
-Both functions use binary search. `minimumCauseSlack_spec` and `minimumCauseSlackWithin_spec` prove that the returned assignment works and no smaller allowance works for any assignment. The objective is the largest endpoint change. Several assignments can tie. To check which IDs are forced at the optimum, pass the offsets expanded with `Offset.widen` or `OffsetBudget.apply` to {ref "systems-use-channel-timing-to-recover-cause-ids"}[causeSupportWith].
+Both functions use binary search. `minimumCauseSlack_spec` and `minimumCauseSlackWithin_spec` prove that the returned assignment works and no smaller allowance works for any assignment. The objective is the largest endpoint change. Several assignments can tie. To check which IDs are forced at the optimum, pass the offsets expanded with `Offset.widen` or `OffsetBudget.apply` to {ref "systems-use-channel-timing-to-recover-cause-ids"}[causeSupport].
 
 # Price timing changes when cause IDs are missing
 %%%
@@ -698,7 +698,7 @@ def prices (_ : CuePlan.Offset) : CuePlan.SlackPrice :=
 private def checkResult1 : Bool :=
   (alerts.repairCausesAtMinimum? prices 13 heard [simultaneous]).any
     fun (n,xs,r) => n == 1 && xs == [(7,0),(8,1)] && r.total == 1 &&
-      alerts.explainWith? 13 heard r.repaired == some xs
+      alerts.explain? 13 heard r.repaired == some xs
 #guard checkResult1
 
 private def checkResult2 : Bool :=
@@ -710,7 +710,7 @@ end SystemsExamples.PriceTimingChangesWhenCauseIdsAreMissing
 
 `repairCausesAtMinimum?` minimizes the largest endpoint change, then the total price among all assignments at that minimum. The first result allows the target to start one tick late. `repairCausesWithin?` minimizes the total price under explicit endpoint caps. In the second check, the late cap defaults to zero, so the target must start one tick early.
 
-Each result includes one assignment and a `SlackRepair`. Inspect `changes` for the early and late adjustments and their separate costs. Pass `repaired` to `explainWith?` to check the revised plan. A chosen assignment is one possible explanation. Use {ref "systems-use-channel-timing-to-recover-cause-ids"}[causeSupportWith] to check whether other causes also fit those revised offsets.
+Each result includes one assignment and a `SlackRepair`. Inspect `changes` for the early and late adjustments and their separate costs. Pass `repaired` to `explain?` to check the revised plan. A chosen assignment is one possible explanation. Use {ref "systems-use-channel-timing-to-recover-cause-ids"}[causeSupport] to check whether other causes also fit those revised offsets.
 
 `repairCausesWithin_spec` and `repairCausesAtMinimum_spec` prove feasibility and optimality under their respective criteria. For a custom objective, `cheapestExplanation?` takes a cost on rule indices in recording order and a proof that appending more indices cannot lower the cost. The search uses prefix costs to prune alternatives. Many overlapping candidates can still require exponential search.
 

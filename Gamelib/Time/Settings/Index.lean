@@ -28,7 +28,7 @@ theorem prepare_eq (initial : S) (changes : Timeline Nat S) (t : Nat) :
 private theorem advance_asSetting (initial : S) (cur : TimeOrder.Cursor (Timed Nat S)) (b : Nat) :
     (asSetting initial cur).advance b =
       Prod.map id (asSetting initial) (cur.advance atTime b) := by
-  simp only [Cursor.advance,asSetting,TimeOrder.Cursor.advance,Prod.map,id_eq,drain,TimeOrder.drain]
+  simp only [Cursor.advance,asSetting,TimeOrder.Cursor.advance,Prod.map,id_eq,TimeOrder.drain]
   cases (cur.remaining.takeWhile (fun x => decide (x.atTime ≤ b))).getLast? <;> rfl
 
 /-- The first batch includes all assignments through the tick, in stable order. -/
@@ -36,13 +36,13 @@ theorem start_advance (initial : S) (changes : Timeline Nat S) (through : Nat) :
     (Cursor.start initial changes).advance through =
       ((changes.mergeSort noLater).filter (·.atTime ≤ through),
         (prepare initial changes).lookup through) := by
-  rw [prepare_eq,Cursor.advance,Cursor.start,drain_spec _ (TimeOrder.sort_ordered atTime changes)]
+  rw [prepare_eq,Cursor.advance,Cursor.start,TimeOrder.drain_spec atTime _ (TimeOrder.sort_ordered atTime changes)]
   rfl
 
 /-- Forward playback yields the same value and pending writes as a fresh lookup. -/
 theorem prepare_advance (initial : S) (changes : Timeline Nat S) (a b : Nat) (le : a ≤ b) :
     ((prepare initial changes).lookup a).advance b =
-      (between (changes.mergeSort noLater) a b,(prepare initial changes).lookup b) := by
+      (TimeOrder.between atTime (changes.mergeSort noLater) a b,(prepare initial changes).lookup b) := by
   simp only [prepare,advance_asSetting,TimeOrder.prepare_advance _ _ _ _ le]
   rfl
 

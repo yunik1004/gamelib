@@ -1,4 +1,4 @@
-import Gamelib.Simulation.Exchange.Batch
+import Gamelib.Simulation.Exchange.Sequence
 import Gamelib.Simulation.MarketConvergence
 import Gamelib.Simulation.Prediction.Live
 import Gamelib.Simulation.Prediction.Snapshot
@@ -38,7 +38,7 @@ private def transfer (f : Fill) : Exchange Key :=
 private def trade : Gamelib.System (Stock Key) Fill Fill where
   initial := opening
   step stock fill := do
-    let next ← (transfer fill).settleIndexed stock
+    let next ← (transfer fill).settle stock
     return ⟨next,[fill]⟩
 
 private def submit (c : StreamRecovery) (s : Stock Key) (now : Nat) (packet : Packet Order) :=
@@ -65,7 +65,7 @@ private def play : Option Bool := do
   let resumed ← (guessed.restore ⟨11,bought.state⟩).toOption
   let (confirmed,signals) ← (resumed.confirmBefore 12).toOption
   let (_,repeatSignals) ← (confirmed.confirmBefore 12).toOption
-  let settled ← (Exchange.runIndexed opening
+  let settled ← (Exchange.runChecked opening
     (bought.signals ++ sold.signals |>.map transfer)).toOption
   return history 13 == some 10 && balances bought.state == (16,2) &&
     bought.signals == [⟨.buy 2,7⟩] && sold.signals == [⟨.sell 1,8⟩] &&

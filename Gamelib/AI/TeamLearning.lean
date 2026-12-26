@@ -1,7 +1,7 @@
 import Gamelib.Core.Minimum
 import Gamelib.Core.Probability.Conditional
 import Gamelib.Core.Probability.Bind
-import Gamelib.Core.Probability.Indexed
+import Gamelib.Core.Probability.Compact
 
 /-! Update a shared belief from noisy observations and learn joint actions from team rewards. -/
 
@@ -20,7 +20,7 @@ variable [DecidableEq S] [Hashable S] [DecidableEq O] (reading : O)
 Repeated calls assume independent sensor noise conditional on the hidden state. -/
 def posterior : Option (Distribution S) :=
   ((joint prior sensor).given (fun row => row.2 == reading)).map
-    fun selected => (selected.map Prod.fst).compactIndexed
+    fun selected => (selected.map Prod.fst).compact
 
 theorem posterior_isSome :
     (posterior prior sensor reading).isSome ↔
@@ -35,7 +35,7 @@ theorem posterior_probability {updated : Distribution S}
       (joint prior sensor).probability (fun row => row.2 == reading && event row.1) /
       (joint prior sensor).probability (fun row => row.2 == reading) := by
   obtain ⟨selected,h,rfl⟩ := Option.map_eq_some_iff.mp ok
-  rw [Distribution.compactIndexed_eq,Distribution.probability_compact,
+  rw [Distribution.probability_compact,
     ← Distribution.probability_given h (fun row => event row.1)]
   unfold Distribution.probability
   rw [Distribution.expectation_map]

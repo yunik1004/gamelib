@@ -1,6 +1,9 @@
 import Gamelib.Interaction.Stick
 import Gamelib.Logic.Bands.Basic
 
+/-! Compute exactly which direction margins from 0 to 100 percent give the recorded buttons. If
+none does, the band conflict names the observations. -/
+
 namespace Gamelib.Analog.Stick
 
 /-- One raw reading and the button that should be down after it.

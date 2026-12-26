@@ -6,6 +6,8 @@ body, so it corrects itself as a player does. Add noise to measure how often a c
 
 namespace Gamelib.Blockout.Rig
 
+open Angle (radians)
+
 /-- A place in world coordinates at the start of the level. With `on` it moves with this solid. -/
 structure Spot where
   at_ : Vec

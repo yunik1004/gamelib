@@ -118,7 +118,7 @@ theorem run_moves (roots : List I) (items : List (MountPath I K × T))
     | error => rfl
     | ok next => exact ih next (index+1)
 
-variable (roots items after) (edits : List (PlacementEdit I K T))
+variable [Hashable I] [Hashable K] [Hashable T] (roots items after) (edits : List (PlacementEdit I K T))
 
 def check : Option (RelocationIssue I K T) :=
   Relocation.checkResult after (run roots items edits 0)

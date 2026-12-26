@@ -1,5 +1,5 @@
 import Gamelib.Simulation.Population
-import Gamelib.Core.Probability.Indexed
+import Gamelib.Core.Probability.Compact
 
 /-! Round a finite strategy distribution to whole players and reuse repeated rounds. -/
 
@@ -32,16 +32,16 @@ private theorem allocated (total prior : Nat) (acc xs : List (A × Nat)) :
 strategies. A row gets the difference of consecutive rounded totals. Runtime
 depends on the table size and integer arithmetic, without enumerating players. -/
 def counts [DecidableEq A] [Hashable A] (d : Distribution A) : List (A × Nat) :=
-  let rows := d.compactIndexed.entries
+  let rows := d.compact.entries
   p.allocate (Distribution.totalWeight rows) 0 [] rows
 
 theorem counts_total [DecidableEq A] [Hashable A] (d : Distribution A) :
     Distribution.totalWeight (p.counts d) = p.size := by
-  have h : 0 < Distribution.totalWeight d.compactIndexed.entries := d.compactIndexed.positive
+  have h : 0 < Distribution.totalWeight d.compact.entries := d.compact.positive
   simpa only [counts,Nat.mul_zero,Nat.zero_div,Nat.add_zero,Nat.zero_add,
     show Distribution.totalWeight ([] : List (A × Nat)) = 0 from rfl,
     Nat.mul_div_cancel p.size h] using
-      p.allocated (Distribution.totalWeight d.compactIndexed.entries) 0 [] d.compactIndexed.entries
+      p.allocated (Distribution.totalWeight d.compact.entries) 0 [] d.compact.entries
 
 variable [DecidableEq A] [Hashable A] (model : MetaDynamics A)
 

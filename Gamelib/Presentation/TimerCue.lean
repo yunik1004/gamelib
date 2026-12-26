@@ -1,6 +1,9 @@
 import Gamelib.Presentation.Timer
-import Gamelib.Time.Spacetime.Delivery
+import Gamelib.Time.Order.Delivery
 import Gamelib.Time.Spacetime.Order
+
+/-! Schedule one event per countdown threshold. A cue that is already due fires at the start.
+Events at the same tick keep their declaration order. -/
 
 namespace Gamelib.TimerFormat
 
@@ -61,10 +64,10 @@ theorem scheduleCues_start :
 skips several thresholds. The output follows wall time, not threshold order. -/
 theorem scheduleCues_between (a b : Nat) (started : start ≤ a) :
     let shown := fmt.countdown idx (idx.elapsed start + duration)
-    (Timed.between (fmt.scheduleCues idx start duration cues) a b).Perm
+    (TimeOrder.between Timed.atTime (fmt.scheduleCues idx start duration cues) a b).Perm
       ((cues.filter fun c => shown b ≤ c.threshold && c.threshold < shown a).map
         (fmt.scheduleCue idx start duration)) := by
-  unfold scheduleCues Timed.between
+  unfold scheduleCues TimeOrder.between
   dsimp only
   apply List.Perm.trans ((List.mergeSort_perm _ _).filter _)
   rw [List.filter_map]

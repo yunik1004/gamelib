@@ -30,14 +30,15 @@ def replayFocusFrom (index : Nat) (current : S × I) (rev : List E) :
 
 /-- Replay from any game state and focus, stopping at the first rejected key.
 An empty recording succeeds without checking the panel or starting focus.
-Use `Panel.controller` to validate the initial setup separately. -/
-def replayFocus (start : S × I) (keys : List K) :=
+Use `Panel.controller` to validate the initial setup separately. With `Focus.Indexed`, compiled code reuses
+the screen index until an activation. -/
+def replayFocus [Hashable I] [Hashable K] (start : S × I) (keys : List K) :=
   p.replayFocusFrom game plan 0 start [] keys
 
 /-- Continue after a successful prefix without replaying it. The index stays
 relative to the full recording and signals include both segments. A prefix
 failure takes priority over the entire suffix. -/
-theorem replayFocus_append (start : S × I) (first rest : List K) :
+theorem replayFocus_append [Hashable I] [Hashable K] (start : S × I) (first rest : List K) :
     p.replayFocus game plan start (first ++ rest) =
       (p.replayFocus game plan start first).bind fun out =>
         p.replayFocusFrom game plan first.length out.state out.signals.reverse rest := by
@@ -58,7 +59,7 @@ theorem replayFocus_append (start : S × I) (first rest : List K) :
   simpa only [replayFocus,Nat.zero_add] using splitAt 0 start []
 
 /-- Discarding the failure details gives the same result as controller replay. -/
-theorem replayFocus_controller {start : I} {ui : System (S × I) K E}
+theorem replayFocus_controller [Hashable I] [Hashable K] {start : I} {ui : System (S × I) K E}
     (built : p.controller game plan start = .ok ui) (keys : List K) :
     (p.replayFocus game plan (game.initial,start) keys).toOption = ui.replay keys := by
   have same (index : Nat) (current : S × I) (rev : List E) :
@@ -119,7 +120,7 @@ private theorem replayFocusFrom_error_iff (index : Nat) (current : S × I) (rev 
 
 /-- Exactly the preceding keys succeeded, including their ordered signals.
 The rejected key is evaluated at the end of that prefix. -/
-theorem replayFocus_error_iff (start : S × I) (keys : List K) (failure : FocusFailure I S K E) :
+theorem replayFocus_error_iff [Hashable K] [Hashable I] (start : S × I) (keys : List K) (failure : FocusFailure I S K E) :
     p.replayFocus game plan start keys = .error failure ↔
       ∃ pre rest, keys = pre ++ failure.key :: rest ∧ failure.index = pre.length ∧
         p.replayFocus game plan start pre = .ok failure.before ∧

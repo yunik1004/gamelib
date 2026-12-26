@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Sum
 import Gamelib.Space.Rect
 
+/-! Rows and columns with fixed sizes and adjustable gaps. -/
+
 namespace Gamelib
 
 inductive StackAxis where

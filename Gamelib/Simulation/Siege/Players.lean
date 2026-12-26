@@ -1,5 +1,5 @@
 import Gamelib.Simulation.Siege.Ways
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 
 /-! Players for `Siege` that follow a list of orders, and lists from a sensible and from a careless player.
 
@@ -94,7 +94,7 @@ def sample (g : Siege) (r : Rules S) (f : Field) (mind : Lab.Dice → Follow) (c
 
 def wins (l : List Report) : Nat := l.countP (·.won)
 /-- Won games out of all games. A game that the limit of ticks stopped counts as not won. -/
-def rate (l : List Report) : Rat := (wins l : Rat)/l.length
+def rate (l : List Report) : Rat := Lab.share l (·.won)
 /-- Games that the limit of ticks stopped. If this is not zero, raise the limit, or look for a game that never ends. -/
 def unfinished (l : List Report) : Nat := l.countP (!·.ended)
 

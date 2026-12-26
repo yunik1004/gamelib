@@ -2,6 +2,8 @@ import Gamelib.Core.Blank
 import Gamelib.Core.Foundation.Checks
 import Gamelib.Interaction.Interface
 
+/-! Diagnose a click and check the requested widget and action. -/
+
 namespace Gamelib
 
 structure Target (Id Control Action : Type) where

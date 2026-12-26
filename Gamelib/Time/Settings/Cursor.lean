@@ -1,4 +1,5 @@
-import Gamelib.Time.Spacetime.Delivery
+import Gamelib.Time.Order.Delivery
+import Gamelib.Time.Spacetime.Basic
 import Gamelib.Time.Order
 
 /-! Play setting changes from the beginning without building a search index. -/
@@ -19,19 +20,19 @@ def Cursor.start (initial : S) (changes : Timeline Nat S) : Cursor S :=
 /-- Deliver every pending assignment through the tick, including simultaneous
 writes. Keep the current value when the batch is empty. -/
 def Cursor.advance (cur : Cursor S) (through : Nat) : Timeline Nat S × Cursor S :=
-  let (due,rest) := drain cur.remaining through
+  let (due,rest) := TimeOrder.drain atTime cur.remaining through
   (due,⟨(due.getLast?.map Timed.event).getD cur.value,rest⟩)
 
 theorem Cursor.advance_idle (cur : Cursor S) (a b : Nat) (le : b ≤ a) :
     (cur.advance a).2.advance b = ([],(cur.advance a).2) := by
-  simp [advance,drain_idle cur.remaining a b le]
+  simp [advance,TimeOrder.drain_idle atTime cur.remaining a b le]
 
 /-- Consecutive batches preserve every write and the final setting value. -/
 theorem Cursor.advance_append (cur : Cursor S) (a b : Nat) :
     cur.advance (max a b) =
       ((cur.advance a).1 ++ ((cur.advance a).2.advance b).1,((cur.advance a).2.advance b).2) := by
-  simp only [advance,drain_max cur.remaining a b,List.getLast?_append]
-  cases (drain (drain cur.remaining a).2 b).1.getLast? <;> rfl
+  simp only [advance,TimeOrder.drain_max atTime cur.remaining a b,List.getLast?_append]
+  cases (TimeOrder.drain atTime (TimeOrder.drain atTime cur.remaining a).2 b).1.getLast? <;> rfl
 
 /-- Advance without retaining the delivered batch. Use this for repeated value reads. -/
 def Cursor.through (cur : Cursor S) (t : Nat) := (cur.advance t).2
@@ -55,8 +56,8 @@ private def Cursor.throughFast (cur : Cursor S) (t : Nat) := skipThrough t cur.v
     by_cases h : x.atTime ≤ t
     · simp only [throughFast,skipThrough,h,ite_true]
       rw [show skipThrough t x.event xs = _ from (ih x.event).symm]
-      simp [through,advance,drain,h,List.getLast?_cons]
-    simp [throughFast,skipThrough,through,advance,drain,h]
+      simp [through,advance,TimeOrder.drain,h,List.getLast?_cons]
+    simp [throughFast,skipThrough,through,advance,TimeOrder.drain,h]
 
 theorem Cursor.through_of_le (cur : Cursor S) (a b : Nat) (le : a ≤ b) :
     (cur.through a).through b = cur.through b := by

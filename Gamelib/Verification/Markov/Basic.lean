@@ -25,7 +25,7 @@ def absorb (stop : S → Bool) : Chain S :=
 theorem absorb_step (stop : S → Bool) (s : S) :
     (c.absorb stop).step s = if stop s then .certain s else c.step s := rfl
 
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 /-- A valid support lists each state once and contains every positive-weight destination. -/
 theorem support_valid_iff :

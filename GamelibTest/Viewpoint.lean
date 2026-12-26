@@ -39,11 +39,11 @@ def room : Blockout := {solids := #[.box "wall" ⟨5,0,1⟩ ⟨1,4,2⟩,.box "fl
 def scene : Array Scene := Scene.blocks room
 def low : Viewpoint := {v with at_ := ⟨0,0,1⟩, aim := ⟨10,0,1⟩}
 #guard !low.sees scene ⟨10,0,1⟩ && low.sees scene ⟨10,9,1⟩
-#guard low.faults scene [⟨"face",⟨10,0,1⟩,0.3,0⟩] == [.hidden "face"]
-#guard low.faults scene [⟨"back",⟨-5,0,1⟩,0.3,0⟩] == [.outside "back"]
-#guard match low.faults scene [⟨"face",⟨10,9,1⟩,0.3,0.1⟩] with | [.small "face" f] => close f 0.015 | _ => false
-#guard (low.faults scene [⟨"face",⟨10,9,1⟩,0.3,0.01⟩]).isEmpty
-#guard ({low with at_ := ⟨5,0,1⟩} : Viewpoint).faults scene [] == [.inWall]
+#guard low.issues scene [⟨"face",⟨10,0,1⟩,0.3,0⟩] == [.hidden "face"]
+#guard low.issues scene [⟨"back",⟨-5,0,1⟩,0.3,0⟩] == [.outside "back"]
+#guard match low.issues scene [⟨"face",⟨10,9,1⟩,0.3,0.1⟩] with | [.small "face" f] => close f 0.015 | _ => false
+#guard (low.issues scene [⟨"face",⟨10,9,1⟩,0.3,0.01⟩]).isEmpty
+#guard ({low with at_ := ⟨5,0,1⟩} : Viewpoint).issues scene [] == [.inWall]
 -- The wall stands behind the target, so the camera moves in front of it. Without a wall it stays.
 def behind : Viewpoint := {at_ := ⟨10,0,1⟩, aim := ⟨2,0,1⟩}
 #guard let w := behind.pulled scene; 4 < w.at_.x && w.at_.x < 4.31

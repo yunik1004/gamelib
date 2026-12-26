@@ -11,7 +11,18 @@ structure Vector3 where
 
 def Vec3.toVector (v : Vec3) : Vector3 := ⟨v.x,v.y,v.z⟩
 
-def Vector3.normSq (v : Vector3) := v.x*v.x + v.y*v.y + v.z*v.z
+namespace Vector3
+
+def normSq (v : Vector3) := v.x*v.x + v.y*v.y + v.z*v.z
+
+def dot (a b : Vector3) := a.x*b.x + a.y*b.y + a.z*b.z
+
+def cross (a b : Vector3) : Vector3 :=
+  ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
+
+def scale (v : Vector3) (s : Rat) : Vector3 := ⟨v.x*s,v.y*s,v.z*s⟩
+
+end Vector3
 
 /-- Hamilton quaternion in scalar-first order. -/
 structure Quaternion where

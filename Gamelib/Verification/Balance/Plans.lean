@@ -177,8 +177,8 @@ end PlanSpace
 
 /-! ## The power of a search -/
 
-/-- How many of `runs` seeds let the search find something, with the number of seeds. Run the same search on a version with the fault that you look for. Nine of ten finds make the claim "the search finds
-none" worth something. Use seeds that no tuning has seen. -/
+/-- How many of `runs` seeds let the search find something, with the number of seeds. Run the same search on a version with the fault that you look for. Nine of ten finds make the claim "the search
+finds none" worth something. Use seeds that no tuning has seen. -/
 def powerOf (search : Nat → Bool) (runs : Nat) (first : Nat := 0) (workers : Nat := 8) : Nat × Nat :=
   ((sweep runs (fun k => search (first+k)) workers).countP id,runs)
 

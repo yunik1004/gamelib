@@ -2,6 +2,8 @@ import Gamelib.Presentation.Feedback.Catalog
 import Gamelib.Presentation.Feedback.Rules
 import Gamelib.Time.Spacetime.Basic
 
+/-! Check live and closed recordings for binding, count and deadline errors. -/
+
 namespace Gamelib
 
 inductive CueIssue (I : Type) where

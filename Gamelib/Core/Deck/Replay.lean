@@ -24,7 +24,7 @@ def deal (xs : List A) : List Nat → Option (Deal A)
 def firstInvalid (size : Nat) (tickets : List Nat) :=
   (tickets.zipIdx.find? fun (ticket,i) => size ≤ i + ticket).map Prod.swap
 
-private theorem extract_perm {xs : List A} {i : Nat} {x : A} (h : xs[i]? = some x) :
+theorem Internal.extract_perm {xs : List A} {i : Nat} {x : A} (h : xs[i]? = some x) :
     (x :: xs.eraseIdx i).Perm xs := by
   induction xs generalizing i with
   | nil => simp at h
@@ -53,7 +53,7 @@ theorem deal_spec {xs : List A} {tickets : List Nat} {d : Deal A}
         obtain ⟨perm,sub,len,size⟩ := ih eq
         have lt := (List.getElem?_eq_some_iff.mp h).choose
         rw [List.length_eraseIdx,ite_eq_left lt] at size
-        exact ⟨(perm.cons x).trans (extract_perm h),sub.trans (List.eraseIdx_sublist xs i),
+        exact ⟨(perm.cons x).trans (Internal.extract_perm h),sub.trans (List.eraseIdx_sublist xs i),
           by simp [len],by simp; omega⟩
 
 theorem deal_iff (xs : List A) (tickets : List Nat) :
@@ -146,49 +146,6 @@ theorem redraw?_spec {hand result : Deal A} {returns draws : List Nat}
   apply List.perm_append_comm.trans
   simpa only [List.append_assoc] using p.append q
 
-/-- Encode a requested order. With equal values, choose the first remaining copy. -/
-def ticketsFor [DecidableEq A] (xs : List A) : List A → Option (List Nat)
-  | [] => some []
-  | x :: rest => do
-    let i := xs.idxOf x
-    if i < xs.length then
-      return i :: (← ticketsFor (xs.eraseIdx i) rest)
-    else none
-
-theorem ticketsFor_sound [DecidableEq A] {xs wanted : List A} {tickets : List Nat}
-    (hit : ticketsFor xs wanted = some tickets) :
-    ∃ d, deal xs tickets = some d ∧ d.drawn = wanted := by
-  induction wanted generalizing xs tickets with
-  | nil => simp [ticketsFor] at hit; subst tickets; exact ⟨⟨[],xs⟩,rfl,rfl⟩
-  | cons x rest ih =>
-    by_cases lt : xs.idxOf x < xs.length
-    · cases next : ticketsFor (xs.eraseIdx (xs.idxOf x)) rest with
-      | none => simp [ticketsFor,lt,next] at hit
-      | some tail =>
-        simp [ticketsFor,lt,next] at hit
-        subst tickets
-        obtain ⟨d,run,rfl⟩ := ih next
-        exact ⟨⟨x::d.drawn,d.remaining⟩,by
-          simp [deal,List.getElem?_eq_getElem lt,List.getElem_idxOf lt,run],rfl⟩
-    · simp [ticketsFor,lt] at hit
-
-theorem ticketsFor_deal [DecidableEq A] {xs : List A} {tickets : List Nat} {d : Deal A}
-    (distinct : xs.Nodup) (hit : deal xs tickets = some d) :
-    ticketsFor xs d.drawn = some tickets := by
-  induction tickets generalizing xs d with
-  | nil => simp [deal] at hit; subst d; rfl
-  | cons i rest ih =>
-    cases h : xs[i]? with
-    | none => simp [deal,h] at hit
-    | some x =>
-      cases eq : deal (xs.eraseIdx i) rest with
-      | none => simp [deal,h,eq] at hit
-      | some tail =>
-        simp [deal,h,eq] at hit
-        subst d
-        obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp h
-        simp [ticketsFor,distinct.idxOf_getElem i lt,lt,ih (distinct.eraseIdx i) eq]
-
 /-- Splitting a replay at any turn preserves the draw order and final deck. -/
 theorem deal_append (xs : List A) (first rest : List Nat) :
     deal xs (first ++ rest) = (do
@@ -218,14 +175,6 @@ theorem deal_map {B : Type} (f : A → B) (xs : List A) (tickets : List Nat) :
   | cons i rest ih =>
     cases h : xs[i]? <;> simp [deal,h,eraseIdx_map,ih]
     cases t : deal (xs.eraseIdx i) rest <;> simp
-
-/-- Position logs identify the exact tickets even when the cards carry no equality test. -/
-theorem recover_tickets {xs : List A} {tickets : List Nat} {d : Deal (A × Nat)}
-    (hit : deal xs.zipIdx tickets = some d) :
-    ticketsFor (List.range xs.length) (d.drawn.map Prod.snd) = some tickets := by
-  have replay := deal_map Prod.snd xs.zipIdx tickets
-  rw [hit,List.zipIdx_map_snd,← List.range_eq_range'] at replay
-  exact ticketsFor_deal List.nodup_range replay
 
 private def invalidFrom (size i : Nat) : List Nat → Option (Nat × Nat)
   | [] => none
@@ -354,67 +303,5 @@ private theorem replay_error (xs acc : List A) (i : Nat) (tickets : List Nat) (f
 theorem dealChecked_error_iff (xs : List A) (tickets : List Nat) (failure : Nat × Nat) :
     dealChecked xs tickets = .error failure ↔ firstInvalid xs.length tickets = some failure := by
   rw [dealChecked,adaptiveReplay_eq,replay_error,Nat.add_zero,firstInvalid_fast,firstInvalidImpl]
-
-/-- A requested sequence can be encoded exactly when the deck has enough
-copies of every value. The order of the requests does not affect feasibility. -/
-theorem ticketsFor_iff [DecidableEq A] (xs wanted : List A) :
-    (ticketsFor xs wanted).isSome ↔ ∀ x, wanted.count x ≤ xs.count x := by
-  induction wanted generalizing xs with
-  | nil => simp [ticketsFor]
-  | cons x rest ih =>
-    by_cases lt : xs.idxOf x < xs.length
-    · have hit : xs[xs.idxOf x]? = some x :=
-        List.getElem?_eq_some_iff.mpr ⟨lt,List.getElem_idxOf lt⟩
-      have counts (y : A) := (extract_perm hit).count_eq y
-      have step : (ticketsFor xs (x :: rest)).isSome =
-          (ticketsFor (xs.eraseIdx (xs.idxOf x)) rest).isSome := by
-        cases h : ticketsFor (xs.eraseIdx (xs.idxOf x)) rest <;> simp [ticketsFor,lt,h]
-      rw [step,ih]
-      apply forall_congr'
-      intro y
-      rw [← counts y,List.count_cons,List.count_cons]
-      omega
-    · have miss : x ∉ xs := mt List.idxOf_lt_length_iff.mpr lt
-      have bad : ¬ ∀ y, (x :: rest).count y ≤ xs.count y := by
-        intro all
-        have := all x
-        simp [List.count_eq_zero_of_not_mem miss] at this
-      simp [ticketsFor,lt,bad]
-
-private def encode [DecidableEq A] (xs : List A) (acc : List Nat) : List A → Option (List Nat)
-  | [] => some acc.reverse
-  | x :: rest =>
-    let i := xs.idxOf x
-    if xs[i]?.isSome then encode (xs.eraseIdx i) (i :: acc) rest else none
-
-private theorem encode_eq [DecidableEq A] (xs : List A) (acc : List Nat) (wanted : List A) :
-    encode xs acc wanted = (ticketsFor xs wanted).map (acc.reverse ++ ·) := by
-  induction wanted generalizing xs acc with
-  | nil => simp [encode,ticketsFor]
-  | cons x rest ih =>
-    by_cases lt : xs.idxOf x < xs.length
-    · cases h : ticketsFor (xs.eraseIdx (xs.idxOf x)) rest <;>
-        simp [encode,ticketsFor,lt,ih,h]
-    · simp [encode,ticketsFor,lt]
-
-private def ticketsImpl [DecidableEq A] (xs wanted : List A) := encode xs [] wanted
-
-@[csimp] private theorem ticketsFor_fast : @ticketsFor = @ticketsImpl := by
-  funext A inst xs wanted
-  simpa [ticketsImpl] using (encode_eq xs [] wanted).symm
-
-/-- Choosing the first available copy never rules out a realizable draw order. -/
-theorem ticketsFor_exists_iff [DecidableEq A] (xs wanted : List A) :
-    (ticketsFor xs wanted).isSome ↔
-      ∃ ts d, deal xs ts = some d ∧ d.drawn = wanted := by
-  constructor
-  · intro ok
-    obtain ⟨ts,h⟩ := Option.isSome_iff_exists.mp ok
-    exact ⟨ts,ticketsFor_sound h⟩
-  · rintro ⟨ts,d,h,rfl⟩
-    rw [ticketsFor_iff]
-    intro x
-    rw [← (deal_spec h).1.count_eq x,List.count_append]
-    omega
 
 end Gamelib.Deck

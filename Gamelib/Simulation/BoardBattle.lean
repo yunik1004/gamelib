@@ -2,12 +2,14 @@ import Gamelib.Core.Probability.Chances
 import Gamelib.Simulation.Undo
 import Gamelib.Space.Board
 import Gamelib.Verification.Balance.Luck
+import Gamelib.Verification.Balance.Players
 
-/-! Turn-based battles on a board of cells: squad tactics, strategy role-playing games, skirmish board games and roguelike rooms. Units walk with their steps, attack by a damage table, strike back, stand ready for a shot at
-whoever comes into sight, sleep in groups until something wakes them, and arrive later with a warning. The turn order, the hit chance, the cover and the skills are small functions of the game.
+/-! Turn-based battles on a board of cells: squad tactics, strategy role-playing games, skirmish board games and roguelike rooms. Units walk with their steps, attack by a damage table, strike back,
+stand ready for a shot at whoever comes into sight, sleep in groups until something wakes them, and arrive later with a warning. The turn order, the hit chance, the cover and the skills are small
+functions of the game.
 
-One dice state belongs to the battle, so a saved battle goes on in the same way. Another one belongs to the players, so a mistake of a player does not change the rolls of the battle. A computer player sees the whole battle. Hide
-parts of it in your own `Brain` if the real player does not know them. -/
+One dice state belongs to the battle, so a saved battle goes on in the same way. Another one belongs to the players, so a mistake of a player does not change the rolls of the battle. A computer
+player sees the whole battle. Hide parts of it in your own `Brain` if the real player does not know them. -/
 
 namespace Gamelib.BoardBattle
 open Lab
@@ -57,8 +59,6 @@ def chance (h : Hit) : Rat := ((h.rows.filter (0 < ·.1)).map (·.2)).sum/(max 1
 def fells (h : Hit) (health : Nat) : Rat := ((h.rows.filter (health ≤ ·.1)).map (·.2)).sum/(max 1 h.total : Nat)
 /-- The mean damage in hundredths, rounded down, for the scores of computer players. -/
 def worth (h : Hit) : Nat := 100*(h.rows.map fun (d,n) => d*n).sum/max 1 h.total
-/-- The exact table for `Chances` and for the exact numbers of a brief. It is `none` without a ticket. -/
-def table? (h : Hit) : Option (Distribution Nat) := Distribution.ofEntries? h.rows
 /-- The exact health of a target after one attack. Use it with `Chances.chain` for several attacks. -/
 def left (h : Hit) (health : Nat) : Distribution Nat := (Distribution.ofEntries? (h.rows.map fun (d,n) => (health-d,n))).getD (.certain health)
 /-- The exact chance to bring down a target with `n` equal attacks. -/
@@ -329,7 +329,7 @@ theorem Rules.round_done (t : Task) (brain : Brain K) (b : Battle K) (h : b.won.
 
 /-- Take the order with the highest score. The first one wins a tie, so a player who knows the score knows the order. -/
 def Rules.best (score : Battle K → Nat → Order → Int) : Brain K := fun b i _ =>
-  (((r.orders b i).foldl (fun (m : Option (Int × Order)) o => let s := score b i o; match m with | some (n,_) => if n < s then some (s,o) else m | none => some (s,o)) none).map (·.2)).getD ⟨(b.unit i).at_,.wait⟩
+  (best? (r.orders b i) (score b i)).getD ⟨(b.unit i).at_,.wait⟩
 /-- Points for the orders of one unit in one turn, in two parts: the cell, and the act on that cell. Prepare everything that does not depend on the cell before you build it. -/
 structure Points where
   place : Nat → Int
@@ -348,8 +348,9 @@ def sides (l : List (Brain K)) : Brain K := fun b i d => (l.getD (b.unit i).side
 
 /-- The orders that the game shows for a side now, for example as icons over the enemies. -/
 def shown (brain : Brain K) (b : Battle K) (side : Nat) : List (Nat × Order) := ((b.side side).filter (·.2.awake)).map fun (i,_) => (i,brain b i b.mind)
-/-- Play one round and compare the shown orders of a side with the real ones. The game shows them when the first unit of this side begins its turn. With `early` it shows them at the start of the round, before the others move.
-The answer counts the orders with the same act, and all orders that the game had shown and that a living unit carried out. An order can change because an earlier unit takes a cell or fells the target. -/
+/-- Play one round and compare the shown orders of a side with the real ones. The game shows them when the first unit of this side begins its turn. With `early` it shows them at the start of the
+round, before the others move. The answer counts the orders with the same act, and all orders that the game had shown and that a living unit carried out. An order can change because an earlier unit
+takes a cell or fells the target. -/
 def Rules.kept (t : Task) (brain : Brain K) (b : Battle K) (side : Nat) (early : Bool := false) : Nat × Nat := Id.run do
   let mut b := b
   let mut told := if early then some (shown brain b side) else none
@@ -365,8 +366,9 @@ def Rules.kept (t : Task) (brain : Brain K) (b : Battle K) (side : Nat) (early :
         if (b.log.head?).any (·.2.2.act = o.act) then same := same+1
   return (same,all)
 
-/-- The enemies of a unit as input for `Board.threatened`: each cell on which an awake enemy can stop next turn, with the cells on which it could then attack this unit. The answer holds each cell on which an enemy hits the
-unit next turn, unless another unit of its side falls first and opens a way. It can hold a few more cells, because enemies can block each other. Cells of other units are not in the answer, because the unit cannot stand there. -/
+/-- The enemies of a unit as input for `Board.threatened`: each cell on which an awake enemy can stop next turn, with the cells on which it could then attack this unit. The answer holds each cell on
+which an enemy hits the unit next turn, unless another unit of its side falls first and opens a way. It can hold a few more cells, because enemies can block each other. Cells of other units are not
+in the answer, because the unit cannot stand there. -/
 def Rules.dangers (b : Battle K) (victim : Nat) : List Board.Danger :=
   let v := b.unit victim
   let c := b.change victim fun f => {f with health := 0}
@@ -377,7 +379,7 @@ def Rules.dangers (b : Battle K) (victim : Nat) : List Board.Danger :=
 
 /-! ## Checks of the data -/
 
-inductive Fault where
+inductive Issue where
   /-- A unit begins or arrives on a closed cell. -/
   | closed (round cell : Nat)
   | shared (cell : Nat)
@@ -392,10 +394,9 @@ inductive Fault where
   | noGoal
   deriving Repr, BEq
 /-- Mistakes in a mission. An empty list does not say that the mission is fair. -/
-def Rules.faults (t : Task) (b : Battle K) : List Fault :=
+def Rules.issues (t : Task) (b : Battle K) : List Issue :=
   let all := b.fighters.toList
-  let most := (List.range r.links.size)
-  let ways := (b.side 0).map fun (_,f) => Board.range r.links (r.cost f.kind) f.at_ ((most.map (r.cost f.kind)).sum)
+  let ways := (b.side 0).map fun (_,f) => Board.range r.links (r.cost f.kind) f.at_ (r.links.whole (r.cost f.kind))
   (all.filterMap fun f => if r.cost f.kind f.at_ = 0 then some (.closed 0 f.at_) else none) ++
   (((all.map (·.at_)).eraseDups.filter fun c => 1 < all.countP (·.at_ = c)).map .shared) ++
   (b.coming.flatMap fun w => (if w.round < b.round+w.bell then [.unwarned w.round] else []) ++ (if t.limit ≤ w.round then [.never w.round] else []) ++

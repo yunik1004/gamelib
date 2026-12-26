@@ -1,6 +1,10 @@
 import Gamelib.Interaction.Buffer
 import Gamelib.Logic.Bands.Fitting
 
+/-! Compute from recordings all queue capacities and action lifetimes that preserve every
+outcome. The bounds are exact, without a search over values. Contradictory recordings appear as
+a conflict. -/
+
 namespace Gamelib.InputBuffer
 
 /-- Restrictions on queue capacity and on individual action lifetimes. -/
@@ -238,10 +242,10 @@ theorem profile_replay {inputs : Timeline Nat (Input A)} {b : Bounds A}
 inductive Setting (A : Type) where
   | capacity
   | lifetime (action : A)
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Hashable, Repr
 
 namespace Bounds
-variable {L : Type} [DecidableEq A] (profiles : List (L × Bounds A))
+variable {L : Type} [DecidableEq A] [Hashable A] (profiles : List (L × Bounds A))
 
 private def label {O : Type} (name : L) (r : Band O) : Band L :=
   ⟨r.label,r.first,r.stop,name⟩
@@ -256,7 +260,7 @@ private def value (times : A → Nat) (size : Nat) : Setting A → Nat
   | .capacity => size
   | .lifetime a => times a
 
-omit [DecidableEq A] in
+omit [DecidableEq A] [Hashable A] in
 theorem constraints_iff (values : Setting A → Nat) :
     (∀ k r, (k,r) ∈ constraints profiles → r.accepts (values k)) ↔
       ∀ p ∈ profiles, p.2.accepts (fun a => values (.lifetime a)) (values .capacity) := by

@@ -139,7 +139,8 @@ def wheel (dr : Driver) (v : Vehicle) (l : Road.Lane) (plan : Guide) (r : Ride) 
 end Driver
 
 /-- One vehicle alone on a road: the state after each tick. Item zero is `start`, and the run ends at the distance `goal` or after `time` seconds. `boosts` gives a boost at a distance: the meters and the seconds. The distance goes on over the start line of a closed road. -/
-def drive (v : Vehicle) (g : World) (dr : Driver) (l : Road.Lane) (plan : Guide) (goal : Float) (seed : Nat := 1) (start : Ride := {}) (boosts : List (Float × Float) := []) (time : Float := 300) : Array Ride := Id.run do
+def drive (v : Vehicle) (g : World) (dr : Driver) (l : Road.Lane) (plan : Guide) (goal : Float) (seed : Nat := 1)
+    (start : Ride := {}) (boosts : List (Float × Float) := []) (time : Float := 300) : Array Ride := Id.run do
   let mut dice := Lab.Dice.ofSeed seed
   let mut r := start
   let mut out := #[r]

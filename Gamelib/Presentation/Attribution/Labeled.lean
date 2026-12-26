@@ -3,6 +3,9 @@ import Gamelib.Presentation.Attribution.Eligibility
 import Gamelib.Presentation.Attribution.Ownership
 import Gamelib.Verification.Matching.Pairs
 
+/-! Assign recorded cues with known cause IDs to rules, under count limits and offsets. A
+shortage or an overload names the rule by its index in the plan. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

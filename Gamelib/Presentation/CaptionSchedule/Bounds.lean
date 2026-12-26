@@ -1,5 +1,7 @@
 import Gamelib.Presentation.CaptionSchedule.Basic
 
+/-! Check mandatory exposure, reading time and custom rules before enumerating placements. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C T : Type} (p : Panel C T) (lead linger : Nat)

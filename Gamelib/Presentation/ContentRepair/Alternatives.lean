@@ -2,6 +2,8 @@ import Gamelib.Core.Pareto
 import Gamelib.Presentation.Assembly.Audit
 import Gamelib.Presentation.ContentRepair.Rules
 
+/-! Compare the rejected rules for each candidate and check whether existing exceptions cover them. -/
+
 namespace Gamelib.Assembly
 variable {I S D R : Type} [DecidableEq I] [DecidableEq S]
   (parts : Assembly I S D) (test : R → Asset I D → Bool)

@@ -103,6 +103,14 @@ private def armory (uses : Nat) : Round :=
 #guard let r := armory 3; r.pickups.map (fun p => (p.weapon,p.who,p.hits)) == [("bat",0,3)] && 3 < r.hits.length
 #guard yields [armory 3,armory 2] == [{weapon := "bat", owners := 2, hits := 5}] && Yield.worth {weapon := "bat", owners := 4, naps := 1, outs := 2} == 3/4
 
+-- A solid that puts the owner to sleep makes the weapon fall too, and an opponent who stands near takes it.
+private def stolen : Round :=
+  let bar : Solid := {box "bar" ⟨-6,0,1⟩ ⟨1,1,1.6⟩ with drive := .path #[{},⟨6,0,0⟩] 4, hurts := true}
+  let a : Rumble := {name := "stolen", level := floor_ 10 #[bar], starts := #[⟨0,0,0⟩,⟨7,3,0⟩], crush := 1000, scatter := 0, time := 12
+                     drops := [{weapon := {name := "bat", blow := club, uses := 3}, at_ := {}, first := 0, every := 100}]}
+  a.round a.stage #[doll,{fighter := body [], pilot := {exact_ with finish := 0}}]
+#guard stolen.pickups.map (·.who) == [0,1] && stolen.naps.map (·.by_) == [none,none]
+
 /-! ## Teams and items -/
 
 private def porters (need : Nat) (ahead : Array Nat := #[]) (time : Float := 40) : Round :=
@@ -126,7 +134,6 @@ private def shown (l : List (Array Seat × Round)) : String := reprStr (l.map (�
 #guard shown (yard.play 9 crew (tasks := 1)) == shown (yard.play 9 crew (tasks := 4))
 #guard shown ((yard.play 9 crew).drop 5) == shown (yard.play 4 crew (first := 5)) && shown (yard.play 4 crew) != shown (yard.play 4 crew (first := 5))
 #guard (yard.play 0 crew).isEmpty && (yard.play 12 crew).all fun (_,r) => !r.stalled && r.out.length ≤ 4
-#guard ((shuffle #[1,2,3,4,5] (.ofSeed 3)).1.qsort (· < ·)) == #[1,2,3,4,5] && (shuffle (#[] : Array Nat) (.ofSeed 3)).1.isEmpty
 private def cup : PointMatch := {places := [2,1], rounds := 3}
 #guard (contests [yard] cup 3 crew).all fun (_,rows) => rows.length == 3 && rows.all (·.length == 4)
 

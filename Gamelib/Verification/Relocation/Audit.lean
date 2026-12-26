@@ -11,6 +11,7 @@ namespace Gamelib
 
 namespace MountPlan
 variable {S A E I K D R C T : Type} [DecidableEq I] [DecidableEq K] [DecidableEq T]
+  [Hashable I] [Hashable K] [Hashable T]
   (p : MountPlan S A E I K D R C) (roots : List I) (identify : Asset I D → T)
   (moves : E → List (Relocation I K))
 
@@ -53,6 +54,7 @@ end MountPlan
 
 namespace MountPlan
 variable {S A E I K D R C T : Type} [DecidableEq I] [DecidableEq K] [DecidableEq T]
+  [Hashable I] [Hashable K] [Hashable T]
   (p : MountPlan S A E I K D R C) (roots : List I) (identify : Asset I D → T)
   (edits : E → List (PlacementEdit I K T))
 
@@ -62,6 +64,7 @@ def editAudit :=
     {step := fun s _ out => PlacementEdit.check roots (p.placements roots identify s)
       (p.placements roots identify out.state) (out.signals.flatMap edits)}
 
+omit [Hashable T] in
 private theorem replay_counts {X : Type} (game : System S A E) (stock : S → Nat)
     (events : E → List X) (spent gained : X → Option T) (k : T)
     (balanced : ∀ s, game.Reachable s → ∀ a out, game.step s a = some out →
@@ -96,6 +99,7 @@ end MountPlan
 
 namespace MountPlan
 variable {S A E I K D R C T : Type} [DecidableEq I] [DecidableEq K] [DecidableEq T]
+  [Hashable I] [Hashable K] [Hashable T]
   (p : MountPlan S A E I K D R C) (owners : S → List I) (identify : Asset I D → T)
   (edits : E → List (RosterEdit I K T))
 

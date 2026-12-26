@@ -1,6 +1,8 @@
 import Gamelib.Interaction.Access.ActionArea
 import Gamelib.Interaction.Binding
 
+/-! Check game acceptance and effects for one target or a list of probes. -/
+
 namespace Gamelib
 
 /-- A pointer target and the required effect of activating it in the current state. -/

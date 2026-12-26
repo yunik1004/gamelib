@@ -39,7 +39,7 @@ private def eval : CTL S → List S
   | .au p q => m.untilAll (eval p) (eval q)
 
 def satisfying (formula : CTL S) : Option (List S) :=
-  if m.indexedValid then some (m.eval formula) else none
+  if m.valid then some (m.eval formula) else none
 
 def holds (s : S) (formula : CTL S) : Option Bool := do
   guard (m.states.contains s)
@@ -56,7 +56,7 @@ def playable? (start : S) (goal : S → Bool) :=
 theorem playable?_eq_none_iff (start : S) (goal : S → Bool) :
     m.playable? start goal = none ↔ ¬m.valid ∨ start ∉ m.states := by
   by_cases h : m.valid <;> by_cases hs : start ∈ m.states <;>
-    simp [playable?,holds,satisfying,indexedValid_eq,guard,h,hs]
+    simp [playable?,holds,satisfying,guard,h,hs]
 
 private theorem mem_ef (ok : m.valid) (p : CTL S) (sub : m.eval p ⊆ m.states)
     (s : S) (hs : s ∈ m.states) :
@@ -79,13 +79,13 @@ private theorem mem_goal (ok : m.valid) (goal : S → Bool) (s : S) (hs : s ∈ 
 def trapRegion? (goal : S → Bool) := m.satisfying (.neg (.ef (.atom goal)))
 
 theorem trapRegion_isSome (goal : S → Bool) : (m.trapRegion? goal).isSome ↔ m.valid := by
-  simp [trapRegion?,satisfying,indexedValid_eq]
+  simp [trapRegion?,satisfying]
 
 theorem mem_trapRegion {goal : S → Bool} {region : List S}
     (hit : m.trapRegion? goal = some region) (s : S) :
     s ∈ region ↔ s ∈ m.states ∧ ∀ t, PathTo m.next s t → goal t = false := by
   have ok := (m.trapRegion_isSome goal).mp (by simp [hit])
-  simp [trapRegion?,satisfying,indexedValid_eq,ok] at hit
+  simp [trapRegion?,satisfying,ok] at hit
   subst region
   rw [eval]
   by_cases hs : s ∈ m.states
@@ -96,7 +96,7 @@ theorem holds_ef_iff (start : S) (goal : S → Bool) :
     m.holds start (.ef (.atom goal)) = some true ↔
       m.valid ∧ start ∈ m.states ∧ ∃ t, PathTo m.next start t ∧ goal t := by
   by_cases h : m.valid <;> by_cases hs : start ∈ m.states <;>
-    simp [holds,satisfying,indexedValid_eq,guard,h,hs] <;> try exact fun h => nomatch h
+    simp [holds,satisfying,guard,h,hs] <;> try exact fun h => nomatch h
   exact m.mem_goal h goal start hs
 
 /-- A valid start passes exactly when every reachable state still has a route to a goal. -/
@@ -104,7 +104,7 @@ theorem playable_iff (start : S) (goal : S → Bool) :
     m.playable start goal ↔ m.valid ∧ start ∈ m.states ∧
       ∀ s, PathTo m.next start s → ∃ t, PathTo m.next s t ∧ goal t := by
   by_cases h : m.valid <;> by_cases hs : start ∈ m.states <;>
-    simp [playable,holds,satisfying,indexedValid_eq,guard,h,hs] <;> try exact fun h => nomatch h
+    simp [playable,holds,satisfying,guard,h,hs] <;> try exact fun h => nomatch h
   let bad := CTL.neg (CTL.ef (.atom goal))
   have sub : m.eval bad ⊆ m.states := by
     simp only [bad,eval]
@@ -141,7 +141,7 @@ theorem playable?_eq_false_iff (start : S) (goal : S → Bool) :
 theorem atom_iff (s : S) (p : S → Bool) :
     m.holds s (.atom p) = some true ↔ m.valid ∧ s ∈ m.states ∧ p s := by
   by_cases h : m.valid <;> by_cases hs : s ∈ m.states <;>
-    simp [holds,satisfying,indexedValid_eq,eval,guard,h,hs] <;> decide
+    simp [holds,satisfying,eval,guard,h,hs] <;> decide
 
 end Model
 end Gamelib

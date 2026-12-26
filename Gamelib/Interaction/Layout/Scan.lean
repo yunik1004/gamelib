@@ -26,17 +26,6 @@ private theorem pairs_same (xs : List (Entry I T C)) :
   | nil => rfl
   | cons a xs ih => rw [BookingScan.Internal.pairs,pairs,ih]
 
-/-- Check separation for a complete list of placements, without testing option
-membership or requiring equality on slot values. -/
-def separated (ps : List (Booking I T × C))
-    (_apart : ∀ a b, a.1.slot.stop ≤ b.1.slot.start → clear a b) :=
-  BookingScan.separated clear ps _apart
-
-theorem separated_iff (ps : List (Booking I T × C))
-    (bound : ∀ a b, a.1.slot.stop ≤ b.1.slot.start → clear a b) :
-    separated clear ps bound ↔ ps.Pairwise (fun a b => clear a b) := by
-  exact BookingScan.separated_iff clear ps bound
-
 variable (options : Booking I T → List C) (fits : Booking I T × C → Bool)
   [DecidableEq C] (items : List (Booking I T)) (slots : List C)
 

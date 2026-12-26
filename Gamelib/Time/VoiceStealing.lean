@@ -11,14 +11,14 @@ variable {T : Type} (policy : Stealing T) {I : Type} [DecidableEq I] (bus : I)
 
 /-- At peak capacity no request has to compete, regardless of protection rules. -/
 theorem durations_full (enough : required bus bookings ≤ policy.limit) :
-    policy.durations bus bookings =
+    policy.rule.durations bus bookings =
       (requests bus bookings).map fun v => (v,v.slot.stop - v.slot.start) := by
   apply traceDurations_full
   intro f mem
   by_cases loss : f.lost = []
   · exact loss
   have room := Nat.le_trans
-    ((policy.follows_frames bus bookings).frame_le_required bus bookings mem) enough
+    ((policy.rule.follows_frames bus bookings).frame_le_required bus bookings mem) enough
   rw [List.length_append,policy.full_of_loss _ mem loss] at room
   exact List.length_eq_zero_iff.mp (by omega)
 
@@ -30,10 +30,10 @@ The check sees durations in booking order, including rejected requests. -/
 def leastForDurations : Option Nat :=
   let schedule := prepare bus bookings
   NatRange.find? (fun k =>
-    test (traceDurations bus bookings ((Stealing.mk k score).frames schedule))) 0 (required bus bookings + 1)
+    test (traceDurations bus bookings ((Stealing.mk k score).rule.frames schedule))) 0 (required bus bookings + 1)
 
 theorem leastForDurations_spec :
-    let passes := fun k => test ((Stealing.mk k score).durations bus bookings)
+    let passes := fun k => test ((Stealing.mk k score).rule.durations bus bookings)
     match leastForDurations bus bookings score test with
     | none => ∀ k, ¬ passes k
     | some n => passes n ∧ ∀ k, passes k → n ≤ k := by
@@ -57,9 +57,9 @@ def minimumFor (rank : Voice T → Voice T → Option Nat) : Except (Voice T) Na
 theorem minimumFor_spec (rank : Voice T → Voice T → Option Nat) :
     match minimumFor bus bookings need rank with
     | .error v => v ∈ requests bus bookings ∧ v.slot.stop - v.slot.start < need v ∧
-        ∀ k, ¬ (Stealing.mk k rank).Meets bus bookings need
-    | .ok n => (Stealing.mk n rank).Meets bus bookings need ∧
-        ∀ k, (Stealing.mk k rank).Meets bus bookings need → n ≤ k := by
+        ∀ k, ¬ (Stealing.mk k rank).rule.Meets bus bookings need
+    | .ok n => (Stealing.mk n rank).rule.Meets bus bookings need ∧
+        ∀ k, (Stealing.mk k rank).rule.Meets bus bookings need → n ≤ k := by
   unfold minimumFor
   cases hit : (requests bus bookings).find? (fun v => v.slot.stop - v.slot.start < need v) with
   | some v =>
@@ -68,7 +68,7 @@ theorem minimumFor_spec (rank : Voice T → Voice T → Option Nat) :
     simp only [decide_eq_true_eq] at long
     refine ⟨mem,long,fun k ok => ?_⟩
     have heard := ok v mem v.slot.stop (Nat.le_of_lt v.slot.ordered) (by omega)
-    have active := ((Stealing.mk k rank).follows_frames bus bookings).snapshot_iff
+    have active := ((Stealing.mk k rank).rule.follows_frames bus bookings).snapshot_iff
       bus bookings v mem v.slot.stop
     simp [Window.active] at active
     contradiction
@@ -77,7 +77,7 @@ theorem minimumFor_spec (rank : Voice T → Voice T → Option Nat) :
       (rows.filter fun (v,n) => n < need v).isEmpty
     have spec := leastForDurations_spec bus bookings rank passes
     simp only [passes,List.isEmpty_iff] at spec
-    simp only [← shortfalls_empty_iff,shortfalls]
+    simp only [← Admission.shortfalls_empty_iff,Admission.shortfalls]
     cases h : leastForDurations bus bookings rank passes with
     | some n =>
       rw [show leastForDurations bus bookings rank _ = some n from h] at spec

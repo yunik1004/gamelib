@@ -2,6 +2,8 @@ import Gamelib.Interaction.Analog
 import Gamelib.Interaction.Heading
 import Gamelib.Core.Threshold.Basic
 
+/-! Radial calibration and exclusive direction selection for two-axis controls. -/
+
 namespace Gamelib.Analog
 
 namespace Curve

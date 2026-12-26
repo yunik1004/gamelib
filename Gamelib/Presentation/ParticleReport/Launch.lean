@@ -4,6 +4,8 @@ import Gamelib.Presentation.ParticleReport.CopyLimit
 import Gamelib.Presentation.ParticleReport.Contributions
 import Gamelib.Presentation.ParticleReport.Layers
 
+/-! Find peaks, copy limits and first overloads within launch and observation windows. -/
+
 namespace Gamelib.Particle
 
 variable {E I : Type}

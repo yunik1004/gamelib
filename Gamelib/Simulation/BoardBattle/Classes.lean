@@ -2,8 +2,8 @@ import Gamelib.Simulation.BoardBattle
 import Gamelib.Space.Board.Solids
 import Gamelib.Verification.Balance.Players
 
-/-! Squad tactics as data: classes, weapons with range, aim and ammunition, cover that lowers the chance to hit, strike back, ready shots, healing and groups of enemies that wake. A game with these usual rules lists its classes and
-numbers and writes no rules. A game with other rules changes single entries of the result of `rules`, or writes its own `BoardBattle.Rules`. -/
+/-! Squad tactics as data: classes, weapons with range, aim and ammunition, cover that lowers the chance to hit, strike back, ready shots, healing and groups of enemies that wake. A game with these
+usual rules lists its classes and numbers and writes no rules. A game with other rules changes single entries of the result of `rules`, or writes its own `BoardBattle.Rules`. -/
 
 namespace Gamelib.BoardBattle
 
@@ -29,6 +29,9 @@ structure Class where
   light : Bool := false
   deriving Repr, BEq, DecidableEq, Inhabited
 
+/-- The usual damage of a hit on a unit of class `d`. -/
+def Class.against (a d : Class) : Nat := max 1 (a.damage-d.armor)
+
 /-- The numbers that all classes share. -/
 structure Style where
   floor : Nat := 5
@@ -52,7 +55,8 @@ structure Style where
   heal : Nat := 4
   healReach : Nat := 1
   touch : Nat := 1
-  /-- Two diagonal steps count as this many halves. Four halves give the steps of a board without diagonals and two halves give the steps of a king. Three is a usual middle. It does not matter on a hex board. -/
+  /-- Two diagonal steps count as this many halves. Four halves give the steps of a board without diagonals and two halves give the steps of a king. Three is a usual middle. It does not matter on a
+  hex board. -/
   diagonal : Nat := 3
   deriving Repr, BEq, DecidableEq, Inhabited
 
@@ -76,9 +80,9 @@ def hit (k : Class) (cover far : Nat) (malus : Nat := 0) : Nat :=
   max s.floor (min s.ceiling (k.aim - (if k.reach ≤ 1 then 0 else cover) - s.fall*(far-k.near) - malus))
 /-- The table of an attack. -/
 def blow (a d : Class) (cover far : Nat) (malus : Nat := 0) : Hit :=
-  .usual (s.hit a cover far malus) (max 1 (a.damage-d.armor)) (a.critical + if 1 < a.reach && cover = 0 then s.bare else 0) s.extra
+  .usual (s.hit a cover far malus) (a.against d) (a.critical + if 1 < a.reach && cover = 0 then s.bare else 0) s.extra
 /-- The table of a strike back. -/
-def back (a d : Class) : Hit := .usual (max s.floor (min s.ceiling (a.aim*s.answer/100))) (max 1 (a.damage-d.armor))
+def back (a d : Class) : Hit := .usual (max s.floor (min s.ceiling (a.aim*s.answer/100))) (a.against d)
 /-- The attack from a cell: it needs sight, reach and a loaded weapon. -/
 def shot (g : Board.Ground) (malus : Nat) (a d : Fighter Soldier) (from_ : Nat) : Option Hit :=
   let r := s.far g.board from_ d.at_
@@ -99,7 +103,8 @@ def rules (g : Board.Ground) : Rules Soldier where
   spent f := if f.kind.type.clip = 0 then f else {f with kind := {f.kind with clip := f.kind.clip-1}}
   skills b i c :=
     let f := b.unit i
-    (if f.kind.aid = 0 then [] else (b.side f.side).filterMap fun (j,x) => if j ≠ i && x.health+(3*s.heal+3)/4 ≤ x.kind.type.health && s.far g.board c x.at_ ≤ s.healReach then some (0,j) else none) ++
+    let hurt (x : Fighter Soldier) : Bool := x.health+(3*s.heal+3)/4 ≤ x.kind.type.health
+    (if f.kind.aid = 0 then [] else (b.side f.side).filterMap fun (j,x) => if j ≠ i && hurt x && s.far g.board c x.at_ ≤ s.healReach then some (0,j) else none) ++
       if f.kind.clip < f.kind.type.clip then [(1,i)] else []
   use b i k j := match k with
     | 0 => (b.change j fun x => {x with health := min x.kind.type.health (x.health+s.heal)}).change i fun f => {f with kind := {f.kind with aid := f.kind.aid-1}}
@@ -126,7 +131,8 @@ def Mission.opening (m : Mission) (squad : List Class) (dice : Lab.Dice) : Battl
    fighters := ((squad.zip m.start).map fun (k,c) => k.at_ c).toArray ++ (m.foes.map fun (k,c,g) => k.at_ c 1 g false).toArray
    coming := m.waves.map fun (t,l) => {round := t,bell := min 1 (t-1),fighters := l.map fun (k,c) => k.at_ c 1 1000}}
 
-/-- A mission with everything that computer players need. `change` holds the own rules of the game: it takes the rules of `Style.rules` and changes single entries. `ways` holds the steps between all cells for a unit without special skills. -/
+/-- A mission with everything that computer players need. `change` holds the own rules of the game: it takes the rules of `Style.rules` and changes single entries. `ways` holds the steps between all
+cells for a unit without special skills. -/
 structure Site where
   mission : Mission
   ground : Board.Ground
@@ -137,6 +143,9 @@ structure Site where
   deriving Inhabited
 def Mission.on (m : Mission) (g : Board.Ground) (style : Style := {}) (change : Rules Soldier → Rules Soldier := id) : Site :=
   {mission := m,ground := g,style,change,rules := change (style.rules g),ways := Board.ways g.links g.cost (4*(g.board.width+g.board.height))}
+
+/-- The points of an attack for a computer player: the mean damage in hundredths, and 100 more if a usual hit fells the target. -/
+def Hit.points (h : Hit) (a d : Fighter Soldier) : Nat := h.worth + if d.health ≤ a.kind.type.against d.kind.type then 100 else 0
 
 namespace Site
 variable (s : Site)
@@ -166,8 +175,8 @@ def ambushes (within : Nat) : List Nat := Board.crowdedView s.watchers (s.ground
 
 /-! ## A readable rule for enemies -/
 
-/-- The rule of the enemies: attack where the mean damage is greatest, with more points for a target that the attack fells and for own cover. Without a target, take the shortest way to the next unit of the other side, or to the
-first cell of a place that the other side must hold. The first order in the list of `Rules.orders` wins a tie. -/
+/-- The rule of the enemies: attack where the mean damage is greatest, with more points for a target that the attack fells and for own cover. Without a target, take the shortest way to the next unit
+of the other side, or to the first cell of a place that the other side must hold. The first order in the list of `Rules.orders` wins a tie. -/
 def enemy : Brain Soldier := s.rules.bestAt fun b i =>
   let e := b.unit i
   let prey := (s.mission.task.goals.findSome? fun | .hold l _ => some (l.take 1) | _ => none).getD ((b.against e.side).map (·.2.at_))
@@ -176,14 +185,15 @@ def enemy : Brain Soldier := s.rules.bestAt fun b i =>
     let w := b.unit j
     match s.rules.attack e w c with
     | none => 0
-    | some h => (1000 + h.worth + (if e.kind.type.reach ≤ 1 then 0 else (s.ground.sight.cover? w.at_ c).getD 0) + (if w.health ≤ e.kind.type.damage-w.kind.type.armor then 100 else 0) : Nat)
+    | some h => (1000 + h.points e w + (if e.kind.type.reach ≤ 1 then 0 else (s.ground.sight.cover? w.at_ c).getD 0) : Nat)
   | .use 0 _ => 900
   | .use _ _ => if e.kind.clip = 0 then 800 else -100000
   | _ => -10*(s.ways.nearest lost prey c : Nat)⟩
 
 /-! ## Threat -/
 
-/-- An estimate of the mean damage times 100 that one awake enemy can do to a unit on a cell next turn. It reads the cover from the place where the enemy stands now, so it is quick and not exact. `Rules.dangers` gives the exact cells. -/
+/-- An estimate of the mean damage times 100 that one awake enemy can do to a unit on a cell next turn. It reads the cover from the place where the enemy stands now, so it is quick and not exact.
+`Rules.dangers` gives the exact cells. -/
 def fear (e v : Fighter Soldier) (c : Nat) : Nat :=
   let q := e.kind.type
   let r := s.style.far s.ground.board e.at_ c
@@ -234,7 +244,7 @@ def deed (p : Captain) (b : Battle Soldier) (i : Nat) : Nat → Act → Int :=
         let e := b.unit j
         match s.rules.attack w e c with
         | none => 0
-        | some h => h.worth + if e.health ≤ w.kind.type.damage-e.kind.type.armor then 100 else 0
+        | some h => h.points w e
       | .use 0 _ => 200
       | .use _ _ => if w.kind.clip = 0 then 5 else 0
       | .ready => 2
@@ -266,7 +276,8 @@ def outlook (b : Battle Soldier) : Int :=
     ((squad.map fun (_,w) => min 60 (s.ways.nearest lost (s.aim b w.at_) w.at_)).sum : Nat)
 /-- One round of a captain against `enemy`. -/
 def round (p : Captain) (b : Battle Soldier) : Battle Soldier := s.rules.round s.mission.task (sides [s.captain p,s.enemy]) b
-/-- The mission as a `Lab.Game` for one player. One step is one round, and the move is the captain who leads the squad in this round. So all players of `Balance.Players` can lead a squad. Without a move, the default captain leads. -/
+/-- The mission as a `Lab.Game` for one player. One step is one round, and the move is the captain who leads the squad in this round. So all players of `Balance.Players` can lead a squad. Without a
+move, the default captain leads. -/
 def game : Lab.Game (Battle Soldier) Captain (Battle Soldier) := {
   view := fun _ b => b
   step := fun b p _ d => (s.round (p.getD default) b,d)
@@ -299,8 +310,12 @@ theorem rounds_add (plans : List Captain) (m n : Nat) (b : Battle Soldier) : s.r
     · exact ih _
 /-- Play a mission with one seed. -/
 def play (plans : List Captain) (squad : List Class) (seed : Nat) : Battle Soldier := s.rounds plans s.mission.task.limit (s.mission.opening squad (.ofSeed seed))
-/-! Tasks that read the same data at once slow each other down. So each task takes a copy in new memory. The copies are equal to the originals. -/
 end Site
+
+/-! ## Many games
+
+Tasks that read the same data at once slow each other down. So each task takes a copy in new memory. The copies are equal to the originals. -/
+
 def Class.copy (k : Class) : Class := {k with name := k.name ++ ""}
 @[noinline] private def again (n : Nat) : Nat := n
 def Style.copy (s : Style) : Style := {s with floor := again s.floor}

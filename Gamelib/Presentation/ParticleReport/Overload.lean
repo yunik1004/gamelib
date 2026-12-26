@@ -3,6 +3,8 @@ import Gamelib.Presentation.ParticlePlayback
 import Gamelib.Presentation.ParticlePeak
 import Gamelib.Presentation.ParticleReport.Contributions
 
+/-! Report the first strict excess and contributing emitters over a loop or an observation window. -/
+
 namespace Gamelib.Particle
 
 variable {E I : Type}

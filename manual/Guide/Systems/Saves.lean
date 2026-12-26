@@ -224,7 +224,7 @@ def menu (room : Nat) : List Unit := if room < 2 then [()] else []
 #guard oneBit.diagnoseLossBy rooms canSave menu 2 == .found [(),()] 2 (.changed 0 0)
 #guard oneBit.findCollision rooms canSave [()] 3 == .cutoff
 private def checkResult1 : Bool :=
-  match oneBit.findCollisionIndexed rooms canSave [()] 4 with
+  match oneBit.findCollision rooms canSave [()] 4 with
     | .found left right =>
       let a := rooms.endpoint rooms.initial left
       let b := rooms.endpoint rooms.initial right
@@ -243,16 +243,13 @@ Use `diagnoseLoss` to see the failing checkpoint and the stored data alongside t
 
 `findLossBy` and `diagnoseLossBy` follow a menu at each state. Here the menu stops at room 2, so the check says nothing about room 3. To infer losslessness for unrestricted play from `.unreachable`, supply `lossless_of_unreachableBy` with a proof that the menu covers every accepted step at reachable states.
 
-Both collision searches minimize the *sum* of the two path lengths. A limit of three in this example can reach any room individually. It takes four inputs in total to exhibit the collision. `findCollision_sound` and `findCollisionIndexed_sound` prove the same guarantees. The order of the paths and the choice among ties can differ. The indexed search can report `.unreachable` at a limit where `findCollision` still reports `.cutoff`.
+`findCollision` minimizes the *sum* of the two path lengths. A limit of three in this example can reach any room individually. It takes four inputs in total to exhibit the collision. The search explores the single game graph through the limit and keeps one nearest state per encoding, so it needs `Hashable` for the stored representation. The number of stored entries grows linearly with the number of discovered states. The checker replays the winning paths and uses the recorded depths to exclude a shorter collision. `findCollision_sound` states the guarantee.
 
-- `findCollision` explores pairs of states and can stop at an early collision. It needs only equality on the stored representation. The number of pairs can grow quadratically.
-- `findCollisionIndexed` also requires `Hashable` for the stored representation. It explores the single game graph through the limit and keeps one nearest state per encoding. The number of stored entries grows linearly with the number of discovered states. The checker replays the winning paths and uses the recorded depths to exclude a shorter collision.
+`SaveCodec.collision_loss` proves that at least one of the two recordings reaches a checkpoint that fails exact restoration.
 
-`SaveCodec.collision_length_eq` proves that when both searches find a collision, their combined lengths agree even if the limits differ. `SaveCodec.collision_loss` proves that at least one of the two recordings reaches a checkpoint that fails exact restoration.
+The search compares encoded data only. An injective encoder can still have a faulty decoder, so check restoration too. If restoration already passes for every eligible state, `SaveCodec.injective` rules out collisions without a search.
 
-Both searches compare encoded data only. An injective encoder can still have a faulty decoder, so check restoration too. If restoration already passes for every eligible state, `SaveCodec.injective` rules out collisions without running either search.
-
-For all three searches, `.unreachable` covers paths over the supplied actions. `.cutoff` covers only paths within the limit. `.invalidCertificate` gives no guarantee. With all reachable enabled actions listed, `lossless_of_unreachable`, `injective_of_unreachable` and `injective_of_indexed_unreachable` extend the guarantees to all permitted reachable saves.
+For both searches, `.unreachable` covers paths over the supplied actions. `.cutoff` covers only paths within the limit. `.invalidCertificate` gives no guarantee. With all reachable enabled actions listed, `lossless_of_unreachable` and `injective_of_unreachable` extend the guarantees to all permitted reachable saves.
 
 For an update that changes the save format, {ref "systems-check-converted-save"}[check the converted data before resuming play]. `Migration.resume_converted` proves that the new save supports the translated continuation when the migration is compatible and both codecs restore their respective states. The theorem covers saves produced by the supplied encoder.
 

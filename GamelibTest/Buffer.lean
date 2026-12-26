@@ -1,4 +1,4 @@
-import Gamelib.Interaction.BufferTuning.Indexed
+import Gamelib.Interaction.BufferTuning
 import Gamelib.Time.Schedule.Window
 
 namespace BufferTest
@@ -171,15 +171,6 @@ example : ((List.range 4).all fun cap =>
   | .ok (times,size) => size == 100 && times 73 == 73
   | _ => false
 
-example {A L : Type} [DecidableEq A] [Hashable A] (profiles : List (L × Bounds A))
-    (times : A → Nat) (size : Nat) :
-    Bounds.tuneIndexed profiles times size = Bounds.tune profiles times size :=
-  Bounds.tuneIndexed_eq profiles times size
-
-#guard match Bounds.tuneIndexed ([] : List (Unit × Bounds Nat)) id 100 with
-  | .ok (times,size) => size == 100 && times 73 == 73
-  | _ => false
-
 -- Repeated recording labels and hash collisions must preserve the first conflicting
 -- action and the first rows tied for each bound.
 private def early : Bounds Nat :=
@@ -190,26 +181,26 @@ private def late : Bounds Nat :=
 
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  match Bounds.tuneIndexed [("run",early),("run",late)] id 0 with
+  match Bounds.tune [("run",early),("run",late)] id 0 with
   | .error (.lifetime 9,r,s) =>
     (r.label,r.first,r.stop,r.output) == ("last",4,none,"run") &&
     (s.label,s.first,s.stop,s.output) == ("first",0,some 4,"run")
   | _ => false
 
-#guard match Bounds.tuneIndexed [(0,early),(1,{late with capacity := ⟨"full",3,none,()⟩})] id 0 with
+#guard match Bounds.tune [(0,early),(1,{late with capacity := ⟨"full",3,none,()⟩})] id 0 with
   | .error (.capacity,r,s) => (r.output,s.output) == (1,0)
   | _ => false
 
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  match Bounds.tuneIndexed [(0,early),(0,{limits := [⟨"floor",2,none,9⟩]})] id 0 with
+  match Bounds.tune [(0,early),(0,{limits := [⟨"floor",2,none,9⟩]})] id 0 with
   | .ok (times,size) => size == 1 && [9,3,8].map times == [3,1,8]
   | _ => false
 
 #guard
   let actions := List.range 100000
   let profile : Bounds Nat := { limits := actions.map fun a => ⟨"ready",a+1,none,a⟩ }
-  match Bounds.tuneIndexed [((),profile)] id 17 with
+  match Bounds.tune [((),profile)] id 17 with
   | .ok (times,size) => size == 17 && times 100000 == 100000 && actions.all (fun a => times a == a+1)
   | _ => false
 

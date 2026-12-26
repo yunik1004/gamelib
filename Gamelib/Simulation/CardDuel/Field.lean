@@ -73,7 +73,8 @@ def Report.heard (x : Report) (anyTurn : Bool := false) : Bool :=
 /-- Replace all copies of a card in the deck. -/
 def Entry.swap (e : Entry) (card by_ : Nat) : Entry := {e with deck := {e.deck with cards := e.deck.cards.map fun c => if c = card then by_ else c}}
 
-/-- The mean win rate of one entry against a field of others. All calls with the same `first` use the same seeds, and `table` with this `first` uses some of them too. Choose another `first` to test a result of `table`. -/
+/-- The mean win rate of one entry against a field of others. All calls with the same `first` use the same seeds, and `table` with this `first` uses some of them too. Choose another `first` to test a
+result of `table`. -/
 def against (r : Rules) (e : Entry) (field : List Entry) (runs : Nat) (first : Nat := 0) : Rat :=
   Lab.fieldRate (fun _ j => j) (field.zipIdx.map fun (f,i) => (rate (versus r e f runs (first+100000*i)),1)) (0 : Rat)
 
@@ -86,8 +87,8 @@ def cardWorth (r : Rules) (e : Entry) (field : List Entry) (plain : Nat → Nat)
 def _root_.Gamelib.Lab.Pairs.of_ (t : Table) (i : Nat) : List Report :=
   t.rows.flatMap fun ((a,b),l) => if a = i then l else if b = i then l.map fun x => {x with won := x.won.map (!·),began := !x.began,drawn := x.against,against := x.drawn} else []
 
-/-- The win rate in duels in which a card left the deck, minus the mean of this number over all cards of the list. It needs no extra duels. Long duels show more cards, so do not read the rate itself. A card that a losing player
-waits for looks better than it is. Confirm a surprise with `cardWorth`. -/
+/-- The win rate in duels in which a card left the deck, minus the mean of this number over all cards of the list. It needs no extra duels. Long duels show more cards, so do not read the rate itself.
+A card that a losing player waits for looks better than it is. Confirm a surprise with `cardWorth`. -/
 def drawnWorth (l : List Report) (cards : List Nat) : List (Nat × Rat) :=
   let rows := cards.eraseDups.map fun c => (c,rate (l.filter (·.drawn.contains c)))
   let mean := Lab.mean (rows.map (·.2))
@@ -110,8 +111,9 @@ def Card.points (c : Card) (p : Prices) (traits : List String) : Rat :=
 `beam` plans, so it can miss a hand. `cards` lists the candidates, each as often as a deck can hold it. -/
 def knockouts (r : Rules) (cards vault : List Nat) (size mana : Nat) (y : Style := {beam := 30,depth := 16}) : List (List Nat) := Id.run do
   let mut found : List (List Nat) := []
+  let holds (hand part : List Nat) : Bool := part.all fun c => part.count c ≤ hand.count c
   for k in [1:size+1] do
-    let hands := ((Lab.groups cards.mergeSort k).filter (·.length = k) ++ if k = 1 then cards.map ([·]) else []).eraseDups.filter fun h => !found.any fun f => (f.foldl (fun (l : Option (List Nat)) c => l.bind fun l => if l.contains c then some (l.erase c) else none) (some h)).isSome
+    let hands := ((Lab.groups cards.mergeSort k).filter (·.length = k) ++ if k = 1 then cards.map ([·]) else []).eraseDups.filter fun h => !found.any (holds h)
     let wins := Lab.sweep hands.length fun i =>
       let hand := hands.getD i []
       let d : CardDuel := {turn := 3,a := {life := r.life,hand,vault,mana,most := mana,summons := r.summons,deck := List.replicate 10 0},b := {life := r.life,deck := List.replicate 10 0}}
@@ -129,6 +131,13 @@ def Deck.issues (x : Deck) (r : Rules) (size : Nat) (limits : List (Nat × Nat) 
     if !place then some s!"'{name c}' is in a wrong place of '{x.name}'"
     else if most < (x.cards ++ x.vault).count c then some s!"'{x.name}' has too many copies of '{name c}'" else none
 
+/-- Clans of the cards in a deck and beside it. The clan 0 is common and not in the list. -/
+def Deck.clans (x : Deck) (r : Rules) : List Nat :=
+  ((x.cards ++ x.vault).filterMap fun c => (r.cards[c]?).bind fun x => if x.clan = 0 then none else some x.clan).eraseDups
+
+/-- The list has no issue, at most one clan and at most `vault` cards beside the deck. -/
+def Deck.legal (x : Deck) (r : Rules) (size : Nat) (vault : Nat := 0) : Bool := x.issues r size == [] && (x.clans r).length ≤ 1 && x.vault.length ≤ vault
+
 /-- Change up to `swaps` cards by chance. The new cards come from `pool` and keep the limit of copies. -/
 def mutate (r : Rules) (pool : Array Nat) (limits : List (Nat × Nat)) (swaps : Nat) (cards : List Nat) (dice : Dice) : List Nat × Dice := Id.run do
   let mut cards := cards
@@ -145,7 +154,8 @@ def mutate (r : Rules) (pool : Array Nat) (limits : List (Nat × Nat)) (swaps : 
   return (cards,dice)
 
 /-- Search for a better list against a field. Each round tries `brood` changed lists on `runs` duels for each entry of the field, and keeps the best one if it beats the present list on the same
-seeds. New rounds use new seeds, because a list that fits old seeds often fails on others. The search stops near its start, so begin with different lists. Use at most 2000 duels, because the seeds of two rounds are 1000 apart. It finds less than real players do. -/
+seeds. New rounds use new seeds, because a list that fits old seeds often fails on others. The search stops near its start, so begin with different lists. Use at most 2000 duels, because the seeds of
+two rounds are 1000 apart. It finds less than real players do. -/
 def improve (r : Rules) (e : Entry) (field : List Entry) (pool : List Nat) (rounds brood runs : Nat) (first : Nat := 0) (limits : List (Nat × Nat) := []) : Entry := Id.run do
   let pool := pool.toArray
   let mut best := e
@@ -162,8 +172,9 @@ def improve (r : Rules) (e : Entry) (field : List Entry) (pool : List Nat) (roun
     best := e
   return best
 
-/-- Try each card of `pool` once with all the copies that the deck still allows. They take the places of the first cards of `weak`. The four best lists play twice as many duels again on new seeds, and the best
-one stays if it beats the present list there. A search by chance can miss a strong card, because it never touches it. This round touches each card, so use it before `improve`. It misses cards that are strong only together. -/
+/-- Try each card of `pool` once with all the copies that the deck still allows. They take the places of the first cards of `weak`. The four best lists play twice as many duels again on new seeds,
+and the best one stays if it beats the present list there. A search by chance can miss a strong card, because it never touches it. This round touches each card, so use it before `improve`. It misses
+cards that are strong only together. -/
 def refit (r : Rules) (e : Entry) (field : List Entry) (pool weak : List Nat) (runs : Nat) (first : Nat := 0) (limits : List (Nat × Nat) := []) : Entry :=
   let tries := pool.filterMap fun c =>
     let now := e.deck.cards.count c
@@ -174,8 +185,8 @@ def refit (r : Rules) (e : Entry) (field : List Entry) (pool weak : List Nat) (r
   let rows := (tries.map fun x => (x,against r x field runs first)).mergeSort fun a b => b.2 ≤ a.2
   ((rows.take 4).map fun x => (x.1,against r x.1 field (2*runs) (first+500))).foldl (fun a b => if a.2 < b.2 then b else a) (e,against r e field (2*runs) (first+500)) |>.1
 
-/-- Put `copies` of a card into a deck for the same number of other cards. Try each card of `out` as the one that leaves, on the seeds from `first` on. The answer holds the best list and what it gains in
-`check` duels against each deck on other seeds, so a lucky choice does not count. Use it for the cards of a new release. -/
+/-- Put `copies` of a card into a deck for the same number of other cards. Try each card of `out` as the one that leaves, on the seeds from `first` on. The answer holds the best list and what it
+gains in `check` duels against each deck on other seeds, so a lucky choice does not count. Use it for the cards of a new release. -/
 def slotIn (r : Rules) (e : Entry) (field : List Entry) (card copies : Nat) (out : List Nat) (runs : Nat) (first : Nat := 0) (check : Nat := 3*runs) : Entry × Rat :=
   let with_ (gone : List Nat) : Entry := {e with deck := {e.deck with cards := List.replicate copies card ++ gone.foldl (·.erase ·) e.deck.cards}}
   -- A card with fewer copies leaves together with the next one of the list.

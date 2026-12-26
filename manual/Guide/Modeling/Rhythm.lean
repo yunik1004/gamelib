@@ -415,8 +415,8 @@ def chart : Chart := {song, name := "easy", level := 3, notes := song.fill [[ver
 /-- A sixteenth right after two notes. -/
 def rushed : Chart := {chart with notes := [tap 0 1, tap 0 5, tap (1/4) 2]}
 
-#guard chart.faults 7 == [] && chart.onAccent == 1 && chart.against == []
-#guard song.previewFaults 5000 25000 == []
+#guard chart.issues 7 == [] && chart.onAccent == 1 && chart.against == []
+#guard song.previewIssues 5000 25000 == []
 
 def phone : Screen := {name := "phone", first := 230, pitch := 190, fall := 520}
 def thumb (name : String) (root low : Int) : Finger :=

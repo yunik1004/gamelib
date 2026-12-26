@@ -3,6 +3,8 @@ import Gamelib.Time.Spacetime.Order
 import Gamelib.Time.Order
 import Gamelib.Interaction.TapPlan.Basic
 
+/-! Replay proofs for planned taps, closed rests and press consumption. -/
+
 /-- The timestamp and key of a press, independent of its source ID. -/
 def Gamelib.Press.toTap {K : Type} (p : Gamelib.Press K) : Gamelib.Timed Nat K :=
   ⟨p.tick,p.key⟩

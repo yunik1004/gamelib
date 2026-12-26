@@ -1,4 +1,4 @@
-import Gamelib.Simulation.Exchange.Basic
+import Gamelib.Simulation.Exchange.Sequence
 
 /-! Compute the opening inventory for a fixed recipe sequence and a final stock target. -/
 

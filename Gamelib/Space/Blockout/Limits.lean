@@ -6,6 +6,8 @@ import Gamelib.Space.Envelope
 
 namespace Gamelib.Blockout
 
+open Angle (radians)
+
 /-- The part of a level that a proof covers. `low` and `high` are its corners. In a side view the player
 keeps the second coordinate of the start. A fall of `drop` meters onto an edge can turn into speed along the
 ground. The limits add the way that this speed gives. -/
@@ -80,197 +82,298 @@ def Region.touches (r : Region) (body : Runner) (s : Solid) : Bool :=
   inside s.at_.x r.low.x r.high.x && inside s.at_.z r.low.z r.high.z &&
     inside s.at_.y r.low.y (if r.side then r.low.y else r.high.y)
 
-/-- Compute limits that contain each run, also after hits. A solid that moves, breaks or opens never blocks the player,
-but the player can jump from each place that it visits. A solid that players carry helps nobody. The computation
-rejects levels with a bad shape, a bad drive or a bad body in `issues`. It rejects items that give flight. It also rejects other solids with weight unless they have `cap` and `pen`, because a player
-can push them to any speed and to any place. It measures the solids at sample points and adds a margin, so compare it with runs of the engine by
-`Trail.strays`. -/
-def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
+/-- The greatest speed of the surface of a solid that turns. A hinge gets its speed from a player who falls up to `drop` meters. -/
+private def Solid.whirl (s : Solid) (gravity drop : Float) : Float := match s.drive with
+  | .spin _ rate p _ => radians rate.abs * (s.shape.reach + p.length)
+  | .swing _ angle time p _ => radians angle.abs * 6.2832/time * (s.shape.reach + p.length)
+  | .hinge .. => s.cap.getD (2*gravity*(drop+1)).sqrt
+  | .free .. => 2*s.cap.getD 0
+  | _ => 0
+
+/-- The places of a solid without weight in one period, each with the place one tick later. -/
+private def Solid.visits (s : Solid) (dt : Float) : Array (Frame × Frame) :=
+  if let .hinge _ axis limit _ := s.drive then
+    -- Each tilt can occur at any time.
+    (List.range 25).toArray.map fun i => let f := s.start.turn s.at_ axis (limit*(i.toFloat-12)/12); (f,f)
+  else
+  let time := period s.drive
+  -- A slow solid needs no more than 7200 places. A fast one on a path needs a place for each six centimeters.
+  let apart := match s.drive with
+    | .path stops .. =>
+      let l := stops.toList
+      let long := (l.zip (l.drop 1 ++ l.take 1)).foldl (fun m (a,b) => max m (b-a).length) 0.01
+      min 0.05 (0.06*time/(long*stops.size.toFloat))
+    | _ => 0.05
+  let count := if time == 0 then 1 else max 1 (parts (time/apart) 7200)
+  let s' := {s with gone := none}
+  let all := (List.range count).toArray.flatMap fun i =>
+    let t := s.wait + time*i.toFloat/count.toFloat
+    let (now,next) := (s'.pose t,s'.pose (t+dt))
+    -- A player who jumps gets the speed that the solid had in the last tick. It counts where the solid slows down or turns back.
+    let old := if time == 0 then now else s'.pose (t+time-dt)
+    let same := {now with at_ := now.at_ + (now.at_ - old.at_)}
+    if (next.at_ - now.at_).z + 1e-6 < (now.at_ - old.at_).z then #[(now,next),(now,same)] else #[(now,next)]
+  -- Skip places near the last one unless the solid turns or rises faster.
+  let turns := (s.drive matches .spin ..) || (s.drive matches .swing ..)
+  all.foldl (init := #[]) fun out (a,b) => match out.back? with
+    | some (c,d) => if !turns && (a.at_ - c.at_).length < 0.12 && (b.at_ - a.at_).z ≤ (d.at_ - c.at_).z + 1e-6 then out else out.push (a,b)
+    | none => #[(a,b)]
+
+/-! ## The limits of a trail -/
+
+/-- The places of a solid in one period, each with the place one tick later. -/
+private abbrev Visits := Array (Frame × Frame)
+
+/-- The part of a level that matters for a region, with the greatest speeds in it. -/
+private structure Site where
+  r : Region
+  /-- The level without the solids that `Region.touches` leaves out. -/
+  g : Blockout
+  /-- The runner with the greatest factors of all animals, counted from the start. -/
+  body : Runner
+  /-- The least change of the speed in the air. -/
+  ease : Float
+  /-- Solids that always block the same place. -/
+  still : Array Scene
+  /-- Solids without weight that move, break or open. -/
+  moving : List (Solid × Visits)
+  /-- Solids with weight that players do not carry. -/
+  loose : List Solid
+  /-- The greatest speed of a solid that carries the player, and the greatest flat speed of the player with all help. -/
+  speed : Float
+  run : Float
+
+/-- A player can stomp this solid, so nobody stands on it. It pushes the player only at its own place. -/
+private def Solid.stomps (s : Solid) : Bool := s.hurts && 0 < s.launch
+/-- A launch of this solid goes straight up. Balls, cylinders and tilted boxes throw the player to the side too. -/
+private def Solid.straight (s : Solid) : Bool := s.hurts || s.upright
+
+/-- The greatest speed over the ground, and the greatest speed in all directions. -/
+private def Visits.pace (v : Visits) (dt : Float) : Float := v.foldl (fun m (a,b) => max m ((b.at_ - a.at_).flat.length/dt)) 0
+private def Visits.fastest (v : Visits) (dt : Float) : Float := v.foldl (fun m (a,b) => max m ((b.at_ - a.at_).length/dt)) 0
+
+/-- Reject a region or a level for which the limits do not hold. A pair of portals gives a player who falls again and again any speed. A player can push a solid with weight again and again, so
+only `cap` and `pen` limit it. -/
+private def Trail.check (c : Trail) (r : Region) : Except Unbounded Unit := do
   -- Numbers that are not finite would give an endless list of cells.
   if !(0 < r.cell && (r.cell+r.drop+r.low.x+r.low.y+r.low.z+r.high.x+r.high.y+r.high.z).isFinite) then throw .region
   for i in c.level.issues do match i with
     | .badShape s | .badDrive s => throw (.solid s)
     | .badRunner => throw .runner
     | _ => pure ()
+  let body := c.level.runner
+  if !(0 < min body.airAccel (body.drag.getD body.airAccel)) then throw .runner
+  for s in c.level.solids do
+    if !r.touches body s then continue
+    if s.kind matches .portal _ then throw (.solid s.name)
+    if s.toss.isNone && ((s.drive matches .free ..) && (s.cap.isNone || s.pen.isNone) || (match s.kind with | .item _ f => 0 < f | _ => false)) then throw (.solid s.name)
+
+/-- Collect the solids of the region and their greatest speeds. -/
+private def Site.of (c : Trail) (r : Region) : Site :=
   let g := {c.level with solids := c.level.solids.filter (r.touches c.level.runner)}
-  -- Each animal counts from the start.
+  let dt := g.tick
   let (fast,high) := g.solids.foldl (init := ((1 : Float),(1 : Float))) fun (a,b) s => match s.kind with
     | .ride x y => (max a x,max b y)
     | _ => (a,b)
   let body := {g.runner with speed := g.runner.speed*fast,jump := g.runner.jump*high}
-  let dt := g.tick
-  let ease : Float := min body.airAccel (body.drag.getD body.airAccel)
-  if !(0 < ease) then throw .runner
-  for s in g.solids do
-    -- A pair of portals gives a player who falls again and again any speed.
-    if s.kind matches .portal _ then throw (.solid s.name)
-    -- A player can push a solid with weight again and again, so only `cap` and `pen` limit it.
-    if s.toss.isNone && ((s.drive matches .free ..) && (s.cap.isNone || s.pen.isNone) || (match s.kind with | .item _ f => 0 < f | _ => false)) then throw (.solid s.name)
-  -- The greatest speed of the surface of a solid that turns.
-  let whirl (s : Solid) : Float := match s.drive with
-    | .spin _ rate p _ => radians rate.abs * (s.shape.reach + p.length)
-    | .swing _ angle time p _ => radians angle.abs * 6.2832/time * (s.shape.reach + p.length)
-    | .hinge .. => s.cap.getD (2*g.gravity*(r.drop+1)).sqrt
-    | .free .. => 2*s.cap.getD 0
-    | _ => 0
-  let half := r.cell*(if r.side then 0.7072 else 0.8661)
-  let steep := (radians body.slope).cos - 0.15
-  let levels : List Float := [body.radius,body.height/2,body.height-body.radius]
-  let still := (Scene.fixed g).filter fun c => c.solid.shut
-  -- The places of the other solids in one period, with their speeds.
-  let moving : List (Solid × Array (Frame × Frame)) := (g.solids.toList.filter fun s => !s.shut && s.toss.isNone && !(s.drive matches .free ..)).map fun s =>
-    if let .hinge _ axis limit _ := s.drive then
-      -- Each tilt can occur at any time.
-      (s,(List.range 25).toArray.map fun i => let f := s.start.turn s.at_ axis (limit*(i.toFloat-12)/12); (f,f)) else
-    let time := period s.drive
-    -- A slow solid needs no more than 7200 places. A fast one on a path needs a place for each six centimeters.
-    let apart := match s.drive with
-      | .path stops .. =>
-        let l := stops.toList
-        let long := (l.zip (l.drop 1 ++ l.take 1)).foldl (fun m (a,b) => max m (b-a).length) 0.01
-        min 0.05 (0.06*time/(long*stops.size.toFloat))
-      | _ => 0.05
-    let count := if time == 0 then 1 else max 1 (parts (time/apart) 7200)
-    let s' := {s with gone := none}
-    let all := (List.range count).toArray.flatMap fun i =>
-      let t := s.wait + time*i.toFloat/count.toFloat
-      let (now,next) := (s'.pose t,s'.pose (t+dt))
-      -- A player who jumps gets the speed that the solid had in the last tick. It counts where the solid slows down or turns back.
-      let old := if time == 0 then now else s'.pose (t+time-dt)
-      let same := {now with at_ := now.at_ + (now.at_ - old.at_)}
-      if (next.at_ - now.at_).z + 1e-6 < (now.at_ - old.at_).z then #[(now,next),(now,same)] else #[(now,next)]
-    -- Skip places near the last one unless the solid turns or rises faster.
-    let turns := (s.drive matches .spin ..) || (s.drive matches .swing ..)
-    (s,all.foldl (init := #[]) fun out (a,b) => match out.back? with
-      | some (c,d) => if !turns && (a.at_ - c.at_).length < 0.12 && (b.at_ - a.at_).z ≤ (d.at_ - c.at_).z + 1e-6 then out else out.push (a,b)
-      | none => #[(a,b)])
-  let pace (frames : Array (Frame × Frame)) : Float := frames.foldl (fun m (a,b) => max m ((b.at_ - a.at_).flat.length/dt)) 0
-  -- Nobody stands on a solid that a player can stomp. It pushes the player only at its own place.
-  let stomps (s : Solid) : Bool := s.hurts && 0 < s.launch
-  -- Balls, cylinders and tilted boxes throw the player to the side too.
-  let straight (s : Solid) : Bool := s.hurts || s.upright
-  let speed := moving.foldl (init := (0 : Float)) fun m (s,frames) =>
-    if s.kind.stands && !stomps s then max m (max (whirl s) (pace frames)) else m
-  let shove := moving.foldl (init := (0 : Float)) fun m (s,frames) =>
-    if stomps s then max m (whirl s + pace frames)
-    -- A solid with a slope can squeeze the player to the side with its whole speed. The player soon slows down again.
-    else if s.kind.stands && !s.upright then max m (frames.foldl (fun m (a,b) => max m ((b.at_ - a.at_).length/dt)) 0) else m
+  let moving := (g.solids.toList.filter fun s => !s.shut && s.toss.isNone && !(s.drive matches .free ..)).map fun s => (s,s.visits dt)
   let loose := g.solids.toList.filter fun s => s.toss.isNone && s.drive matches .free ..
-  let speed := loose.foldl (fun m s => max m (whirl s)) speed
-  -- A solid that falls onto a player pushes the player aside at once.
-  let crush := loose.foldl (fun m s => max m (s.shape.reach + body.radius + 0.1)) 0
+  let speed := moving.foldl (init := (0 : Float)) fun m (s,v) => if s.kind.stands && !s.stomps then max m (max (s.whirl g.gravity r.drop) (Visits.pace v dt)) else m
+  let speed := loose.foldl (fun m s => max m (s.whirl g.gravity r.drop)) speed
   let belts := g.solids.foldl (fun m s => max m s.belt.flat.length) 0
-  let side := g.solids.foldl (fun m s => if straight s then m else max m s.launch) 0
-  let run := body.speed + speed + belts + side
-  let floor := g.floor
-  -- An edge turns a part of the run into height. The number is the greatest upward speed after the contact.
-  let clip (speed : Float) : Float := (speed + (speed*speed + run*run).sqrt)/2 + 0.3
-  -- The edge of a solid that launches turns a part of the run into height, also right after a jump.
-  let toss (s : Solid) : Float := if straight s then clip s.launch else ((List.range 21).map fun i : Nat =>
-    let c := 0.5 + i.toFloat/40
-    clip (body.jump*(1-c*c) + c*s.launch + c*(1-c*c).sqrt*run)).foldl max 0
-  -- A hit adds this upward speed at the place where a solid hurts or strikes the player.
-  let knock (s : Solid) (frames : Array (Frame × Frame)) : Float :=
-    let fast := frames.foldl (fun m (a,b) => max m ((b.at_ - a.at_).length/dt)) 0 + whirl s
-    if s.kind.stands && (s.hurts || body.sturdy < fast) then 0.4*(max (body.sturdy+1) fast) else 0
-  let touches (s : Solid) (now : Frame) (p : Vec) : Bool :=
-    (p - now.at_).length ≤ s.shape.reach + half + body.radius + body.height + 0.2 &&
-      levels.any fun h => (s.shape.gap (now.toLocal (p + ⟨0,0,h⟩))).1 ≤ half + body.radius + r.cell/4
-  -- The greatest upward speed that one solid at one place gives to a player whose feet are in the cell.
-  -- A player who lands in the next tick stops there, so the fall ends a little early.
-  let soon := 0.5
-  let lift (s : Solid) (now next : Frame) (p : Vec) : Float := Id.run do
-    let push := if stomps s || !s.upright then ((next.at_ - now.at_).flat.length)/dt else 0
-    let rise := max 0 ((next.at_ - now.at_).z/dt) + whirl s + push
-    if (p - now.at_).length > s.shape.reach + half + body.radius + body.height + soon + 0.2 then return 0
-    if s.kind == .vine then
-      return if levels.any (fun h => (s.shape.gap (now.toLocal (p + ⟨0,0,h⟩))).1 ≤ half + body.radius + 0.1) then body.fly + 0.5 else 0
-    if !s.kind.stands then return 0
-    if !(levels.any fun h => (s.shape.gap (now.toLocal (p + ⟨0,0,h⟩))).1 ≤ half + body.radius + r.cell/4 + soon + 0.05) then return 0
-    let mut best : Float := 0
-    let e := r.cell/2
-    for x in [-e,-e/2,0,e/2,e] do
-      for y in if r.side then [0] else [-e,0,e] do
-        for z in [-e,-e/2,0,e/2,e] do
-          for h in levels do
-            let (gap,n) := s.shape.gap (now.toLocal (p + ⟨x,y,z+h⟩))
-            let n := now.dir n
-            if gap ≤ body.radius + r.cell/4 + soon && 0.02 < n.z && !(s.kind == .cloud && (h != body.radius || n.z < 0.6)) then
-              best := max best (rise + 1.2*g.gravity*dt)
-              if body.radius + r.cell/4 < gap then continue
-              let push := rise + clip body.jump
-              best := max best (max (if steep ≤ n.z then body.jump + rise else push) (if 0 < s.launch then toss s + rise else 0))
-    return best
-  -- The cells of the region around a place. Only cells of the region can be free.
-  let around (at_ far : Vec) : List Envelope.Cell :=
-    let low := at_ - far
-    let high := at_ + far
-    ({r with low := ⟨max low.x r.low.x,max low.y r.low.y,max low.z r.low.z⟩
-             high := ⟨min high.x r.high.x,min high.y r.high.y,min high.z r.high.z⟩} : Region).cells
-  let mut free : Std.HashSet Envelope.Cell := ∅
-  let mut support : Std.HashMap Envelope.Cell Nat := ∅
-  let mut danger : Std.HashSet Envelope.Cell := ∅
-  let mut hard : Float := 0
-  for k in r.cells do
-    let p := r.middle k
-    if p.z + r.cell/2 < floor then continue
-    let near := still.filter fun c => (p - c.now.at_).length ≤ c.reach + body.height + 1
-    let blocked := near.any fun c =>
-      levels.any fun h => (c.solid.shape.gap (c.now.toLocal (p + ⟨0,0,h⟩))).1 + half < body.radius - 0.15
-    if blocked then continue
-    free := free.insert k
-    let mut best := near.foldl (fun m c => max m (lift c.solid c.now c.now p)) 0
-    if g.pools.any fun z => ({z with size := z.size + ⟨r.cell,r.cell,r.cell+0.1⟩} : Zone).holds (p + ⟨0,0,body.height/2⟩) then best := max best (max body.jump (body.fly + 0.5))
-    for c in near do
-      let blow := knock c.solid #[]
-      if 0 < blow && touches c.solid c.now p then
-        hard := max hard blow
-        danger := danger.insert k
-    if 0 < best then support := support.insert k (natural (best*dt))
-  for (s,frames) in moving do
-    if !(s.kind.stands || s.kind == .vine) then continue
-    let blow := knock s frames
-    if 0 < blow then hard := max hard blow
-    let far := s.shape.reach + half + body.radius + body.height + soon + 0.2
-    let d : Vec := ⟨far,if r.side then 0 else far,far⟩
-    for (now,next) in frames do
-      let at_ := if r.side then {now.at_ with y := r.low.y} else now.at_
-      for k in around at_ d do
-        if free.contains k then
-          if 0 < blow && touches s now (r.middle k) then danger := danger.insert k
-          let v := lift s now next (r.middle k)
-          if 0 < v then support := support.insert k (max (support.getD k 0) (natural (v*dt)))
-  -- A solid with weight can be at any place of its pen.
-  for s in loose do
-    let some pen := s.pen | continue
-    let blow := knock s #[]
-    if 0 < blow then hard := max hard blow
-    let far : Vec := pen.size.scale 0.5 + (Vec.mk 1 1 1).scale (s.shape.reach + half + body.radius + body.height + soon + 0.2)
-    let far := if r.side then {far with y := 0} else far
-    let at_ := if r.side then {pen.at_ with y := r.low.y} else pen.at_
-    for k in around at_ far do
-      let near (h : Float) := (Shape.gap (.box pen.size) (r.middle k + ⟨0,0,h⟩ - pen.at_)).1 ≤ s.shape.reach + half + body.radius + r.cell/4 + soon
-      if free.contains k && levels.any near then
-        if 0 < blow then danger := danger.insert k
-        support := support.insert k (max (support.getD k 0) (natural ((max (clip body.jump) (if 0 < s.launch then toss s else 0) + whirl s)*dt)))
-  -- A warp stops the player at its target.
-  for s in g.solids do
-    if let .warp to := s.kind then
-      let k := r.key to
-      support := support.insert k (max (support.getD k 0) (natural (g.gravity*dt*dt)))
-      free := free.insert k
-  let top := support.fold (fun m _ v => max m v) 0
-  let pull := (whole (g.gravity*dt*dt)).toNat - 2
+  let side := g.solids.foldl (fun m s => if s.straight then m else max m s.launch) 0
+  {r,g,body,moving,loose,speed,ease := min body.airAccel (body.drag.getD body.airAccel)
+   still := (Scene.fixed g).filter fun c => c.solid.shut,run := body.speed + speed + belts + side}
+
+namespace Site
+variable (x : @& Site)
+
+private def tick : Float := x.g.tick
+private def whirl (s : Solid) : Float := s.whirl x.g.gravity x.r.drop
+/-- Half of the longest way through a cell. -/
+private def half : Float := x.r.cell*(if x.r.side then 0.7072 else 0.8661)
+/-- The heights of the balls that stand for the body. -/
+private def levels : List Float := [x.body.radius,x.body.height/2,x.body.height-x.body.radius]
+/-- A player who lands in the next tick stops there, so the fall ends this number of meters early. -/
+private def soon : Float := 0.5
+/-- The distance from a solid at which a player in a cell can touch it. -/
+private def span (s : Solid) : Float := s.shape.reach + x.half + x.body.radius + x.body.height
+
+/-! ### Speeds of one contact -/
+
+/-- The greatest upward speed after the contact with an edge. An edge turns a part of the run into height. -/
+private def clip (speed : Float) : Float := (speed + (speed*speed + x.run*x.run).sqrt)/2 + 0.3
+
+/-- The greatest upward speed after a launch. The edge of the solid turns a part of the run into height, also right after a jump. -/
+private def toss (s : Solid) : Float := if s.straight then x.clip s.launch else ((List.range 21).map fun i : Nat =>
+  let c := 0.5 + i.toFloat/40
+  x.clip (x.body.jump*(1-c*c) + c*s.launch + c*(1-c*c).sqrt*x.run)).foldl max 0
+
+/-- The upward speed of a hit at a place where the solid hurts or strikes the player. -/
+private def knock (s : Solid) (v : Visits) : Float :=
+  let fast := v.fastest x.tick + x.whirl s
+  if s.kind.stands && (s.hurts || x.body.sturdy < fast) then 0.4*(max (x.body.sturdy+1) fast) else 0
+
+/-- The solid touches a player whose feet are in the cell with the middle `p`. -/
+private def touches (s : Solid) (now : Frame) (p : Vec) : Bool :=
+  (p - now.at_).length ≤ x.span s + 0.2 && x.levels.any fun h => (s.shape.gap (now.toLocal (p + ⟨0,0,h⟩))).1 ≤ x.half + x.body.radius + x.r.cell/4
+
+/-- The greatest upward speed that the solid at one place gives to a player whose feet are in the cell with the middle `p`. -/
+private def lift (s : Solid) (now next : Frame) (p : Vec) : Float := Id.run do
+  let body := x.body
+  let cell := x.r.cell
+  if (p - now.at_).length > x.span s + soon + 0.2 then return 0
+  let levels := x.levels
+  let within (far : Float) : Bool := levels.any fun h => (s.shape.gap (now.toLocal (p + ⟨0,0,h⟩))).1 ≤ far
+  if s.kind == .vine then return if within (x.half + body.radius + 0.1) then body.fly + 0.5 else 0
+  if !s.kind.stands then return 0
+  if !within (x.half + body.radius + cell/4 + soon + 0.05) then return 0
+  let push := if s.stomps || !s.upright then ((next.at_ - now.at_).flat.length)/x.tick else 0
+  let rise := max 0 ((next.at_ - now.at_).z/x.tick) + x.whirl s + push
+  let steep := (radians body.slope).cos - 0.15
+  let rest := rise + 1.2*x.g.gravity*x.tick
+  let launched := if 0 < s.launch then x.toss s + rise else 0
+  let mut best : Float := 0
+  let e := cell/2
+  for dx in [-e,-e/2,0,e/2,e] do
+    for dy in if x.r.side then [0] else [-e,0,e] do
+      for dz in [-e,-e/2,0,e/2,e] do
+        for h in levels do
+          let (gap,n) := s.shape.gap (now.toLocal (p + ⟨dx,dy,dz+h⟩))
+          let n := now.dir n
+          if gap ≤ body.radius + cell/4 + soon && 0.02 < n.z && !(s.kind == .cloud && (h != body.radius || n.z < 0.6)) then
+            best := max best rest
+            if body.radius + cell/4 < gap then continue
+            best := max best (max (if steep ≤ n.z then body.jump + rise else rise + x.clip body.jump) launched)
+  return best
+
+/-- The greatest upward speed in water at a cell, or zero outside. -/
+private def swim (p : Vec) : Float :=
+  let cell := x.r.cell
+  if x.g.pools.any fun z => ({z with size := z.size + ⟨cell,cell,cell+0.1⟩} : Zone).holds (p + ⟨0,0,x.body.height/2⟩) then max x.body.jump (x.body.fly + 0.5) else 0
+
+/-- The cells of the region up to `far` from a place. Only cells of the region can be free. -/
+private def around (at_ far : Vec) : List Envelope.Cell :=
+  let r := x.r
+  let at_ := if r.side then {at_ with y := r.low.y} else at_
+  let far := if r.side then {far with y := 0} else far
+  let low := at_ - far
+  let high := at_ + far
+  ({r with low := ⟨max low.x r.low.x,max low.y r.low.y,max low.z r.low.z⟩
+           high := ⟨min high.x r.high.x,min high.y r.high.y,min high.z r.high.z⟩} : Region).cells
+
+end Site
+
+/-! ### Cells -/
+
+/-- The cells in which a player can be, the greatest upward way of one tick in the cells with support, and the cells in which something hits the player. `hard` is the greatest speed of a hit. -/
+private structure Marks where
+  free : Std.HashSet Envelope.Cell := ∅
+  support : Std.HashMap Envelope.Cell Nat := ∅
+  danger : Std.HashSet Envelope.Cell := ∅
+  hard : Float := 0
+
+private def Marks.hold (m : Marks) (k : Envelope.Cell) (way : Nat) : Marks := {m with support := m.support.insert k (max (m.support.getD k 0) way)}
+private def Marks.hurt (m : Marks) (k : Envelope.Cell) : Marks := {m with danger := m.danger.insert k}
+
+namespace Site
+variable (x : @& Site)
+
+/-- Mark one cell with the solids that never move. A cell deep in such a solid is not free. -/
+private def rest (k : Envelope.Cell) (m : Marks) : Marks := Id.run do
+  let p := x.r.middle k
+  if p.z + x.r.cell/2 < x.g.floor then return m
+  let near := x.still.filter fun c => (p - c.now.at_).length ≤ c.reach + x.body.height + 1
+  if near.any fun c => x.levels.any fun h => (c.solid.shape.gap (c.now.toLocal (p + ⟨0,0,h⟩))).1 + x.half < x.body.radius - 0.15 then return m
+  let mut m := {m with free := m.free.insert k}
+  for c in near do
+    let blow := x.knock c.solid #[]
+    if 0 < blow && x.touches c.solid c.now p then m := {m with hard := max m.hard blow}.hurt k
+  let best := near.foldl (fun m c => max m (x.lift c.solid c.now c.now p)) 0
+  let best := max best (x.swim p)
+  return if 0 < best then m.hold k (natural (best*x.tick)) else m
+
+/-- Mark the cells next to all places of a solid that moves. It never blocks a cell. -/
+private def move (s : Solid) (v : Visits) (m : Marks) : Marks := Id.run do
+  if !(s.kind.stands || s.kind == .vine) then return m
+  let blow := x.knock s v
+  let mut m := if 0 < blow then {m with hard := max m.hard blow} else m
+  let far := x.span s + soon + 0.2
+  for (now,next) in v do
+    for k in x.around now.at_ ⟨far,far,far⟩ do
+      if m.free.contains k then
+        let p := x.r.middle k
+        if 0 < blow && x.touches s now p then m := m.hurt k
+        let up := x.lift s now next p
+        if 0 < up then m := m.hold k (natural (up*x.tick))
+  return m
+
+/-- Mark the cells next to the pen of a solid with weight, because the solid can be at any place of it. -/
+private def roam (s : Solid) (m : Marks) : Marks := Id.run do
+  let some pen := s.pen | return m
+  let blow := x.knock s #[]
+  let mut m := if 0 < blow then {m with hard := max m.hard blow} else m
+  let far : Vec := pen.size.scale 0.5 + (Vec.mk 1 1 1).scale (x.span s + soon + 0.2)
+  let up := natural ((max (x.clip x.body.jump) (if 0 < s.launch then x.toss s else 0) + x.whirl s)*x.tick)
+  let near (p : Vec) (h : Float) : Bool := (Shape.gap (.box pen.size) (p + ⟨0,0,h⟩ - pen.at_)).1 ≤ s.shape.reach + x.half + x.body.radius + x.r.cell/4 + soon
+  for k in x.around pen.at_ far do
+    if m.free.contains k && x.levels.any (near (x.r.middle k)) then
+      if 0 < blow then m := m.hurt k
+      m := m.hold k up
+  return m
+
+/-- Mark the target of a warp. It stops the player there. -/
+private def warp (s : Solid) (m : Marks) : Marks := match s.kind with
+  | .warp to =>
+    let k := x.r.key to
+    let m := m.hold k (natural (x.g.gravity*x.tick*x.tick))
+    {m with free := m.free.insert k}
+  | _ => m
+
+private def marks : Marks :=
+  let m := x.r.cells.foldl (fun m k => x.rest k m) {}
+  let m := x.moving.foldl (fun m (s,v) => x.move s v m) m
+  let m := x.loose.foldl (fun m s => x.roam s m) m
+  x.g.solids.foldl (fun m s => x.warp s m) m
+
+/-- The greatest speed of a sudden push to the side. A solid with a slope can squeeze the player with its whole speed. The player soon slows down again. -/
+private def shove : Float := x.moving.foldl (init := (0 : Float)) fun m (s,v) =>
+  if s.stomps then max m (x.whirl s + v.pace x.tick)
+  else if s.kind.stands && !s.upright then max m (v.fastest x.tick) else m
+
+/-- The greatest way of a player whom a falling solid pushes aside at once. -/
+private def crush : Float := x.loose.foldl (fun m s => max m (s.shape.reach + x.body.radius + 0.1)) 0
+
+/-- The limits of all movements between the marked cells. -/
+private def envelope (m : Marks) : Envelope :=
+  let r := x.r
+  let dt := x.tick
+  let gravity := x.g.gravity
+  let (shove,crush) := (x.shove,x.crush)
+  let top := m.support.fold (fun m _ v => max m v) 0
+  let pull := (whole (gravity*dt*dt)).toNat - 2
   -- After a hit the player is safe for this number of ticks.
-  let rest := max 1 ((body.down/dt).floor.toUInt64.toNat - 1)
-  let blow := natural (hard*dt)
-  let e : Envelope := {
-    cell := natural r.cell, run := natural (run*dt), side := if r.side then 0 else natural (run*dt)
-    rise := max top (natural ((clip body.jump + 1)*dt)) + blow + natural (speed*dt)
-    fall := natural (((2*g.gravity*(max 1 (r.high.z-floor)) + 100).sqrt + speed)*dt)
-    slip := natural (0.15 + g.gravity*r.drop/(4*ease) + shove*shove/(2*ease) + crush), jolt := natural (0.12 + crush + ((2*g.gravity*r.drop).sqrt/2 + shove)*dt), gravity := pull
+  let rest := max 1 ((x.body.down/dt).floor.toUInt64.toNat - 1)
+  let blow := natural (m.hard*dt)
+  let {free,support,danger,..} := m
+  { cell := natural r.cell, run := natural (x.run*dt), side := if r.side then 0 else natural (x.run*dt)
+    rise := max top (natural ((x.clip x.body.jump + 1)*dt)) + blow + natural (x.speed*dt)
+    fall := natural (((2*gravity*(max 1 (r.high.z-x.g.floor)) + 100).sqrt + x.speed)*dt)
+    slip := natural (0.15 + gravity*r.drop/(4*x.ease) + shove*shove/(2*x.ease) + crush), jolt := natural (0.12 + crush + ((2*gravity*r.drop).sqrt/2 + shove)*dt), gravity := pull
     free := free.contains, support := support.get?
     danger := danger.contains, blow, fade := pull - (blow+rest-1)/rest }
+
+end Site
+
+/-- Compute limits that contain each run, also after hits. A solid that moves, breaks or opens never blocks the player,
+but the player can jump from each place that it visits. A solid that players carry helps nobody. The computation
+rejects levels with a bad shape, a bad drive or a bad body in `issues`. It rejects items that give flight. It also rejects other solids with weight unless they have `cap` and `pen`, because a player
+can push them to any speed and to any place. It measures the solids at sample points and adds a margin, so compare it with runs of the engine by
+`Trail.strays`. -/
+def Trail.limits (c : Trail) (r : Region) : Except Unbounded Envelope := do
+  c.check r
+  let x := Site.of c r
+  let e := x.envelope x.marks
   let passed (x : Nat) := 2*x/e.cell + 3
   if 100000 < passed (e.run+e.jolt) * passed e.wide * passed (e.fall+e.rise) then throw .speed
   return e

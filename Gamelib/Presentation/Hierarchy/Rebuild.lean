@@ -2,6 +2,8 @@ import Gamelib.Presentation.Hierarchy.EditCost
 import Gamelib.Presentation.Hierarchy.Optimization
 import Gamelib.Presentation.Selection.Preferences
 
+/-! Find a minimum-cost replacement for one layout or choose among layouts. -/
+
 namespace Gamelib.AssetPlan
 
 variable {I S D : Type} [DecidableEq S] [DecidableEq I] (plan : AssetPlan I (List S) D)

@@ -3,7 +3,8 @@ import Gamelib.Simulation.Strategy
 
 /-! Frame data of a fighting game, read from the engine: advantage on hit and on guard, unsafe moves, who can punish at which distance, and the payoff table of a wake up or of another guess.
 
-Nobody types these numbers. Each one is the result of a short scripted fight with `Rules.step`, so it follows the move data. A result holds for the scene of the script. Ask for all distances that matter. -/
+Nobody types these numbers. Each one is the result of a short scripted fight with `Rules.step`, so it follows the move data. A result holds for the scene of the script. Ask for all distances that
+matter. -/
 
 namespace Gamelib.Bout
 variable (r : Rules)
@@ -69,7 +70,8 @@ def Rules.punishers (s : Scene) (i : Nat) (d : Order) : List Nat := match r.meet
   | some e => (List.range (r.profile e.b).moves.size).filter (r.answers e)
   | none => []
 
-/-- A line of the frame data at one distance: the tick of the contact, the advantage on a hit and on a guard, and the punishers after the guard. The guard is the first one of `stands` that stops the move. -/
+/-- A line of the frame data at one distance: the tick of the contact, the advantage on a hit and on a guard, and the punishers after the guard. The guard is the first one of `stands` that stops the
+move. -/
 structure Frame where
   gap : Nat
   touch : Option Nat

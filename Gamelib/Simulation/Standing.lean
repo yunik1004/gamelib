@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Simulation.Dynamics.Reachability
 

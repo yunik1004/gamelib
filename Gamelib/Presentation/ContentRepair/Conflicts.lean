@@ -3,6 +3,8 @@ import Gamelib.Presentation.Assembly.Audit
 import Gamelib.Presentation.ContentRepair.Rules
 import Gamelib.Presentation.ContentRepair.Repair
 
+/-! Isolate an irreducible set of conflicting rules for each asset that cannot be repaired. -/
+
 namespace Gamelib.Assembly
 variable {I S D R : Type} [DecidableEq I] [DecidableEq S]
   (parts : Assembly I S D) (test : R → Asset I D → Bool)

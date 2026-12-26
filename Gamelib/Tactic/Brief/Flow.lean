@@ -163,11 +163,14 @@ def Clash.describe : Clash → String
   | .swapped a b => s!"'{a}' has less strain than '{b}' but causes more trouble in the simulation."
 
 /-- Compare the flow with a simulation. Trouble contradicts the strain if one beat has more than twice the trouble
-of the other plus one. Computer players do not read, look around or learn. A flow without a clash
+of the other plus one. A value that is not a number counts as missing. Computer players do not read, look around or learn. A flow without a clash
 is not confirmed, so test it with people. -/
 def clashes (f : Flow) (measures : List Measure) : List Clash :=
+  -- The mean of no players is not a number. Such a value measures nothing, and no comparison would report it.
+  let real (x : Option Float) := x.filter (!·.isNaN)
+  let measures : List Measure := measures.map fun m => {m with best := real m.best, usual := real m.usual, trouble := real m.trouble, limit := real m.limit}
   let find (b : Beat) := measures.find? (·.beat == b.name)
-  let trouble (b : Beat) := (find b).bind (·.trouble)
+  let trouble (b : Beat) : Option Float := (find b).bind (·.trouble)
   (measures.filterMap fun m => if f.beats.any (·.name == m.beat) then none else some (.unknown m.beat)) ++
   ((measures.map (·.beat)).eraseDups.filter fun name => 1 < measures.countP (·.beat == name)).map .repeated ++
   (f.beats.flatMap fun b =>
@@ -194,7 +197,7 @@ end Flow
 gap, so the brief cannot hide it. With `measures` it must list each clash with the simulation too. -/
 def guardBriefFlow {K : Type} [DecidableEq K] [ToString K] (aims : List (Brief.Aim K)) (key : K)
     (flow : Flow) (measures : List Flow.Measure := []) : Elab.Command.CommandElabM Unit := do
-  let some aim := aims.find? (·.key == key) | throwError "no aim for flow row '{key}'"
+  let some aim := aims.find? (·.key == key) | throwError "row '{key}' has no aim"
   let mut issues := #[]
   for i in flow.issues do
     if i matches .empty || i matches .malformed _ || i matches .repeated _ then issues := issues.push i.describe
@@ -202,6 +205,6 @@ def guardBriefFlow {K : Type} [DecidableEq K] [ToString K] (aims : List (Brief.A
   unless measures.isEmpty do
     for i in flow.clashes measures do
       unless aim.gaps.contains i.describe do issues := issues.push s!"row '{key}' hides a clash: {i.describe}"
-  unless issues.isEmpty do throwError "{String.intercalate "\n" issues.toList}"
+  throwIssues issues.toList
 
 end Gamelib.DesignDoc

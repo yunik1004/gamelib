@@ -37,7 +37,7 @@ structure Land (K : Type) where
   clear : Nat := 0
   rules : List (Rule K)
 
-inductive Fault where
+inductive Issue where
   /-- The rule at this position has only `found` finds. -/
   | short (rule found : Nat)
   /-- Two finds, by their position in the list, overlap or are closer than the gap. -/
@@ -55,13 +55,13 @@ def fits (d : Deposit K) : Bool := d.area.x+d.area.width ≤ m.width && d.area.y
 variable [BEq K]
 def inBand (r : Rule K) (d : Deposit K) : Bool := d.kind == r.kind && r.near ≤ d.steps m.home && d.steps m.home ≤ r.far
 /-- All broken rules of a map. It accepts maps from any source, such as one drawn by hand. -/
-def faults (l : List (Deposit K)) : List Fault :=
+def issues (l : List (Deposit K)) : List Issue :=
   (m.rules.zipIdx.filterMap fun (r,i) => let n := l.countP (m.inBand r); if n < r.count then some (.short i n) else none) ++
   (l.zipIdx.flatMap fun (d,i) => (l.zipIdx.filter fun (e,j) => i < j && m.tight d.area e.area).map fun (_,j) => .close i j) ++
   l.zipIdx.flatMap fun (d,i) => (if m.fits d then [] else [.outside i]) ++ if m.clear ≤ d.steps m.home && d.amount != 0 then [] else [.bad i]
 /-- Without a fault, each rule has its finds. -/
-theorem faults_enough {l : List (Deposit K)} (h : m.faults l = []) {r : Rule K} (hr : r ∈ m.rules) : r.count ≤ l.countP (m.inBand r) := by
-  simp only [faults,List.append_eq_nil_iff,List.filterMap_eq_nil_iff] at h
+theorem issues_enough {l : List (Deposit K)} (h : m.issues l = []) {r : Rule K} (hr : r ∈ m.rules) : r.count ≤ l.countP (m.inBand r) := by
+  simp only [issues,List.append_eq_nil_iff,List.filterMap_eq_nil_iff] at h
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hr
   have := h.1.1 (r,i) (List.mk_mem_zipIdx_iff_getElem?.mpr hi)
   simpa using this
@@ -85,9 +85,9 @@ private def scatter (seed tries : Nat) : List (Deposit K) := Id.run do
           break
   return l.reverse
 /-- Put the finds of all rules on the map, one rule after another. Each find tries up to `tries` random places in its band. Put the rules with the fewest places first. `none` means that this seed ran out of tries. It proves nothing about other seeds. -/
-def make? (seed : Nat) (tries : Nat := 200) : Option (List (Deposit K)) := (some (m.scatter seed tries)).filter fun l => (m.faults l).isEmpty
-/-- A generated map breaks no rule. So `faults_enough` gives the starter resources of each map that a player can see. -/
-theorem make?_sound {seed tries : Nat} {l : List (Deposit K)} (h : m.make? seed tries = some l) : m.faults l = [] := by
+def make? (seed : Nat) (tries : Nat := 200) : Option (List (Deposit K)) := (some (m.scatter seed tries)).filter fun l => (m.issues l).isEmpty
+/-- A generated map breaks no rule. So `issues_enough` gives the starter resources of each map that a player can see. -/
+theorem make?_sound {seed tries : Nat} {l : List (Deposit K)} (h : m.make? seed tries = some l) : m.issues l = [] := by
   simpa using (Option.filter_eq_some_iff.mp h).2
 /-- Try the seeds `seed`, `seed+1` and so on, and give the first map with its seed. Use it in the game, so that a seed without a map never reaches a player. -/
 def first? (seed : Nat) (seeds : Nat := 20) (tries : Nat := 200) : Option (Nat × List (Deposit K)) := (List.range seeds).findSome? fun i => (m.make? (seed+i) tries).map (seed+i,·)

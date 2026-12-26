@@ -10,12 +10,12 @@ variable {K R O : Type} [DecidableEq K] [Hashable K]
 
 /-- Satisfy every required row and reject as few optional rows as possible.
 Each optional occurrence counts once. A conflict among required rows follows
-the key and row order of `fitIndexed`. Unlisted keys return zero. -/
+the key and row order of `fit`. Unlisted keys return zero. -/
 def fitRequired : Except (K × Band R × Band R) (Memoized K Nat) :=
   fitWeighted (fun _ => 1) required optional
 
 theorem fitRequired_error_iff (bad : K × Band R × Band R) :
-    fitRequired required optional = .error bad ↔ feasibleRangesIndexed required = .error bad :=
+    fitRequired required optional = .error bad ↔ feasibleRanges required = .error bad :=
   fitWeighted_error_iff (fun _ => 1) required optional bad
 
 /-- An error witnesses incompatible required rows. On success no assignment

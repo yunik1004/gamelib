@@ -3,6 +3,9 @@ import Gamelib.Presentation.Text
 import Std.Data.HashMap
 import Std.Data.HashSet
 
+/-! Look up one message per locale and key and fill its slots. A message must use each parameter
+the declared number of times, in any order. -/
+
 namespace Gamelib
 
 inductive TextError (V : Type) where

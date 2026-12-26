@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Verification.Balance.Sample
 
 /-! Describe a workshop in which a team works against the clock: items, steps at stations, orders and a floor that can change. A kitchen, a

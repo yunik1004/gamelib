@@ -80,10 +80,10 @@ def steady? (p : Pilot) (climax cards soul : Nat) (r : Rules := steadyRules) : B
 #guard !steady? {steady := some true} 8 20 1 && !steady? {steady := some true} 8 20 3 rules
 
 /-! ## Battles -/
-def games : List Record := many rules deck deck ({},{}) 200
+def games : List Record := plays 200 (play rules deck deck ({},{}))
 -- The seeds decide everything, and `first` moves them.
 def key (l : List Record) : List (Option Bool × Nat × List Int) := l.map fun x => (x.won,x.turns,x.course.lead)
-#guard key (many rules deck deck ({},{}) 5 7) == key ((games.drop 7).take 5)
+#guard key (plays 5 (play rules deck deck ({},{})) 7) == key ((games.drop 7).take 5)
 #guard games.all fun x => x.won.isSome && x.damage.1 ≤ 4*7+7
 #guard games.all fun x => (x.hands.1).length == 5
 #guard Forecast.fits (forecasts games)
@@ -93,23 +93,47 @@ def key (l : List Record) : List (Option Bool × Nat × List Int) := l.map fun x
 #guard games.all fun x => x.blows.all fun b => b.state.size ≤ 50 && b.state.cancels ≤ 8
 -- The first player has one attack in the first turn.
 #guard games.all fun x => (x.blows.countP (·.turn = 0)) ≤ 1
-#guard rate (many rules deck deck ({},{slip := 90,swap := false}) 200) > 6/10
-#guard (many {rules with turns := 2} deck deck ({},{}) 5).all (·.won.isNone)
+#guard rate (plays 200 (play rules deck deck ({},{slip := 90,swap := false}))) > 6/10
+#guard (plays 5 (play {rules with turns := 2} deck deck ({},{}))).all (·.won.isNone)
 
 /-- Battles with steady attacks, and battles in which climax cards weaken the attack of their own player. -/
-def calm : List Record := many steadyRules deck deck ({},{}) 200
+def calm : List Record := plays 200 (play steadyRules deck deck ({},{}))
 #guard calm.all fun x => x.blows.all fun b => if b.sure then b.done = b.soul && b.chance == 1 else b.done = 0 || b.done = b.soul
 #guard calm.any (fun x => 0 < x.steady.1.1) && calm.all fun x => x.steady.1.1 ≤ x.steady.1.2 && x.blows.countP (fun b => b.first && b.sure) = x.steady.1.1
 #guard games.all fun x => x.steady == ((0,0),(0,0))
 #guard Forecast.fits (forecasts calm)
 -- No fixed choice is good everywhere: full attacks fail against many climax cards, and steady attacks fail against few.
 def dense : Deck := [(0,14),(1,14),(2,6),(3,16)]
-#guard rate (many {steadyRules with climaxes := 16} dense dense ({},{steady := some false}) 400) > 6/10
-#guard rate (many steadyRules deck deck ({},{steady := some true}) 400) > 6/10
+#guard rate (plays 400 (play {steadyRules with climaxes := 16} dense dense ({},{steady := some false}))) > 6/10
+#guard rate (plays 400 (play steadyRules deck deck ({},{steady := some true}))) > 6/10
 def heavy : Rules := {rules with cards := cards.map fun c => if c.kind = .climax then {c with trigger := [.drag,.drag,.drag]} else c}
 -- With this trigger some attacks lose all their points.
-#guard (many heavy deck deck ({},{}) 20).any fun x => x.blows.any (·.soul = 0)
+#guard (plays 20 (play heavy deck deck ({},{}))).any fun x => x.blows.any (·.soul = 0)
 #guard games.all fun x => x.blows.all (0 < ·.soul)
+
+/-! ## Both sides follow the same rules -/
+
+/-- The same battle with the two sides exchanged. -/
+def flip (s : State) : State := {s with one := s.two,two := s.one,owed := (s.owed.2,s.owed.1)}
+/-- The same record with the two sides exchanged. If both sides rise in one turn, the first side stands first, so the order needs a sort. -/
+def flipLog (l : Log) : Log := {l with
+  lead := l.lead.map (-·),blows := l.blows.map fun b => {b with first := !b.first},blocks := l.blocks.map fun (s,x) => (!s,x),combos := l.combos.map fun (s,x) => (!s,x)
+  played := l.played.map fun (s,x) => (!s,x),steady := (l.steady.2,l.steady.1),rises := l.rises.map fun (s,x) => (!s,x),known := (l.known.2,l.known.1)}
+def whole (l : Log) := (l.turns,l.lead,l.blows,l.blocks,l.combos,l.played,l.steady,(l.rises.toList.mergeSort fun a b => a.2.2 < b.2.2 || (a.2.2 = b.2.2 && (a.1 || !b.1))),l.known)
+def whole' (s : State) := (s.one,s.two,s.owed,s.dice.state)
+/-- Each turn of a battle, played by the other side in the exchanged battle, gives the exchanged state and record. -/
+def fair (r : Rules) (p : Pilot) (seed : Nat) : Bool :=
+  let (x,d) := Side.start r deck (.ofSeed seed)
+  let (y,d) := Side.start r deck d
+  let s : State := {one := x,two := y,dice := d}
+  let s := (s.draw r true r.hand).draw r false r.hand
+  ((List.range 40).foldl (init := (true,s,({} : Log))) fun (ok,s,log) t =>
+    if s.over r then (ok,s,log) else
+    let first := t%2 == 0
+    let (u,m) := s.turn r p 8 first log
+    let (v,n) := (flip s).turn r p 8 (!first) (flipLog log)
+    (ok && whole' v == whole' (flip u) && whole n == whole (flipLog m),u,m)).1
+#guard (List.range 12).all fun n => fair rules {} n && fair steadyRules {slip := 30} n && fair {rules with penalty := 2,cards := cards.map fun c => {c with enter := c.enter ++ [.burn 1]}} {slip := 50} n
 
 example (a b : Side) (mine theirs hand : Array Nat) (stock : List Nat) (h1 : mine.size = a.deck.size) (h2 : theirs.size = b.deck.size) (h3 : hand.size = b.hand.size) (h4 : stock.length = b.stock.length) :
     view {a with deck := mine} {b with deck := theirs,hand,stock} = view a b := view_hidden a b mine theirs hand stock h1 h2 h3 h4

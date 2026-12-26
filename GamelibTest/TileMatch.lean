@@ -320,10 +320,10 @@ def stack : Board := {well.fill (.ofSeed 1) with hand := [1,2],piece := ([(1,8,1
 
 /-! ## Levels and players -/
 def broken : Level := {name := "broken",width := 4,height := 4,colors := 3,holes := [⟨0,0,1,1⟩,⟨0,0,2,1⟩],crates := [(⟨0,0,1,1⟩,0)],clamps := [(⟨3,3,2,1⟩,1)],drops := [9],goals := [⟨.color 4,2⟩,⟨.fired 9,1⟩],moves := 0}
-#guard small.engine.faults == [] && blocked.engine.faults == []
-#guard broken.engine.faults == ["no move","hole: two zones overlap","clamp: a zone is empty or leaves the board","a zone has no layer","a zone lies on a closed cell","a drop piece has no free cell","goal: no color 4","goal: no power 9"]
-#guard (small.engine {births := [(.cross,7)],pairs := [((1,1),.turn [])],most := 0}).faults == ["births: unknown power","pairs: unknown power","a cascade has no step"]
-#guard ({small with width := 0,colors := 15,goals := []}.engine.faults) == ["the board has no cell","the number of colors is not between 1 and 14","no goal"]
+#guard small.engine.issues == [] && blocked.engine.issues == []
+#guard broken.engine.issues == ["no move","hole: two zones overlap","clamp: a zone is empty or leaves the board","a zone has no layer","a zone lies on a closed cell","a drop piece has no free cell","goal: no color 4","goal: no power 9"]
+#guard (small.engine {births := [(.cross,7)],pairs := [((1,1),.turn [])],most := 0}).issues == ["births: unknown power","pairs: unknown power","a cascade has no step"]
+#guard ({small with width := 0,colors := 15,goals := []}.engine.issues) == ["the board has no cell","the number of colors is not between 1 and 14","no goal"]
 #guard blocked.parts == [.under,.thickUnder,.crate,.thickCrate,.clamp]
 -- A hole in the top row is no gap: no tile falls through it.
 #guard {small with holes := [⟨0,0,1,2⟩]}.parts == [] && {small with holes := [⟨0,1,1,1⟩],drops := [2]}.parts == [.drop,.gap]
@@ -352,5 +352,7 @@ def longer : Engine := {small with width := 6,height := 6,goals := [⟨.color 1,
 #guard let b := (longer.start? (.ofSeed 5)).getD default; let c := longer.place [1,4] 5 b; longer.powerValue b == 0 && longer.powerValue c == 42 && c.piece.count (tile 0 4) == 1
 #guard longer.powerReach 1 none 5 0 == 6 && longer.powerReach 2 none 5 0 == 6 && longer.powerReach 3 none 5 0 == 9 && longer.powerReach 1 (some 1) 5 0 == 11
 #guard longer.weakPairs 5 0 == []
+-- Without a board no pair shows that it is strong.
+#guard longer.weakPairs 0 0 |>.contains (1,1)
 #guard ({longer.level with name := "no pairs"}.engine {pairs := [((3,3),.hit [.row])]}).weakPairs 5 0 |>.contains (3,3)
 end GamelibTest.TileMatchCases

@@ -2,6 +2,8 @@ import Gamelib.Time.Capacity.Calendar
 import Gamelib.Presentation.Particles.Emitter
 import Gamelib.Presentation.Particles.Playback
 
+/-! Birth batches and calendar bookings. -/
+
 namespace Gamelib.Particle
 
 /-- All particles born from one emitter at a single tick share a booking. -/

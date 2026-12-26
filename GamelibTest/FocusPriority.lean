@@ -21,7 +21,7 @@ private def base : Transitions Nat Nat :=
 #guard rows (Transitions.prioritize first []) == [(1,0,3),(0,0,4),(1,1,1)]
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  rows (Transitions.prioritizeIndexed first base) == rows (Transitions.prioritize first base)
+  rows (Transitions.prioritize first base) == [(1,0,3),(0,0,4),(1,1,1),(0,1,2),(2,1,0),(0,1,3)]
 
 -- Keep the first target across a long preference list and retain both fallback duplicates.
 #guard
@@ -60,7 +60,7 @@ private def game : System Nat Nat Nat := ⟨0,fun _ a => some ⟨7,[a]⟩⟩
   let ids := List.range 100000
   let panel := {menu with viewport := ⟨0,0,400000,4⟩, widgets := ids.map tile}
   let moves : Transitions Nat Nat := ids.map fun i => ⟨i,0,i⟩
-  let indexed := panel.preferFocusMovesIndexed plan (fun _ => moves ++ [⟨0,0,1⟩])
+  let indexed := panel.preferFocusMoves plan (fun _ => moves ++ [⟨0,0,1⟩])
   let screen := panel.prepareFocus game indexed 7
   rows (indexed.moves 7) == (ids.map fun i => (i,0,i)) ++ [(0,2,1),(0,2,4),(0,3,4)] &&
     ids.all fun i =>
@@ -76,7 +76,7 @@ private def game : System Nat Nat Nat := ⟨0,fun _ a => some ⟨7,[a]⟩⟩
   let cycle : FocusPlan Nat Nat Nat Nat :=
     { moves := fun _ => ids.map fun i => ⟨i,0,(i+1)%10000⟩
       activate := fun _ _ _ => none }
-  match panel.replayFocusIndexed game cycle (7,12) (List.replicate 100000 0 ++ [3,0]) with
+  match panel.replayFocus game cycle (7,12) (List.replicate 100000 0 ++ [3,0]) with
   | .error e => e.index == 100000 && e.key == 3 && e.before.state == (7,12) &&
       e.before.signals.isEmpty && e.issue == .unbound
   | .ok _ => false
@@ -104,9 +104,7 @@ private def checkReplay (start : Nat × Nat) (keys : List Nat)
     (state : Nat × Nat) (signals : List Nat)
     (failure : Option (Nat × Nat × FocusIssue Nat) := none) : Bool :=
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  [menu.replayFocus replayGame replayPlan start keys,
-   menu.replayFocusIndexed replayGame replayPlan start keys].all fun result =>
-    match result,failure with
+    match menu.replayFocus replayGame replayPlan start keys,failure with
     | .ok out,none => out.state == state && out.signals == signals
     | .error e,some (index,key,issue) =>
       e.index == index && e.key == key && e.issue == issue &&
@@ -186,8 +184,6 @@ private def check (mask s : Nat) :=
   letI : Hashable Nat := ⟨fun _ => 0⟩
   let selected := candidates.zipIdx.filterMap fun (e,i) => if mask.testBit i then some e else none
   let moves := (menu.preferFocusMoves plan (fun _ => selected)).moves s
-  let indexed := (menu.preferFocusMovesIndexed plan (fun _ => selected)).moves s
-  rows indexed == rows moves &&
   (List.range 5).all fun i => (List.range 4).all fun k =>
     let override := selected.find? fun e =>
       e.source == i && e.action == k && live s i && live s e.target

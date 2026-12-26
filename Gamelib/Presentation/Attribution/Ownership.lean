@@ -1,6 +1,8 @@
 import Gamelib.Presentation.Attribution.Offsets
 import Gamelib.Verification.Matching.Basic
 
+/-! Build owner rows and compare occurrence times for two rules. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

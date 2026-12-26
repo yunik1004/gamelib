@@ -68,6 +68,9 @@ private def meter : Gamelib.System Nat Bool Unit :=
   ⟨0,fun s a => some ⟨if a then min 2 (s+1) else s-1,[]⟩⟩
 private def bounded : Check Nat := ⟨"cap",fun n => n ≤ 2⟩
 #guard !meter.certifies [0,1] [false,true] bounded
+-- The check reads the state list by hash. With a list scan for each move this line took about ten seconds.
+#guard (⟨0,fun n _ => some ⟨(n+1) % 40000,[]⟩⟩ : System Nat Unit Unit).certifies (List.range 40000) [()]
+  ⟨"in range",(· < 40000)⟩
 example (s : Nat) (h : meter.Reachable s) : s ≤ 2 := by
   have ok := meter.certified [0,1,2] [false,true] bounded (by decide)
     (fun a => by cases a <;> decide) h
@@ -107,7 +110,7 @@ example : ranked.model.playable 1 ranked.goal :=
   ranked.playable (ranked.checked (by decide)) (by decide) (by decide)
 
 private def repeated := {ranked with states := [0,1,1]}
-#guard repeated.faults.isEmpty
+#guard repeated.issues.isEmpty
 #guard repeated.model.playable? 1 repeated.goal == none
 
 end GamelibTest.Certificate

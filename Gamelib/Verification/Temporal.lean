@@ -72,7 +72,7 @@ instance : Decidable m.descending :=
   decidable_of_iff (m.stalls = []) m.stalls_iff
 
 instance : Decidable m.valid :=
-  decidable_of_iff (m.faults = []) m.faults_iff
+  decidable_of_iff (m.issues = []) m.issues_iff
 
 omit [DecidableEq S]
 /-- For concrete models, discharge the finite certificate and start membership by reduction. -/

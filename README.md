@@ -36,6 +36,14 @@ def inputWindow : Window := ⟨0, 10, by decide⟩
 
 ## Documentation
 
-- [Find a checked example by task](manual/Guide/Tasks.lean)
+To design a game, read these in order.
+
+1. [Write a brief for a new game](manual/Guide/Briefs.lean): the steps, a small brief to copy and an example for each kind of game
+2. [Find a check for a design question](docs/Modules.md#find-a-check-for-a-design-question)
+3. [Choose an API by task](manual/Guide/Tasks.lean) and follow its link to a checked example
+4. [Read the limits of a check](docs/Modules.md#api-behavior-and-limits) before you trust its result
+
+For the library itself:
+
 - [Look up a module and its imports](docs/Modules.md#module-index)
 - [Build the manual and API reference](docs/Modules.md#build-the-documentation)

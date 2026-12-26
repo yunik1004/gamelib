@@ -39,17 +39,6 @@ theorem bounds?_real {b : Bend} {precision : ℕ} {box : Bounds}
   have z := axis (c := b.center.z) (d := b.direction.z) (s := box.root) (t := box.z) lo hi a.2.2 c.2.2
   exact ⟨x.1,x.2,y.1,y.2,z⟩
 
-private theorem polarize (a b : Vector3) :
-    (a+b).normSq = a.normSq + b.normSq + 2 * dot a b := by
-  simp only [Vector3.normSq,Vector3.add_eq,dot]
-  ring
-
-private theorem dot_rotate (r : Rotation3) (a b : Vector3) :
-    dot (r.rotate a) (r.rotate b) = dot a b := by
-  have h := r.rotate_norm (a+b)
-  rw [r.rotate_add,polarize,polarize,r.rotate_norm,r.rotate_norm] at h
-  linarith
-
 /-- A rigid world transform preserves the squared length from an anchor to
 the exact joint, even when the joint cannot be stored as a rational point. -/
 theorem world_length (pose : Rigid3) {b : Bend} {p : Vector3} {sq : ℚ}
@@ -57,7 +46,7 @@ theorem world_length (pose : Rigid3) {b : Bend} {p : Vector3} {sq : ℚ}
     lengthSq ((b.world pose).jointReal - point (pose.point p)) = (sq : ℝ) := by
   apply matches_real (b := b.world pose) nonneg
   simp only [Bend.matches,world,Rigid3.point,Vector3.offset,← Rotation3.rotate_sub,
-    Rotation3.rotate_norm,dot_rotate]
+    Rotation3.rotate_norm,Rotation3.rotate_dot]
   exact h
 
 end Gamelib.Animation.TwoBone.Bend

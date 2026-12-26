@@ -20,18 +20,18 @@ namespace Stage
 variable {N S A P K R E : Type} [BEq N] [Hashable N] [BEq S] [Hashable S] [DecidableEq A] (d : Script N S A P K R E) (g : Stage N S P)
 
 /-- The speaker of this line in the picture. The head must fill `least` of the height of the picture and stay out of the outer tenth. -/
-def lineFaults (name : P → String) (least : Float) (s : N × S) : List Viewpoint.Fault :=
+def lineIssues (name : P → String) (least : Float) (s : N × S) : List Viewpoint.Issue :=
   let who := (d.line s.1).1
-  (g.shot s).faults g.scene [⟨name who,g.head s who,g.size,least⟩]
+  (g.shot s).issues g.scene [⟨name who,g.head s who,g.size,least⟩]
 
 variable (actions : List A) (limit : Nat)
 
 /-- Reachable lines with a fault in the picture, each text once. `none` means that `limit` inputs do not reach all positions. -/
-def faults? [DecidableEq K] (name : P → String) (least : Float := 0) : Option (List (K × List Viewpoint.Fault)) :=
+def issues? [DecidableEq K] (name : P → String) (least : Float := 0) : Option (List (K × List Viewpoint.Issue)) :=
   let r := d.system.explore (Script.inputs actions) limit
   if !r.complete then none else some <| r.paths.toList.foldl (init := []) fun out (s,_) =>
     let k := (d.line s.1).2
-    let f := g.lineFaults d name least s
+    let f := g.lineIssues d name least s
     if f.isEmpty || out.any (·.1 = k) then out else out ++ [(k,f)]
 
 /-- Cuts between two lines that follow each other and jump over the line between two people. They swap left and right for the player. Give the two people

@@ -18,7 +18,7 @@ private def board := Hex.network (fun p => p.distance center ≤ 2 && p != block
 
 #guard board.distance center target 2 == none
 #guard board.distance center target 3 == some 3
-#guard board.distanceIndexed target center 3 == some 3
+#guard board.distance target center 3 == some 3
 #guard board.distance center blocked 4 == none
 #guard board.distance blocked center 4 == none
 #guard board.distance blocked blocked 0 == some 0

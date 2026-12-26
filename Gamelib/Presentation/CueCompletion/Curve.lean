@@ -3,6 +3,8 @@ import Gamelib.Presentation.Feedback.Plan
 import Gamelib.Core.Threshold.Changes
 import Gamelib.Presentation.CueCompletion.Timing
 
+/-! List the budgets that change the latest feasible start or its schedule. -/
+
 namespace Gamelib.CuePlan
 
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]

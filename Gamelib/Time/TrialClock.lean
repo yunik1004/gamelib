@@ -212,7 +212,7 @@ theorem snapshot_injective {start a b : TrialClock G} {xs ys : Timeline Nat (Mar
       cases sb
       simp_all
 
-inductive LoadFault where
+inductive LoadIssue where
   | rewind (error : Rewind)
   | wall (expected actual : Nat)
   | remaining (expected actual : Nat)
@@ -220,11 +220,11 @@ inductive LoadFault where
   | lap (diff : TraceDiff Nat)
   deriving Repr, DecidableEq
 
-def Snapshot.difference (expected actual : Snapshot) : Option LoadFault :=
+def Snapshot.difference (expected actual : Snapshot) : Option LoadIssue :=
   if expected.wall ≠ actual.wall then some (.wall expected.wall actual.wall)
   else if expected.remaining ≠ actual.remaining then some (.remaining expected.remaining actual.remaining)
   else if expected.current ≠ actual.current then some (.current expected.current actual.current)
-  else (TraceDiff.find expected.laps actual.laps).map LoadFault.lap
+  else (TraceDiff.find expected.laps actual.laps).map LoadIssue.lap
 
 theorem Snapshot.difference_none (expected actual : Snapshot) :
     expected.difference actual = none ↔ expected = actual := by
@@ -240,7 +240,7 @@ theorem Snapshot.difference_none (expected actual : Snapshot) :
 /-- Check the snapshot against a trusted starting clock, pause plan and log.
 Return the replayed state so the save cannot supply its own route. -/
 def restore (start : TrialClock G) (xs : Timeline Nat (Mark G)) (saved : Snapshot) :
-    Except LoadFault (TrialClock G) :=
+    Except LoadIssue (TrialClock G) :=
   match start.read idx xs with
   | .error e => .error (.rewind e)
   | .ok expected =>

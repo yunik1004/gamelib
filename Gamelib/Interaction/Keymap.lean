@@ -3,6 +3,9 @@ import Gamelib.Interaction.Rebinding
 import Gamelib.Interaction.Remap
 import Gamelib.Verification.Branch.Transition
 
+/-! Find a shortest accepted recording that the target controls cannot reproduce. An exhausted
+search over all enabled actions proves that the controls cover the game. -/
+
 namespace Gamelib.Binding
 variable {C I K A S E : Type} (source : Binding C I A) (target : Binding C K A)
   (game : System S A E) (context : S → C) (keys : List K) [DecidableEq A]

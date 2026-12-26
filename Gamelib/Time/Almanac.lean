@@ -1,5 +1,5 @@
 import Gamelib.Core.NatRange
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Draw
 
 /-! The calendar of a game world: seasons, weekdays, festivals, hours and weather. Write a condition once with `Almanac.When`, and use it for shops, fish, crops, events, music and the
 timetables of people. Ask for the next day on which something is possible, for days that no rule covers, and for the earliest day on which a player can hold a thing.
@@ -63,12 +63,7 @@ def seasonName (day : Nat) : String := ((c.seasons[c.season day]?).map (·.name)
 def skies (day : Nat) : List W := ((c.seasons[c.season day]?).map fun s => (s.sky.filter (0 < ·.2)).map (·.1)).getD []
 /-- The weather of a day by chance. It is `none` for a season without weather. -/
 def roll (day : Nat) (dice : Lab.Dice) : Option W × Lab.Dice :=
-  let sky := ((c.seasons[c.season day]?).map (·.sky)).getD []
-  let (n,dice) := dice.roll (sky.map (·.2)).sum
-  let rec pick : List (W × Nat) → Nat → Option W
-    | [],_ => none
-    | (w,k) :: l,n => if n < k then some w else pick l (n-k)
-  (pick sky n,dice)
+  dice.pick (((c.seasons[c.season day]?).map (·.sky)).getD [])
 
 theorem season_period (day k : Nat) : c.place (day + k*c.period) = c.place day := by
   obtain ⟨m,h⟩ : c.yearLength ∣ c.period := Nat.dvd_lcm_left ..

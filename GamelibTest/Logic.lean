@@ -240,24 +240,27 @@ private def sampleLimits (code : Nat) :=
 private def compareFits (code : Nat) :=
   let limits := sampleLimits code
   let target := fun k : Setting => 8*k.id
-  match Band.fit limits target, Band.fitIndexed limits target,
-      Band.feasibleRanges limits, Band.feasibleRangesIndexed limits with
-  | .ok a, .ok b, .ok rs, .ok indexed =>
-    let summary := fun (xs : List (Setting × Band Unit)) =>
-      xs.map fun (entry : Setting × Band Unit) => (entry.1,entry.2.first,entry.2.stop)
-    summary rs == summary indexed &&
-      rs.map Prod.fst == (limits.map Prod.fst).eraseDups &&
+  -- Every nonempty intersection in this sample contains a value from 0 through 3.
+  let conflict := (limits.map Prod.fst).eraseDups.findSome? fun k => do
+    let rows := Band.atKey limits k
+    if (List.range 4).any (fun n => rows.all (·.accepts n)) then none
+    else
+      let a ← rows.find? fun r => rows.all (fun s => s.first ≤ r.first)
+      let b ← rows.find? fun r => !r.accepts a.first
+      return (k,a.output,b.output)
+  match Band.fit limits target, Band.feasibleRanges limits with
+  | .ok a, .ok rs =>
+    conflict.isNone && rs.map Prod.fst == (limits.map Prod.fst).eraseDups &&
       ([0,1,2].all fun i =>
         let k : Setting := ⟨i⟩
-        let expected := ((rs.lookup k).bind (fun r => r.closest? (target k))).getD (target k)
-        a k == expected && b k == expected) &&
+        a k == ((rs.lookup k).bind (fun r => r.closest? (target k))).getD (target k)) &&
       rs.all fun (k,r) =>
         r.accepts r.first && r.closest? (target k) == some (a k) &&
         (List.range 8).all fun n =>
           r.accepts n == (Band.atKey limits k).all (fun row => row.accepts n)
-  | .error (k,x,y), .error e, .error f, .error g =>
-    [e,f,g].all fun (j,u,v) => k == j && x.output == u.output && y.output == v.output
-  | _,_,_,_ => false
+  | .error e, .error f =>
+    [e,f].all fun (k,x,y) => conflict == some (k,x.output,y.output)
+  | _,_ => false
 
 #guard (List.range 4096).all compareFits
 
@@ -417,7 +420,7 @@ private def compareRequired (code : Nat) :=
   let legal := assignments.filter fun f => required.all (acceptsAt f)
   let score := fun f => optional.countP (acceptsAt f)
   let keys : List Setting := [⟨0⟩,⟨1⟩,⟨2⟩]
-  match Band.fitRequired required optional, Band.fitIndexed required (fun _ => 0) with
+  match Band.fitRequired required optional, Band.fit required (fun _ => 0) with
   | .ok settings, .ok _ =>
     required.all (acceptsAt settings.run) && leastWinner score legal settings.run &&
       (Band.fitRequired required.reverse optional.reverse).toOption.map (Memoized.runMany · keys) ==
@@ -504,7 +507,7 @@ private def compareWeighted (required optional : List (Setting × Band Nat)) :=
     (2,Band.mk "low" 0 (some 3) 3),(9,Band.mk "floor" 4 none 4),(9,Band.mk "floor" 4 none 5)]
   let optional := (List.range 100000).map fun i => (i,Band.mk "bonus" i none i)
   let fields := fun r : Band Nat => (r.label,r.first,r.stop,r.output)
-  match Band.firstConflict? required, Band.feasibleRangesIndexed required,
+  match Band.firstConflict? required, Band.feasibleRanges required,
       Band.fitWeighted id required optional with
   | some (2,2,_,_), .error (9,a,b), .error (9,c,d) =>
     (a.output,b.output) == (4,1) && fields a == fields c && fields b == fields d
@@ -512,7 +515,7 @@ private def compareWeighted (required optional : List (Setting × Band Nat)) :=
 
 example {K R O : Type} [DecidableEq K] [Hashable K] (weight : O → Nat)
     (required : List (K × Band R)) (optional : List (K × Band O)) (bad : K × Band R × Band R)
-    (h : Band.feasibleRangesIndexed required = .error bad) :
+    (h : Band.feasibleRanges required = .error bad) :
     Band.fitWeighted weight required optional = .error bad :=
   (Band.fitWeighted_error_iff weight required optional bad).mpr h
 
@@ -575,7 +578,7 @@ private def manySettings (count : Nat) :=
   let keys := List.range count
   let limits := keys.flatMap fun k =>
     [(k,Band.mk "minimum" k none ()),(k,Band.mk "maximum" 0 (some (k+1)) ())]
-  match Band.fitIndexed limits (fun _ => count), Band.feasibleRangesIndexed limits with
+  match Band.fit limits (fun _ => count), Band.feasibleRanges limits with
   | .ok values, .ok ranges =>
     ranges.map Prod.fst == keys && values (count+1) == count &&
       ranges.all fun (k,r) => values k == k && r.first == k && r.stop == some (k+1)

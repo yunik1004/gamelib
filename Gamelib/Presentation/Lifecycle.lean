@@ -8,6 +8,9 @@ import Gamelib.Presentation.Assembly.Basic
 import Gamelib.Presentation.Feedback.Catalog
 import Gamelib.Presentation.Feedback.CatalogIndex
 
+/-! Playback, reusable catalog indexes, one-shot channel gaps, transition contracts, first differing commands and
+mounted appearance. -/
+
 namespace Gamelib
 
 /-- Locate a visual component by its mounting path and check its material and color together. -/

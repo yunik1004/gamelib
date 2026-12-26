@@ -20,19 +20,19 @@ def players := r.teams.flatMap Prod.snd
 Reject a zero minimum, an empty party and repeated player IDs.
 Supply a lawful equality and a compatible hash for IDs. -/
 def partyFits [BEq P] [Hashable P] (minimum maximum : Nat) (ids : List P) : Bool :=
-  0 < minimum && minimum ≤ ids.length && ids.length ≤ maximum && nodupIndexed ids
+  0 < minimum && minimum ≤ ids.length && ids.length ≤ maximum && allDistinct ids
 
 theorem partyFits_iff [BEq P] [Hashable P] [LawfulBEq P] (minimum maximum : Nat) (ids : List P) :
     partyFits minimum maximum ids ↔
       0 < minimum ∧ minimum ≤ ids.length ∧ ids.length ≤ maximum ∧ ids.Nodup := by
-  simp [partyFits,nodupIndexed_iff,and_assoc]
+  simp [partyFits,allDistinct_iff,and_assoc]
 
 /-- Replace one player in a party. Keep the order of the other seats.
 Reject duplicate IDs, an absent outgoing ID or an incoming ID already in the party.
 This also rejects a swap with the same ID. Check size and timing rules separately. -/
 def substitute? [BEq P] [Hashable P] (ids : List P) (outgoing incoming : P) :
     Option (List P) :=
-  if ids.contains outgoing && !ids.contains incoming && nodupIndexed ids then
+  if ids.contains outgoing && !ids.contains incoming && allDistinct ids then
     some (ids.map fun p => if p == outgoing then incoming else p)
   else none
 
@@ -42,7 +42,7 @@ theorem substitute?_eq_some [BEq P] [Hashable P] [LawfulBEq P]
       outgoing ∈ ids ∧ incoming ∉ ids ∧ ids.Nodup ∧
         result = ids.map (fun p => if p == outgoing then incoming else p) := by
   unfold substitute?
-  split <;> simp_all [nodupIndexed_iff,and_assoc] <;> grind
+  split <;> simp_all [allDistinct_iff,and_assoc] <;> grind
 
 /-- A successful substitution preserves the party size and distinct IDs.
 It preserves both acceptance and rejection for every pair of size limits. -/

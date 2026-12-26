@@ -1,6 +1,8 @@
 import Gamelib.Interaction.Controls
 import Gamelib.Simulation.Dynamics.Basic
 
+/-! Resolve each input against the current game state. -/
+
 namespace Gamelib
 
 namespace Binding

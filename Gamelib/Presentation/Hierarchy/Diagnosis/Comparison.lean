@@ -1,5 +1,7 @@
 import Gamelib.Presentation.Hierarchy.Diagnosis.Search
 
+/-! Find assemblies gained or lost after a label change and list the rejecting labels. -/
+
 namespace Gamelib.AssetPlan
 
 variable {I S D R L : Type} [DecidableEq S] [DecidableEq I]

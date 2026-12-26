@@ -2,6 +2,8 @@ import Gamelib.Presentation.Hierarchy.Basic
 import Gamelib.Verification.Assignment.Optimization.Costs
 import Gamelib.Verification.Repair.Preferences
 
+/-! Check groups, counts and budgets on existing parts and list missed labels in input order. -/
+
 namespace Gamelib.AssetPlan
 
 /-- Constraints that the designer wants to keep or remove together. -/

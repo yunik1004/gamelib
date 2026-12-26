@@ -3,6 +3,8 @@ import Gamelib.Simulation.Dynamics.Signals
 import Gamelib.Interaction.Hold.Input
 import Gamelib.Interaction.Hold.Timing
 
+/-! Track held keys, emit due gestures and isolate one key on the same clock. -/
+
 namespace Gamelib.Hold
 
 structure State (K : Type) where

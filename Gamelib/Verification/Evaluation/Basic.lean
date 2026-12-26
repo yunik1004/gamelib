@@ -191,7 +191,7 @@ def Request.indexResponses (req : Request) (batch : List Evidence) :
   match req.checkedResponses batch with
   | .error message => .error message
   | .ok responses =>
-    if nodupIndexed (batch.map Evidence.evaluator) then .ok responses
+    if allDistinct (batch.map Evidence.evaluator) then .ok responses
     else .error "duplicate evaluator"
 
 theorem Request.indexResponses_nodup {req : Request} {batch : List Evidence} {responses}
@@ -200,7 +200,7 @@ theorem Request.indexResponses_nodup {req : Request} {batch : List Evidence} {re
   split at ok
   · contradiction
   split at ok
-  · exact (nodupIndexed_iff _).mp (by assumption)
+  · exact (allDistinct_iff _).mp (by assumption)
   · contradiction
 
 end Gamelib.Evaluation

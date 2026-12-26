@@ -2,6 +2,8 @@ import Gamelib.Presentation.CaptionLayers.Area
 import Gamelib.Time.Runs.Duration
 import Gamelib.Time.Runs.Intersection
 
+/-! Check coverage and report failures for each ink patch. -/
+
 namespace Gamelib.Caption
 
 /-- A rectangle of constant nonzero glyph coverage in screen pixels.

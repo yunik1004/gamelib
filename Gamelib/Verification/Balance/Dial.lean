@@ -2,14 +2,15 @@ import Gamelib.Verification.Balance.Lab
 
 /-! A choice of an amount, such as the number of answers in a deck, the turns that a player waits, or the level of a skill.
 
-A design can offer an amount although one end is always right. `Dial` holds the measured result for each amount together with the noise between each two of them. `Dial.verdict` tells a best amount inside the
-range from an end that is always right, from an amount that changes nothing, and from too few runs. `Dial.shift` compares the best amount between situations, such as different opponents. The answers hold for the
-listed amounts, for the players that made the results, and for a design in which nothing else changes with the amount. `Lab.rivals` and `Lab.dominant` compare exact values of choices without an order. -/
+A design can offer an amount although one end is always right. `Dial` holds the measured result for each amount together with the noise between each two of them. `Dial.verdict` tells a best amount
+inside the range from an end that is always right, from an amount that changes nothing, and from too few runs. `Dial.shift` compares the best amount between situations, such as different opponents.
+The answers hold for the listed amounts, for the players that made the results, and for a design in which nothing else changes with the amount. `Lab.rivals` and `Lab.dominant` compare exact values of
+choices without an order. -/
 
 namespace Gamelib.Lab
 
-/-- Results for a choice of an amount. A greater result is better. `amounts` rise. `noise` holds, for each two amounts, the squared standard deviation of the difference of their means. Build a dial with
-`exact`, `paired`, `counted` or `mix`. A dial with an unknown noise has no entry in `noise`, and each verdict about it is `unsure`. -/
+/-- Results for a choice of an amount. A greater result is better. `amounts` rise. `noise` holds, for each two amounts, the squared standard deviation of the difference of their means. Build a dial
+with `exact`, `paired`, `counted` or `mix`. A dial with an unknown noise has no entry in `noise`, and each verdict about it is `unsure`. -/
 structure Dial where
   amounts : List Int
   means : Array Rat
@@ -32,6 +33,8 @@ inductive Pull where
   | unsure
   deriving Repr, DecidableEq, Inhabited
 
+def Pull.isInside : Pull → Bool | .inside _ => true | _ => false
+
 /-- What the results of several situations say about one amount for all of them. -/
 inductive Shift where
   /-- Each amount is worse than another one in at least one situation, so a player must adapt. -/
@@ -47,8 +50,9 @@ namespace Dial
 def exact (rows : List (Int × Rat)) : Dial :=
   {amounts := rows.map (·.1),means := (rows.map (·.2)).toArray,noise := .replicate rows.length (.replicate rows.length 0)}
 
-/-- Results of runs. Each row holds an amount and one result for each seed, in the same order of seeds for all amounts. The noise comes from the differences on the same seed, so luck that helps all amounts
-cancels. If one seed gives two duels, use their mean as one result. The noise stays unknown for rows of different lengths and for fewer than `fewest` seeds, because a few equal results do not show that the noise is zero. -/
+/-- Results of runs. Each row holds an amount and one result for each seed, in the same order of seeds for all amounts. The noise comes from the differences on the same seed, so luck that helps all
+amounts cancels. If one seed gives two duels, use their mean as one result. The noise stays unknown for rows of different lengths and for fewer than `fewest` seeds, because a few equal results do not
+show that the noise is zero. -/
 def paired (rows : List (Int × List Rat)) (fewest : Nat := 30) : Dial :=
   let all := (rows.map fun r => r.2.toArray).toArray
   let n := (all.getD 0 #[]).size
@@ -77,8 +81,8 @@ def size : Nat := d.amounts.length
 def mean (i : Nat) : Rat := d.means.getD i 0
 def spread (i j : Nat) : Rat := (d.noise.getD i #[]).getD j 0
 
-/-- The mean of several dials with the same amounts, such as the results against each deck of a field. Each dial counts the same. The dials must come from different seeds. Without a dial, with different amounts or
-with an unknown noise the noise of the answer is unknown. -/
+/-- The mean of several dials with the same amounts, such as the results against each deck of a field. Each dial counts the same. The dials must come from different seeds. Without a dial, with
+different amounts or with an unknown noise the noise of the answer is unknown. -/
 def mix (l : List Dial) : Dial :=
   match l with
   | [] => default
@@ -107,9 +111,9 @@ def best : Option Int := (d.top (List.range d.size)).bind (d.amounts[·]?)
 /-- Amounts that are not surely bad. The best amount is probably one of them. -/
 def left (margin : Rat := 0) (z : Rat := 5/2) : List Int := d.amounts.zipIdx.filterMap fun (a,i) => if d.bad margin z i then none else some a
 
-/-- Judge the choice. A difference of at most `margin` does not count, so choose the least difference that a player would care about. With noise and a margin of zero, an end can never be as good as the others, and the
-answer is `inside` or `unsure`. `z` counts standard deviations. The search looks at each amount inside the range, so more amounts give more false answers: with five amounts and the default, a choice without a
-best amount inside the range gives `inside` in fewer than one case in thirty. Do not repeat a test until it passes. -/
+/-- Judge the choice. A difference of at most `margin` does not count, so choose the least difference that a player would care about. With noise and a margin of zero, an end can never be as good as
+the others, and the answer is `inside` or `unsure`. `z` counts standard deviations. The search looks at each amount inside the range, so more amounts give more false answers: with five amounts and
+the default, a choice without a best amount inside the range gives `inside` in fewer than one case in thirty. Do not repeat a test until it passes. -/
 def verdict (margin : Rat) (z : Rat := 5/2) : Pull :=
   if !d.complete then .unsure else
   let last := d.size-1
@@ -122,7 +126,8 @@ def verdict (margin : Rat) (z : Rat := 5/2) : Pull :=
     | some i => .inside (d.amounts.getD i 0)
     | none => .unsure
 
-/-- Judge one amount for all situations. Each dial holds the results of one situation. All dials need the same amounts. With one situation the answer is never `moves` for exact results, because the best amount is good. -/
+/-- Judge one amount for all situations. Each dial holds the results of one situation. All dials need the same amounts. With one situation the answer is never `moves` for exact results, because the
+best amount is good. -/
 def shift (l : List Dial) (margin : Rat) (z : Rat := 5/2) : Shift :=
   match l with
   | [] => .unsure

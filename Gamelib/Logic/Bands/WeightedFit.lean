@@ -1,6 +1,6 @@
 import Gamelib.Core.Grouping.Memo
 import Gamelib.Core.Memo
-import Gamelib.Logic.Bands.Indexed
+import Gamelib.Logic.Bands.Conflict
 import Gamelib.Logic.Bands.Weighted
 import Gamelib.Logic.Bands.Restrict
 
@@ -16,20 +16,20 @@ private def restrictedRows := (restrictBy required).runMany optional
 /-- Satisfy every required row and maximize total optional weight. The weight
 function reads the output of each optional row. Zero weights contribute nothing.
 Among equally scoring legal assignments, choose the least value at every key.
-Conflicts among required rows follow the order of `fitIndexed`. Compiled code
+Conflicts among required rows follow the order of `fit`. Compiled code
 checks those rows before scoring any preferences. -/
 def fitWeighted : Except (K × Band R × Band R) (Memoized K Nat) :=
   let target := bestWeightedSettings weight (restrictedRows required optional)
-  match fitIndexed required target.run with
+  match fit required target.run with
   | .error bad => .error bad
   | .ok values => .ok ⟨values⟩
 
 /-- The conflicting key and both witnesses depend only on the required rows. -/
 theorem fitWeighted_error_iff (bad : K × Band R × Band R) :
     fitWeighted weight required optional = .error bad ↔
-      feasibleRangesIndexed required = .error bad := by
-  simp only [fitWeighted,fitIndexed]
-  cases feasibleRangesIndexed required <;> simp [bind,Except.bind,pure,Except.pure]
+      feasibleRanges required = .error bad := by
+  simp only [fitWeighted,fit_ranges_eq]
+  cases feasibleRanges required <;> simp [Except.map]
 
 -- Keep the two stages polymorphic so specialization cannot move the
 -- construction of a scenario's table inside its per-key lookup.
@@ -41,7 +41,7 @@ lists of optional rows. Each `run` scores a new list and returns a lookup
 for that scenario. It fits each requested key against the shared table. -/
 @[noinline] def prepareWeighted :
     Except (K × Band R × Band R) (Memoized (List (K × Band O)) (Memoized K Nat)) :=
-  match feasibleRangesIndexed required with
+  match feasibleRanges required with
   | .error bad => .error bad
   | .ok ranges =>
     let table := firstByKey Prod.fst Prod.snd ranges
@@ -52,9 +52,9 @@ for that scenario. It fits each requested key against the shared table. -/
 /-- Preparation reports the same conflict as the required range check. -/
 theorem prepareWeighted_error_iff (bad : K × Band R × Band R) :
     prepareWeighted weight required = .error bad ↔
-      feasibleRangesIndexed required = .error bad := by
+      feasibleRanges required = .error bad := by
   unfold prepareWeighted
-  cases feasibleRangesIndexed required <;> simp
+  cases feasibleRanges required <;> simp
 
 private def fitWeightedFast : Except (K × Band R × Band R) (Memoized K Nat) :=
   match prepareWeighted weight required with
@@ -63,11 +63,11 @@ private def fitWeightedFast : Except (K × Band R × Band R) (Memoized K Nat) :=
 
 @[csimp] private theorem fitWeighted_fast : @fitWeighted = @fitWeightedFast := by
   funext K R O instEq instHash weight required optional
-  simp only [fitWeighted,fitIndexed,fitWeightedFast,prepareWeighted]
-  cases h : feasibleRangesIndexed required with
+  simp only [fitWeighted,Internal.fit_eq_cached,fitWeightedFast,prepareWeighted]
+  cases h : feasibleRanges required with
   | error => rfl
   | ok ranges =>
-    simp only [bind,Except.bind,pure,Except.pure,staged,Internal.projectRanges_eq]
+    simp only [Except.map,staged,Internal.projectRanges_eq]
     have eq := Internal.restrictRanges_eq (O := O) required h
     unfold Internal.restrictRanges at eq
     rw [eq]
@@ -125,7 +125,6 @@ private theorem fitWeighted_bounds :
   let target := (bestWeightedSettings weight rows).run
   have spec := fit_spec required target
   simp only [fitWeighted]
-  rw [fitIndexed_eq]
   cases h : fit required target with
   | error bad =>
     rw [h] at spec

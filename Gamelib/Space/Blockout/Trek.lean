@@ -296,7 +296,7 @@ def Guard.pose (w : Guard) (time : Float) : Vec × Vec :=
 def Guard.notices (w : Guard) (g : Blockout) (time : Float) (p : Vec) (removed : List Nat := []) : Bool :=
   let (at_,dir) := w.pose time
   let d := p - at_
-  d.length ≤ w.range && (radians w.cone).cos ≤ dir.dot d.unit && g.sees (at_ + ⟨0,0,1.5⟩) (p + ⟨0,0,1.2⟩) removed
+  d.length ≤ w.range && d.within dir w.cone && g.sees (at_ + ⟨0,0,1.5⟩) (p + ⟨0,0,1.2⟩) removed
 
 /-- Seconds at which a guard sees the player during a script, checked twice per second. -/
 def Trek.seen (t : Trek) (guards : List Guard) (j : Trek.Journey) (script : List Trek.Leg) : List Float := Id.run do

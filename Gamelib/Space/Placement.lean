@@ -62,7 +62,7 @@ structure Rules (K P : Type) where
   joins : P → P → Bool := fun _ _ => true
   open_ : Port P → Bool := fun _ => true
 
-inductive Fault where
+inductive Issue where
   /-- Two parts, by their position in the list, share a cell. -/
   | overlap (a b : Nat) (cell : Cell)
   | outside (part : Nat) (cell : Cell)
@@ -88,42 +88,42 @@ def layer (p : Piece K) : Nat := (r.form p.kind).layer
 /-- Cells that two parts in one layer share. -/
 def shared (a b : Piece K) : List Cell := if r.layer a == r.layer b then (r.cells a).filter (r.cells b).contains else []
 
-/-- The faults of one part against a list of numbered parts. -/
-def faultsOf (l : List (Piece K × Nat)) (p : Piece K) (i : Nat) : List Fault :=
+/-- The issues of one part against a list of numbered parts. -/
+def issuesOf (l : List (Piece K × Nat)) (p : Piece K) (i : Nat) : List Issue :=
   ((l.filter fun q => i < q.2).flatMap fun (q,j) => (r.shared p q).map (.overlap i j)) ++
   ((r.cells p).filter (!r.inside ·)).map (.outside i) ++ ((r.cells p).filter (!r.stands p.kind ·)).map (.ground i) ++
   ((r.form p.kind).clear.map (place p)).flatMap (fun c => (if r.inside c then [] else [.blocked i none c]) ++
     (l.filter fun q => (r.form q.1.kind).solid && (r.cells q.1).contains c).map fun q => .blocked i (some q.2) c) ++
   ((r.ports p).filter fun a => !r.open_ a && !l.any fun q => (r.ports q.1).any (r.meet a)).map fun a => .loose i a.cell a.side
-/-- All faults of a layout. A cell that is outside and shared gives both faults. -/
-def faults (l : List (Piece K)) : List Fault := l.zipIdx.flatMap fun (p,i) => r.faultsOf l.zipIdx p i
+/-- All issues of a layout. A cell that is outside and shared gives both issues. -/
+def issues (l : List (Piece K)) : List Issue := l.zipIdx.flatMap fun (p,i) => r.issuesOf l.zipIdx p i
 
-private theorem clean {l : List (Piece K)} (h : r.faults l = []) {i : Nat} {p : Piece K} (hp : l[i]? = some p) : r.faultsOf l.zipIdx p i = [] :=
+private theorem clean {l : List (Piece K)} (h : r.issues l = []) {i : Nat} {p : Piece K} (hp : l[i]? = some p) : r.issuesOf l.zipIdx p i = [] :=
   List.flatMap_eq_nil_iff.mp h (p,i) (List.mk_mem_zipIdx_iff_getElem?.mpr hp)
 
 /-- Without a fault, no two parts in one layer share a cell. -/
-theorem faults_apart {l : List (Piece K)} (h : r.faults l = []) {i j : Nat} {p q : Piece K} (hp : l[i]? = some p) (hq : l[j]? = some q) (lt : i < j)
+theorem issues_apart {l : List (Piece K)} (h : r.issues l = []) {i j : Nat} {p q : Piece K} (hp : l[i]? = some p) (hq : l[j]? = some q) (lt : i < j)
     (same : r.layer p = r.layer q) {c : Cell} (hc : c ∈ r.cells p) : c ∉ r.cells q := by
   have f := r.clean h hp
-  simp only [faultsOf,List.append_eq_nil_iff,List.flatMap_eq_nil_iff,List.map_eq_nil_iff] at f
+  simp only [issuesOf,List.append_eq_nil_iff,List.flatMap_eq_nil_iff,List.map_eq_nil_iff] at f
   have none_ := f.1.1.1.1 (q,j) (by simp [List.mk_mem_zipIdx_iff_getElem?,hq,lt])
   simp only [shared,same,beq_self_eq_true,ite_true,List.filter_eq_nil_iff,List.contains_iff_mem] at none_
   exact none_ c hc
 
 /-- Without a fault, each part lies in the room and on ground where it can stand. -/
-theorem faults_inside {l : List (Piece K)} (h : r.faults l = []) {p : Piece K} (hp : p ∈ l) {c : Cell} (hc : c ∈ r.cells p) :
+theorem issues_inside {l : List (Piece K)} (h : r.issues l = []) {p : Piece K} (hp : p ∈ l) {c : Cell} (hc : c ∈ r.cells p) :
     r.inside c = true ∧ r.stands p.kind c = true := by
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hp
   have f := r.clean h hi
-  simp only [faultsOf,List.append_eq_nil_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at f
+  simp only [issuesOf,List.append_eq_nil_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at f
   exact ⟨by simpa using f.1.1.1.2 c hc,by simpa using f.1.1.2 c hc⟩
 
 /-- Without a fault, each port that must join has a partner. -/
-theorem faults_joined {l : List (Piece K)} (h : r.faults l = []) {p : Piece K} (hp : p ∈ l) {a : Port P} (ha : a ∈ r.ports p) (must : r.open_ a = false) :
+theorem issues_joined {l : List (Piece K)} (h : r.issues l = []) {p : Piece K} (hp : p ∈ l) {a : Port P} (ha : a ∈ r.ports p) (must : r.open_ a = false) :
     ∃ q ∈ l, ∃ b ∈ r.ports q, r.meet a b = true := by
   obtain ⟨i,hi⟩ := List.getElem?_of_mem hp
   have f := r.clean h hi
-  simp only [faultsOf,List.append_eq_nil_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at f
+  simp only [issuesOf,List.append_eq_nil_iff,List.map_eq_nil_iff,List.filter_eq_nil_iff] at f
   have any_ := f.2 a ha
   simp only [must,Bool.not_false,Bool.true_and,Bool.not_eq_true,Bool.not_eq_false',List.any_eq_true] at any_
   obtain ⟨⟨q,j⟩,mem,b,hb,ok⟩ := any_
@@ -136,7 +136,7 @@ def free (l : List (Piece K)) (c : Cell) : Bool := r.inside c && !l.any fun p =>
 /-- The ways of a walker who needs one cell and goes in four directions. -/
 def walk (l : List (Piece K)) : Network Cell := ⟨fun c => ((List.range 4).map (ahead c)).filter (r.free l)⟩
 /-- The targets that a walker from `door` cannot step on within `limit` steps. With the number of cells in the room as the limit, `Network.mem_unreachable` makes this answer exact. -/
-def cutOff (l : List (Piece K)) (door : Cell) (targets : List Cell) (limit : Nat := 400) : List Cell := (r.walk l).unreachableIndexed door targets limit
+def cutOff (l : List (Piece K)) (door : Cell) (targets : List Cell) (limit : Nat := 400) : List Cell := (r.walk l).unreachable door targets limit
 /-- The positions of the parts that a walker from `door` cannot stand next to. If a part has clear cells, the walker must reach one of these cells. Parts in `skip` are only for looks. -/
 def unreached (l : List (Piece K)) (door : Cell) (skip : K → Bool := fun _ => false) (limit : Nat := 400) : List Nat :=
   let near (p : Piece K) : List Cell := let c := (r.form p.kind).clear.map (place p); if c.isEmpty then (r.cells p).flatMap fun c => (List.range 4).map (ahead c) else c
@@ -166,11 +166,11 @@ def unserved (l : List (Piece K)) (sources : List Cell) (reach wire : Nat) (need
   let live := let off := unlinked sources wire far; sources.filter (!off.contains ·)
   (l.zipIdx.filter fun (p,_) => needs p.kind && !(r.cells p).any fun c => live.any fun s => far c s ≤ reach).map (·.2)
 
-/-- Faults that a further part cannot repair. An open port can still get a partner. -/
-def Lasting : Fault → Bool | .loose .. => false | _ => true
+/-- Issues that a further part cannot repair. An open port can still get a partner. -/
+def Lasting : Issue → Bool | .loose .. => false | _ => true
 private def fill (ok : List (Piece K) → Bool) (spots : List Cell) (turns : List Nat) : List K → List (Piece K) → Nat → Option (List (Piece K)) × Nat
   | _, _, 0 => (none,0)
-  | [], l, fuel => (if (r.faults l).isEmpty && ok l then some l else none,fuel)
+  | [], l, fuel => (if (r.issues l).isEmpty && ok l then some l else none,fuel)
   | k :: rest, l, fuel+1 => Id.run do
     let mut left := fuel
     for t in turns do for c in spots do
@@ -178,7 +178,7 @@ private def fill (ok : List (Piece K) → Bool) (spots : List Cell) (turns : Lis
         let next := l ++ [⟨k,c,t⟩]
         -- Cheap tests first. The full test follows only for a part that fits.
         if (r.cells ⟨k,c,t⟩).all (fun x => r.inside x && r.stands k x) && !l.any (fun q => !(r.shared ⟨k,c,t⟩ q).isEmpty) then
-          if !(r.faults next).any Lasting then
+          if !(r.issues next).any Lasting then
             let (found,n) := fill ok spots turns rest next left
             left := n
             if found.isSome then return (found,n)
@@ -187,10 +187,10 @@ private def fill (ok : List (Piece K) → Bool) (spots : List Cell) (turns : Lis
 /-- Search for a place for each part of a list, next to the parts in `fixed`. The search tries the spots in their order and gives up after `tries` tested places. The answer has no fault. `none` proves
 nothing: the search can end too early. Put the largest parts first, and shuffle the spots for other answers. `ok` can ask for more, such as a free way. -/
 def arrange? (parts : List K) (spots : List Cell) (fixed : List (Piece K) := []) (turns : List Nat := [0]) (tries : Nat := 20000) (ok : List (Piece K) → Bool := fun _ => true) :
-    Option (List (Piece K)) := ((r.fill ok spots turns parts fixed tries).1).filter fun l => (r.faults l).isEmpty && ok l
+    Option (List (Piece K)) := ((r.fill ok spots turns parts fixed tries).1).filter fun l => (r.issues l).isEmpty && ok l
 /-- A found layout has no fault and passes the extra test. -/
 theorem arrange?_sound {parts : List K} {spots : List Cell} {fixed l : List (Piece K)} {turns : List Nat} {tries : Nat} {ok : List (Piece K) → Bool}
-    (h : r.arrange? parts spots fixed turns tries ok = some l) : r.faults l = [] ∧ ok l = true := by
+    (h : r.arrange? parts spots fixed turns tries ok = some l) : r.issues l = [] ∧ ok l = true := by
   simp only [arrange?,Option.filter_eq_some_iff,Bool.and_eq_true,List.isEmpty_iff] at h
   exact h.2
 end Rules

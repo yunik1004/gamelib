@@ -2,8 +2,8 @@ import Gamelib.Core.FirstHit.Streak
 
 /-! Rewards that a player can reach only for some days, and draws from a table with a guarantee.
 
-`Visitor` counts what a player earns by playing. `paywalled` lists the rewards that no listed player reaches in the time, so only money reaches them. `Banner` gives the exact chance and the exact worst price of a card.
-The hours and the income of a visitor are statements of the designer until records of real players replace them. -/
+`Visitor` counts what a player earns by playing. `paywalled` lists the rewards that no listed player reaches in the time, so only money reaches them. `Banner` gives the exact chance and the exact
+worst price of a card. The hours and the income of a visitor are statements of the designer until records of real players replace them. -/
 
 namespace Gamelib.Lab
 

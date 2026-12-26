@@ -3,6 +3,8 @@ import Gamelib.Presentation.Markers.Loop
 import Gamelib.Presentation.Particles.Emitter
 import Gamelib.Presentation.Particles.Playback
 
+/-! Sample weighted particle demand from looping markers with an optional emission cut. -/
+
 namespace Gamelib.Particle
 open Series
 

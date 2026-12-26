@@ -1,5 +1,8 @@
 import Init
 
+/-! Format natural numbers with group marks or in scientific notation. Rounding goes to the
+nearest value, with ties up. The exact grouped form keeps all digits. -/
+
 namespace Gamelib
 
 /-- Display nonnegative game counters. The scientific mantissa has one leading

@@ -1,4 +1,6 @@
 import Gamelib.Core.Probability.Expectation
+import Gamelib.Core.Grouping.Distinct
+import Std.Data.HashMap
 
 /-! Merge repeated outcomes and divide out common factors while preserving expectations. -/
 
@@ -116,8 +118,10 @@ private theorem scaled_total [DecidableEq A] (xs : List (A × Nat)) :
   exact Rat.natCast_inj.mp eq
 
 /-- Merge equal outcomes in first occurrence order, drop zero weights and
-divide the remaining weights by their greatest common divisor. -/
-def compact [DecidableEq A] (d : Distribution A) : Distribution A :=
+divide the remaining weights by their greatest common divisor. A zero-weight first row
+fixes its outcome's position if a later row adds weight. Compiled code moves the weights to
+a hash table when rows follow the ninth distinct outcome. -/
+def compact [DecidableEq A] [Hashable A] (d : Distribution A) : Distribution A :=
   let xs := merged d.entries
   ⟨reduceWeights (divisor xs) xs,by
     have pos := d.positive
@@ -163,11 +167,11 @@ private theorem reduced_keys (xs : List (A × Nat)) (g : Nat) :
     · simpa [reduceWeights,zero] using ih.cons a
     · simpa [reduceWeights,zero] using ih.cons_cons a
 
-theorem compact_nodup [DecidableEq A] (d : Distribution A) :
+theorem compact_nodup [DecidableEq A] [Hashable A] (d : Distribution A) :
     (d.compact.entries.map Prod.fst).Nodup :=
   (merged_nodup d.entries).sublist (reduced_keys _ _)
 
-theorem compact_positive [DecidableEq A] (d : Distribution A) :
+theorem compact_positive [DecidableEq A] [Hashable A] (d : Distribution A) :
     ∀ x ∈ d.compact.entries, 0 < x.2 := by
   intro x hx
   obtain ⟨⟨a,n⟩,mem,eq⟩ := List.mem_filterMap.mp hx
@@ -180,7 +184,7 @@ theorem compact_positive [DecidableEq A] (d : Distribution A) :
     rw [cancel]
     exact Nat.pos_of_ne_zero zero
 
-theorem expectation_compact [DecidableEq A] (d : Distribution A) (score : A → Rat) :
+theorem expectation_compact [DecidableEq A] [Hashable A] (d : Distribution A) (score : A → Rat) :
     d.compact.expectation score = d.expectation score := by
   have pos := Rat.ne_of_gt (Rat.natCast_pos.mpr d.positive)
   have reduced := Rat.ne_of_gt (Rat.natCast_pos.mpr d.compact.positive)
@@ -194,16 +198,16 @@ theorem expectation_compact [DecidableEq A] (d : Distribution A) (score : A → 
   rw [eq,← Rat.mul_assoc,Rat.div_mul_cancel reduced]
   exact scaled_weight score d.entries
 
-theorem probability_compact [DecidableEq A] (d : Distribution A) (event : A → Bool) :
+theorem probability_compact [DecidableEq A] [Hashable A] (d : Distribution A) (event : A → Bool) :
     d.compact.probability event = d.probability event :=
   expectation_compact _ _
 
-theorem variance_compact [DecidableEq A] (d : Distribution A) (score : A → Rat) :
+theorem variance_compact [DecidableEq A] [Hashable A] (d : Distribution A) (score : A → Rat) :
     d.compact.variance score = d.variance score := by
   simp only [variance,expectation_compact]
 
 /-- Compaction cannot introduce a new outcome. -/
-theorem compact_subset [DecidableEq A] (d : Distribution A) :
+theorem compact_subset [DecidableEq A] [Hashable A] (d : Distribution A) :
     d.compact.entries.map Prod.fst ⊆ d.entries.map Prod.fst := by
   apply List.Subset.trans (reduced_keys (merged d.entries) _).subset
   suffices ∀ xs acc : List (A × Nat),
@@ -242,10 +246,8 @@ private theorem ticket_merge [DecidableEq A] (xs : List (A × Nat)) (k : A) :
   apply Rat.natCast_inj.mp
   rw [← weightedSum_indicator, weighted_merged, weightedSum_indicator]
 
-namespace Internal
-
-/-- Reduce a list of combined weights to the smallest integral ticket table. -/
-def normalize (rows : List (A × Nat)) := reduceWeights (divisor rows) rows
+-- Reduce a list of combined weights to the smallest integral ticket table.
+private def normalize (rows : List (A × Nat)) := reduceWeights (divisor rows) rows
 
 private theorem merged_eq [DecidableEq A] (xs : List (A × Nat)) :
     merged xs = (xs.map Prod.fst).eraseDups.map fun k => (k, countTickets xs (· == k)) := by
@@ -279,7 +281,7 @@ private def mergeUntil [DecidableEq A] (limit : Nat)
     if limit < acc.length then finish acc ((a,n) :: rest)
     else mergeUntil limit finish (addWeight a n acc) rest
 
-private theorem mergeUntil_eq [DecidableEq A] (d : Distribution A) (limit : Nat)
+private theorem mergeUntil_eq [DecidableEq A] [Hashable A] (d : Distribution A) (limit : Nat)
     (finish : List (A × Nat) → List (A × Nat) → List (A × Nat))
     (ok : ∀ before rest, before ++ rest = d.entries →
       finish (merged before) rest = d.compact.entries) :
@@ -301,41 +303,53 @@ private theorem mergeUntil_eq [DecidableEq A] (d : Distribution A) (limit : Nat)
     · simpa only [merged, List.foldl_append, List.foldl_cons, List.foldl_nil] using
         ih (before ++ [x]) (by simpa)
 
-/-- Merge rows in a list while at most `limit` keys have appeared. If the next
-row would require scanning a longer list, use the fallback for the whole table. -/
-def compactWithFallback [DecidableEq A] (d : Distribution A) (limit : Nat)
-    (fallback : Unit → List (A × Nat)) :=
-  mergeUntil limit (fun _ _ => fallback ()) [] d.entries
+private def weights [DecidableEq A] [Hashable A] (rows : List (A × Nat)) : Std.HashMap A Nat :=
+  rows.foldl (fun m x => m.insert x.1 (m.getD x.1 0 + x.2)) ∅
 
-theorem compactWithFallback_eq [DecidableEq A] (d : Distribution A) (limit : Nat)
-    (fallback : Unit → List (A × Nat)) (ok : fallback () = d.compact.entries) :
-    compactWithFallback d limit fallback = d.compact.entries :=
-  mergeUntil_eq d limit (fun _ _ => fallback ()) fun _ _ _ => ok
+private theorem lookup [DecidableEq A] [Hashable A] (rows : List (A × Nat)) (k : A) :
+    (weights rows).getD k 0 = countTickets rows (· == k) := by
+  suffices ∀ m : Std.HashMap A Nat,
+      (rows.foldl (fun m x => m.insert x.1 (m.getD x.1 0 + x.2)) m).getD k 0 =
+        m.getD k 0 + countTickets rows (· == k) by simpa [weights] using this ∅
+  induction rows with
+  | nil => simp [countTickets]
+  | cons x xs ih =>
+    intro m
+    rw [List.foldl_cons, ih]
+    by_cases h : x.1 = k <;>
+      simp [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_insert, h,
+        countTickets, Nat.add_assoc]
 
-/-- Continue from accumulated weights followed by the unread rows. Keep zero
-weights and the original scale until the final merge. -/
-def compactResume [DecidableEq A] (d : Distribution A) (limit : Nat)
-    (finish : List (A × Nat) → List (A × Nat)) :=
-  mergeUntil limit (fun acc rest => finish (acc ++ rest)) [] d.entries
+private def indexedRows [DecidableEq A] [Hashable A] (rows : List (A × Nat)) :=
+  let m := weights rows
+  normalize ((distinctFirstBy Prod.fst rows).map fun row => (row.1, m.getD row.1 0))
 
-theorem compactResume_eq [DecidableEq A] (d : Distribution A) (limit : Nat)
-    (finish : List (A × Nat) → List (A × Nat))
-    (ok : ∀ xs, finish xs = normalize ((xs.map Prod.fst).eraseDups.map fun k =>
-      (k, countTickets xs (· == k)))) :
-    compactResume d limit finish = d.compact.entries := by
+private theorem indexedRows_eq [DecidableEq A] [Hashable A] (rows : List (A × Nat)) :
+    indexedRows rows = normalize ((rows.map Prod.fst).eraseDups.map fun k =>
+      (k, countTickets rows (· == k))) := by
+  rw [← distinctFirstBy_keys]
+  simp only [indexedRows, List.map_map, Function.comp_def, lookup]
+
+-- Start in a list. When more than eight distinct keys precede an unread row, carry the
+-- accumulated weights into a hash table. Keep zero weights and the scale until the final merge.
+private def compactRows [DecidableEq A] [Hashable A] (d : Distribution A) :=
+  mergeUntil 8 (fun acc rest => indexedRows (acc ++ rest)) [] d.entries
+
+private theorem compactRows_eq [DecidableEq A] [Hashable A] (d : Distribution A) :
+    compactRows d = d.compact.entries := by
   apply mergeUntil_eq
   intro before rest h
-  change finish _ = normalize (merged d.entries)
-  rw [ok, ← merged_eq, ← h]
+  change indexedRows _ = normalize (merged d.entries)
+  rw [indexedRows_eq, ← merged_eq, ← h]
   simp only [merged, List.foldl_append]
   exact congrArg (fun acc => normalize (rest.foldl (fun ys x => addWeight x.1 x.2 ys) acc))
     (merged_twice before)
 
-theorem compact_entries [DecidableEq A] (d : Distribution A) :
-    d.compact.entries = normalize ((d.entries.map Prod.fst).eraseDups.map fun k =>
-      (k, countTickets d.entries (· == k))) := by
-  change normalize (merged d.entries) = _
-  rw [merged_eq]
+private def compactFast [DecidableEq A] [Hashable A] (d : Distribution A) : Distribution A :=
+  ⟨compactRows d,by rw [compactRows_eq]; exact d.compact.positive⟩
 
-end Internal
+@[csimp] private theorem compact_fast : @compact = @compactFast := by
+  funext A _ _ d
+  simp only [compactFast,compactRows_eq]
+
 end Gamelib.Distribution
