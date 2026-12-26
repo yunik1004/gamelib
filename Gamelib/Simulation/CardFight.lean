@@ -1,4 +1,4 @@
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 import Gamelib.Verification.Balance.TurnPlay
 
 /-! Play a fight with a deck of cards, energy and enemies that announce their next move. Cards, enemies and relics are data, so a design keeps
@@ -415,11 +415,8 @@ def fight (r : Rules) (p : Pilot) (deck relics kinds : List Nat) (most health : 
   let (f,d) := start r deck relics kinds most health dice
   (f.finish r p d).1
 
-/-- Play `runs` fights in up to eight parallel parts. The order of the results follows the seeds from `first` on. -/
-def many {A : Type} (runs : Nat) (play : Dice → A) (first : Nat := 0) : List A :=
-  let size := runs/8+1
-  (((List.range 8).map fun k => Task.spawn fun _ =>
-    ((List.range size).filter fun i => k*size+i < runs).map fun i => play (.ofSeed (first+k*size+i))).map Task.get).flatten
+/-- Play `runs` fights in parallel. The order of the results follows the seeds from `first` on. This is `Lab.plays`. -/
+def many {A : Type} (runs : Nat) (play : Dice → A) (first : Nat := 0) : List A := Lab.plays runs play first
 
 /-! ## Turns without an end -/
 

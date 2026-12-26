@@ -11,6 +11,9 @@ import Gamelib.Logic.CheckRevision
 import Gamelib.Tactic.DesignTrace
 import Gamelib.Tactic.RuleSuite
 import Gamelib.Verification.DialogueKnowledge
+import Gamelib.Verification.DialogueStory
+import Gamelib.Verification.Disclosure.Proofs
+import Gamelib.Simulation.CaseFile
 import Gamelib.Verification.Markov.Power
 import Gamelib.Core.CheckTable
 import Gamelib.Core.Foundation.Checks
@@ -2640,7 +2643,88 @@ end VerificationExamples.Scout
 
 {name Gamelib.Dialogue.Script.auditKnowledge}`Script.auditKnowledge` checks each line and its visible choices. {name Gamelib.Dialogue.Script.auditKnowledge_spec}`Script.auditKnowledge_spec` proves that a reported path is shortest. A cutoff only excludes conflicts through the given depth.
 
+A script from {name Gamelib.Dialogue.Script.contextual}`Script.contextual` keeps its state in the node, and its own state is `Unit`. Use {name Gamelib.Dialogue.Script.auditKnowledgeAt}`Script.auditKnowledgeAt` for it, and read the state with `s.1.2`. A memory for {name Gamelib.Dialogue.Script.auditKnowledge}`Script.auditKnowledge` can only be constant there, so its answer says nothing.
+
 For menus with many choices, use {name Gamelib.Dialogue.Script.auditKnowledgeIndexed}`Script.auditKnowledgeIndexed` with hashable action keys. It groups visible replies by key. Two visible replies with the same key still block that action. {name Gamelib.Dialogue.Script.auditKnowledgeIndexed_eq}`Script.auditKnowledgeIndexed_eq` proves that both searches return the same result, including which path wins a tie.
+
+# Check the case of a detective story
+%%%
+tag := "verification-case-file"
+%%%
+
+Write the truth as a timetable. Then compare each statement with it. {name Gamelib.CaseFile.pairFaults}`CaseFile.pairFaults` finds a contradiction that the game refuses, so a right thought of the player never counts as wrong. {name Gamelib.Needed.smallest}`Needed.smallest` lists the smallest sets of clues that prove the case.
+
+Import `Gamelib.Simulation.CaseFile`, `Gamelib.Verification.Disclosure.Proofs`.
+
+```lean
+namespace VerificationExamples.Tower
+open Gamelib
+
+/-- Minutes in a tower with a bell. The stairs take four minutes. The yard sees the bell. -/
+def night : CaseFile String String where
+  night := [⟨"Ida","yard",0,30⟩,⟨"Ida","bell",34,40⟩,⟨"Max","yard",0,40⟩,⟨"Uma","cellar",0,40⟩]
+  travel := fun a b => some (if a = b then 0 else 4)
+  sees := fun a b => a = "yard" && b = "bell"
+
+def statements : List (CaseFile.Statement String String String) := [
+  {key := "Ida stayed", speaker := "Ida", claim := ⟨"Ida","yard",0,40⟩, kind := .lie "She rang the bell."},
+  {key := "Max looked up", speaker := "Max", claim := ⟨"Ida","bell",34,40⟩, source := .saw}]
+#guard night.issues == []
+#guard night.statementFaults statements == []
+-- The lie and the look contradict each other. The game must accept this pair.
+#guard night.pairFaults statements [] [] == [.refused "Ida stayed" "Max looked up"]
+
+/-- Three minutes at the bell. Uma was in the cellar until 36, so the time is too short with the stairs. -/
+def deed : CaseFile.Deed String := ⟨"bell",30,40,3⟩
+#guard night.present deed "Ida"
+#guard !night.chance [⟨"Uma","cellar",0,36⟩] deed "Uma"
+
+/-- Each clue leaves some people. -/
+def fits (clue who : String) : Bool :=
+  if clue = "small shoe" then who = "Ida" || who = "Uma" else if clue = "wet coat" then who != "Uma" else true
+def solved := Disclosure.settles fits id ["Ida","Max","Uma"] "Ida"
+#guard Needed.smallest solved ["small shoe","wet coat","feather"] == [["small shoe","wet coat"]]
+#guard Needed.vital solved ["small shoe","wet coat","feather"] == ["small shoe","wet coat"]
+#guard Needed.spare solved ["small shoe","wet coat","feather"] == ["feather"]
+end VerificationExamples.Tower
+```
+
+{name Gamelib.Needed.smallest_complete}`Needed.smallest_complete` proves that no smallest set is missing if more things never hurt. {name Gamelib.Disclosure.settles_monotone}`Disclosure.settles_monotone` proves this condition for clues. {name Gamelib.CaseFile.onlookers}`CaseFile.onlookers` lists people who could watch the deed. See the [complete detective brief](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/ColdKiln.lean).
+
+# Measure the choices of a story
+%%%
+tag := "verification-story-measure"
+%%%
+
+Find out what the choices of a script change, how long a play takes and how often random replies win.
+
+Import `Gamelib.Verification.DialogueStory`.
+
+```lean
+namespace VerificationExamples.Ferry
+open Gamelib Gamelib.Dialogue
+
+/-- A ferryman asks for a coin. Both polite replies lead to the same answer. -/
+def ferry : Script Nat Unit Nat String String String Unit where
+  start := 0
+  initial := ()
+  page
+    | 0 => .menu "Ferryman" "A coin, please." [⟨0,"Here.",1,[]⟩,⟨1,"With pleasure.",1,[]⟩,⟨2,"Never.",2,[]⟩]
+    | 1 => .ending "Ferryman" "Step in, and mind the wet plank." "across"
+    | _ => .ending "Ferryman" "Then swim." "wet"
+
+def ways := ferry.plays?.getD []
+#guard ways.map (·.ending) == ["across","across","wet"]
+#guard ferry.luck? (· == "across") == some (2/3)
+-- The first two replies mean the same. Do not sell them as a choice that counts.
+#guard (ferry.idleChoices? 0).map List.length == some 1
+#guard ways.map (·.words wordCount) == [14,14,9]
+-- A second play can bring two or seven new words.
+#guard Play.secondPlay? wordCount ways == some (2/9,7/14)
+end VerificationExamples.Ferry
+```
+
+{name Gamelib.Dialogue.Script.plays?}`Script.plays?` gives no list if the script has a loop or too many ways. {name Gamelib.Dialogue.Script.tally?}`Script.tally?` adds up the ways without a list. A low chance for random replies does not show that the choice is interesting. Ask players.
 
 # Compute a distant probability
 %%%

@@ -7,7 +7,7 @@ namespace Gamelib
 structure CameraRig where
   bounds : Rect
   size : Point2
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace CameraRig
 
@@ -20,7 +20,7 @@ structure Target (Id : Type) where
   id : Id
   world : Rect
   window : Rect
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 inductive Constraint (Id : Type) where
   | bounds

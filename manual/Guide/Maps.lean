@@ -1,13 +1,29 @@
 import VersoManual
+import Gamelib.Simulation.BoardBattle.Classes
 import Gamelib.Simulation.Knockout
 import Gamelib.Simulation.RoundEconomy
+import Gamelib.Simulation.Siege.Site
+import Gamelib.Simulation.Workshop.Audit
+import Gamelib.Space.AreaMap.Crew
+import Gamelib.Space.AreaMap.Hint
+import Gamelib.Space.Blockout.Scout
+import Gamelib.Space.AreaMap.Roam
 import Gamelib.Space.AreaMap.Vital
 import Gamelib.Space.Blockout.Brawl
+import Gamelib.Space.Blockout.Crew.Bound
+import Gamelib.Space.Blockout.Crew.Compare
+import Gamelib.Space.Blockout.Crew.Timing
 import Gamelib.Space.Blockout.Limits
 import Gamelib.Space.Blockout.Plan
+import Gamelib.Space.Blockout.Rig.Explore
+import Gamelib.Space.Blockout.Rig.Power
+import Gamelib.Space.Blockout.Rumble.Contest
 import Gamelib.Space.Blockout.Skirmish
+import Gamelib.Space.Blockout.Workplace
 import Gamelib.Tactic.Brief.Maps
 import Gamelib.Tactic.Brief.Probe
+import Gamelib.Verification.Balance.Field
+import Gamelib.Verification.Balance.Roster
 
 open Verso.Genre Manual InlineLean
 
@@ -20,9 +36,14 @@ tag := "maps"
 
 Build maps from rooms, solids and land in meters. Then test them. Complete briefs show the full process:
 
+* [Bolster Bash](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BolsterBash.lean) has five arenas for eight players who throw each other out, a team round and a match with points.
 * [Cloud Isles](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/CloudIsles.lean) has a world map and five side-view courses with clouds, enemies, a spring, water, a ferry and a lift.
 * [The Night Conservatory](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightConservatory.lean) has 23 rooms on one plan, health, a chase, hiding places and three endings.
+* [The Cold Kiln](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/ColdKiln.lean) has eight rooms, twelve clues, lies, hints and three endings.
 * [Echo Locks](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EchoLocks.lean) has three puzzle rooms with portals, a crate and a check of every placement.
+* [Lantern Raft](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/LanternRaft.lean) has five kitchens for one to four cooks with orders, stars, a belt and a moving gate.
+* [Night Shelf](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightShelf.lean) has five side-view levels in which two to four toys need each other.
+* [Drowned Clock](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/DrownedClock.lean) has five rooms for two divers with different powers and a flood.
 * [Paper Gallery](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/PaperGallery.lean) has three rooms in meters with a hunter and a closet.
 * [Salt Quay](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SaltQuay.lean) has a harbor for two teams with guns, eight plans, smokes, a searched defense and money.
 * [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has turning logs, seesaws and loose logs with real sizes and weights.
@@ -30,6 +51,7 @@ Build maps from rooms, solids and land in meters. Then test them. Complete brief
   team round and a raft whose plates disappear.
 * [Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) has eight rooms with waves of enemies, 28 upgrades and a shop between repeated runs.
 * [Ember Ridge](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EmberRidge.lean) needs a thrown shell, an animal and a flight.
+* [Sleeper Mill](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SleeperMill.lean) has five puzzle rooms for a soft body with two hands.
 * [Slope Hollow](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SlopeHollow.lean) is a side-view course with round hills, stomps and an icy slide.
 * [Windrest Isle](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/WindrestIsle.lean) has smooth hills, a village, three bells, a storm, a cliff and a floating shrine.
 
@@ -86,7 +108,91 @@ In the draft, the attic door opens only inward. {name Gamelib.AreaMap.softlock}`
 returns the moves that lead to the trap. A `safe` result covers every sequence of moves in this model.
 The helper gives an empty list if the limit is too small.
 Facts are permanent. {name Gamelib.Plan.reached}`Plan.reached` walks on the real floors, so it also finds an opening
-that is too narrow. The next section adds health. See {ref "maps-clash"}[chases and fights] for hunters.
+that is too narrow.
+
+The search visits each set of facts, so ten more things to collect make it a thousand times longer. If the player can walk back
+through each door, use {name Gamelib.AreaMap.reaches?}`AreaMap.reaches?` and {name Gamelib.AreaMap.alwaysReaches?}`AreaMap.alwaysReaches?`.
+They take free things at once, and a proof shows that they agree with the full search. The answer `none` means that the map does not fit.
+
+Import `Gamelib.Space.AreaMap.Roam`.
+
+```lean
+namespace MapExamples.Clues
+open Gamelib AreaMap
+
+/-- Thirty clues lie in two rooms. The ash is gone in the morning. A letter can replace it. -/
+def search (letter : Bool) : AreaMap Nat String where
+  places := [0,1]
+  doors := both 0 1
+  finds := (List.range 30).map (fun n => ⟨n % 2,s!"clue {n}",[],[]⟩) ++
+    [⟨1,"ash",[],["morning"]⟩,⟨0,"morning",["clue 1"],[]⟩,⟨0,"proof",["ash","morning"],[]⟩] ++
+    if letter then [⟨0,"proof",["morning","clue 2"],[]⟩] else []
+def proof : Goal Nat String := {facts := [["proof"]]}
+
+#guard (search false).reaches? 0 proof == some true
+-- The player can sleep before the ash is found. Then the case is lost.
+#guard (search false).alwaysReaches? 0 proof == some false
+#guard (search true).alwaysReaches? 0 proof == some true
+end MapExamples.Clues
+```
+
+# Give hints and check what the player sees
+%%%
+tag := "maps-hints"
+%%%
+
+{name Gamelib.AreaMap.hint?}`AreaMap.hint?` helps a player who is stuck. {name Gamelib.AreaMap.hint_sound}`AreaMap.hint_sound` proves that the step is open and that the goal stays in reach.
+
+Import `Gamelib.Space.AreaMap.Hint`.
+
+```lean
+namespace MapExamples.Shed
+open Gamelib AreaMap
+
+def shed : AreaMap Nat String where
+  places := [0,1]
+  doors := both 0 1 ["key"]
+  finds := [⟨0,"stone",[],[]⟩,⟨0,"key",[],[]⟩,⟨1,"seeds",[],[]⟩]
+def seeds : Goal Nat String := {facts := [["seeds"]]}
+
+-- The hint names the key and not the stone.
+#guard (shed.hint? ⟨0,[]⟩ seeds).map (·.fact) == some (some "key")
+#guard (shed.hint? ⟨0,["key"]⟩ seeds).map (·.path) == some [.go 1,.take "seeds"]
+#guard shed.unguided 0 seeds == some []
+#guard (shed.losing ["key"]).reaches? 0 seeds == some false
+end MapExamples.Shed
+```
+
+{name Gamelib.Plan.paces}`Plan.paces` measures the ways on foot between rooms. {name Gamelib.Plan.views}`Plan.views` finds rooms that see each other.
+{name Gamelib.Blockout.clueFaults}`Blockout.clueFaults` finds things that are hidden, out of reach or too small on the screen.
+
+Import `Gamelib.Space.Blockout.Scout`.
+
+```lean
+namespace MapExamples.Scout
+open Gamelib Blockout
+
+/-- Two rooms side by side, and a third one behind a locked door. -/
+def house : Plan Nat String := {
+  rooms := [⟨0,{},⟨8,6,3⟩⟩,⟨1,⟨8,0,0⟩,⟨8,6,3⟩⟩,⟨2,⟨0,6,0⟩,⟨8,6,3⟩⟩]
+  doors := [{at_ := ⟨8,3,0⟩, width := 2},{at_ := ⟨4,6,0⟩, width := 2, needs := ["key"]}] }
+def level (held : List String) : Blockout :=
+  { solids := (house.solids held ++ [Solid.box "table" ⟨3,1.5,0.4⟩ ⟨1,1,0.8⟩]).toArray }
+
+-- Eight meters lie between the middles of the first two rooms.
+#guard (house.paces (level ["key"])).contains (0,1,8)
+#guard house.views (level []) == [(0,1),(1,0)]
+
+-- The ring on the table is easy to see. The ring in the locked room is not.
+def ring (at_ : Vec) := clueFaults (level []) ⟨4,3,0⟩ [⟨"ring",at_,0.3⟩]
+#guard ring ⟨3,1.5,0.85⟩ == []
+#guard ring ⟨4,9,1⟩ == [.unseen "ring"]
+end MapExamples.Scout
+```
+
+The walk uses only the four main directions, so a way can be up to 1.42 times too long. The check does not judge light, contrast or attention.
+
+The next section adds health. See {ref "maps-clash"}[chases and fights] for hunters.
 
 # Check that lost health cannot trap the player
 %%%
@@ -327,6 +433,180 @@ a room and waits there. Use it with `hides` to test a hiding place. A list of
 {name Gamelib.Blockout.Reaction}`Reaction` rules changes the damage of one element after another or
 freezes the target. Set `shot` to send missiles that the player can avoid.
 
+# Let players solve a level together
+%%%
+tag := "maps-crew"
+%%%
+
+{name Gamelib.Blockout.Crew}`Crew` puts several players into one level. They can hold plates, push together and stand on
+each other. Name the places that matter and write your solution as a list of walks.
+
+Import `Gamelib.Space.AreaMap.Crew`, `Gamelib.Space.Blockout.Crew.Bound`, `Gamelib.Space.Blockout.Crew.Compare`, `Gamelib.Space.Blockout.Crew.Timing`.
+
+```lean
+namespace MapExamples.Together
+open Gamelib Blockout Blockout.Crew
+
+def block (name : String) (x0 x1 z0 z1 : Float) : Solid :=
+  .box name ⟨(x0+x1)/2,0,(z0+z1)/2⟩ ⟨x1-x0,3,z1-z0⟩
+/-- The door is open while somebody stands on the plate. The key behind it opens it for good. -/
+def level : Blockout := { solids := #[
+  block "west" (-4) 5 (-1) 0,block "plate" 5 7 (-1) 0,block "east" 7 18 (-1) 0,
+  block "west wall" (-5) (-4) (-1) 8,block "east wall" 18 19 (-1) 8,
+  { block "door" 9 9.4 0 8 with pressed := ["plate"], needs := ["key"] },
+  { block "key" 12 12.5 0 1 with kind := .item }] }
+def toy : Runner := { height := 1, speed := 5 }
+def crew : Crew :=
+  { level, finish := ⟨⟨16,0,0.6⟩,⟨4,2,2⟩⟩, side := true, firm := true
+    mates := [{ name := "Ada", start := ⟨0,0,0⟩, body := toy },
+      { name := "Ben", start := ⟨1.5,0,0⟩, body := toy }] }
+def quest : Quest :=
+  { states := 400, spots := [.near "start" ⟨0.5,0,0⟩ 2,.near "plate" ⟨6,0,0⟩ 0.6] }
+def plan : List Order := [.go ["Ben"] "plate",.go ["Ada"] "finish",.go ["Ben"] "finish"]
+
+#guard crew.issues == [] && quest.issues crew == []
+#guard (solve? crew quest plan).isSome
+-- The search finds no way for one of them.
+#guard crew.spare quest == []
+#guard (crew.stage.explore quest).dead == []
+end MapExamples.Together
+```
+
+The search moves one player at a time and tries a finite set of inputs. An empty result is no proof. Ask
+{name Gamelib.Blockout.Crew.bound}`Crew.bound` for a guarantee.
+
+Continue in the same file.
+
+```lean
+namespace MapExamples.TogetherBound
+open Gamelib Blockout Blockout.Crew MapExamples.Together
+
+/-- `Ben` or `Ada` alone never finishes, and both together can. -/
+def alone : List Crew := [crew.without "Ada",crew.without "Ben"]
+#guard alone.all (·.bound == .impossible)
+#guard crew.bound == .open_
+
+/-- With the plate next to the door, one player can run through before it shuts. -/
+def nearDoor (s : Solid) : Solid :=
+  if s.name == "door" then { s with at_ := { s.at_ with x := 7.4 } } else s
+def draft : Crew :=
+  { crew with level := { crew.level with solids := crew.level.solids.map nearDoor } }
+#guard (draft.without "Ada").bound == .open_
+end MapExamples.TogetherBound
+```
+
+The bound searches a map that allows each move of the players and often more. So `impossible` covers all plays without a
+hit, as long as nobody rams a heavy solid again and again. {name Gamelib.Blockout.Crew.bound_impossible}`bound_impossible`
+proves that this map has no way to the finish. The lengths of the map are floating-point numbers with margins.
+`open_` and `unknown` are no answers. {name Gamelib.Blockout.Crew.verdict}`Crew.verdict` then starts the search and
+returns `possible` with a play or `undecided`. Never read `undecided` as `impossible`.
+
+You can also write the same level as a map. A way can need helpers at a place, and
+{name Gamelib.AreaMap.Crew.walkthrough_unreachable}`Crew.walkthrough_unreachable` covers every order of moves.
+
+Continue in the same file.
+
+```lean
+namespace MapExamples.TogetherMap
+open Gamelib MapExamples.Together
+
+inductive Place where | shop | plate | exit
+  deriving DecidableEq, Repr, Hashable
+open Place
+
+def held : List (AreaMap.Crew.Guard Place) := [{ place := plate }]
+def map : AreaMap.Crew Place String :=
+  { places := [shop,plate,exit]
+    ways := [{ src := shop, dst := plate },{ src := plate, dst := shop }] ++ [shop,plate].flatMap fun p =>
+      [{ src := p, dst := exit, helps := held, sets := ["key"] },{ src := p, dst := exit, needs := ["key"] },
+        { src := exit, dst := p, needs := ["key"] }] }
+def home (p : AreaMap.Crew.Party Place String) : Bool := p.at_.all (·.2 == exit)
+#guard map.walkthrough [(0,shop)] home 9 == .unreachable
+#guard map.walkthrough [(0,shop),(1,shop)] home 9 != .unreachable
+
+/-- The same rooms and facts in the level. -/
+def reading : Blockout.Crew.Reading Place String :=
+  { rooms := [(plate,⟨⟨6,0,3⟩,⟨2.4,3,8⟩⟩),(shop,⟨⟨2,0,3⟩,⟨14,3,8⟩⟩),(exit,⟨⟨14,0,3⟩,⟨10,3,8⟩⟩)]
+    facts := [("key",.gone "key")] }
+def atlas : Blockout.Crew.Stage.Atlas := crew.stage.explore quest
+#guard (crew.stage.compare atlas reading map [(0,shop),(1,shop)] [[0,1]]).none
+end MapExamples.TogetherMap
+```
+
+{name Gamelib.Blockout.Crew.Stage.compare}`Stage.compare` lists each found walk that the map does not allow. Correct
+the map or the level then. {name Gamelib.AreaMap.Crew.softlock}`Crew.softlock` finds moves after which nobody can
+finish.
+
+Give a player {name Gamelib.Blockout.Crew.Power}`Power` values to stop, show or hide a solid.
+Without `walks` a power acts only while its owner stands still on the ground.
+{name Gamelib.Blockout.Crew.unused}`Crew.unused` lists the powers that the crew can spare, and
+{name Gamelib.Blockout.Crew.Stage.windows}`Stage.windows` lists the moments at which a power works.
+{name Gamelib.Blockout.Crew.Stage.tighten}`Stage.tighten` lets the players act at the same time, and
+{name Gamelib.Blockout.Crew.Stage.replay}`Stage.replay` measures how long each of them waits.
+If a crate must need two players, run {name Gamelib.Blockout.Crew.Stage.creep}`Stage.creep` for one of them.
+Repeated runs move a crate that is too heavy for a steady push.
+
+# Climb and carry with two hands
+%%%
+tag := "maps-rig"
+%%%
+
+A soft body pulls itself up, swings on a load and carries things with both hands. {name Gamelib.Blockout.Rig}`Rig` joins free
+solids with ropes and hinges and moves such a body. Each arm has a limited force.
+
+Import `Gamelib.Space.Blockout.Rig.Explore`, `Gamelib.Space.Blockout.Rig.Power`.
+
+```lean
+namespace MapExamples.Rig
+open Gamelib Blockout Rig
+
+def deck (x : Float) : Solid := .box s!"deck {x}" ⟨x,0,-0.5⟩ ⟨4,3,1⟩
+def crate : Solid := { Solid.box "crate" ⟨1,0,0.35⟩ ⟨0.7,0.7,0.7⟩ with drive := .free 35 1e9 }
+def ball : Solid := { Solid.box "ball" ⟨3,0,3⟩ ⟨0.4,0.4,0.4⟩ with drive := .free 50 1e9 }
+def yard : Rig := {
+  level := { solids := #[deck 0,crate,ball], gravity := 10, tick := 0.02 }
+  start := ⟨-1,0,0⟩
+  joints := [{ a := "ball", link := .rope ⟨3,0,3.2⟩ ⟨2,0,5⟩ 2.1 }] }
+#guard yard.issues == []
+
+-- The rope keeps its length while the ball swings for four seconds.
+def swung : State := (List.range 200).foldl (fun s _ => yard.step yard.ground s {}) yard.begin_
+#guard yard.drift yard.ground swung < 0.01
+
+-- Push the crate off the deck. Then repeat the input.
+def push : List Act := [{ name := "push", toward := some { at_ := ⟨3,0,0⟩ }, face := some ⟨1,0,0⟩
+                          ends := .past "crate" ⟨2,0,0⟩ ⟨1,0,0⟩ }]
+def run := yard.play yard.ground push
+#guard run.done && yard.replay yard.ground run.script == run.state
+
+-- Two meters are safe for clumsy players. The body does not climb 2.7 meters.
+def climb (height : Float) (faults : Clumsy) : Nat :=
+  let test := ({} : Room).ledge height
+  test.1.tally test.2 faults 10
+def clumsy : Clumsy := { aim := 0.05, stray := 10, late := 0.3 }
+#guard climb 2 clumsy == 10 && climb 2.7 {} == 0
+
+-- The search finds a way with two hands. With one hand it finds none here, which proves nothing.
+def finds (hands : Nat) : Bool :=
+  let wall := (({} : Room).ledge 2.2).1
+  (wall.way? { hands } (fun s => s.stands && 2.1 < (wall.feet s).z) (some ⟨2,0,3⟩)).isSome
+#guard finds 2 && !finds 1
+end MapExamples.Rig
+```
+
+1. Put the solids in meters and the masses in kilograms. Then add the joints.
+2. Check {name Gamelib.Blockout.Rig.issues}`Rig.issues`. It also reports the features of a solid that this module does not support.
+3. Write the planned way as a list of {name Gamelib.Blockout.Rig.Act}`Rig.Act`. Replay it.
+4. Count the clumsy runs that succeed with {name Gamelib.Blockout.Rig.tally}`Rig.tally`. Use other seeds than those of the design.
+5. Remove the thing that the room needs. If {name Gamelib.Blockout.Rig.way?}`Rig.way?` still finds a way, players can skip the room.
+6. Check with {name Gamelib.Blockout.Rig.leak}`Rig.leak` that a needed thing cannot leave its zones. Check with
+   {name Gamelib.Blockout.Rig.traps}`Rig.traps` that the body gets out of each place of a shaft.
+
+The search tries random moves. If it finds nothing, there can still be a way. Run the same search with many seeds in a
+room that has a way, and state how many of them find it. The limits of
+{name Gamelib.Blockout.Trail.bars}`Trail.bars` hold for one capsule and not for this body. A game engine has other physics, so measure the
+body there again. Only a play test shows how the body feels.
+
 # Compare two teams on a map with guns
 %%%
 tag := "maps-skirmish"
@@ -450,6 +730,255 @@ The hero of the simulation follows simple rules, and heights do not count.
 [Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) uses these steps for
 eight rooms.
 
+# Test a kitchen against the clock
+%%%
+tag := "maps-workshop"
+%%%
+
+Give the stations the names of their solids. {name Gamelib.Blockout.Workplace.fit}`Blockout.Workplace.fit` measures the ways between them. Then play
+rounds with teams of different size and strength.
+
+Import `Gamelib.Simulation.Workshop.Audit`, `Gamelib.Space.Blockout.Workplace`.
+
+```lean
+namespace MapExamples.Workshops
+open Gamelib Blockout Workshop
+
+def counter (name : String) (x : Float) : Solid := .box name ⟨x,1,0.65⟩ ⟨1,1,1.3⟩
+/-- One row of counters on a deck of nine by two meters. -/
+def place : Workplace := {
+  level := {solids := #[.box "deck" ⟨4,-0.5,-0.5⟩ ⟨9,2,1⟩,counter "leek" 0,counter "board" 3,
+    counter "pot" 5,counter "bowls" 7,counter "hatch" 8,counter "bin" 1],runner := {speed := 4}}
+  stations := [⟨"leek",.crate "leek"⟩,⟨"board",.bench "board"⟩,⟨"pot",.bench "pot"⟩,
+    ⟨"bowls",.stack "bowl" 3⟩,⟨"hatch",.hatch⟩,⟨"bin",.bin⟩]
+  starts := [⟨2,0,0⟩,⟨6,0,0⟩]}
+/-- All times are ticks, with 20 ticks for each second. -/
+def kitchen : Workshop := place.fit {
+  stations := [],layout := {},starts := [],time := 3600,stream := {every := 300}
+  steps := [{name := "cut",at_ := "board",inputs := [("leek",1)],output := "cut leek",work := 40},
+    {name := "boil",at_ := "pot",inputs := [("cut leek",3)],output := "soup",alone := 200,
+      spoils := some 240,vessel := some "bowl"}]
+  dishes := [{item := "soup",price := 20,tip := 6,patience := 1400,returns := some "bowl"}]}
+#guard place.issues == [] && kitchen.issues == []
+
+def slow : Staff := {workers := 1,pause := 30,late := 100,early := 0}
+def quick (cooks : Nat) : Staff := {workers := cooks,pause := 3}
+def rounds (crew : Staff) : List Round := kitchen.engine.rounds crew 100
+
+-- One slow cook makes the soup in time. No plan makes it in five seconds.
+#guard kitchen.late slow == ([],[]) && 100 < kitchen.engine.lead "soup"
+-- The simulated team is a lower limit and `bound` is an upper limit.
+#guard (rounds (quick 2)).all fun r => r.score ≤ kitchen.engine.bound 2
+-- Only one cell lies in front of the board, so a second cook is of no use. A second board or pot helps.
+def scores : List Rat := kitchen.engine.bySize (quick 1) 2 100
+#guard useless scores (1/10) == [2]
+def more : List (String × Rat) := kitchen.engine.whatIf ["board","pot"] (quick 2) 40
+#guard more.all fun gain => 20 < gain.2
+
+-- Set stars with some seeds and check them with other seeds.
+def stars : Stars := fitStars [(rounds slow,80),(rounds (quick 1),80)]
+def goals : List StarGoal := [⟨"slow",1,⟨1/2,1⟩⟩,⟨"quick",2,⟨1/2,1⟩⟩,⟨"slow",2,⟨0,1/4⟩⟩]
+def later (crew : Staff) : List Round := kitchen.engine.rounds crew 100 5000
+#guard starMisses stars [("slow",later slow),("quick",later (quick 1))] goals == []
+end MapExamples.Workshops
+```
+
+1. Call both `issues` functions before you play a round.
+2. Compare {name Gamelib.Workshop.Engine.rounds}`Workshop.Engine.rounds` with {name Gamelib.Workshop.Engine.bound}`Workshop.Engine.bound` for each size of the team.
+3. Find stars with {name Gamelib.Workshop.fitStars}`Workshop.fitStars` and check them with other seeds and {name Gamelib.Workshop.starMisses}`Workshop.starMisses`.
+4. Look for a worker without a use with {name Gamelib.Workshop.useless}`Workshop.useless` and for a bottleneck with {name Gamelib.Workshop.Engine.whatIf}`Workshop.Engine.whatIf`.
+5. Give a solid a path to move a counter, a gate or a raft during the round.
+
+The workers follow simple rules and never talk. Use their scores to compare kitchens. They do not predict real teams.
+The upper limit can be much higher than the score of the best team.
+
+# Defend a road with towers
+%%%
+tag := "maps-siege"
+%%%
+
+Describe the roads and the places in meters with {name Gamelib.Siege.Site}`Siege.Site`. Then play waves with a list of orders and with many
+players who follow simple rules.
+
+Import `Gamelib.Simulation.Siege.Site`.
+
+```lean
+namespace MapExamples.Defense
+open Gamelib Siege
+
+def wisp : Foe := { name := "wisp", health := 60, speed := 20, bounty := 6 }
+def needle : Tower := { name := "needle", next := [[1]], stages := #[
+  { name := "needle", price := 70, every := 3, range := 450, effect := { damage := 10 } },
+  { name := "needle II", price := 60, every := 3, range := 480, effect := { damage := 24 } }] }
+def chime : Tower := { name := "chime", stages := #[
+  { name := "chime", price := 40, every := 5, range := 480, spread := .all,
+    effect := { slow := 50, hold := 7 } }] }
+def game : Siege := { foes := [wisp], towers := [needle,chime], clear := 25 }
+
+-- A road with a bend and three places beside it, in meters.
+def site : Site := {
+  size := ⟨30,16,0⟩
+  roads := [.through [⟨0,4,0⟩,⟨15,4,0⟩,⟨15,12,0⟩,⟨30,12,0⟩]]
+  pads := [⟨12,7,0⟩,⟨18,9,0⟩,⟨5,7,0⟩] }
+#guard site.issues == []
+#guard { site with pads := [⟨12,5,0⟩] }.issues != []
+-- The first two places see more of the road than the last one.
+#guard let see := site.shares 4.5; see.getD 2 0 < see.getD 0 0 && see.getD 2 0 < see.getD 1 0
+
+def map : Field := site.field { pads := #[], gold := 150, lives := 5, growth := 40, waves :=
+  [[{ foe := 0, count := 5, gap := 10 }],[{ foe := 0, count := 8, gap := 8 }],
+   [{ foe := 0, count := 10, gap := 6 }]] }
+def play (orders : List Order) : Run Unit Follow := game.play (lanes map) map { orders }
+#guard ((play [⟨0,.build 0⟩,⟨1,.build 0⟩,⟨0,.up 1⟩,⟨1,.up 1⟩]).report map).won
+-- A tower that only slows wins nothing alone.
+#guard !((play [⟨0,.build 1⟩,⟨1,.build 1⟩]).report map).won
+
+-- Good places and upgrades must win more often than towers at any place.
+def sensible : List Report := game.sample (lanes map) map (fun d =>
+  { orders := learner game map (map.worth 450) d }) 60
+def rash : List Report :=
+  game.sample (lanes map) map (fun d => { orders := careless game map d }) 60
+-- The limit of ticks stopped no game.
+#guard unfinished sensible = 0 && unfinished rash = 0
+#guard rate rash + 1/10 ≤ rate sensible
+end MapExamples.Defense
+```
+
+1. Call {name Gamelib.Siege.Site.issues}`Siege.Site.issues` before you play.
+2. Compare places with {name Gamelib.Siege.Site.shares}`Siege.Site.shares` and stages with {name Gamelib.Siege.Stage.power}`Siege.Stage.power`.
+3. Test each tower alone and each game without one tower. Use other seeds for the last test than for the tuning.
+4. For walls that change the way, use {name Gamelib.Siege.Maze.rules}`Siege.Maze.rules`. For enemies without a road, use {name Gamelib.Siege.hunt}`Siege.hunt`.
+5. Give a tower an {name Gamelib.Siege.Aura}`Siege.Aura` to help its neighbors.
+6. Use {name Gamelib.Road}`Road` alone for a race, a rail or a patrol.
+
+{name Gamelib.Siege.run_frames}`Siege.run_frames` proves that pauses and double speed give the same game for the same commands.
+{name Gamelib.Siege.learner}`Siege.learner` is a rule and not a record of people. Its win rate says nothing about real players.
+
+# Lead a squad turn by turn
+%%%
+tag := "maps-tactics"
+%%%
+
+Build the map from solids in meters. {name Gamelib.Board.Layout.ground}`Layout.ground` reads the open cells, the cover and the lines of sight from it.
+Then list classes, enemies and goals, and play many battles with captains who follow simple rules.
+
+Import `Gamelib.Simulation.BoardBattle.Classes`.
+
+```lean
+namespace MapExamples.Tactics
+open Gamelib BoardBattle
+
+def guard : Class := { name := "guard", health := 9, steps := 4, aim := 80, damage := 4 }
+def archer : Class :=
+  { name := "archer", health := 6, steps := 5, aim := 80, damage := 3, near := 4, reach := 7, clip := 3 }
+def raider : Class := { name := "raider", health := 5, steps := 4, aim := 70, damage := 3 }
+
+-- A yard of 24 by 16 meters with two walls and a crate. A cell is two meters wide.
+def yard : Blockout := { solids := #[
+  .box "ground" ⟨12,8,-0.5⟩ ⟨26,18,1⟩, .box "north wall" ⟨12,3,2⟩ ⟨2,6,4⟩,
+  .box "south wall" ⟨12,14,2⟩ ⟨2,4,4⟩, .box "crate" ⟨7,9,0.5⟩ ⟨2,2,1⟩] }
+def board : Board := { width := 12, height := 8 }
+def layout : Board.Layout := { board, cover := fun high => if high < 1.5 then 20 else 40 }
+def ground : Board.Ground := layout.ground yard
+
+def mission : Mission where
+  name := "yard"
+  start := [board.at_ 0 3,board.at_ 0 4]
+  foes := [(raider,board.at_ 9 3,1),(raider,board.at_ 9 5,1),(raider,board.at_ 11 0,2)]
+  waves := [(4,[(raider,board.at_ 11 7)])]
+  task := { goals := [.rout], limit := 12 }
+def site : Site := mission.on ground
+def first : Battle Soldier := mission.opening [guard,archer] (.ofSeed 1)
+
+#guard site.rules.faults mission.task first == []
+-- The crate protects from the front. Whoever goes around it meets no cover.
+#guard ground.sight.cover? (board.at_ 9 4) (board.at_ 2 4) == some 20
+#guard ground.sight.cover? (board.at_ 2 0) (board.at_ 2 4) == some 0
+-- Two cells between the walls are the only way. Each one alone does not close it.
+#guard site.cutOff == [] && site.chokepoints == []
+-- Sleeping raiders threaten nothing. An awake group marks cells.
+#guard site.threat first 0 == [] && site.threat (first.wake 1 1) 0 != []
+
+def careful : Captain := { name := "careful" }
+def reckless : Captain := { name := "reckless", care := 0, pull := 20, wary := 0, flock := 0 }
+def rate (captain : Captain) : Rat :=
+  let games := site.games [captain] [guard,archer] 600 5000
+  (games.countP (·.won == some true) : Nat)/600
+#guard rate reckless + 1/50 ≤ rate careful
+end MapExamples.Tactics
+```
+
+1. Call {name Gamelib.BoardBattle.Rules.faults}`Rules.faults` before you play.
+2. Read {name Gamelib.BoardBattle.Site.chokepoints}`Site.chokepoints`, {name Gamelib.BoardBattle.Site.exposed}`Site.exposed` and {name Gamelib.BoardBattle.Site.ambushes}`Site.ambushes` for weak points of the map.
+3. Show {name Gamelib.BoardBattle.Site.threat}`Site.threat` to the player. Use {name Gamelib.BoardBattle.Rules.kept}`Rules.kept` to count the shown answers that stay true.
+4. Compare captains with other weights. Give {name Gamelib.BoardBattle.Site.games}`Site.games` several plans to get a captain who tries each plan in the head.
+5. For other rules, change single entries of {name Gamelib.BoardBattle.Style.rules}`Style.rules` or write your own {name Gamelib.BoardBattle.Rules}`BoardBattle.Rules`.
+6. For people who stay through a campaign, continue with {name Gamelib.Roster.run}`Roster.run`.
+
+{name Gamelib.Board.Range.exact_real}`Range.exact_real` and {name Gamelib.Board.Range.exact_least}`Range.exact_least` prove that a tested movement range is exact.
+{name Gamelib.BoardBattle.Rules.rounds_add}`Rules.rounds_add` proves that a saved battle goes on in the same way.
+A captain is a rule and not a record of people. The win rate says nothing about real players.
+
+# Let many players throw each other out
+%%%
+tag := "maps-rumble"
+%%%
+
+Use {name Gamelib.Blockout.Rumble}`Rumble` for rounds of everybody against everybody. A push moves a light body further. A fighter
+without wits sleeps, and others can carry and throw it. Each arena needs a danger that ends the round.
+
+Import `Gamelib.Space.Blockout.Rumble.Contest`, `Gamelib.Verification.Balance.Field`.
+
+```lean
+namespace MapExamples.Party
+open Gamelib Blockout Rumble
+
+def kick : Blow := { name := "kick", daze := 30, push := 300, windup := 0.4, recover := 0.6 }
+def bear : Brawler := { name := "bear", body := { mass := 80, speed := 4.5 }, blows := [kick] }
+def hare : Brawler := { name := "hare", body := { mass := 50, speed := 5.5 }, blows := [kick] }
+-- The same kick moves the light body more than twice as far.
+#guard 2*kick.shoves bear.body < kick.shoves hare.body
+
+def raft : Rumble := {
+  name := "raft", level := { solids := #[.box "deck" ⟨0,0,-0.5⟩ ⟨16,16,1⟩], tick := 0.05 },
+  starts := #[⟨-5,-5,0⟩,⟨5,5,0⟩,⟨-5,5,0⟩,⟨5,-5,0⟩],
+  storm := some { ends := [⟨3,0,0⟩,⟨-3,0,0⟩], wide := 14, first := 10, last := 40 } }
+#guard raft.issues [bear,hare] == []
+-- Without a danger two careful players can avoid each other for ever.
+#guard { raft with storm := none }.issues [bear,hare] == [.endless]
+
+def cast (_ : Nat) (_ : Lab.Dice) : Array Seat :=
+  #[bear,hare,hare,bear].map fun fighter => { fighter }
+def games := raft.play 200 cast
+def rounds : List Round := games.map (·.2)
+#guard rounds.all (!·.stalled) && 9/10 ≤ Lab.within 5 60 (lengths rounds)
+-- Most players leave because of an opponent.
+#guard 1/2 < share (causes rounds).beaten (causes rounds).all
+-- With the same kick the heavy body is better. Give the light one another advantage.
+def animal (i : Nat) : String := if i = 0 || i = 3 then "bear" else "hare"
+#guard 11/20 < Lab.outlast (rounds.map fun r => r.table animal) "bear" "hare"
+
+-- Three points are left, so a lead of four decides the match.
+def cup : PointMatch := { places := [3,1], rounds := 3 }
+#guard cup.settled 3 [[0,1,2],[0,1,2]] 0 && cup.hopeful 3 [[0,1,2],[0,1,2]] == [0]
+#guard { cup with boost := 2 }.hopeful 3 [[0,1,2],[0,1,2]] == [0,1]
+end MapExamples.Party
+```
+
+1. Build the arena from solids and add a danger. Clear the list of {name Gamelib.Blockout.Rumble.issues}`Rumble.issues`.
+2. Play a round of fighters who never attack. The danger must still end it.
+3. Read {name Gamelib.Blockout.Rumble.lengths}`lengths` and {name Gamelib.Blockout.Rumble.causes}`causes`. Most players should leave because of
+   an opponent.
+4. Compare characters with {name Gamelib.Lab.outlast}`Lab.outlast` and starts with
+   {name Gamelib.Lab.uneven}`Lab.uneven`. Repeat this with other seeds and with starts one meter away.
+5. Play matches with {name Gamelib.Blockout.Rumble.contests}`contests`. Use {name Gamelib.PointMatch.story}`PointMatch.story` to find
+   players who watch the last round without a chance.
+
+The fighters of the simulation follow simple rules. The rates compare versions and do not predict real players. The
+model has no limbs, so test in the engine whether a wobbly body is fun.
+[Bolster Bash](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BolsterBash.lean) uses these steps for
+five arenas.
+
 # Remove players after each round
 %%%
 tag := "maps-knockout"
@@ -512,8 +1041,10 @@ Start with {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`,
 {name Gamelib.DesignDoc.Brief.MapTopic.rooms}`MapTopic.rooms`,
 {name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition`,
 {name Gamelib.DesignDoc.Brief.MapTopic.chambers}`MapTopic.chambers`,
+{name Gamelib.DesignDoc.Brief.MapTopic.together}`MapTopic.together`,
 {name Gamelib.DesignDoc.Brief.MapTopic.delve}`MapTopic.delve`,
-{name Gamelib.DesignDoc.Brief.MapTopic.rivalry}`MapTopic.rivalry` or
+{name Gamelib.DesignDoc.Brief.MapTopic.rivalry}`MapTopic.rivalry`,
+{name Gamelib.DesignDoc.Brief.MapTopic.brawlParty}`MapTopic.brawlParty` or
 {name Gamelib.DesignDoc.Brief.MapTopic.arenas}`MapTopic.arenas`.
 Append {name Gamelib.DesignDoc.Brief.MapTopic.courses}`courses`,
 {name Gamelib.DesignDoc.Brief.MapTopic.danger}`danger` or
@@ -651,6 +1182,9 @@ tag := "maps-probe"
 
 A sample such as `gap == gap` passes whatever the design says. {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples`
 changes the design in many small ways and runs each sample again. It reports a sample that never fails.
+A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a
+constant. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
+not decided.
 
 Import `Gamelib.Tactic.Brief.Probe`.
 

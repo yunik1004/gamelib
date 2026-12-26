@@ -5,6 +5,7 @@ structure Growth (Value : Type) where
   opening : List Value
   base : Value
   factor : Value
+  deriving Inhabited
 
 namespace Growth
 variable {V : Type} [Mul V] [Pow V Nat] (g : Growth V)

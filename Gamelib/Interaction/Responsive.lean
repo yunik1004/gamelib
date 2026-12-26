@@ -12,7 +12,7 @@ structure Breakpoint (A : Type) where
   minWidth : Nat := 0
   minHeight : Nat := 0
   value : A
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Breakpoint
 variable {A : Type}

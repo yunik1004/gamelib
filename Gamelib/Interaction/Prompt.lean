@@ -9,7 +9,7 @@ structure Press (K : Type) where
   id : Nat
   key : K
   tick : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Include the whole observation window. The inner interval scores on-time presses. -/
 structure Prompt (K : Type) where

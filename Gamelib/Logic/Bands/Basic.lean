@@ -8,6 +8,7 @@ structure Band (Output : Type) where
   first : Nat
   stop : Option Nat
   output : Output
+  deriving Inhabited
 
 namespace Band
 variable {O : Type} (rows : List (Band O))

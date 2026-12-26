@@ -1,3 +1,4 @@
+import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Fight
 import Gamelib.Verification.Balance.Lab
 
@@ -362,7 +363,7 @@ def survey (level : Blockout) (seeds : List Vec) (radius : Float := 40) : Ground
       if Ground.byte kind k == 3 && Scene.clear scene p (nav.place (at_ k) + ⟨0,0,1.2⟩) then sight := sight.set! k 1
     return (turn,sight)
   -- Each task has its own copy of the solids.
-  let rows := ((List.range 8).map fun part => Task.spawn fun _ =>
+  let rows := ((List.range 8).map fun part => spawn fun _ =>
     let scene := Scene.blocks level
     ((List.range size).filter (· % 8 = part)).map (row scene)).map fun t => t.get.toArray
   let rows := rows.toArray

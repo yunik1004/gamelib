@@ -59,4 +59,21 @@ private def secret : Knowledge Unit Unit Bool Unit :=
 #guard (wide 10000 false).auditKnowledgeIndexed secret 0 == .cutoff
 #guard (saga 5).auditKnowledgeIndexed secret 5 == .found (List.replicate 5 (.choose true))
 
+/-- The player tells Bram a secret or hides it. With `fault` Bram speaks of it in both cases. The state is true after the player told him. -/
+private def bread (fault : Bool) : Script (Bool × Bool) Unit Bool String String Unit Empty :=
+  .contextual false false fun met told => if met then .line "Bram" (if told || fault then "bread" else "lamp") true
+    else .menu "Ines" "ask" [⟨true,"tell",true,[Effect.update fun _ => true]⟩,⟨false,"hide",true,[]⟩]
+private def needs (_ key : String) : List (String × Bool) := if key == "bread" then [("secret",true)] else []
+private def told (s : (Bool × Bool) × Unit) (_ : String) (_ : String) : Bool := s.1.2
+
+-- The memory sees the node, so the audit finds the bad branch and accepts the good one.
+#guard (bread true).auditKnowledgeAt told needs 9 == .found [.choose false]
+#guard (bread false).auditKnowledgeAt told needs 9 == .unreachable
+#guard (bread true).conflictAt? told needs ((true,false),()) == some ⟨"Bram","bread","secret",true⟩
+#guard (bread true).conflictAt? told needs ((true,true),()) == none
+-- A memory of the state alone sees `Unit`. One constant misses the fault, and the other blames the good branch.
+#guard (bread true).auditKnowledge ⟨fun _ _ _ => true,needs⟩ 9 == .unreachable
+#guard (bread false).auditKnowledge ⟨fun _ _ _ => false,needs⟩ 9 == .found [.choose true]
+#guard story.auditKnowledgeAt (fun s => memory.knows s.2) memory.requires 1 == story.auditKnowledge memory 1
+
 end GamelibTest.DialogueKnowledge

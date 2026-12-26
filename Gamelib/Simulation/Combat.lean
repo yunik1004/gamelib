@@ -15,7 +15,7 @@ structure Action where
   active : Nat
   recovery : Nat
   cancels : List Window := []
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 inductive Phase where
   | startup | active | recovery | done
@@ -27,7 +27,7 @@ structure Contact (T : Type) where
   target : T
   hitbox : Rect
   hurtbox : Rect
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Action
 variable (action : Action)

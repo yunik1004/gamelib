@@ -4,6 +4,8 @@ Run `lake test` from the repository root. Use `lake build GamelibTest.Navigation
 
 The [test target](../lakefile.toml) includes Lean files in subdirectories. When adding a test, list it under an area it imports directly. Use [Integration](#integration-tests) for tests that import `Gamelib`. Check the index with `(cd manual && lake test)`. Name the behavior in one to three short sentences. Leave the exact case counts in the test file.
 
+To check one file, run `lake lean GamelibTest/Balance/KilnStreet.lean`. This command loads the compiled library. `lake env lean` interprets the library and takes about ten times as long for a brief with simulations.
+
 To measure strategy search and team observation costs, run `lake env lean --run GamelibTest/StrategyBenchmark.lean`.
 Use the same machine and toolchain for each comparison. The tests check the results without a time limit.
 
@@ -29,6 +31,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
+| [BlendBound](BlendBound.lean) | Areas and lengths over a square of two parameters. Find a collapse in the middle of good corners and leave a touching case undecided |
 | [RuleBoundaries](RuleBoundaries.lean) | Apply probability, scheduling and prediction results to empty, tied and overloaded inputs |
 | [Funding](Funding.lean) | Check debit order, caps, balances and shortfalls for up to 100,000 funds |
 | [Precision](Precision.lean) | Half-step ties, unit preservation, denominator limits and rounding error bounds |
@@ -39,12 +42,18 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [ConditionalModifier](ConditionalModifier.lean) | Conditional bonuses, unreachable targets, before and after checks, 625 comparisons with exhaustive budgeted paths and a 500-stage capped stat |
 | [BeforeCutoff](BeforeCutoff.lean) | Compare all 5,461 traces of up to six frames with the first matching positions. Check each split and a prefix of 100,000 idle frames |
 | [Core](Core.lean) | Lists: permutations, distinct items, first positions, removal by index and searches over sorted and unsorted candidates. Numbers: rate composition, rounding, fractional sums, ramps, growth and Pareto ties. Records: streaks, runs, windows, budgets, reserves, caches and hash collisions. Compare each operation with a direct scan and include lists of up to 100,000 entries |
+| [Depot](Depot.lean) | Moves to the same place, too many items, unknown places and items, new books for old items |
 | [Deck](Deck.lean) | Empty hands, overdraws, duplicate cards, 255 decks checked by positional masks and a 50-card hand from 100 cards |
 | [DeckEncoding](DeckEncoding.lean) | Compare 8,001 Boolean deck and request pairs, force hash collisions and request 100,000 cards in reverse order |
+| [DeckGroups](DeckGroups.lean) | Compare exact chances of hands with several kinds of cards with a direct count, also after a replacement |
 | [DeckRedraw](DeckRedraw.lean) | Exchange cards between two piles. Check ticket order, invalid positions and unequal counts |
 | [DeckIndex](DeckIndex.lean) | Check every removal order through eight cards against list slicing, including out-of-range tickets and reuse of an earlier deck |
+| [DeckMix](DeckMix.lean) | Compare hands of a grouped deck with all 56 hands one by one, cards with two ends, hands that are too large and the binomial total |
 | [DeckReplay](DeckReplay.lean) | Compare 19,530 logs with direct removal and 8,001 deck and request pairs with card counts. Replay 100,000 front draws and 100,000 back draws, encode the front draws and check errors after switching to indexed replay |
+| [Reveal](Reveal.lean) | Compare chances to cancel with all 120 orders of a small deck. Check new decks, penalties, empty piles, levels and exact races |
 | [Distribution](Distribution.lean) | Direct and conditional means and probabilities on 1,023 positive tables, all-zero and empty rows, 100,000-row sums and ticket boundaries at 10^80. Check exact rate totals and the first invalid rate. Check raw table validation and conditional selection with 100,000 zero-weight rows |
+| [Chances](Chances.lean) | Compare a merged chain with ticket weights, 60 steps with at most four rows, rows without weight and the number of each step |
+| [Pool](Pool.lean) | Compare two dice against two dice with all 1,296 rolls. Check no dice, impossible totals, a die that never succeeds and a die without a face |
 | [FirstConflict](FirstConflict.lean) | Compare ordered and hash searches with a scan of each prefix, with colliding keys. Prove that appended rows preserve the first conflict |
 | [FirstDifference](FirstDifference.lean) | Compare 3,969 pairs of Boolean lists with a scan by index. Test different record types, unequal lengths and repeated keys |
 | [IndexedSearch](IndexedSearch.lean) | Check nonzero initial indices, skipped rows and the first successful result. Compare `indicesWhere` with direct indexing on all 2,047 Boolean lists of length zero through ten. Cover repeated values, all matches, no matches and empty input. Check indexed results against 2,047 lists at a nonzero starting position and a 100,000-row skipped prefix |
@@ -60,14 +69,17 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [LookupUniqueMany](LookupUniqueMany.lean) | Compare ordered requests with repeated scans on 13,640 inputs. Check unique rows on 341 tables. Test hash collisions, function values and tables with at least 100,000 rows |
 | [LinearLimit](LinearLimit.lean) | Empty inputs, zero and negative coefficients, single-point solutions and incompatible bounds |
 | [Lineup](Lineup.lean) | Recover all 1,944 schedules with and without week keys. Reject missing, extra, repeated or reordered keys. Count each card in each slot. Compare exact slot odds with ticket enumeration for 64 predicates in both group orders. Compare joint and conditional probabilities with enumeration for 576 combinations of predicates and slots. Check direct slot lookup against replay, including invalid tickets and empty trailing groups. Recover ticket zero across 2,048 groups and query a slot across 10,000 groups |
+| [LeastPath](LeastPath.lean) | Compare the cheapest way with all ways on 1,296 lists. Check empty lists, dead ends and the first blocked entry |
 | [Linear](Linear.lean) | Pivoting, multiple right-hand sides, malformed matrices and singular systems |
 | [Minimum](Minimum.lean) | Empty lists, ties without item equality and distinct scores with equal priority in a preorder |
 | [Memo](Memo.lean) | Prepared and unlisted inputs, repeated keys, empty tables and cached missing values without a hash function. Check result positions and out-of-range indices in batches |
 | [Modifier](Modifier.lean) | Modifier order, signed rounding, caps, invalid tables, gated bonuses and final conditions. Compare tuning with all choices |
 | [ModifierFrontier](ModifierFrontier.lean) | Multi-stat choices, tied and dominated outcomes, three criteria, exact spending, 1,792 exhaustive comparisons, 4,096 incomparable pairs and a 500-stage budget |
+| [Needed](Needed.lean) | Keys and clues, vital and spare things, a goal without needs and a rule without the condition. Compare with all sublists for 300 random rules |
 | [NatRange](NatRange.lean) | Check both directions on 256 eight-value masks and early hits over 10^40 candidates. Compare `minCost?` with stable sorting for 16,383 combinations of cost vectors and starts. Cover empty ranges, missing costs, ties, early zeros over 10^80 candidates and a full scan of 100,000 costs |
 | [Orbit](Orbit.lean) | Stops, cycle boundaries, cached queries, cumulative totals, reserves and shortages for all partial functions on four states. Each failure identifies its graph, start, limit and check |
 | [Slider](Slider.lean) | Zero steps, negative origins, missing positions, a trillion steps, menus and saved values in both tie directions. Check unique, ambiguous and unreachable migrations |
+| [Spawn](Spawn.lean) | The error messages of one task and of a sweep reach the stream of the caller, and the values stay the same |
 | [Variation](Variation.lean) | All events for pairs of tables with three outcomes, reordered rows, split weights and follow-up draws. Include a tight bound for appended tickets |
 | [Words](Words.lean) | All lists of a length and up to a length, an empty alphabet and repeated entries. Turn a check of all short inputs into a proof |
 | [Quadratic](Quadratic.lean) | 875 minimum and deadline searches against quarter-tick scans, linear and constant cases, tangency and endpoint ties |
@@ -85,7 +97,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
-| [Axioms](Axioms.lean) | Check transitive axiom dependencies of all declarations in modules loaded through `import Gamelib`, including private helpers |
+| [Axioms](Axioms.lean) | Check transitive axiom dependencies of all declarations in modules loaded through `import Gamelib`, including private helpers. An `unsafe` helper may use a cast of the core library, because no proof can use such a helper |
+| [QuestionTable](QuestionTable.lean) | Each name in the table of design questions in the module guide exists in the module of its row |
 | [Composition](Composition.lean) | Route ranking, frame anchors, payment, timing, contact and assignment limits |
 | [Progress](Progress.lean) | Progress ranks, missing states and allocation constraints |
 
@@ -101,6 +114,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Chord](Chord.lean) | Fresh presses, held modifiers, binding locks, weighted preferences and all 1,024 pairs of two-key rules against every held-key set |
 | [Consumption](Consumption.lean) | Audio loss, equal timestamps, key repeats, early and late presses, held keys, single use and partial rests. Include a chart with 4,096 prompts |
 | [ControlMode](ControlMode.lean) | Hold and toggle input, repeated samples, cancellation and release before reactivation |
+| [CommandInput](CommandInput.lean) | Motion and charge inputs at their limits, breaks of a charge, the order of a table, a walk before a command, the slowest pace and strokes of a wand |
 | [ScreenFlow](ScreenFlow.lean) | Check gesture timing, route priority and layout errors. Switch devices across three screens on one clock |
 | [SharedInk](SharedInk.lean) | Invalid ranges, exact thresholds and 1,575 comparisons against a discrete ink palette |
 | [Contrast](Contrast.lean) | Shared assets with different inherited opacities and a state-dependent HUD failure |
@@ -123,6 +137,9 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Interaction](Interaction.lean) | Presentation controls on mixed traces, event order, rejected toggles, time boundaries, overlapping widgets, clipping, disabled controls and missing hints |
 | [Keymap](Keymap.lean) | 10,000-step replay migration and shortest lost actions across 81 games and 16 layouts |
 | [Labels](Labels.lean) | Rendering failures, hidden controls, collision order on 3,125 inputs, 20,000 distinct labels and the first collision among 100,000 identical labels |
+| [LaneChart.Chart](LaneChart/Chart.lean) | Kinds of notes, slides with a turn, each fault of the data, accents, density, pauses, faults of a menu loop, swapped hands and one finger |
+| [LaneChart.Hands](LaneChart/Hands.lean) | Compare finger plans with all assignments on 4,096 charts. Check reach, speed, repeats, flicks and crossed hands at their limits, notes under a hand, patterns and levels |
+| [LaneChart.Show](LaneChart/Show.lean) | Windows at both ends, calibration, touches between two notes, skills at their ends, all teams and orders, spread and tiredness of simulated players and players who leave |
 | [Layout](Layout.lean) | Stacks, notices that stand side by side, backtracking, first unsafe ticks and the first shared pixel. Compare timed and moving placements with pixel checks and the generic solver. Check insets, alignment, minimum sizes and safe margins |
 | [LayoutGeometry](LayoutGeometry.lean) | Check edge contact, adjacent windows and unlisted frames without the assignment checker |
 | [LayoutValidation](LayoutValidation.lean) | Preserve duplicate choices and distinguish unlisted slots from unsafe ones without the solver |
@@ -155,6 +172,13 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [TapReplay](TapReplay.lean) | Replay of simultaneous and out-of-order taps, original press IDs, rest endpoints, early cutoff and initially held keys |
 | [TextFade](TextFade.lean) | Scheduled text, 784 comparisons with tick sampling, overlapping ramps, a trillion-tick endpoint and per-widget failures |
 | [TimingAudit](TimingAudit.lean) | Recording diagnostics, repeated state reports, missing releases, rest queries and chart judgments. Compare recordings with direct audits under two rule sets |
+| [Grasp](Grasp.lean) | Two actions of one moment with the same finger or the same button, missing keys and repeated actions |
+| [Tracking](Tracking.lean) | A radio dial with weak and strong hands, the fastest win, a ring of the whole line and of one point, the time limit and the ends of the line |
+| [MenuFlow](MenuFlow.lean) | Cursors, remembered rows, grids, ways back, losses by habit, shortest ways, changed buttons, lost and kept presses, late answers and stacked sounds |
+| [MenuMotion](MenuMotion.lean) | Interrupted slides, staggered plates, a cut that is too narrow, hidden news, lost contrast in motion, and general and red flashes |
+| [MenuScreen](MenuScreen.lean) | Repeated tokens, color vision, visual angle, Japanese line breaks, spilled, cut, covered and tangled texts, and selections by color alone |
+| [MenuShape](MenuShape.lean) | Slanted borders, empty corners, exact turns, the distance to a slanted edge, torn plates and gaps between boxes that overlap |
+| [MenuRing](MenuRing.lean) | A ring in the open, in a corner, beside a plate, with a free middle and without any place |
 
 ### Logic tests
 
@@ -244,6 +268,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [RoomAudio](RoomAudio.lean) | Empty paths, per-leg losses, silence, approach and recession, and speed limits |
 | [EchoSearch](EchoSearch.lean) | One and two reflections, arrival ties, finite patch bounds, zero gain and blocked paths |
 | [SceneLighting](SceneLighting.lean) | Spotlight edges, wall occlusion, combined illumination, lens projection, blur and exposure |
+| [Staging](Staging.lean) | Speakers behind a wall or the camera, small heads, a cut over the line between two people and a person who walks into the picture |
 | [AssetMetadata](AssetMetadata.lean) | Check PNG chunk order, checksums and truncated files. Check speaker masks and compare PCM levels for 8, 16, 24 and 32 bits |
 | [FluidVolume](FluidVolume.lean) | Chambers, energy bounds, invalid source dye, projection limits, zero divergence, dye conservation and step limits |
 | [FluidGrid](FluidGrid.lean) | Pressure projection, periodic transport, viscosity, dye totals and excessive time steps |
@@ -298,6 +323,10 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Presentation](Presentation.lean) | Check asset variants, tied cue times, negative durations and a sequence of 200,001 frames |
 | [PresentationEdits](PresentationEdits.lean) | Check prepared edits, copies along a single path, ID collisions, shared assets, replacement batches and undo. Compare content and structure before and after replay. Check stale patches, relinking and row order |
 | [PresentationPaths](PresentationPaths.lean) | Check mount walks, shared descendants, opacity and indexed paths. Compare graph diagnostics in 4,096 cases and traverse a 10,000-edge chain with and without a closing cycle. Check variant matching, preference costs, quota failures and groups defined relative to another asset |
+| [PuppetActing](PuppetActing.lean) | Two parts that write one parameter, lost speech, values past the range, blinks, closed lips, late lips and gaze |
+| [PuppetModel](PuppetModel.lean) | Missing corner forms, blends that collapse between good forms, nested deformers, unused parameters and layers without a parent |
+| [PuppetMoves](PuppetMoves.lean) | Reach of two bones, late copies, joint weights, sliding feet, mixes the long way round, lost and double events, hanging bones and hit boxes |
+| [PuppetPicture](PuppetPicture.lean) | Turned and stretched triangles, gaps, clipping, drawing order, paint margins and budgets |
 | [RemoteView](RemoteView.lean) | Late results, closed panels and a personal rank without top rows. Combine panel state, cache, reply, worker status, ticket and key |
 | [SpatialAudio](SpatialAudio.lean) | Arrivals, moving sources, silent paths and distances of 10^50 units. Check panning, stereo sums, barriers, reflections and feedback. Compare gain windows and peaks with direct samples. Reject missing joints, invalid radii and invalid gains |
 | [SpellEffect](SpellEffect.lean) | Distances to turned strips and fans, hidden and false areas, late and early warnings, silent hits, long remains, faint colors, opposite hues, louder plain attacks and warnings under other effects. Check invalid input and turned casts |
@@ -335,14 +364,23 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Claims](Claims.lean) | Locked, blocked and duplicate claims, retained eligibility and 3,125 five-action inventory traces. Check 4,004 bundle and capacity pairs for rollback, signal order and repeat claims |
 | [ExchangeIndexed](ExchangeIndexed.lean) | Compare 96 exchanges and 6,144 three-step runs with colliding hashes. Check cached zeros, repeated rows, 30,000 distinct kinds, batch boundaries and 100,000 repeated transactions |
 | [Equilibrium](Equilibrium.lean) | Unequal supports, three-way cycles and 4,096 binary-payoff games |
+| [Expansion](Expansion.lean) | An idle bakery with rising prices, a farm with seasons and a barn, limits of the shop and technologies that lock each other |
+| [RecipeBook](RecipeBook.lean) | An oil works with two outputs, a mill with a loop and a kitchen. Reject goals that need a recipe to run backward |
+| [Belts](Belts.lean) | A plate works on a grid with full belts, too little power and a deadlock, belts by search, a shut splitter, a crossing and a mail room without a grid |
 | [Knockout](Knockout.lean) | Ties at the last place, empty fields and rounds without a cut. Check team cuts. Compare all 340 lists of one to four results with a count of better results |
 | [LagCompensation](LagCompensation.lean) | Historical hits and current misses, stale commands, sequence gaps, expired and future ticks, missing snapshots and rejected actions |
 | [Matchmaking](Matchmaking.lean) | Symmetric eligibility, rating and latency boundaries, waiting-time caps, self-matches and queue-order ties |
+| [Bout](Bout.lean) | A platform fighter, a duel with one button, the same computer player in three games, and guards, throws, trades, projectiles, walls, frame data, punishers and combos at their limits |
+| [Rating](Rating.lean) | Expected wins, draws, equal sums, the time until a rating fits for three rules and seed sets, and the order after a season |
 | [MetaDynamics](MetaDynamics.lean) | Adoption probabilities, tied scores, changes in expected payoff and patch order |
 | [Milestone](Milestone.lean) | First rewards, saved keys, re-entry, simultaneous changes, rejection and original events across 3,125 five-action traces |
 | [MilestoneTally](MilestoneTally.lean) | Missing results, repeated keys, ineligible trials, impossible counts and 1,458 comparisons with enumerated outcomes |
 | [Minimax](Minimax.lean) | All 81 two-by-two payoff tables over {-1,0,1}, random counterattacks, discount-dependent choices, missing targets and first-action ties across 10,000 turns |
 | [Outbox](Outbox.lean) | Duplicate active and waiting jobs, operation keys, timeouts, late replies, rejected submissions and same-key retries against a receipt book. Compare dispatches, pending jobs, worker status and the next ticket with a separate worker model across 262,144 six-action traces. Drain 100,000 queued jobs with duplicate submissions and stale completions. Compare batch insertion with 21,844 sequential runs and their dispatch logs and check hash collisions and a batch of 200,000 jobs |
+| [PointMatch](PointMatch.lean) | A last round with a factor, a lead equal to the points that are left, equal totals, a goal and players without a chance |
+| [Siege](Siege.lean) | Ticks of a leak and a kill, money, refused orders, early calls, chains, slows, targets, skills and auras. Play fixed ways, walls that change the way and enemies without a road. Compare pauses and double speed |
+| [BoardBattle](BoardBattle.lean) | A hex skirmish with turn order by speed, sure hits, a push and a prince who must live. Refused orders, ready shots, groups that wake, blocked arrivals, each goal, undo, shown enemy answers and mission mistakes |
+| [SiegeSite](SiegeSite.lean) | Places too near to a road, to another place or to the border, the range over a road, the power of a stage and the topic list |
 | [Perk](Perk.lean) | Weighted picks, offers without a taken slot, tiers and orders of prerequisites. Reject upgrades whose needs share a slot or wait for each other |
 | [Policy](Policy.lean) | Horizon and discount changes, missing targets, difficulty bands and 10,000 settlements with two cash flows each |
 | [Reaction](Reaction.lean) | Cascades, write conflicts, rollback, repeated completion and event limits |
@@ -353,10 +391,21 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Initiative](Initiative.lean) | Check committed actions, cancellation, equal speeds and terminal states |
 | [Session](Session.lean) | 5,184 packet pairs, rejection diagnostics, checkpoint recovery and divergent histories |
 | [TeamRoster](TeamRoster.lean) | Check 112 party cases and a party of 100,000 players. Check seat order after a substitution and reject missing or repeated players. Check exact sizes, player IDs, signed scores, weighted slots and empty reserves. Compare 64 seat assignments and 1,225 weighted cases with independent rules |
+| [TileMatch](TileMatch.lean) | Compare 80 random boards with a second version that moves one tile at a time. Balance the prisms of 30 games: each one that appears fires once or is left. Check powers, pairs, blockers, drop pieces, all four controls, broken levels, dead boards and endless cascades |
 | [Undo](Undo.lean) | Check empty histories, zero capacity, eviction and branching. Count or skip repeated values. Compare 31,104 five-command traces with a chronological list and a cursor |
 | [SlotBag](SlotBag.lean) | Quick slot restrictions, rejected replays, repeated IDs and all candidate outcomes for 462 edits |
 | [CardFight](CardFight.lean) | Damage, block, marks, relics, piles and enemies at their limits, plays that are not possible, the search of a turn, endless turns and broken tables |
+| [CaseFile](CaseFile.lean) | Exact walk times, gaps, faults of true, false and mistaken statements, contradictions, wrong and refused pairs, alibis at the last minute and witnesses |
+| [Bond](Bond.lean) | Trust of a harbor town with bribes: limits at the edge of a week, fading, both ends, kept levels, refused deeds and habits without progress. A plant that dries out |
+| [Chatter](Chatter.lean) | Calls of guards by alarm level under three rules: repeats, moments without a line, lines for a level that does not exist and random choice |
+| [DayLife](DayLife.lean) | Crops and a goat at season edges, missed care, a student with classes, a job and rent, every reason of a refused step, things that take days, helpers for a part of a group and shared room |
+| [CardDuel](CardDuel.lean) | Attacks, waiting effects, chains of answers, targets that have gone, costs, limits for each turn, empty decks, hidden cards and whole duels without a lost card |
+| [CardDuelField](CardDuelField.lean) | Win rates, facts about one duel, the worth of cards, searches that must find a strong card on ten of ten seed sets, a whole game as one value, wins in one turn, texts, broken tables and turns without an end |
 | [DeckRun](DeckRun.lean) | Offers, shops, events, rewards and routes. Check too little gold, deadly events, dead ends, fights without an end and broken tables |
+| [RangeDuel](RangeDuel.lean) | Moves at both ends of the distance, cards with two ends, blocked skills, broken tables, hidden cards and rolls against exact means. Find a loaded die and a wrong hand size |
+| [Racing](Racing.lean) | Four vehicles against formulas and smaller steps, slides that pay on a straight, jumps at their limit, racing lines, drivers, faulty shortcuts, repeated races, items and an open rail |
+| [ClockDuel](ClockDuel.lean) | Cancels, levels, new decks, penalties, broken decks, blocked cards, hidden cards, steady attacks, open cards and attacks against exact chances |
+| [Showdown](Showdown.lean) | A mixed solution, limits of learned mixes, bids over two rounds, empty choices and states without a choice |
 | [Combat](Combat.lean) | Compare 9,330 attacks against a direct scan and 13,995 cancellation requests against hit prefixes, including ties and repeated targets |
 | [CombatFeedback](CombatFeedback.lean) | Reject mismatched slots and check HUD snapshots, stable cue order, delayed audio and 40,000 contacts. Shift simultaneous activations and distinguish their causes |
 | [CombatSequence](CombatSequence.lean) | Check shared HUD updates across 125 ordered triples, tied hits, cancellations and 20,000 simultaneous attacks |
@@ -379,22 +428,35 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [PredictionSnapshot](PredictionSnapshot.lean) | Dropped prefixes, stale snapshots, jumps beyond the forecast and rejected suffixes |
 | [StreamRecovery](StreamRecovery.lean) | Gap timers, expiry, late retries, stale and future packets, missing snapshots and pending order after reconnect |
 | [Workflow](Workflow.lean) | Local state writes, signal translation, a setter that breaks the overwrite law, failed guards and 100,000 effects before a guard |
+| [Workshop](Workshop.lean) | Exact times of one dish, orders that expire, burned food, washing, belts, passing over a shelf, falls, wrong data, the upper limit against played rounds, stars, bottlenecks and fixed roles |
 
 ### Space tests
 
 | Test module | Coverage |
 |---|---|
-| [AreaMap](AreaMap.lean) | Locked, one-way and closing doors, repeated pickups, facts from other maps and declaration mistakes. Compare the trap check with a separate search on all 512 graphs of three rooms |
+| [AreaMap](AreaMap.lean) | Locked, one-way and closing doors, repeated pickups, facts from other maps and declaration mistakes. Compare the trap check with a separate search on all 512 graphs of three rooms. Two of three clues, conclusions in each room and the end of the game |
+| [AreaMapRoam](AreaMapRoam.lean) | Thirty free things, a clue that disappears, one-way doors, final facts and goals without an answer. Compare the fast search with the full search on 1,500 random maps |
+| [AreaMapHint](AreaMapHint.lean) | Hints with keys, a clue that disappears, reached and lost goals and one-way doors. Follow the hints to the goal on 600 random maps |
 | [AreaMapVital](AreaMapVital.lean) | Deadly damage, cures at the maximum and traps from lost health. Compare the results without damage with the plain map on 256 declarations |
+| [AreaMapCrew](AreaMapCrew.lean) | Doors that a friend holds open, moves together, players who never move, one-way pits, equal players and mistakes in a map. Prove that one player never gets through |
 | [Blockout](Blockout.lean) | Distances, angles, jumps, slopes, ice, belts, turning bars, seesaws and crates. Stack boxes, slide them over tiles and drop them on thin sheets and walls. Close walls on crates, lift bodies with fast thin sheets and rest boxes on peaks of land. Drop 80 random pairs of bodies and check the floor and the energy. Check items, keys, armor, breaking solids, warps, shells, flight, animals and invalid levels. Compare rolling with its formula |
 | [BlockoutLimits](BlockoutLimits.lean) | Gaps and walls that nobody passes, and the same places with a ferry, a spring, an enemy or an open door. Check regions that are too small, a faster player, hits, warps and walls on open land. Reject sizes, speeds and regions that would make the search endless. Prove that a cliff is closed on foot and that a ledge opens it |
 | [BlockoutBrawl](BlockoutBrawl.lean) | Edges of each area, pits, narrow gaps, pushes, dashes, waves, traps, curses and phases. Reject enemies without a floor or a way, sudden attacks and starts beside an enemy |
+| [Road](Road.lean) | Places on lines and arcs, bank and slope, a closed course with a bridge, reasons why a course does not close, a search for a way out through the rails, the nearest point with a hint, stretches inside a circle against many samples, rounded corners, travel time, solids and faults |
+| [Viewpoint](Viewpoint.lean) | Places and sizes in a picture against formulas and the exact lens. Walls, cuts over the line between two speakers, a camera that follows a turn, and the warning before a hidden point |
+| [BlockoutCrew](BlockoutCrew.lean) | Heads as steps, a low roof, common pushes below and above the limit, repeated runs against a crate, jumps from a friend in the air, pushes against a wall, powers with reach and memory, a power in a jump, a solid that does not come back into a player, searches with one player less, dead ends, slack and gaps between a map and its level |
+| [BlockoutCrewBound](BlockoutCrewBound.lean) | Ledges, gaps, doors, crates, presses and powers on both sides of the bound, the three answers of a verdict and levels without an answer. Compare the bound with random plays and with the search in random rooms, count the runs with stacks, pushed crates and held doors, find the mistake in weaker bounds, and run scripted long jumps and common pushes at the limits |
 | [BlockoutPassages](BlockoutPassages.lean) | Jumps through a cloud and a block, a rising cloud, swimming, vines, a search in water and a player without a glider |
-| [BlockoutPlan](BlockoutPlan.lean) | One-way and closing doors, overlaps, doors outside a shared wall and wrong targets. Compare the walls with the links by a walk through the house |
+| [BlockoutPlan](BlockoutPlan.lean) | One-way and closing doors, overlaps, doors outside a shared wall and wrong targets. Compare the walls with the links by a walk through the house. Windows for sight, and seven faulty windows |
+| [BlockoutScout](BlockoutScout.lean) | Walk times around a corner, views with open and shut doors, a window, and things that are too small, covered or out of reach |
 | [BlockoutPortals](BlockoutPortals.lean) | Walk, fall and drop a crate through portals in walls, floors and ceilings. Compare the speed with the height of the fall. Open doors with a player or a crate on a plate, and leave a player in the doorway. Check the drag in the air, invalid targets and the answers of the limits |
+| [BlockoutPush](BlockoutPush.lean) | Momentum of a player and a crate in one step with contacts at two and three heights, and steady pushes below and above the weight limit for other masses, speeds and grounds |
+| [BlockoutRig](BlockoutRig.lean) | Rest, a stack, a fast fall, energy and drift of each joint, stops, friction and a chain with a heavy end. Hang by one and two hands, slip, climb, push, lift, tip and jump up to a limit and past it. Check moving solids, plates, pens, repeated searches, a shaft that holds the body, a ball in a cage with holes and doors, a lost stone and wrong input |
 | [BlockoutRounds](BlockoutRounds.lean) | Late starts, vanishing floors, survival, grabs, team items, ball rounds and hiding places. Check chases, windups, dodges, skills, elements, healing, partners and missiles |
+| [BlockoutRumble](BlockoutRumble.lean) | Pushes against the estimate, equal and missing daze, sleep, shields, lifts, throws and escapes. Check trains, vanishing floors, storms, wind by mass, weapons, items, teams, repeated seeds and problems before a round |
 | [BlockoutSkirmish](BlockoutSkirmish.lean) | Thin walls between places, diagonal ways, guns, a charge with its fuse, smokes, first contacts, repeated seeds, the search for places and wrong rounds |
 | [BlockoutTrek](BlockoutTrek.lean) | Curved ground, holes, climbs until the stamina ends, climbs with pauses, glides, wind, hard landings, swims, journeys, sightlines and guards |
+| [BlockoutWorkplace](BlockoutWorkplace.lean) | Reach of a counter, high steps, a counter that moves or pushes a worker, a plank that falls away, a raft, two separate decks and stations without a solid |
 | [CameraRepair](CameraRepair.lean) | Minimum hidden panel count and camera travel across 2,304 cases, repeated panels, a clear view with 4,000 panels and large maps |
 | [CameraPath](CameraPath.lean) | Check authored camera paths, empty paths, destination mismatches, panel obstructions, inclusive motion limits and a failure after 20,000 valid legs |
 | [Space.Hex](Space/Hex.lean) | Check neighbor order, open-grid distances and paths that avoid blocked tiles |
@@ -414,6 +476,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Climb](Climb.lean) | Broken maps, bounds against the list of all routes, forks into equal rooms and 60 maps from rules |
 | [Envelope](Envelope.lean) | Gaps and walls near the limit of a jump, a start without support, a small search limit, missing gravity, hits in the air and extra distance after a landing. Apply the theorems to all movements |
 | [Framing](Framing.lean) | Camera anchors, map edges, screen windows, projection and conflicting subjects. Compare placements with every legal origin and all HUD masks |
+| [PlacementGrid](PlacementGrid.lean) | Pipes with ports that must join and a bedroom with a rug, blocked beds, cover, a room that is too small and ways around a wall |
+| [Deposits](Deposits.lean) | A desert with wells for 200 seeds, a start in the corner, finds that are too close, outside or empty and a map without room |
 | [PixelPath](PixelPath.lean) | Synchronized object paths, 729 three-key routes with parameterized coordinates, invalid time pairs, single keys, reversals, holds and trillion-tick legs |
 | [PixelSlide](PixelSlide.lean) | 1,536 paths against per-tick sampling, simultaneous axis changes, stationary endpoints and extreme durations and distances |
 | [Interpolation](Interpolation.lean) | Half-open segment boundaries, duplicate bookings and reports with zero, one or 10,000 collisions |
@@ -430,6 +494,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Space](Space.lean) | Rectangle pairs against shared pixels, touching edges, grid spacing, boxes, coincident points, zero radius and attachment points |
 | [Traffic](Traffic.lean) | Mid-turn crossings, safe detours and 6,561 pairs of linear translations |
 | [Zoom](Zoom.lean) | Fractional camera origins, occlusion inside a pixel, scale ties and empty choices. Compare tracking and movement limits with exhaustive search |
+| [Defaults](Defaults.lean) | Read actions, rectangles, windows and other records from a list with `[i]!` |
+| [Board](Board.lean) | Movement range around a wall and through a swamp, the way back, a one-way tunnel, a changed answer that the certificate rejects, lines, flanks, a hex board, threatened cells, chokepoints and a board from solids |
 
 ### Tactic tests
 
@@ -437,24 +503,48 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 |---|---|
 | [BriefAims](BriefAims.lean) | List samples without a basis and reviews without a play entry as unconfirmed. Check assumed and fitted limits, outdated and failed play tests, gaps and rows that a brief hides. Keep AI opinions apart from proofs, samples and play tests |
 | [BriefFlow](BriefFlow.lean) | Skills without a lesson or a test, limits of strain, reward and rest, missing story and art, incomplete beats and hidden gaps. Compare times and strain with measures at the limits |
-| [BriefMaps](BriefMaps.lean) | Reject a brief without a map, a missing row, a topic without a sample, an unknown topic and an empty list |
+| [BriefMaps](BriefMaps.lean) | Reject a brief without a map, a missing row, a topic without a sample, an unknown topic and an empty list. Accept a list of records with a map in a field, and reject a map four levels deep |
 | [BriefMeasure](BriefMeasure.lean) | Parts of a course, a run that all players finish, a gap that nobody crosses and a measure without computer players. Compare patient bots with others at a ferry and at a dead end |
+| [PuppetTopics](PuppetTopics.lean) | Different titles in each topic list for flat figures, and a missing link to the figure |
+| [RhythmTopics](RhythmTopics.lean) | Different titles in the topic lists for a music game, and a missing link to the chart |
+| [PuzzleTopics](PuzzleTopics.lean) | Different titles in the topic lists for a puzzle game, and a missing link to the rules |
+| [Interfaces.UndertowSignal](Interfaces/UndertowSignal.lean) | A complete brief for the menus of a role-playing game: 17 screens in four languages, tasks with times, motion, flashes and a battle page. Keep the drafts with a cut name, a covered health bar, a mark by color alone, a narrow cut and a menu that ignores fast presses |
+| [Puppets.Ilva](Puppets/Ilva.lean) | A complete brief for a talking portrait with parameters, hair, a spoken line, blinks and gaze. Keep the drafts with a missing corner form, long locks, thin lips and a smile that stops the speech |
+| [Puppets.Wren](Puppets/Wren.lean) | A complete brief for a side-view fighter with bones, two skins, seven clips and two strikes. Compare the feet with the speed and the hits with the rules. Keep the drafts with a thrust that is too long, hard joints and a wild scarf |
+| [Balance.GlassOrchard](Balance/GlassOrchard.lean) | A complete brief for a battle of three characters with action cards, a distance and dice: 12 skills, 20 teams, levels, rare versions and a first evening. Compare simulated rolls and hands with exact chances |
 | [Balance.HollowBell](Balance/HollowBell.lean) | A complete brief for a run with a deck of cards through fifteen floors: branching maps, four ways, four plans, 19 cards, nine relics, elites, two bosses, shops and events. Find dead cards, strong pairs, endless turns and floors that end too many runs |
+| [Balance.BrineWheel](Balance/BrineWheel.lean) | A complete brief for a factory in a salt marsh: 17 recipes, belts with exact rates, power, research, growth, random marshes and a first session. Keep the drafts with a mixed belt, a pan without a drain and a power plant that never recovers |
+| [Balance.CourtOfGlass](Balance/CourtOfGlass.lean) | A complete brief for a card duel with long turns, a vault, covers and a chain of answers: four guilds, starting decks, a limit list and a new release. Compare starting decks of careful players with full decks of careless ones. Find the best number of silences for each deck and a reason to hold one. Keep the drafts with answers that are always better, weak starting decks, an endless fire, wild Hounds and a release that is too strong |
+| [Balance.TidewickTable](Balance/TidewickTable.lean) | A complete brief for a quick card duel with a growing purse and no answers: 45 cards, four houses, starting decks, a new release, the number of heavy cards and a first evening. Keep the drafts with a free finisher, a card without an end and a release that is too strong |
+| [Balance.VaneDuel](Balance/VaneDuel.lean) | A complete brief for a fighting game with four fighters: frame data, combos, wake ups, commands, balance, players with one idea, matches, network, ladder, screens and lessons |
+| [Balance.TramlightParade](Balance/TramlightParade.lean) | A complete brief for a music game: four songs with 16 charts, plans for thumbs and fingers on three devices, five simulated players, 20 cards, an event, a card draw and groups. Keep the drafts with a wide slide, a rushed sixteenth, wrong levels, cards that beat skill and five forced cards |
 | [Balance.LanternDescent](Balance/LanternDescent.lean) | A complete brief for the balance of a run through eight floors with three heroes, seven relics and four plans. Show the faults of the first version, then check the corrected one. Store the answers of two AI evaluators as opinions |
+| [Balance.PaperComet](Balance/PaperComet.lean) | A complete brief for a battle of two decks with a clock, colors and climax cards that cancel damage: three decks, five combos, exact races and a first evening. Compare simulated attacks with exact chances |
+| [Balance.KilnStreet](Balance/KilnStreet.lean) | A complete brief for a match-three puzzle: thirteen levels, powers, boosters, a difficulty curve, lives, coins and a first visit. Each slow check also runs on a faulty version |
 | [Maps.BellDiver](Maps/BellDiver.lean) | A complete brief for repeated runs through eight rooms with waves, two guardians, 28 upgrades and a shop with seven items. Test the rooms, the builds, the plans and the wins by run number |
+| [Maps.BolsterBash](Maps/BolsterBash.lean) | A complete brief for a brawl of eight players in five arenas with a rolling ship, trains, ice, wind and snow. Check lengths, exits, starts, characters, weapons, knockouts, beginners, uneven teams and points. Keep the drafts that failed |
 | [Maps.CloudIsles](Maps/CloudIsles.lean) | A complete brief with a world map and five side-view courses in meters. Check runs, a secret exit, marks, enemies, weak bots and the flow of lessons. Prove that nobody passes the drafts without each device |
+| [Maps.ColdKiln](Maps/ColdKiln.lean) | A complete brief for a detective story with eight rooms, twelve clues, five statements and three endings. Check the timetable, all smallest proofs, lies, hints, dead ends, guesses, text, cameras, the notebook and saves. Keep the drafts in which a clue was lost for good and open doors let four people watch the deed |
+| [Maps.DrownedClock](Maps/DrownedClock.lean) | A complete brief for five rooms with two divers. One stops machines and the other one grows coral. Bound each room without one diver and without each power. Keep the first sizes, for which the bound proves nothing. Check the moments of each whistle, a memory of three seconds and a flood |
+| [Maps.DynamoPost](Maps/DynamoPost.lean) | A complete brief for a kart race with four courses, four karts, slides, six tools, shortcuts, a cup and a split screen. Check rails, corners, drivers, luck, help at the back and drivers who wait at the back. It records drafts with crossed roads and a shortcut that always paid |
 | [Maps.EchoLocks](Maps/EchoLocks.lean) | A complete brief for three puzzle rooms with portals that the player places. Try every pair of panels, prove that nobody crosses without portals and find ways that skip the crate |
+| [Maps.FenLanterns](Maps/FenLanterns.lean) | A complete brief for a tower defense with three maps: win rates on three sets of seeds, one tower alone, winning plans from a search, early calls, a campaign, the building ring and leak sounds |
 | [Maps.EmberRidge](Maps/EmberRidge.lean) | A complete brief for a side-view course with a thrown shell, an animal and a flight over a canyon. Each of them has a practice place. Prove that nobody passes the wall, the hedge and the canyon without them |
+| [Maps.LanternRaft](Maps/LanternRaft.lean) | A complete brief for five kitchens on a raft for one to four cooks: orders, stars, washing, burned food, a counter that cuts the raft, a belt and a moving gate. It records drafts with crowded boards and a narrow aisle |
 | [Maps.NightConservatory](Maps/NightConservatory.lean) | A complete brief with 23 rooms on one plan in meters, locks, health, a chase, a vault with cupboards and three endings. Compare the walls with the links. Check dead ends, clues before puzzles, lost health, late escapes and hiding. Check the lessons for hiding, wounds and running. Keep the rejected drafts |
+| [Maps.NightShelf](Maps/NightShelf.lean) | A complete brief for five side-view levels with two to four toys, plates, keys, a toolbox and a tower. Bound each level with one toy less, compare three exact maps with the physics and record a draft with dead ends, a draft in which one patient toy moves the toolbox alone and a draft in which three toys pass a door for four |
+| [Maps.OsierBank](Maps/OsierBank.lean) | A complete brief for a farm and a village by a lake: a year of 96 days, nine crops, hens, tools that pay back, fishing for three kinds of players, six neighbors with timetables, gifts and lines, five lamps, a house and a garden |
 | [Maps.PaperGallery](Maps/PaperGallery.lean) | A complete brief for five rooms in meters with a key, a hunter, a closet and two lessons. Check that the key opens the exit, a chase and the time to hide. Keep the draft with a short screen |
 | [Maps.SaltQuay](Maps/SaltQuay.lean) | A complete brief for a harbor with two teams, two stores, eight plans and a match economy. It records a draft defense that fails and a lane from which one place saw both stores |
+| [Maps.SleeperMill](Maps/SleeperMill.lean) | A complete brief for five puzzle rooms with a soft body: a climb, a sack on a rope, a leaf that falls as a bridge, a stone that opens a gate and a sack of grain on a plate. Check plans, clumsy players, other ways, one hand, lost things and wedged bodies. State how often each search finds a way that exists. Keep the faulty drafts |
 | [Maps.SlopeHollow](Maps/SlopeHollow.lean) | A complete brief for a side-view course with hills, a spring, an icy slide, a ferry and a coin cellar. Check runs, checkpoints and weak bots. Prove that nobody gets past the cliff, the pit and the gate without their devices |
 | [Maps.Timber](Maps/Timber.lean) | Two complete briefs. Timber Rush is a race over turning logs, seesaws and loose logs. Timber Cup has races with slime and false doors, team rounds and a survival round. Check practice places, crowds, equal sides, lost items and the length of the rounds. Keep the faulty drafts |
 | [Maps.WindrestIsle](Maps/WindrestIsle.lean) | A complete brief for an open island with slopes, a village, three bells, a storm, a cliff, a shrine and a camp. Check the ways between regions with their gear, dead ends, a hidden way and fights. Prove that nobody gets over the storm or up the plateau without the ledge |
+| [Maps.PeatlightWardens](Maps/PeatlightWardens.lean) | A complete brief for turn-based squad tactics with five missions, a campaign with permanent loss and simulated captains |
 | [Checked](Checked.lean) | Invalid declarations, content generation and combined core and spatial simplification rules |
 | [Specification](Specification.lean) | Logic simplification rules, composed requirements, empty history samples and coverage proofs |
 | [Tactic](Tactic.lean) | Registration of all 31 `game_simps` rules under the full import and a proof that validated footprints share no cells |
-| [BriefProbe](BriefProbe.lean) | Samples that read nothing, compare a number with itself or test only their own settings. Check lists, truth values, broken versions and changes without an answer in time or with too much memory |
+| [BriefProbe](BriefProbe.lean) | Samples that read nothing, compare a number with itself or test only their own settings. Check lists, truth values, broken versions and changes without an answer in time or with too much memory. Two actions with the same finger, labels that nobody reads, and quiet reads outside of a changed list. A `broken` list of 36 entries, and slow and endless changes while eight other threads work |
 | [BriefTrace](BriefTrace.lean) | Detect a changed limit when the label and sample outcome stay the same. Check key types, named roots, local links, scope and budget. Check topic assignments, missing topics and rows without samples. Include shared rows, reviews and failed samples. Check rows with only selected sources, mixed reports and no reports. Check shared citations, separate rows, skipped reports and empty groups. Match exact source locations across rows and repeated requests. Detect missing and extra citations by row, source and location. Check optional and required pairs, repeated requests, missing first locations and missing companion citations. Count conflict rows once across notes and findings. Check citation errors, unused IDs, row order, blank notes, open questions and disputes within and across sources |
 | [Brief](Brief.lean) | Source order, blank or duplicate keys, missing links, failed samples and manual review. Check changed titles, inserted rows and lost or reordered baseline keys. Accept explicit label changes and reject repeated ones |
 | [DesignTrace](DesignTrace.lean) | Check constructor positions, duplicate source keys after attaching evidence, repeated roots, scope and budget errors, JSON round trips and indirect dependencies |
@@ -470,6 +560,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [TimeDistinctBurst](TimeDistinctBurst.lean) | Compare distinct labels with a direct scan in 31,100 fixed-duration and 7,540 variable-duration cases. Compare 37,700 continuous holds with a direct scan. Check adjacent intervals for one label, replacements, nested intervals, gaps, simultaneous events, zero limits and four logs of 100,000 events |
 | [Admission](Admission.lean) | Fixed slot limits, finish ties, duplicate requests, repeated selection, index removal, 6,480 exhaustive comparisons and 10,000 staggered windows. Check 100,000 simultaneous requests at zero, exact and excess capacity and with one slot missing. Cover equal and alternating durations, 100,000 nested or overlapping requests, exact slot reuse and 72 comparisons at capacities 32, 33 and 48 |
 | [Agenda](Agenda.lean) | Shared appointments, fixed history, directed travel, duplicate IDs and 2,430 comparisons with the nearest legal start |
+| [Almanac](Almanac.lean) | A night market with two seasons: season edges, empty calendars, weather without weight, hidden rules, days without a rule, uneven hours, exact chances of streaks, recipes, missed things and a collection with rests |
 | [AgendaPlan](AgendaPlan.lean) | Required visits, frozen history, cancellation prices, conflict isolation 100 interleaved bookings and both optimizers against 4,096 enumerated timetables |
 | [Allocation](Allocation.lean) | Optimal selections, lower budgets and exact ties across 9,072 exhaustive comparisons |
 | [BoundedRateBasic](BoundedRateBasic.lean) | Fractional rates, clipping, initial matches, unreachable thresholds and inclusive deadlines |
@@ -550,10 +641,21 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 
 | Test module | Coverage |
 |---|---|
-| [BalanceLab](BalanceLab.lean) | Independent dice for neighboring seeds, targets with too few runs, useless choices, offers without worth, good sets, levers, a search, money trouble, saved results and parallel seeds |
+| [BalanceEdge](BalanceEdge.lean) | Players and kits with overtakes of one and two places, ties, results of zero, and the shares of skill, kit and both |
+| [BalanceField](BalanceField.lean) | Pairs, ties, labels that never meet, shared first places and shares with too few rounds |
+| [BalanceLab](BalanceLab.lean) | Independent dice for neighboring seeds, targets with too few runs, useless choices, offers without worth, good sets, levers, a search, money trouble, saved results and parallel seeds. Compare each number of workers with one thread |
+| [BalanceLuck](BalanceLuck.lean) | Series against exact fractions, ties in a course, draws, empty lists, and a fair and a faulty coin on 20 seed sets each |
+| [Campaign](Campaign.lean) | Lives that run out, stars and gates, costs above the coins, players who stop, walls and recorded games |
+| [Roster](Roster.lean) | A rowing club with tired rowers, prices, a stolen crew, too little money, the last allowed loss and the books of money and people |
 | [Career](Career.lean) | Prices, needs in a circle, saved coins, runs without a purchase, careers of different lengths and stretches without progress |
-| [BalanceAudit](BalanceAudit.lean) | Matchups at the limits, builds with few games, slow growth that adds up, goals that nobody reaches, luck, Gini numbers against all pairs and trade between players |
+| [BalanceAudit](BalanceAudit.lean) | Matchups at the limits, builds with few games, slow growth that adds up, upgrades with little worth, upgrades without a use, goals that nobody reaches, luck, Gini numbers against all pairs and trade between players |
+| [BalanceMatch](BalanceMatch.lean) | Seeds in their order, more tasks than work, orders by chance, shares, draws, empty lists, both seats of a pair and separate seeds for each pair of a table |
+| [BalancePlayers](BalancePlayers.lean) | Ties, mistakes, weights, unsteady aim, reaction delay in both forms, both sides at once, a limit that stops games, look ahead with an exact answer, one plan against the plan itself, a hidden order of prizes, simple ideas that do and do not win, and the same plays as `ClockDuel` |
 | [BalanceStages](BalanceStages.lean) | Shares at a limit, stages with few arrivals, empty lists and choices for one plan or for all plans |
+| [BalanceMetagame](BalanceMetagame.lean) | Cycles, shares of an equilibrium with a ring and with one ruler, empty fields, and limits for turns with several resources |
+| [Levels](Levels.lean) | New things and late answers, rates at the ends of a target, rests, luck of equal and clear results, and limits against single games |
+| [Plans](Plans.lean) | A search with a known answer, with none and with a dead end, build orders with a length and an order, flat ground, an early stop, and searches without power |
+| [BalanceTimed](BalanceTimed.lean) | Prices at the last minute, visitors without an income, rewards for money only, and exact chances around the sure draw |
 | [TurnPlay](TurnPlay.lean) | Limits of a turn, cards that return themselves, pairs that feed each other and a proof for every order |
 | [Balance.OpeningFights](Balance/OpeningFights.lean) | Play eight real fights of a card game with fixed policies. Compare the lost health with public records of about 150,000 fights each |
 | [StorySession](StorySession.lean) | Replay quest branches with knowledge checks, restore saves and reject repeated rewards |
@@ -570,6 +672,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [AttemptPatchSearch](AttemptPatchSearch.lean) | Check stopped and invalid logs, the first changed offer and exact exposure. Prove one more ticket cannot repair an invalid prefix. Check early stops and exposure of 4/9 with a draw limit of 10^20 |
 | [CountAudit](CountAudit.lean) | Compare count audits, compatibility and representatives with all choices for small relations. Check pruning, empty rows, duplicate candidates, contradictory quotas and count profiles on 60 rows |
 | [Balance](Balance.lean) | First successful trace and result, ties between setups, liquidity across 100,002 settlements, dominance and growth |
+| [BalanceDial](BalanceDial.lean) | A best amount at an end, inside the range, at both ends and nowhere, with exact and noisy results. Measure false answers without a real best amount and find a real one on 20 of 20 seed sets |
 | [Branch](Branch.lean) | Decision priority, multiple blockers, shortest triggers and peak scores. Compare paths with replay and all small graphs |
 | [BudgetIndex](BudgetIndex.lean) | Input priority, stable ties, empty lists, large budgets, 26,244 comparisons with linear selection and 8,192 indexed choices |
 | [CostRoute](CostRoute.lean) | Weighted routes, price certificates, zero-cost cycles, deadlines and cutoffs. Compare least costs and route frontiers with fixed and state-dependent choices. Check missing rows, invalid certificates and stale queue entries |
@@ -578,7 +681,8 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [CueWindow](CueWindow.lean) | First failures, closing rules, paused inputs, input budgets, time ties, pause caps and repeatable stalls. Compare single-pass timing with full and split reports. Check late, duplicate and expired IDs and closed traces |
 | [Outcome](Outcome.lean) | Distinguish search limits, failures and exclusions for routes, traps, repairs, saves and strategy allocations |
 | [DesignDiff](DesignDiff.lean) | Duplicate and missing keys, reordering, blank or changed revisions, units, reviews without a version and ordered input changes. Include a long chain and 50,000 dependents |
-| [DialogueKnowledge](DialogueKnowledge.lean) | Unknown facts, cutoff, a 10,000-step path through rejoining branches and duplicate keys in menus with over 10,000 distinct alternatives |
+| [DialogueKnowledge](DialogueKnowledge.lean) | Unknown facts, cutoff, a 10,000-step path through rejoining branches and duplicate keys in menus with over 10,000 distinct alternatives. The good and the bad branch of a contextual script, and why a constant memory misses the fault |
+| [DialogueStory](DialogueStory.lean) | All ways through a small script, limits, loops, blocked menus, 2^100 ways without a list, idle choices, and random plays against the exact chance |
 | [Dialogue](Dialogue.lean) | State-dependent endings, conditional dialogue, repeated visits, hidden replies, rollback and missing menu inputs |
 | [DialogueEndings](DialogueEndings.lean) | Ending reachability, optional cycles, 4,096 single-ending graphs and 256 graphs with two endings. Check complete and incomplete lists, duplicate IDs, state-dependent endings, invalid examples, missing actions and depth limits |
 | [DialogueReward](DialogueReward.lean) | Opening and step diagnostics, rejected inputs, capped counts, missing and repeated grants, rollback and menu errors. Compare shortest fault depths across branching scripts |
@@ -649,6 +753,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [Temporal](Temporal.lean) | Deadlines, pending responses, dead ends and optional loops |
 | [TraceFrontier](TraceFrontier.lean) | Compare 30 ordered trace lists with direct replay, including repeated inputs and rejected choices. Check immediate rejection at depth 100,000 and a 100,000-step history with 200,000 signals |
 | [Witness](Witness.lean) | Goal and trap distances for all 512 three-state graphs, eight goal sets and three starts. Ties, invalid witnesses and goal avoidance |
+| [OrbitRepeat](OrbitRepeat.lean) | Agreement with `Orbit.scan` on 196 shapes of a tail and a ring, a limit that is too low and a game that stops |
 
 ## Axiom checks
 

@@ -10,7 +10,7 @@ can occur on this same tick at delay zero. -/
 structure CueTick (E K C I : Type) where
   triggers : List (E × K) := []
   outputs : List (Cue E C I) := []
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Delays are relative to one trigger. The game clock is absent from the key. -/
 structure CueWindow (E K C I : Type) where

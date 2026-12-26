@@ -7,7 +7,7 @@ structure Vec3 where
   x : Int
   y : Int
   z : Int
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Vec3
 instance : Add Vec3 := ⟨fun a b => ⟨a.x+b.x,a.y+b.y,a.z+b.z⟩⟩
@@ -52,7 +52,7 @@ end Vec3
 structure Box3 where
   lo : Vec3
   hi : Vec3
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Box3
 def valid (b : Box3) := decide (b.lo.before b.hi)

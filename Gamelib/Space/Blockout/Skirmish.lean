@@ -1,5 +1,6 @@
+import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Fight
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 
 /-! Rounds of two teams with guns on a map: ways, first contacts, a bomb and its fuse. -/
 
@@ -401,8 +402,8 @@ def placed (l : List Vec) : Skirmish := {m with defend := (m.defend.zip l).map f
 /-- The attackers follow this plan. -/
 def raided (r : Raid) : Skirmish := {m with attack := r.team, smokes := r.smokes}
 
-/-- The share of rounds that the attackers win. -/
-def rate (l : List Bout) : Rat := (l.countP (·.attack) : Rat)/l.length
+/-- The share of rounds that the attackers win, or zero without a round. -/
+def rate (l : List Bout) : Rat := Lab.share l (·.attack)
 
 /-- Search for places of the defenders that hold against all `plans` of the attack. A round of the search tries `brood` changes of one place
 in parallel. The best places have the smallest rate against the strongest plan, then the smallest sum of rates. The answer holds the places and the rates of the
@@ -435,7 +436,7 @@ def posts (plans : List Raid) (rounds : Nat := 12) (brood : Nat := 24) (runs : N
     -- for its next try, and the task that knows the most passes them on.
     let known := ground
     let shares := (List.range 8).map fun w => (tries.zipIdx.filter (·.2 % 8 = w)).map (·.1)
-    let done := (shares.map fun part => Task.spawn fun _ => part.foldl (init := (([] : List (List Vec × List Rat)),known)) fun (out,g) l =>
+    let done := (shares.map fun part => spawn fun _ => part.foldl (init := (([] : List (List Vec × List Rat)),known)) fun (out,g) l =>
       let (x,g) := score g l
       ((l,x) :: out,g)).map Task.get
     for (out,g) in done do

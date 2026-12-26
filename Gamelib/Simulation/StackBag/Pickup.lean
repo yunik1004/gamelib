@@ -119,7 +119,7 @@ theorem roomFor_spec (room : Nat) :
 structure Pickup where
   accepted : Nat
   leftover : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Take the largest part of an offer that fits. A full bag returns the
 whole offer as leftover unless the kind has space in a partial stack. -/

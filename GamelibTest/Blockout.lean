@@ -439,6 +439,11 @@ def melting (gone : Option Float) : Trail :=
 #guard ({solids := #[box "a" {} ⟨1,0,1⟩,{box "a" {} X with shape := .cylinder 2 1,drive := .free 1 1},
   {box "c" {} Z with shape := .ball 1,drive := .path #[] 1}], runner := {radius := 1}} : Blockout).issues ==
   [.badShape "a",.badDrive "a",.badDrive "c",.sameName "a",.badRunner]
+-- A body without a jump is valid, and the jump input leaves it on the ground. A jump below zero or without an end is a fault.
+def grounded (jump : Float) : Blockout := {solids := #[box "a" ⟨0,0,-0.5⟩ ⟨20,20,1⟩], runner := {jump}}
+#guard (grounded 0).issues == [] && [-1,1/0,0/0].all fun j => (grounded j).issues == [.badRunner]
+def top (jump : Float) : Float := (((grounded jump).beats 30).foldl (fun (m,w,q) b => let (w,q) := (grounded jump).step b w q {jump := true}; (max m q.at_.z,w,q)) ((0 : Float),(grounded jump).begin_,({at_ := {}} : Player))).1
+#guard top 0 < 0.05 && 1 < top 7
 #guard [1/0,0/0].all fun (x : Float) => (world [box "a" ⟨x,0,0⟩ X]).issues == [.badShape "a"] &&
   [{box "a" {} X with launch := x},{box "a" {} X with belt := ⟨x,0,0⟩},{box "a" {} X with drive := .spin Z x},
     {box "a" {} X with drive := .path #[{},⟨x,0,0⟩] 1}].all fun s => (world [s]).issues.contains (.badDrive "a")

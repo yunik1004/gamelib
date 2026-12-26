@@ -78,6 +78,7 @@ structure Perk (K F S H : Type) where
   slot : Option S := none
   needs : List (List K) := []
   apply : Nat → H → H
+  deriving Inhabited
 
 namespace Perk
 variable {K F S H : Type} [DecidableEq K] [DecidableEq S]

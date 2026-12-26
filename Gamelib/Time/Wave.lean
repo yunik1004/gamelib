@@ -12,6 +12,7 @@ structure Group (E : Type) where
   count : Nat
   spacing : Nat
   emit : Nat → E
+  deriving Inhabited
 
 variable {E : Type}
 

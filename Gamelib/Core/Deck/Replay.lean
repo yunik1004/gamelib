@@ -9,7 +9,7 @@ variable {A : Type}
 structure Deal (A : Type) where
   drawn : List A
   remaining : List A
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Tickets index the remaining deck at each step. Use xs.zipIdx to retain
 the original position of each occurrence. -/

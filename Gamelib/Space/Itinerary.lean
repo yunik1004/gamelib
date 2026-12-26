@@ -9,7 +9,7 @@ variable {N : Type}
 structure Stage (N : Type) where
   exitNode : N
   alternatives : List (List N)
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Pick one listed path per stage in order. -/
 inductive Selection : List (Stage N) → List N → Prop where

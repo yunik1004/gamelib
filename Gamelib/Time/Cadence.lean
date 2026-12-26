@@ -7,7 +7,7 @@ structure Bound (Id : Type) where
   id : Id
   index : Nat
   tick : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Each event must fire strictly after its lower bounds and at or before
 its upper bounds. All events share a positive delay and period. -/

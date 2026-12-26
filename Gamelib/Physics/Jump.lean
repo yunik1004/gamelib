@@ -7,7 +7,7 @@ namespace Gamelib.Motion
 structure Jump where
   launch : Int
   gravity : Nat
-  deriving Repr
+  deriving Repr, Inhabited
 
 namespace Jump
 variable (j : Jump)

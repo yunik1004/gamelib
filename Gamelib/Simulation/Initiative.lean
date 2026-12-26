@@ -9,7 +9,7 @@ namespace Gamelib
 structure Initiative where
   phase : Nat
   speed : Int := 0
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 namespace Initiative
 variable {S A C E : Type}

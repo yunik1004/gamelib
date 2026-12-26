@@ -5,9 +5,11 @@ namespace Gamelib
 /-- A phantom type distinguishes references or units. -/
 structure Key (Kind : Type) where
   name : String
+  deriving Inhabited
 
 structure Quantity (UnitTag : Type) (Scalar : Type := Nat) where
   value : Scalar
+  deriving Inhabited
 
 /-- Closed bounds for ordered quantities, including times and counts. -/
 structure Interval (Time : Type) [LE Time] where

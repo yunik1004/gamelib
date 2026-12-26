@@ -9,21 +9,21 @@ structure Entry (C K A : Type) where
   contexts : List C
   key : K
   action : A
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- A required control slot. Declare separate slots for primary and alternate controls. -/
 structure Slot (C K A : Type) where
   contexts : List C
   action : A
   choices : List K
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- Slots use zero-based positions. Weight applies only to preferences. -/
 structure Request (K : Type) where
   slot : Nat
   key : K
   weight : Nat := 1
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 variable {C K A : Type}
 

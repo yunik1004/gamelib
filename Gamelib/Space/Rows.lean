@@ -11,7 +11,7 @@ structure Cell (A : Type) where
   x : Nat
   y : Nat
   value : A
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 /-- List the original row numbers in ascending order. Keep cells in input order. -/
 structure Result (A : Type) where

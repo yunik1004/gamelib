@@ -21,7 +21,7 @@ structure Ticket (P : Type) where
   rating : Nat
   joined : Nat
   ping : Nat
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 variable {P : Type}
 

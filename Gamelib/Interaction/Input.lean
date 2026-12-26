@@ -6,7 +6,7 @@ namespace Gamelib
 structure KeyChange (K : Type) where
   key : K
   down : Bool
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 def during {T I : Type} [LE T] [DecidableLE T] (window : Interval T)
     (accept : I → Bool) (inputs : Timeline T I) : Bool :=

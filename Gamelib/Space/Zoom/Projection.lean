@@ -10,6 +10,7 @@ structure Zoom where
   value : Rat
   positive : 0 < value := by decide +kernel
   deriving Repr, DecidableEq
+instance : Inhabited Zoom := ⟨{value := 1}⟩
 
 /-- At scale a/b, each world unit spans a grid steps and each pixel spans b. -/
 def Zoom.pixels (z : Zoom) := z.value.num.toNat
@@ -42,7 +43,7 @@ def Zoom.target (z : Zoom) (t : Target Id) : Target Id :=
 structure Shot where
   zoom : Zoom
   origin : Point2
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Inhabited
 
 def Shot.worldOrigin (s : Shot) : Rat × Rat :=
   (s.origin.1 / (s.zoom.pixels : Rat),s.origin.2 / (s.zoom.pixels : Rat))

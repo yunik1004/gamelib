@@ -15,12 +15,12 @@ structure Visit (R P : Type) where
   slot : Window
   place : P
   resources : List R
-  deriving Repr
+  deriving Repr, Inhabited
 
 structure Request (I R P : Type) where
   id : I
   choices : List (Visit R P)
-  deriving Repr
+  deriving Repr, Inhabited
 
 abbrev Entry (I R P : Type) := I × Visit R P
 

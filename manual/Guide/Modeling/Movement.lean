@@ -3,6 +3,10 @@ import Gamelib.Physics.Capsule
 import Gamelib.Physics.Contact
 import Gamelib.Physics.Sweep.Basic
 import Gamelib.Physics.Drag.Auto
+import Gamelib.Interaction.CommandInput
+import Gamelib.Simulation.Bout.Combo
+import Gamelib.Simulation.Bout.Pilot
+import Gamelib.Simulation.Racing.Race
 import Gamelib.Space.CameraRoute
 import Gamelib.Space.Crossing
 import Gamelib.Space.Crossing.Gate
@@ -454,3 +458,122 @@ end ModelingExamples.Reflect
 Use {name Gamelib.Motion.Box.sweepClosed}`Box.sweepClosed` to count a touch at the last instant.
 A corner reverses both components.
 {name Gamelib.Motion.EntryAxis.reflect}`EntryAxis.reflect` leaves the velocity unchanged for an initial overlap.
+
+# Test the numbers of a racing vehicle
+%%%
+tag := "modeling-racing"
+%%%
+
+A kart has a top speed of 22 meters per second. It slides through corners to earn a boost. Players must not win time with slides on a straight road.
+
+Import `Gamelib.Simulation.Racing.Race`.
+
+```lean
+namespace ModelingExamples.KartRace
+open Gamelib Vehicle Road Racing
+
+def kart : Vehicle := {name := "kart", top := 22, pull := 15, slide := some {}}
+#guard kart.issues.isEmpty
+-- The kart stops from its top speed within eleven meters.
+#guard kart.stopping 22 ≤ 11
+-- It clears a gap of 19 meters only with a boost.
+def ramp : World := {gravity := 18, over := true}
+#guard leap ramp.gravity 22 ramp.ramp < 19 && 19 < leap ramp.gravity 27.5 ramp.ramp
+
+/-- Slides from side to side for half a second to three and a half seconds. -/
+def gain (v : Vehicle) : Float :=
+  ((List.range 61).map fun i => v.snake (0.5+i.toFloat*0.05)).foldl max (-1000)
+#guard gain kart < 0
+def strong : Slide := {levels := [(1,0.35),(1.8,0.8),(2.8,1.4)]}
+#guard 10 < gain {kart with slide := some strong}
+
+/-- Two straights and two half circles. The road closes, and the inner side has room. -/
+def oval : Road := {closed := true, pieces := [go 80 12,arc 25 180 12,go 80 12,arc 25 180 12]}
+#guard oval.issues.isEmpty && (oval.hard kart 18).isEmpty
+def ring : Course := match Course.of? "ring" oval with | .ok c => c | .error _ => default
+
+/-- Two drivers of each kind race twelve times. -/
+def seats : Array Seat := #[.novice,.regular,.novice,.regular].map fun d => {vehicle := kart, driver := d}
+def runs : List Record := races {world := ramp} #[ring] seats 12
+#guard runs.all (·.heat.complete)
+#guard (Lab.firsts (table runs (·.driver.name)) "regular").1 == 12
+end ModelingExamples.KartRace
+```
+
+1. Write the numbers of the vehicle as {name Gamelib.Vehicle}`Vehicle`. Use the formulas first, for example {name Gamelib.Vehicle.stopping}`Vehicle.stopping` and {name Gamelib.Vehicle.leap}`Vehicle.leap`.
+2. Test many beats with {name Gamelib.Vehicle.snake}`Vehicle.snake`. A gain above zero means that players slide on each straight.
+3. Lay the road with {name Gamelib.Road.arc}`Road.arc`. {name Gamelib.Road.hard}`Road.hard` lists the bends that a vehicle cannot hold at a speed.
+4. Build the course with {name Gamelib.Racing.Course.of?}`Course.of?`. Give shortcuts as swaps, and read their price with {name Gamelib.Racing.Course.detour}`Course.detour`.
+5. Compare drivers, vehicles and rules with {name Gamelib.Racing.races}`races`. Test each claim again with seeds that you did not use for tuning.
+
+The vehicle is a point, and the drivers follow simple rules. The results compare versions of a design. They do not show how a kart feels, and they do not predict real players.
+[Dynamo Post](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/DynamoPost.lean) applies all steps to four courses with tools, a cup and a split screen.
+
+# Check the frame data, combos and commands of a fighting game
+%%%
+tag := "modeling-fighting-game"
+%%%
+
+Describe the moves once. Then read the frame data and the combos from the engine. This cook has a fast ladle and a slow pan. The ladle can go into the pan.
+
+Import `Gamelib.Simulation.Bout.Combo`.
+
+```lean
+namespace ModelingExamples.FightingGame
+open Gamelib Bout
+
+def ladle : Move := {
+  name := "Ladle", act := act 4 3 7 (some 4), area := ⟨0,95,90,120⟩, into := [1]
+  blow := {damage := 50, hit := 15, guard := 11, push := 20}}
+def pan : Move := {
+  name := "Pan", act := act 10 4 18, area := ⟨0,135,70,120⟩
+  blow := {damage := 100, hit := 24, guard := 14, push := 45}}
+def cook : Profile := {
+  name := "Cook", width := 60, tall := 180, low := 110, walk := 4, back := 3, moves := #[ladle,pan]}
+def rules : Rules := {
+  cast := #[cook], health := 800, wall := some 500, scale := #[100,80,60], decay := 3}
+def near : Scene := opening 0 0 70
+
+#guard (rules.frame near 0).guard == some 1
+#guard (rules.frame near 1).guard == some (-8)
+#guard (rules.frame near 1).punish == [0]
+#guard (rules.frame (opening 0 0 110) 1).punish == []
+
+def links : List Link := [{move := 0},{move := 1}]
+#guard (rules.chain near links).any (·.b.harm == 130)
+#guard rules.slack near links == some [3]
+def hits : RunResult Link → Option Nat | .longest _ run => some run.length | _ => none
+#guard hits (rules.endless near links) == some 4
+
+def slip : Rules := {rules with
+  decay := 0, cast := #[{cook with moves := #[{ladle with blow := {ladle.blow with push := 0}},pan]}]}
+def goesOn : RunResult Link → Bool | .unbounded .. => true | _ => false
+#guard goesOn (slip.endless near links)
+end ModelingExamples.FightingGame
+```
+
+At 70 units the rival can punish the pan with the ladle. At 110 units the push makes the pan safe. {name Gamelib.Bout.Rules.slack}`slack` gives the ticks by which the second input can come later. If the ladle does not push and the stun does not fall, {name Gamelib.Bout.Rules.endless}`endless` finds a combo without an end. The search knows only the links of your list.
+
+Find commands that hide each other. The directions are the numbers of a keypad.
+
+Import `Gamelib.Interaction.CommandInput`.
+
+```lean
+namespace ModelingExamples.FightingCommands
+open Gamelib CommandInput
+
+def strokes (l : List Nat) : List (Stroke Nat) := l.map fun d => {any := [d]}
+def wave : Command Nat Char String := {move := "wave", path := strokes [2,3,6], button := 'P'}
+def rise : Command Nat Char String := {move := "rise", path := strokes [6,2,3], button := 'P'}
+def short : Command Nat Char String := {rise with tail := 1}
+def walk : List (Nat × Nat) := [(6,20)]
+
+#guard mistaken [rise,wave] 3 == []
+#guard mistaken [rise,wave] 3 walk == [("wave",some "rise")]
+#guard mistaken [short,wave] 3 walk == []
+end ModelingExamples.FightingCommands
+```
+
+After a walk forward, the wave becomes a rise. A shorter `tail` repairs it, because the last direction must then lie in the tick of the button. {name Gamelib.CommandInput.found_iff}`found_iff` proves that the recognizer finds each input that fits.
+
+Use {name Gamelib.Bout.Pilot}`Bout.Pilot` for win rates. Play it against players who know only one idea before you trust a rate. {name Gamelib.Bout.step_swap}`step_swap` proves that no side has an advantage. The rates hold for these players and not for people.

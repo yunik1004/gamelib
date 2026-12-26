@@ -6,6 +6,7 @@ structure Cycle where
   first : Nat
   period : Nat
   positive : period > 0 := by decide
+instance : Inhabited Cycle := ⟨⟨0,1,by decide⟩⟩
 
 def Cycle.due (c : Cycle) (index : Nat) := c.first + index * c.period
 def Cycle.count (c : Cycle) (time : Nat) :=

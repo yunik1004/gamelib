@@ -9,7 +9,7 @@ namespace Gamelib
 structure Season where
   play : Window
   grace : Nat := 0
-  deriving Repr
+  deriving Repr, Inhabited
 
 namespace Season
 variable {K A V : Type} (season : Season)

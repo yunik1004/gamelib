@@ -7,7 +7,7 @@ structure Vector3 where
   x : Rat
   y : Rat
   z : Rat
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 def Vec3.toVector (v : Vec3) : Vector3 := ⟨v.x,v.y,v.z⟩
 

@@ -36,6 +36,21 @@ def system (start : P) (health : Nat) (held : List F := []) :
   initial := (⟨start,m.gain held []⟩,min v.most health)
   step s a := (v.step m s a).map fun t => ⟨t,[]⟩
 
+/-- The same system with the sorted table of the map. The theorem below proves it, and compiled code uses it. -/
+private def systemFast (start : P) (health : Nat) (held : List F := []) :
+    System (Spot P F × Nat) (Act P F) Empty :=
+  let t := Internal.table m
+  { initial := (⟨start,m.gain held []⟩,min v.most health)
+    step := fun s a => (do
+      let u ← t.step m s.1 a
+      let b := plain m a
+      guard (v.cost s.1 b < s.2)
+      return ((u,min v.most (s.2 - v.cost s.1 b + v.cure s.1 b)) : Spot P F × Nat)).map fun u => ⟨u,[]⟩ }
+
+@[csimp] private theorem system_fast : @system = @systemFast := by
+  funext P F _ _ m v start health held
+  simp only [system,systemFast,step,Internal.table_step]
+
 theorem step_iff {s t : Spot P F × Nat} {a : Act P F} :
     v.step m s a = some t ↔ m.step s.1 a = some t.1 ∧ v.cost s.1 (plain m a) < s.2 ∧
       t.2 = min v.most (s.2 - v.cost s.1 (plain m a) + v.cure s.1 (plain m a)) := by

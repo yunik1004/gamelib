@@ -4,6 +4,9 @@ import Gamelib.Interaction.Consumption
 import Gamelib.Interaction.Rhythm.Cues
 import Gamelib.Interaction.Rhythm.Playability
 import Gamelib.Interaction.Rhythm.Tempo
+import Gamelib.Interaction.LaneChart
+import Gamelib.Verification.Balance.Edge
+import Gamelib.Verification.Balance.Timed
 
 open Verso.Genre Manual InlineLean
 
@@ -389,3 +392,53 @@ end ModelingExamples.AudioLoss
 Judge the recording through the last audible tick.
 Use {name Gamelib.Judgments.missPending}`Judgments.missPending` to close the remaining cues.
 The result keeps the original press IDs and the number of hits.
+
+# Check a chart with lanes for hands, difficulty and score
+%%%
+tag := "modeling-lane-chart"
+%%%
+
+Notes come down in seven lanes, and two thumbs play them. The chart is legal data and fits the accents of the song. A second chart asks for a sixteenth note right after two notes, and no thumb is free for it.
+
+Import `Gamelib.Interaction.LaneChart`.
+
+```lean
+namespace ModelingExamples.LaneChartHands
+open Gamelib LaneChart
+
+def tap (b : Rat) (l : Nat) : Note := {beat := b, lane := l}
+def song : Song := {name := "Short Circuit", bpm := 150, preview := (0,16), sections := [
+  ⟨"verse",16,3,[0,2]⟩,⟨"chorus",16,7,[0,1,2,3]⟩]}
+def verse : List Note := [tap 0 1, tap 2 5]
+def chorus : List Note := [tap 0 1, tap 0 5, tap 1 3, tap 2 2, tap 3 4]
+def chart : Chart := {song, name := "easy", level := 3, notes := song.fill [[verse],[chorus]]}
+/-- A sixteenth right after two notes. -/
+def rushed : Chart := {chart with notes := [tap 0 1, tap 0 5, tap (1/4) 2]}
+
+#guard chart.faults 7 == [] && chart.onAccent == 1 && chart.against == []
+#guard song.previewFaults 5000 25000 == []
+
+def phone : Screen := {name := "phone", first := 230, pitch := 190, fall := 520}
+def thumb (name : String) (root low : Int) : Finger :=
+  {name, root := (root,60), low, high := low+850}
+def thumbs : List Finger := [thumb "left" (-50) 0,thumb "right" 1650 750]
+def hands : Hands := {name := "", fingers := thumbs, speed := 450, glide := 350, again := 110, flick := 60}
+
+#guard (plan? hands phone chart.hits).isSome
+#guard stuck? hands phone rushed.hits == some 2
+#guard contested 80 0 chart.hits == []
+
+def rules : Rules := {windows := [40,65,80], worth := [100,80,50,0], harm := [0,0,20,60], keeps := 2}
+def result (grades : List Nat) := tally rules [] [] (chart.hits.map (·.start)) grades
+#guard (result (chart.notes.map fun _ => 0)).full
+#guard (result (chart.notes.map fun _ => 3)).fell.isSome
+end ModelingExamples.LaneChartHands
+```
+
+Beats are exact, and `hits` turns them into milliseconds. Lengths on the screen are tenths of a millimeter. {name Gamelib.LaneChart.plan?}`plan?` tries all assignments that the rules of the hands allow and returns one with the least load. {name Gamelib.LaneChart.plan?_none}`plan?_none` proves that a chart without a plan has no allowed assignment. The proof covers the model. Measure the reach and the speed of real hands.
+
+Use {name Gamelib.LaneChart.Chart.rate}`Chart.rate` for a difficulty number and {name Gamelib.LaneChart.Scale.mislabeled}`Scale.mislabeled` to compare it with the shown level. The number is a model of load, so compare the order of the charts with real clear rates. Give the charts to {name Gamelib.LaneChart.tangled}`tangled` in the order of play to find two new patterns that appear together.
+
+{name Gamelib.LaneChart.Player.perform}`Player.perform` plays a chart with a timing spread, missed notes and tired hands. The numbers of a player are assumptions. {name Gamelib.LaneChart.bestTeam?}`bestTeam?` tries all teams of cards. For the card draw and the event, {name Gamelib.Lab.Banner.worst}`Banner.worst` gives the price that always suffices and {name Gamelib.Lab.paywalled}`paywalled` lists the rewards that nobody reaches without money. To compare skill with cards, fill a {name Gamelib.Lab.Ladder}`Ladder` with a result for each player and team. {name Gamelib.Lab.Ladder.overtakes}`Ladder.overtakes` lists each weaker player whose cards beat a better player.
+
+The accents and the strain of a section are your statements. No check hears the song, so play each chart with the music.

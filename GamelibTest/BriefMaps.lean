@@ -1,4 +1,8 @@
+import Gamelib.Tactic.Brief.Factories
 import Gamelib.Tactic.Brief.Maps
+import Gamelib.Tactic.Brief.CardBattles
+import Gamelib.Tactic.Brief.Fighters
+import Gamelib.Tactic.Brief.Village
 
 namespace GamelibTest.BriefMaps
 open Gamelib Gamelib.DesignDoc
@@ -29,6 +33,22 @@ run_cmd guardBriefMap [⟨1,"Plan",[``enlarge],[.sample "x" true]⟩] (topics.ta
 #guard_msgs in
 run_cmd guardBriefMap [⟨1,"Plan",[``count,``Plan.mk,``Plan.only],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
 
+-- A list of records with a map in a field counts, up to three levels deep.
+private structure Site where
+  name : String
+  plan : Plan String String
+private structure Tour where stops : List Site
+private structure Trip where tour : Option Tour
+private structure Year where trips : Array Trip
+private def sites : List Site := [⟨"home",plan⟩]
+private def trip : Trip := ⟨some ⟨sites⟩⟩
+private def year : Year := ⟨#[trip]⟩
+#guard (sites.map (·.name)) == ["home"] && year.trips.size == 1
+run_cmd guardBriefMap [⟨1,"Plan",[``sites],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+run_cmd guardBriefMap [⟨1,"Plan",[``trip],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+/-- error: map topic 'Plan' links no Gamelib.Plan -/
+#guard_msgs in run_cmd guardBriefMap [⟨1,"Plan",[``year,``size],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+
 /--
 error: unknown map topic 'Sound'
 map topic 'Plan' names missing row '9'
@@ -41,7 +61,21 @@ map topic 'Size' has no sample
 #guard_msgs in run_cmd guardBriefMap rows [] []
 
 open Brief.MapTopic in
-#guard [courses ++ blockout,rooms ++ danger,expedition ++ openWorld,arenas,scene,chambers,rivalry,delve,balance,deckRun].map (· ++ direction) |>.all fun list =>
+#guard [courses ++ blockout,rooms ++ danger,expedition ++ openWorld,arenas,scene,chambers,rivalry,delve,balance,deckRun,brawlParty,ragdoll].map (· ++ direction) |>.all fun list =>
   (list.map (·.title)).eraseDups.length == list.length
+#guard [Brief.MapTopic.diceBattle,Brief.MapTopic.clockBattle].all fun list =>
+  ((list ++ Brief.MapTopic.direction).map (·.title)).eraseDups.length == (list ++ Brief.MapTopic.direction).length
+#guard let list := Brief.VillageTopic.days ++ Brief.VillageTopic.people ++ Brief.VillageTopic.collection ++ Brief.VillageTopic.home ++ Brief.VillageTopic.fishing ++ Brief.MapTopic.direction
+  (list.map (·.title)).eraseDups.length == list.length
+#guard ((Brief.MapTopic.workshops ++ Brief.MapTopic.direction).map (·.title)).eraseDups.length == 14
+
+open Brief.MapTopic in
+#guard [together,together ++ powers].map (· ++ direction) |>.all fun list => (list.map (·.title)).eraseDups.length == list.length
+
+open Brief.MapTopic in
+#guard let list := factories ++ electricity ++ growing ++ randomLand ++ direction; (list.map (·.title)).eraseDups.length == list.length
+
+open Brief.FighterTopic in
+#guard let list := versus ++ guards ++ commands ++ ladder ++ Brief.MapTopic.direction; (list.map (·.title)).eraseDups.length == list.length
 
 end GamelibTest.BriefMaps

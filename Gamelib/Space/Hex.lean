@@ -8,7 +8,7 @@ namespace Gamelib
 structure Hex where
   q : Int
   r : Int
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 namespace Hex
 

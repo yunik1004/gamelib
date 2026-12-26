@@ -5,6 +5,7 @@ namespace Gamelib
 /-- Exact rates carry independent units for the numerator and denominator. -/
 structure Rate (Output Input : Type) where
   value : Rat
+  deriving Inhabited
 
 variable {A B C : Type}
 

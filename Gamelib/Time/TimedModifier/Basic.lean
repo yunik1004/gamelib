@@ -9,7 +9,7 @@ structure TimedEffect (K A : Type) where
   key : K
   slot : Window
   payload : A
-  deriving Repr
+  deriving Repr, Inhabited
 
 namespace TimedEffect
 
