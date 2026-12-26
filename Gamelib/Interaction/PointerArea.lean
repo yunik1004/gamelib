@@ -2,6 +2,8 @@ import Gamelib.Interaction.Binding
 import Gamelib.Verification.Reachability.Issues
 import Gamelib.Interaction.Pointer.Sampling
 
+/-! Fixed hit rectangles, shortest pointer replays and unreachable handler regions. -/
+
 namespace Gamelib
 
 inductive AreaIssue (I : Type) where

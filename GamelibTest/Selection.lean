@@ -129,14 +129,14 @@ private def meets (qs : List (MountQuota Nat Nat Rule)) (parts : Assembly Nat Na
 
 -- Every first-row choice allows every suffix. Only later choices can meet
 -- both the slot count and the distinct ID count.
-#guard (shared.assembleWhere root allSlots (meets [quota .path 3,quota .asset 2])).any fun parts =>
+#guard (shared.assembleCounted root allSlots [] (meets [quota .path 3,quota .asset 2])).any fun parts =>
   (allSlots.map fun s => (parts.resolve root.id [s]).map Asset.id) == [some 1,some 1,some 2]
-#guard (shared.assembleWhere root allSlots (meets [quota .asset 3])).isNone
-#guard (shared.assembleWhere root [1,1] (fun _ => true)).isNone
-#guard ({shared with catalog := catalog ++ catalog}.assembleWhere root [] (fun _ => true)).isNone
-#guard (shared.assembleWhere root [] (meets [quota .path 0])).isSome
-#guard (shared.assembleWhere root [] (meets [quota .path 1])).isNone
-#guard (shared.assembleWhere reserved [0] (fun parts =>
+#guard (shared.assembleCounted root allSlots [] (meets [quota .asset 3])).isNone
+#guard (shared.assembleCounted root [1,1] [] (fun _ => true)).isNone
+#guard ({shared with catalog := catalog ++ catalog}.assembleCounted root [] [] (fun _ => true)).isNone
+#guard (shared.assembleCounted root [] [] (meets [quota .path 0])).isSome
+#guard (shared.assembleCounted root [] [] (meets [quota .path 1])).isNone
+#guard (shared.assembleCounted reserved [0] [] (fun parts =>
   (parts.resolve reserved.id [0]).any (·.id == reserved.id))).isNone
 
 private def tinted (n : Nat) : Assignment.CountRule (Nat × Asset Nat Piece) :=
@@ -170,7 +170,7 @@ private def verifyQuota (mask n : Nat) :=
   let legal := triples.filter fun ids =>
     ids[2]! > ids[0]! && ids.countP (· != 0) == n &&
       allSlots.all fun s => eligible s ids[s]!
-  let chosen := p.assembleWhere root allSlots (meets [quota .path n])
+  let chosen := p.assembleCounted root allSlots [] (meets [quota .path n])
   let pruned := p.assembleCounted root allSlots [tinted n]
   let ids := fun (parts : Assembly Nat Nat Piece) =>
     allSlots.filterMap fun s => (parts.resolve root.id [s]).map Asset.id

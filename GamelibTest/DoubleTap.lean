@@ -1,6 +1,6 @@
 import Gamelib.Interaction.DoubleTap
 import Gamelib.Interaction.DoubleTapTuning
-import Gamelib.Interaction.DoubleTapTuning.Indexed
+import Gamelib.Interaction.DoubleTapTuning.Trials
 
 namespace DoubleTapTest
 open Gamelib
@@ -128,19 +128,18 @@ private def fitted (trials : List Trial) :=
 -- conflict closes earlier. Equal lower bounds keep the first trial.
 private def conflicts : List Trial :=
   [⟨0,9,.separate 3⟩,⟨1,1,.pair 2⟩,⟨2,1,.singleAt 2⟩,⟨3,9,.pair 3⟩,⟨4,9,.pair 3⟩]
-#guard match DoubleTap.tuneIndexed gap conflicts, DoubleTap.tune gap conflicts with
-  | .error pair, .error expected => pair == expected &&
-      pair == (⟨3,9,.pair 3⟩,⟨0,9,.separate 3⟩)
-  | _, _ => false
+#guard match DoubleTap.tune gap conflicts with
+  | .error pair => pair == (⟨3,9,.pair 3⟩,⟨0,9,.separate 3⟩)
+  | _ => false
 
-#guard match DoubleTap.tuneIndexed gap [⟨0,0,.singleAt 0⟩,⟨1,2,.pair 0⟩] with
+#guard match DoubleTap.tune gap [⟨0,0,.singleAt 0⟩,⟨1,2,.pair 0⟩] with
   | .ok out => out 0 == none && out 1 == some 1 && out 2 == some 0
   | _ => false
 
 #guard
   let keys := List.range 20000
   let rows : List Trial := keys.flatMap fun k => [⟨k,k,.pair k⟩,⟨k,k,.separate (k+1)⟩]
-  match DoubleTap.tuneIndexed gap rows with
+  match DoubleTap.tune gap rows with
   | .ok out => out 20000 == none && keys.all fun k => out k == some k
   | _ => false
 
@@ -262,12 +261,12 @@ example : (List.range (5^5)).all varyDurations = true := by native_decide
 
 private def tick (t : Nat) : Timed Nat (Hold.Input Nat) := ⟨t,.tick⟩
 
-#guard DoubleTap.compact ([] : Timeline Nat (Hold.Input Nat)) == []
-#guard DoubleTap.compact [tick 0,tick 1,tick 1,tick 4] == [tick 4]
-#guard DoubleTap.compact [tick 3,tick 2,up 4 1] == [tick 3,tick 2,up 4 1]
-#guard DoubleTap.compactFrom 4 [tick 3,tick 5] == [tick 3,tick 5]
-#guard DoubleTap.compact [down 0 0,tick 1,tick 4,up 4 0] == [down 0 0,up 4 0]
-#guard DoubleTap.compact (tap 0 0 ++ [tick 1,tick 4,⟨5,.cancel⟩]) ==
+#guard Hold.compact ([] : Timeline Nat (Hold.Input Nat)) == []
+#guard Hold.compact [tick 0,tick 1,tick 1,tick 4] == [tick 4]
+#guard Hold.compact [tick 3,tick 2,up 4 1] == [tick 3,tick 2,up 4 1]
+#guard Hold.compactFrom 4 [tick 3,tick 5] == [tick 3,tick 5]
+#guard Hold.compact [down 0 0,tick 1,tick 4,up 4 0] == [down 0 0,up 4 0]
+#guard Hold.compact (tap 0 0 ++ [tick 1,tick 4,⟨5,.cancel⟩]) ==
   tap 0 0 ++ [tick 4,⟨5,.cancel⟩]
 #guard read (tap 0 0 ++ [tick 4,⟨5,.cancel⟩]) == some ([],[(4,0,.single)])
 #guard read (tap 0 0 ++ [⟨5,.cancel⟩]) == some ([],[])
@@ -310,13 +309,12 @@ private def checkCompact (code : Nat) :=
   let changes := [0,2,4,6,8].zipIdx.flatMap fun (t,i) =>
     [tick t,event t (code / 6^i),tick (t+1)]
   let raw := tap 0 0 ++ tap 0 1 ++ changes
-  let short := DoubleTap.compact raw
+  let short := Hold.compact raw
   let holdRun := fun xs => ((Hold.system config).replay xs).map fun out => (out.state,out.signals)
-  run raw == run short && DoubleTap.compact short == short &&
-    holdRun raw == holdRun short && Hold.compact raw == short &&
+  run raw == run short && Hold.compact short == short && holdRun raw == holdRun short &&
     short.filter Hold.nonTick == raw.filter Hold.nonTick
 
 example : (List.range (6^5)).all checkCompact = true := by native_decide
-example : DoubleTap.compact ((List.range 100000).map tick) = [tick 99999] := by native_decide
+example : Hold.compact ((List.range 100000).map tick) = [tick 99999] := by native_decide
 
 end DoubleTapTest

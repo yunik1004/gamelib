@@ -21,23 +21,22 @@ def preferredFocusTarget (s : S) (i : I) (k : K) : Option I :=
 /-- Give live shortcuts precedence over the original movements and activation.
 Reevaluate both endpoints on each screen. Keep the old binding, including a
 blocked move, when no shortcut applies. -/
-def preferFocusMoves : FocusPlan I S K A :=
+def preferFocusMoves [Hashable I] [Hashable K] : FocusPlan I S K A :=
   {plan with moves := fun s => Transitions.prioritize (p.liveRows plan preferred s) (plan.moves s)}
 
-/-- Build the live widget set and index preferred movements each time the plan
-requests a screen's rows. The resulting plan still uses ordered transition lists. -/
-def preferFocusMovesIndexed [Hashable I] [Hashable K] : FocusPlan I S K A :=
+private def preferFast [Hashable I] [Hashable K] : FocusPlan I S K A :=
   {plan with moves := fun s =>
     let live := Std.HashSet.ofList (p.focusScope plan s)
     let rows := (preferred s).filter fun e => live.contains e.source && live.contains e.target
-    Transitions.prioritizeIndexed rows (plan.moves s)}
+    Transitions.prioritize rows (plan.moves s)}
 
-@[simp] theorem preferFocusMovesIndexed_eq [Hashable I] [Hashable K] :
-    p.preferFocusMovesIndexed plan preferred = p.preferFocusMoves plan preferred := by
+@[csimp] private theorem preferFocusMoves_fast : @preferFocusMoves = @preferFast := by
+  funext I S P K A _ _ p plan preferred _ _
   have eq (xs : List I) (i : I) : (Std.HashSet.ofList xs).contains i = xs.contains i := by
     apply Bool.eq_iff_iff.mpr
     simp
-  simp only [preferFocusMovesIndexed,preferFocusMoves,liveRows,eq,Transitions.prioritizeIndexed_eq]
+  simp only [preferFast,preferFocusMoves,liveRows,eq]
+
 
 variable (s : S) (i : I) (k : K)
 
@@ -58,18 +57,18 @@ theorem preferredFocusTarget_live {j : I}
   simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at keys live
   exact keys.1 ▸ live
 
-theorem preferFocusMoves_deterministic (h : (plan.moves s).deterministic) :
+theorem preferFocusMoves_deterministic [Hashable I] [Hashable K] (h : (plan.moves s).deterministic) :
     ((p.preferFocusMoves plan preferred).moves s).deterministic :=
   Transitions.prioritize_deterministic _ _ h
 
-theorem preferFocusMoves_move :
+theorem preferFocusMoves_move [Hashable I] [Hashable K] :
     ((p.preferFocusMoves plan preferred).moves s).step i k =
       (p.preferredFocusTarget plan preferred s i k).or ((plan.moves s).step i k) :=
   Transitions.step_prioritize _ _ _ _
 
 /-- A shortcut changes only focus and emits no signals. If none applies,
 preserve the full original result, including failures and restoration. -/
-theorem preferFocusMoves_step (game : System S A E) :
+theorem preferFocusMoves_step [Hashable I] [Hashable K] (game : System S A E) :
     p.focusStep game (p.preferFocusMoves plan preferred) (s,i) k =
       match p.preferredFocusTarget plan preferred s i k with
       | some j => .ok ⟨(s,j),[]⟩
@@ -85,7 +84,7 @@ theorem preferFocusMoves_step (game : System S A E) :
 
 /-- Applying a higher priority layer last gives the same plan as listing it
 first. The equality covers all screens, including activation and restoration. -/
-theorem preferFocusMoves_append (lower : S → Transitions I K) :
+theorem preferFocusMoves_append [Hashable I] [Hashable K] (lower : S → Transitions I K) :
     p.preferFocusMoves plan (fun ctx => preferred ctx ++ lower ctx) =
       p.preferFocusMoves (p.preferFocusMoves plan lower) preferred := by
   simp only [preferFocusMoves,liveRows,focusScope,List.filter_append,Transitions.prioritize_append]

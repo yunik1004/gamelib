@@ -73,10 +73,9 @@ private def compareGaps (axis : StackAxis) (n : Nat) :=
 
 private abbrev Notice := Booking Unit Nat
 private def notice (id start : Nat) : Notice := ⟨(),id,⟨start,start+2,by omega⟩⟩
-private def hud (mask : Nat) : TimedLayout Unit Nat Bool :=
-  { safe := ⟨0,0,4,2⟩
-    options := fun b => [false,true].filter fun c => mask.testBit (2*b.task+c.toNat)
-    frame := fun b c => ⟨if c then 2 else b.task%2,0,2,2⟩ }
+private def hud (mask : Nat) : NoticeLayout Unit Nat Bool :=
+  .fixed ⟨0,0,4,2⟩ (fun b => [false,true].filter fun c => mask.testBit (2*b.task+c.toNat))
+    fun b c => ⟨if c then 2 else b.task%2,0,2,2⟩
 
 private def a := notice 0 0
 private def b := notice 1 1
@@ -123,8 +122,8 @@ private def sparse (n : Nat) :=
 
 #guard sparse 50000
 
-private def edge (r : Rect) : TimedLayout Unit Nat Bool :=
-  {hud 63 with frame := fun _ _ => r}
+private def edge (r : Rect) : NoticeLayout Unit Nat Bool :=
+  {hud 63 with frame := fun _ _ _ => r}
 #guard ((edge ⟨3,0,2,1⟩).place [a]).isNone
 #guard ((edge ⟨0,0,0,2⟩).place [a]).isNone
 #guard ((edge ⟨0,2,4,0⟩).place [a]).isNone
@@ -143,10 +142,8 @@ private def agrees (result : Except (List Notice) (List (Notice × Bool)))
 
 -- Skip an unsafe leading option, keep the first eligible one, and backtrack
 -- when that placement would block the only option of the next booking.
-private def preferred : TimedLayout Unit Nat Nat where
-  safe := ⟨0,0,2,1⟩
-  options item := if item.task == 0 then [2,0,1] else [0]
-  frame _ x := ⟨x,0,1,1⟩
+private def preferred : NoticeLayout Unit Nat Nat :=
+  .fixed ⟨0,0,2,1⟩ (fun item => if item.task == 0 then [2,0,1] else [0]) fun _ x => ⟨x,0,1,1⟩
 
 #guard (preferred.place [a,c]).map (List.map Prod.snd) == some [0,0]
 #guard (preferred.place [a,b]).map (List.map Prod.snd) == some [1,0]
@@ -165,7 +162,7 @@ private def pixelsFit (mask : Nat) (xs : List Notice) (slots : List Bool) :=
   (ps.all fun (item,side) => mask.testBit (2*item.task+side.toNat)) &&
     (List.range 4).all fun t => (List.range 4).all fun x => (List.range 2).all fun y =>
       (ps.countP fun (item,side) =>
-        item.slot.active t && ((hud mask).frame item side).contains (x,y)) ≤ 1
+        item.slot.active t && ((hud mask).frameAt (item,side) t).contains (x,y)) ≤ 1
 
 private def compareTimed (mask code : Nat) :=
   let xs := (List.range 3).map fun i => notice i (code / (3^i) % 3)
@@ -189,7 +186,7 @@ private def pass (reverse lower : Bool) : PixelPath where
   first := ⟨0,(if reverse then 4 else 0,lower.toNat)⟩
   rest := [⟨4,(if reverse then 0 else 4,lower.toNat)⟩]
 
-private def moving : MovingLayout Unit Nat Bool where
+private def moving : NoticeLayout Unit Nat Bool where
   safe := ⟨0,0,5,2⟩
   options b := if b.task == 0 then [false] else [false,true]
   path b lower := pass (b.task != 0) lower

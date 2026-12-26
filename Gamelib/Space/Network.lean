@@ -23,7 +23,7 @@ private def search (targets seen frontier : List N) (depth : Nat) : Nat → Nat 
       search pending visited next (depth+1) fuel
 
 /-- Shortest path length in edges, including paths of exactly the supplied limit. -/
-def distance (src dst : N) (limit : Nat) : Option Nat :=
+def distance [Hashable N] (src dst : N) (limit : Nat) : Option Nat :=
   let (depth, pending) := g.search [dst] [] [src] 0 limit
   if pending.isEmpty then some depth else none
 
@@ -64,7 +64,7 @@ private theorem search_restrict (targets seen frontier : List N) (depth : Nat)
 
 /-- Restrict a distance query to a smaller inclusive edge limit. A result
 outside the new limit becomes `none`. -/
-theorem distance_restrict (src dst : N) {small large : Nat} (le : small ≤ large) :
+theorem distance_restrict [Hashable N] (src dst : N) {small large : Nat} (le : small ≤ large) :
     (g.distance src dst large).filter (fun d => decide (d ≤ small)) =
       g.distance src dst small := by
   have h := (g.search_restrict [dst] [] [src] 0 le).2
@@ -73,19 +73,19 @@ theorem distance_restrict (src dst : N) {small large : Nat} (le : small ≤ larg
   split at h <;> simp [*] <;> grind
 
 /-- A successful distance query never exceeds its inclusive edge limit. -/
-theorem distance_le {src dst : N} {limit d : Nat} (found : g.distance src dst limit = some d) :
+theorem distance_le [Hashable N] {src dst : N} {limit d : Nat} (found : g.distance src dst limit = some d) :
     d ≤ limit := by
   have h := g.distance_restrict src dst (Nat.le_refl limit)
   simpa [found] using h
 
-theorem zero (src dst : N) : g.distance src dst 0 = some 0 ↔ src = dst := by
+theorem zero [Hashable N] (src dst : N) : g.distance src dst 0 = some 0 ↔ src = dst := by
   by_cases h : src = dst
   · subst dst; simp [distance, search]
   · simp [distance, search, h, Ne.symm h]
 
 /-- Keep targets not reached through `limit` edges, preserving order and duplicates.
 A target outside the search radius may still have a longer path. -/
-def unreachable (start : N) (targets : List N) (limit : Nat) :=
+def unreachable [Hashable N] (start : N) (targets : List N) (limit : Nat) :=
   (g.search targets [] [start] 0 limit).2
 
 -- Searching for several targets shares frontier expansion, but one target
@@ -124,7 +124,7 @@ private theorem search_filter (targets seen frontier : List N) (depth fuel : Nat
 
 /-- A multi-target search keeps exactly the entries whose individual distance
 queries fail at the same limit, in the same order and with the same multiplicity. -/
-theorem unreachable_eq_filter (start : N) (targets : List N) (limit : Nat) :
+theorem unreachable_eq_filter [Hashable N] (start : N) (targets : List N) (limit : Nat) :
     g.unreachable start targets limit =
       targets.filter fun t => (g.distance start t limit).isNone := by
   rw [unreachable, search_filter]
@@ -263,24 +263,20 @@ private theorem indexed_eq (start : N) (targets : List N) (limit : Nat) :
     simp [List.filter_eq_self]
   rw [all]
 
-/-- Search directed edges with hash sets for visited nodes and outstanding targets.
-The starting node has distance zero and the limit is inclusive. -/
-def distanceIndexed (src dst : N) (limit : Nat) : Option Nat :=
+private def distanceFast (src dst : N) (limit : Nat) : Option Nat :=
   let (depth, pending) := g.indexed src [dst] limit
   if pending.isEmpty then some depth else none
 
-@[simp] theorem distanceIndexed_eq (src dst : N) (limit : Nat) :
-    g.distanceIndexed src dst limit = g.distance src dst limit := by
-  simp only [distanceIndexed, indexed_eq, distance]
+@[csimp] private theorem distance_fast : @distance = @distanceFast := by
+  funext N _ g _ src dst limit
+  simp only [distanceFast, indexed_eq, distance]
 
-/-- Keep missed targets in input order, including duplicates. The search removes
-reached targets from a hash set and scans the original list once at the end. -/
-def unreachableIndexed (start : N) (targets : List N) (limit : Nat) :=
+private def unreachableFast (start : N) (targets : List N) (limit : Nat) :=
   (g.indexed start targets limit).2
 
-@[simp] theorem unreachableIndexed_eq (start : N) (targets : List N) (limit : Nat) :
-    g.unreachableIndexed start targets limit = g.unreachable start targets limit := by
-  simp only [unreachableIndexed, indexed_eq, unreachable]
+@[csimp] private theorem unreachable_fast : @unreachable = @unreachableFast := by
+  funext N _ g _ start targets limit
+  simp only [unreachableFast, indexed_eq, unreachable]
 
 end Indexed
 
@@ -389,7 +385,7 @@ private theorem search_walk (src dst : N) (seen frontier : List N) (depth fuel :
       ih visited next (depth + 1) (by simp [visited,h,pending])
         (List.mem_append_right _ initial) ok all done
 
-private theorem distance_walk (src dst : N) (limit : Nat) :
+private theorem distance_walk [Hashable N] (src dst : N) (limit : Nat) :
     match g.distance src dst limit with
     | some d => g.Walk src dst d
     | none => ∀ n, g.Walk src dst n → limit < n := by
@@ -404,7 +400,7 @@ private theorem distance_walk (src dst : N) (limit : Nat) :
   split at spec <;> rename_i h <;> simpa [h] using spec
 
 /-- A failed search rules out all walks within the limit, even on an infinite network. -/
-theorem distance_eq_none_iff (src dst : N) (limit : Nat) :
+theorem distance_eq_none_iff [Hashable N] (src dst : N) (limit : Nat) :
     g.distance src dst limit = none ↔ ∀ n, g.Walk src dst n → limit < n := by
   have spec := g.distance_walk src dst limit
   cases h : g.distance src dst limit with
@@ -414,7 +410,7 @@ theorem distance_eq_none_iff (src dst : N) (limit : Nat) :
     exact iff_of_false (by simp) fun miss => Nat.not_lt_of_le (g.distance_le h) (miss d spec)
 
 /-- A successful search returns the least edge count among all walks to the target. -/
-theorem distance_eq_some_iff (src dst : N) (limit d : Nat) :
+theorem distance_eq_some_iff [Hashable N] (src dst : N) (limit d : Nat) :
     g.distance src dst limit = some d ↔
       d ≤ limit ∧ g.Walk src dst d ∧ ∀ n, g.Walk src dst n → d ≤ n := by
   have shortest (k : Nat) (found : g.distance src dst limit = some k) :
@@ -526,7 +522,7 @@ private theorem search_spec (start : N) (hs : start ∈ nodes)
 
 include closed in
 /-- On a closed finite network, one expansion per listed node suffices for every target. -/
-theorem mem_unreachable (start : N) (hs : start ∈ nodes) (targets : List N) (dst : N) :
+theorem mem_unreachable [Hashable N] (start : N) (hs : start ∈ nodes) (targets : List N) (dst : N) :
     dst ∈ g.unreachable start targets nodes.length ↔
       dst ∈ targets ∧ ¬ PathTo g.neighbors start dst := by
   exact g.search_spec nodes closed start hs targets [] [start] 0 nodes.length

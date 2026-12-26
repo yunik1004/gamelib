@@ -1,5 +1,5 @@
 import Gamelib.Core.Spawn
-import Gamelib.Simulation.Workshop.Round
+import Gamelib.Simulation.Workshop.Engine
 
 /-! An upper limit for the score of a workshop. Hands, stations and plates each have a fixed number of ticks, and each dish needs a part of them.
 No plan serves more dishes than all these limits allow. `Engine.play` gives a lower limit, so the best score lies between the two. -/
@@ -91,8 +91,6 @@ private def ways (both : Bool) : Array (List (Nat × Bool)) × List (List Nat ×
   ((Array.range count).map fun c => (w.layout.floors.toList.flatMap fun f => (f.links.getD c #[]).toList).eraseDups,
     if both then free ++ free.map fun (a,b) => (b,a) else free)
 
-private def far₀ : Nat := 1000000
-
 /-- The least ticks of hands from each cell to a cell with a start value, plus that value. All floors of the round count at once, so the answer is never too
 large. -/
 private def flood (net : Array (List (Nat × Bool)) × List (List Nat × List Nat)) (start : Array Nat) : Array Nat := Id.run do
@@ -101,15 +99,15 @@ private def flood (net : Array (List (Nat × Bool)) × List (List Nat × List Na
     let old := far
     for c in [0:start.size] do
       for (q,diagonal) in net.1.getD c [] do
-        far := far.modify c (min · (far.getD q far₀ + r.shop.stride diagonal))
+        far := far.modify c (min · (far.getD q noWay + r.shop.stride diagonal))
     for (from_,to) in net.2 do
-      let d := to.foldl (fun m c => min m (far.getD c far₀)) far₀
+      let d := to.foldl (fun m c => min m (far.getD c noWay)) noWay
       for c in from_ do far := far.modify c (min · d)
     if far == old then break
   return far
 
 private def seedAt (count : Nat) (cells : List Nat) (value : Nat → Nat) : Array Nat :=
-  cells.foldl (fun a c => a.set! c (value c)) (Array.replicate count far₀)
+  cells.foldl (fun a c => a.set! c (value c)) (Array.replicate count noWay)
 
 /-- Ticks of hands for things that move over a floor.
 
@@ -118,7 +116,7 @@ walks at least the difference without an item. So each way counts with its rise,
 private structure Hands where
   /-- The least ticks from one station to another one, with both grabs. -/
   leg : Nat → Nat → Bool → Nat
-  /-- The least ticks for an item that waits at each station, from its crates on. A station that never gives the item has `far₀`. -/
+  /-- The least ticks for an item that waits at each station, from its crates on. A station that never gives the item has `noWay`. -/
   item : String → Array Nat
 
 private def handsOf (net : Array (List (Nat × Bool)) × List (List Nat × List Nat)) (height : Array Nat) : Hands :=
@@ -128,39 +126,39 @@ private def handsOf (net : Array (List (Nat × Bool)) × List (List Nat × List 
   let stations := w.stations.toArray
   let table := stations.zipIdx.map fun (s,j) => if s.use.kind?.isNone && s.use != .hatch && !(s.use matches .stack ..) then #[] else
     let far := flood r net (seedAt count (touch.getD j []) (height.getD · 0))
-    touch.map fun l => l.foldl (fun m c => min m (far.getD c far₀ - height.getD c 0)) far₀
+    touch.map fun l => l.foldl (fun m c => min m (far.getD c noWay - height.getD c 0)) noWay
   let leg (a b : Nat) (held : Bool) : Nat :=
     -- Work can go on at the shelf on which the item lies.
-    if a = b && (stations.getD a default).use.shelf? then 0 else (table.getD b #[]).getD a far₀ + if held then w.grab else 2*w.grab
+    if a = b && (stations.getD a default).use.shelf? then 0 else (table.getD b #[]).getD a noWay + if held then w.grab else 2*w.grab
   let rec cost (i : String) : Nat → Array Nat
     | 0 => stations.map fun _ => 0
     | fuel+1 =>
       let made := match w.maker? i with
-        | none => stations.map fun _ => far₀
+        | none => stations.map fun _ => noWay
         | some m =>
           let parts : List (Nat × Array Nat × Bool) := m.parts.map fun (k,n) => (n,cost k fuel,(w.maker? k).any fun (t : Step) => t.vessel.isSome)
-          stations.zipIdx.map fun ((s,b) : Station × Nat) => if s.use.kind? != some m.at_ then far₀ else
-            min far₀ (m.work + (parts.map fun ((n,from_,held) : Nat × Array Nat × Bool) => n*(from_.zipIdx.foldl (fun best (c,a) => min best (c + leg a b held)) far₀)).sum)
+          stations.zipIdx.map fun ((s,b) : Station × Nat) => if s.use.kind? != some m.at_ then noWay else
+            min noWay (m.work + (parts.map fun ((n,from_,held) : Nat × Array Nat × Bool) => n*(from_.zipIdx.foldl (fun best (c,a) => min best (c + leg a b held)) noWay)).sum)
       stations.zipIdx.map fun (s,b) => match s.use with
-        | .crate k => if k == i then 0 else far₀
+        | .crate k => if k == i then 0 else noWay
         -- An item in a stack was made too. The first ones are free, and `limits` counts them apart.
-        | .stack k _ => if k != i then made.getD b far₀ else if (w.maker? i).isNone then 0 else
-          made.zipIdx.foldl (fun best (c,a) => min best (c + leg a b false)) far₀
-        | _ => made.getD b far₀
+        | .stack k _ => if k != i then made.getD b noWay else if (w.maker? i).isNone then 0 else
+          made.zipIdx.foldl (fun best (c,a) => min best (c + leg a b false)) noWay
+        | _ => made.getD b noWay
   {leg,item := (cost · 12)}
 
 /-- The least ticks of hands that bring an item to one of the stations, with everything that the item needs. -/
 private def Hands.bring (h : Hands) (w : Workshop) (item : String) (to : Station → Bool) : Nat :=
   let held := (w.maker? item).any (·.vessel.isSome)
   let from_ := (h.item item).zipIdx
-  w.stations.zipIdx.foldl (init := far₀) fun best (s,b) => if !to s then best else from_.foldl (fun best (c,a) => min best (c + h.leg a b held)) best
+  w.stations.zipIdx.foldl (init := noWay) fun best (s,b) => if !to s then best else from_.foldl (fun best (c,a) => min best (c + h.leg a b held)) best
 
 /-- The least ticks of one way of an item to one of the stations. -/
 private def Hands.way (h : Hands) (w : Workshop) (item : String) (to : Station → Bool) : Nat :=
   let held := (w.maker? item).any (·.vessel.isSome)
-  let from_ := (h.item item).zipIdx.filter (·.1 < far₀)
-  let best := w.stations.zipIdx.foldl (init := far₀) fun best (s,b) => if !to s then best else from_.foldl (fun best (_,a) => min best (h.leg a b held)) best
-  if best < far₀ then best else 0
+  let from_ := (h.item item).zipIdx.filter (·.1 < noWay)
+  let best := w.stations.zipIdx.foldl (init := noWay) fun best (s,b) => if !to s then best else from_.foldl (fun best (_,a) => min best (h.leg a b held)) best
+  if best < noWay then best else 0
 
 /-- The limits for a team: its hands with the ways back, each kind of station that needs time, and each stack of items that come back, such as plates. The items of
 a full stack at the start need no work, so they raise the limit. -/
@@ -172,7 +170,7 @@ def limits (workers : Nat) : List Limit := Id.run do
   -- Full stacks at the start, with the station.
   let stock := w.stations.zipIdx.filterMap fun (s,i) => match s.use with | .stack k n => if 0 < n then some (k,n,i) else none | _ => none
   let team (h : Hands) (height : Nat) (name : String) : Limit :=
-    {name,cap := workers*(w.time + height) + (stock.map fun (k,n,i) => let c := (h.item k).getD i 0; if c < far₀ then n*c else 0).sum
+    {name,cap := workers*(w.time + height) + (stock.map fun (k,n,i) => let c := (h.item k).getD i 0; if c < noWay then n*c else 0).sum
      uses := w.dishes.map fun d => h.bring w d.item (·.use == .hatch)}
   let flat := handsOf r net zero
   -- The distance to each station gives one height. Each height gives a sound limit, so keep the strongest ones.
@@ -180,7 +178,7 @@ def limits (workers : Nat) : List Limit := Id.run do
   let back := ((List.range w.stations.length).map fun s => spawn fun _ =>
     let height := flood r level (seedAt zero.size ((reach r).getD s []) fun _ => 0)
     -- Parts of the floor without any way to this station give no height.
-    if height.any (far₀ ≤ ·) then none else
+    if height.any (noWay ≤ ·) then none else
     some (team (handsOf r net height) (height.foldl max 0) s!"hands and ways to {((w.stations[s]?).map (·.name)).getD ""}")).filterMap Task.get
   let strong (l : Limit) : Nat := 1000*l.uses.sum/(max 1 l.cap)
   let kinds := (w.steps.filterMap fun s => if 0 < s.work + s.alone then some s.at_ else none).eraseDups

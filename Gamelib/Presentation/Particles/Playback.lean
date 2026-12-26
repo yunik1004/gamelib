@@ -2,6 +2,8 @@ import Gamelib.Core.Foundation.Sum
 import Gamelib.Time.Spacetime.Basic
 import Gamelib.Presentation.Particles.Emitter
 
+/-! Marker triggers, cancellation and weighted load at one tick. -/
+
 namespace Gamelib.Particle
 
 variable {I : Type}

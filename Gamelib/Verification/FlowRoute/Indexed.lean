@@ -4,7 +4,7 @@ import Gamelib.Core.Grouping.Memo
 import Gamelib.Simulation.Dynamics.Basic
 import Gamelib.Space.Network
 import Gamelib.Space.Transitions
-import Gamelib.Verification.Flow
+import Gamelib.Verification.Flow.Basic
 import Gamelib.Verification.FlowRoute.Search
 import Gamelib.Verification.Reachability.Search
 

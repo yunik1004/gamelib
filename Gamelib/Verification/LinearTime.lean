@@ -83,7 +83,7 @@ private def trace (next : S → List S) (group stem : List S) (first : S)
 ranks and record one missing obligation for each rejected component. -/
 private def search (m : Model S) (start : S) (p : LTL S) (budget : Nat) :
     Except TemporalError (Sum (Certificate S) (Lasso S)) := do
-  unless m.indexedValid do throw .invalidModel
+  unless m.valid do throw .invalidModel
   unless m.states.contains start do throw .unknownStart
   let cost := (m.states.length + sumBy (fun s => (m.successors s).length) m.states) * choices p
   if budget < cost then throw (.budget cost)
@@ -128,10 +128,10 @@ def countertrace (start : S) (p : LTL S) (budget : Nat := 100000) :
   match LTL.search m start p budget with
   | .error e => .error e
   | .ok (.inl c) =>
-    if m.indexedValid && m.states.contains start && c.verifies (LTL.Tableau.compile p) m start
+    if m.valid && m.states.contains start && c.verifies (LTL.Tableau.compile p) m start
     then .ok none else .error .invalidWitness
   | .ok (.inr l) =>
-    if l.read 0 == start && l.followsIndexed m && !l.holds p then .ok (some l)
+    if l.read 0 == start && l.follows m && !l.holds p then .ok (some l)
     else .error .invalidWitness
 
 theorem countertrace_sound {start : S} {p : LTL S} {budget : Nat} {l : Lasso S}
@@ -144,7 +144,7 @@ theorem countertrace_sound {start : S} {p : LTL S} {budget : Nat} {l : Lasso S}
   · split at h
     · rename_i checked
       cases h
-      simpa [and_assoc,Lasso.followsIndexed_eq] using checked
+      simpa [and_assoc] using checked
     · contradiction
 
 /-- Repeating the returned loop gives a legal infinite run that violates p. -/
@@ -163,7 +163,7 @@ theorem countertrace_complete {start : S} {p : LTL S} {budget : Nat}
   · contradiction
   · split at h
     · rename_i checked
-      simp [indexedValid_eq] at checked
+      simp at checked
       exact LTL.Tableau.Certificate.verifies_sound _ checked.1.1 checked.1.2 checked.2 run hr
     · contradiction
   · split at h <;> cases h

@@ -23,7 +23,7 @@ def toy : Runner := {height := 1, speed := 5}
 /-! ## Parts of a level -/
 
 /-- A box from its ends along the way and its heights. It is wider than a toy. -/
-def block (name : String) (x0 x1 z0 z1 : Float) : Solid := .box name ⟨(x0+x1)/2,0,(z0+z1)/2⟩ ⟨x1-x0,3,z1-z0⟩
+def block (name : String) (x0 x1 z0 z1 : Float) : Solid := .slab name x0 x1 (-1.5) 1.5 z0 z1
 def shell (long : Float) : List Solid := [block "west wall" (-3) (-2) (-1) 9,block "east wall" long (long+1) (-1) 9,block "roof" (-3) (long+1) 9 10]
 def key (x z : Float) : Solid := {Solid.box "key" ⟨x,0,z+0.5⟩ ⟨0.5,0.5,0.5⟩ with kind := .item}
 def crew (count : Nat) (long finish : Float) (solids : List Solid) (takes : List String := ["key"]) : Crew := {
@@ -237,7 +237,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No group has played these levels yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (counter,shelf,toolbox,tower,closing)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the whole level and points at the key.",[],[]⟩,
   ⟨2,"Knows after one minute what a toy can climb.",[
@@ -245,21 +244,21 @@ def aims : List (Brief.Aim Nat) := [
   ⟨3,"Laughs when the first try fails.",[.limit "The plan of each level brings all toys to the exit" (.derived [``nights] "Each level needs an end.")],[]⟩,
   ⟨4,"Calls for the friend and not for a hint.",[
     .limit "The bound leaves no way with one toy less" (.derived [``nights] "A toy that nobody needs has nothing to do."),
-    .limit "Three toys pass the door with two plates of the first draft" fit,
+    .limit "Three toys pass the door with two plates of the first draft" .seen,
     .limit "One toy never reaches the ledge and never passes the first door" (.derived [``tower,``counter] "The first idea is to go alone."),
-    .limit "Two toys solve the fourth level if the stool is near the ledge" fit,
-    .limit "One toy solves the third level with a toolbox of 200 kilograms" fit,
+    .limit "Two toys solve the fourth level if the stool is near the ledge" .seen,
+    .limit "One toy solves the third level with a toolbox of 200 kilograms" .seen,
     .limit "One toy moves the toolbox less than half a meter in five minutes" (.derived [``toolbox] "Patience must not replace the friend."),
-    .limit "Without the mat one toy brings the toolbox to the slot in two minutes" fit],[]⟩,
+    .limit "Without the mat one toy brings the toolbox to the slot in two minutes" .seen],[]⟩,
   ⟨5,"Trusts that the level is fair.",[
     .limit "On each map the crew always can finish, and one toy less never finishes" (.derived [``charts] "Nobody must restart because of a friend.")],[]⟩,
   ⟨6,"Tries a silly idea without fear.",[
     .limit "The found walks fit the maps and leave a way to the exit" (.derived [``charts] "A silly idea must stay repairable."),
-    .limit "The first draft of the toolbox has dead ends" fit],[]⟩,
+    .limit "The first draft of the toolbox has dead ends" .seen],[]⟩,
   ⟨7,"Never feels like a doorstop.",[
-    .limit "Each toy acts for two seconds and waits at most three seconds in one piece" fit],[]⟩,
+    .limit "Each toy acts for two seconds and waits at most three seconds in one piece" .seen],[]⟩,
   ⟨8,"Counts to three together and does not need a stopwatch.",[
-    .limit "Each walk of a solution can begin 0.2 seconds late" fit],[]⟩,
+    .limit "Each walk of a solution can begin 0.2 seconds late" .seen],[]⟩,
   ⟨9,"Breathes before each new idea.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -276,10 +275,12 @@ run_cmd do
     ("One toy moves the toolbox less than half a meter in five minutes",alone 0 60 < 1/2),
     ("Without the mat one toy brings the toolbox to the slot in two minutes",5 < alone 0.1 120),
     ("The found walks fit the maps and leave a way to the exit",(charts.take 1).all fun (n,m,r) => agrees n {m with ways := m.ways.drop 2} r),
+    -- The full crew counts as one toy too many, so one toy less finishes.
+    ("On each map the crew always can finish, and one toy less never finishes",(charts.take 1).all fun (n,m,_) => Map.exact m (n.count+1)),
     ("The first draft of the toolbox has dead ends",draftStuck false),
     ("Each toy acts for two seconds and waits at most three seconds in one piece",(takes.drop 4).all (·.any (shared 2 1))),
     ("Each walk of a solution can begin 0.2 seconds late",(nights.drop 3).all fun n => patient 0.2 (n.solution 0))])
-  guardBriefMap rows (Brief.MapTopic.together ++ Brief.MapTopic.direction) [("Level and players",[1]),("Player body",[2]),("Complete solution",[3]),
+  guardBriefTopics rows (Brief.MapTopic.together ++ Brief.MapTopic.direction) [("Level and players",[1]),("Player body",[2]),("Complete solution",[3]),
     ("Fewer players",[4]),("Exact map",[5]),("Dead ends",[6]),("Waiting",[7]),("Timing",[8]),("Flow of play",[9])]
   guardBriefFlow aims 9 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 9)

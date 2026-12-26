@@ -1,6 +1,8 @@
 import Gamelib.Core.Grouping.Ordered
 import Gamelib.Presentation.Feedback.Catalog
 
+/-! Reuse an ordered asset index and preserve ambiguous IDs. -/
+
 namespace Gamelib.Catalog
 variable {I C : Type} [DecidableEq C] [Ord I] (catalog : Catalog I C)
 

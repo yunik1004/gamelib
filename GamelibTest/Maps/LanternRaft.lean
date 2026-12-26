@@ -262,7 +262,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played these kitchens yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (all.map fun k => (k.place,k.shop.steps,k.shop.dishes,k.shop.stream,k.shop.time),stars)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Finds each station in the first seconds.",[],[]⟩,
   ⟨2,"Trusts that each order can be made.",[
@@ -270,31 +269,31 @@ def aims : List (Brief.Aim Nat) := [
   ⟨3,"Plans for the next order and does not hope for luck.",[
     .limit "At most two other orders come before a dish returns" (.derived [``tide] "A bag holds each dish once."),
     .limit "Twelve orders have the same price for each seed" (.derived [``tide] "Twelve orders are whole bags."),
-    .limit "Independent draws would hide a dish for more than eight orders" fit],[]⟩,
-  ⟨4,"Believes that the team can still do better.",[.limit "One and four good cooks stay below the upper limit and get a quarter of it" fit],
+    .limit "Independent draws would hide a dish for more than eight orders" .seen],[]⟩,
+  ⟨4,"Believes that the team can still do better.",[.limit "One and four good cooks stay below the upper limit and get a quarter of it" .seen],
     ["The upper limit is up to four times the score of the good team, so the best possible score stays unknown."]⟩,
   ⟨5,"Wants to repeat a stop for the next star.",[
-    .limit "Each team gets its own star in half of the rounds and the third star stays special" fit,
+    .limit "Each team gets its own star in half of the rounds and the third star stays special" .seen,
     .limit "Starts one meter to the west change no mean score of two usual cooks by a tenth" (.assumed "A star must not depend on one step.")],[]⟩,
   ⟨6,"Feels needed in a team of each size.",[
     .limit "Each cook of a usual and of a good team is of use" (.assumed "Players notice a tenth of the score of one cook."),
-    .limit "Boards at the edge would make the third and the fourth cook useless" fit],
+    .limit "Boards at the edge would make the third and the fourth cook useless" .seen],
     ["The fourth cook of a weak team adds little at each stop in the simulation."]⟩,
   ⟨7,"Discovers which station must never rest.",[
-    .limit "One more bench of a kind raises the score of four usual cooks by less than a sixth" fit,.limit "A pot helps the most at Reed Bend" fit],[]⟩,
+    .limit "One more bench of a kind raises the score of four usual cooks by less than a sixth" .seen,.limit "A pot helps the most at Reed Bend" .seen],[]⟩,
   ⟨8,"Laughs about a blocked way and finds another one.",[
     .limit "No usual cook stands behind a partner for a tenth of the round" (.assumed "More waiting is no fun."),
-    .limit "An aisle of one meter would double the time behind a partner" fit],[]⟩,
+    .limit "An aisle of one meter would double the time behind a partner" .seen],[]⟩,
   ⟨9,"Talks with the team and changes the plan during a round.",[
     .limit "Three cooks with the strongest fixed roles of the search lose a tenth of the score" (.derived [``posts] "Talk needs a reason."),
-    .limit "At Twin Rafts two cooks with fixed roles lose less than a tenth" fit],
+    .limit "At Twin Rafts two cooks with fixed roles lose less than a tenth" .seen],
     ["Two cooks at Twin Rafts need no talk after they choose a side."]⟩,
   ⟨10,"Hears the alarm and runs.",[
     .limit "Nothing burns at the first two stops" (.derived [``boil] "Burning is a lesson of the third stop."),
-    .limit "One and four weak cooks ruin a part in every second round at each later stop" fit,.limit "Two and four usual cooks ruin at most two parts in a round" fit],[]⟩,
+    .limit "One and four weak cooks ruin a part in every second round at each later stop" .seen,.limit "Two and four usual cooks ruin at most two parts in a round" .seen],[]⟩,
   ⟨11,"Learns the rhythm of the gate and prepares for it.",[
-    .limit "The gate costs two to four usual cooks a tenth of the score" fit,.limit "The belt gives two to four good cooks more score" fit,
-    .limit "A closed row of shelves would leave one cook without a dish" fit],["The gate costs a single cook almost nothing in the simulation."]⟩,
+    .limit "The gate costs two to four usual cooks a tenth of the score" .seen,.limit "The belt gives two to four good cooks more score" .seen,
+    .limit "A closed row of shelves would leave one cook without a dish" .seen],["The gate costs a single cook almost nothing in the simulation."]⟩,
   ⟨12,"Meets few new things at a time.",[
     .limit "Each stop teaches one or two new things" (.assumed "Two new things fit into one round.")],[]⟩,
   ⟨13,"Rests between two loud rounds.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
@@ -328,7 +327,7 @@ run_cmd do
     ("A closed row of shelves would leave one cook without a dish",(rounds twin good 1 runs first).all fun x => x.served.sum == 0),
     ("Each stop teaches one or two new things",crowdedLessons ([shallows,bend,locks].map fun k => ((k 2).name,(k 2).shop)) == []),
     ("The simulation contradicts no time and no strain",(({flow with beats := flow.beats.map fun b => {b with seconds := b.seconds/2}} : Flow).clashes measures).isEmpty)])
-  guardBriefMap rows (Brief.MapTopic.workshops ++ Brief.MapTopic.direction) [("Solids",[1]),("Stations",[1]),("Recipes",[2]),("Orders",[3]),("Teams",[5]),
+  guardBriefTopics rows (Brief.MapTopic.workshops ++ Brief.MapTopic.direction) [("Solids",[1]),("Stations",[1]),("Recipes",[2]),("Orders",[3]),("Teams",[5]),
     ("Possible scores",[4]),("Stars",[5]),("Bottleneck",[7]),("Use of each worker",[6]),("Narrow places",[8]),("Fixed roles",[9]),("Changing floor",[11]),
     ("Lessons in order",[12]),("Flow of play",[13])]
   guardBriefFlow aims 13 flow measures

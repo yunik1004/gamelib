@@ -4,6 +4,10 @@ import Gamelib.Presentation.Attribution.Labeled
 import Gamelib.Verification.Assignment.Constraints
 import Gamelib.Verification.Matching
 
+/-! Find, classify and price explanations and list feasible IDs at each position.
+Each search takes a list of timing offsets between rule starts. With an empty list,
+`explainsWith_nil` states its result in terms of `Explains`. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)
@@ -171,18 +175,19 @@ private theorem witness_spec (trace : Timeline Nat (Cue (Option E) C I)) (offset
     rw [ids]
     exact of_decide_eq_true (Bool.and_eq_true_iff.mp spec).2
 
-def explainWith? (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
-    (offsets : List Offset) :=
+/-- Return one complete assignment in output order, if one exists. -/
+def explain? (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+    (offsets : List Offset := []) :=
   if plan.assignmentIssues through [] = [] ∧ offsets.all (Offset.valid plan.rules.length) then
     plan.witness trace offsets (trace.map (plan.causeChoices through))
   else none
 
-theorem explainWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+theorem explain_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
-    match plan.explainWith? through trace offsets with
+    match plan.explain? through trace offsets with
     | none => ∀ xs, ¬ plan.ExplainsWith through trace offsets xs
     | some xs => plan.ExplainsWith through trace offsets xs := by
-  unfold explainWith?
+  unfold explain?
   by_cases valid : plan.assignmentIssues through [] = [] ∧ offsets.all (Offset.valid plan.rules.length)
   · rw [ite_eq_left valid]
     have spec := plan.witness_spec trace offsets _ (plan.validChoices through trace)
@@ -191,42 +196,33 @@ theorem explainWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C
   · rw [ite_eq_right valid]
     exact fun _ h => valid ⟨h.1.1,List.all_eq_true.mpr h.2.1⟩
 
-theorem explainWith_iff (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+theorem explain_iff (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
-    (plan.explainWith? through trace offsets).isSome ↔
+    (plan.explain? through trace offsets).isSome ↔
       ∃ xs, plan.ExplainsWith through trace offsets xs := by
-  have spec := plan.explainWith_spec through trace offsets
-  cases h : plan.explainWith? through trace offsets <;> rw [h] at spec
+  have spec := plan.explain_spec through trace offsets
+  cases h : plan.explain? through trace offsets <;> rw [h] at spec
   · exact ⟨by simp,fun ⟨xs,ok⟩ => (spec xs ok).elim⟩
   · exact iff_of_true rfl ⟨_,spec⟩
 
-/-- Return one complete assignment in output order, if one exists. -/
-def explain? (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :=
-  plan.explainWith? through trace []
-
-theorem explain_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :
-    match plan.explain? through trace with
-    | none => ∀ xs, ¬ plan.Explains through trace xs
-    | some xs => plan.Explains through trace xs := by
-  simpa only [explain?,explainsWith_nil] using plan.explainWith_spec through trace []
-
-/-- Classify cause sequences under signed offsets between rule starts. -/
-def classifyCausesWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
-    (offsets : List Offset) : Assignment.Multiplicity (E × Nat) :=
-  match plan.explainWith? through trace offsets with
+/-- Classify the cause sequence, ignoring differences in rule ownership. Apply the
+signed offsets between rule starts. -/
+def classifyCauses (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+    (offsets : List Offset := []) : Assignment.Multiplicity (E × Nat) :=
+  match plan.explain? through trace offsets with
   | none => .impossible
   | some xs =>
     let rows := trace.map (plan.causeChoices through)
     Assignment.Multiplicity.fromFirst Prod.fst xs fun i p =>
       plan.witness trace offsets (rows.modify i (List.filter p))
 
-theorem classifyCausesWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+theorem classifyCauses_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
     Assignment.Multiplicity.Spec Prod.fst (plan.ExplainsWith through trace offsets)
-      (plan.classifyCausesWith through trace offsets) := by
-  have spec := plan.explainWith_spec through trace offsets
-  unfold classifyCausesWith
-  cases h : plan.explainWith? through trace offsets <;> rw [h] at spec
+      (plan.classifyCauses through trace offsets) := by
+  have spec := plan.explain_spec through trace offsets
+  unfold classifyCauses
+  cases h : plan.explain? through trace offsets <;> rw [h] at spec
   · exact spec
   · rename_i xs
     have first : plan.ExplainsWith through trace offsets xs := spec
@@ -247,15 +243,6 @@ theorem classifyCausesWith_spec (through : Nat) (trace : Timeline Nat (Cue (Opti
       obtain ⟨picks,counts,pairs⟩ := check
       obtain ⟨orig,hit⟩ := (Assignment.picks_modify p rows ys i lt).mp picks
       exact ⟨⟨⟨first.1.1,orig,counts⟩,first.2.1,pairs⟩,hit⟩
-
-/-- Classify the cause sequence, ignoring differences in rule ownership. -/
-def classifyCauses (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :=
-  plan.classifyCausesWith through trace []
-
-theorem classifyCauses_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :
-    Assignment.Multiplicity.Spec Prod.fst (plan.Explains through trace)
-      (plan.classifyCauses through trace) := by
-  simpa only [classifyCauses,explainsWith_nil] using plan.classifyCausesWith_spec through trace []
 
 private def supportedAt (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) (rows : List (List (E × Nat)))
@@ -286,8 +273,8 @@ private theorem supportedAt_iff (trace : Timeline Nat (Cue (Option E) C I))
 
 /-- All causes that occur in a complete explanation at each output position.
 Choices for different positions need not be jointly feasible. -/
-def causeSupportWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
-    (offsets : List Offset) :
+def causeSupport (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+    (offsets : List Offset := []) :
     Option (List (List E)) :=
   let rows := trace.map (plan.causeChoices through)
   if plan.assignmentIssues through [] = [] ∧ offsets.all (Offset.valid plan.rules.length) ∧
@@ -295,9 +282,9 @@ def causeSupportWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     some (rows.zipIdx.map fun (row,i) => plan.supportedAt trace offsets rows i row)
   else none
 
-theorem causeSupportWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+theorem causeSupport_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
-    match plan.causeSupportWith through trace offsets with
+    match plan.causeSupport through trace offsets with
     | none => ∀ xs, ¬ plan.ExplainsWith through trace offsets xs
     | some rows =>
       (∃ xs, plan.ExplainsWith through trace offsets xs) ∧ rows.length = trace.length ∧
@@ -311,7 +298,7 @@ theorem causeSupportWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option
     rw [plan.feasible_iff trace offsets _ valid]
     simp only [ExplainsWith,Explains,List.all_eq_true]
     grind
-  unfold causeSupportWith
+  unfold causeSupport
   dsimp only
   by_cases good : plan.assignmentIssues through [] = [] ∧ offsets.all (Offset.valid plan.rules.length) ∧
       plan.feasible trace offsets rows
@@ -324,21 +311,6 @@ theorem causeSupportWith_spec (through : Nat) (trace : Timeline Nat (Cue (Option
       plan.supportedAt_iff trace offsets rows i lt valid e
   · rw [ite_eq_right good]
     exact fun xs ok => good (possible.mpr ⟨xs,ok⟩)
-
-/-- All causes that occur in a complete explanation at each output position.
-Choices for different positions need not be jointly feasible. -/
-def causeSupport (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :
-    Option (List (List E)) :=
-  plan.causeSupportWith through trace []
-
-theorem causeSupport_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :
-    match plan.causeSupport through trace with
-    | none => ∀ xs, ¬ plan.Explains through trace xs
-    | some rows =>
-      (∃ xs, plan.Explains through trace xs) ∧ rows.length = trace.length ∧
-      ∀ i (hi : i < rows.length) e, e ∈ rows[i] ↔
-        ∃ xs, plan.Explains through trace xs ∧ (xs.map Prod.fst)[i]? = some e := by
-  simpa only [causeSupport,explainsWith_nil] using plan.causeSupportWith_spec through trace []
 
 section Cost
 variable (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
@@ -438,11 +410,11 @@ private theorem known_sync_iff (through : Nat) (trace : Timeline Nat (Cue E C I)
 
 /-- With all cause IDs present, inference and labeled synchronization agree on
 feasibility, even when several rules can own the same output. -/
-theorem explainWith_known_iff (through : Nat) (trace : Timeline Nat (Cue E C I))
+theorem explain_known_iff (through : Nat) (trace : Timeline Nat (Cue E C I))
     (offsets : List Offset) :
-    (plan.explainWith? through (trace.map knownCause) offsets).isSome ↔
+    (plan.explain? through (trace.map knownCause) offsets).isSome ↔
       ∃ os, plan.synchronize through trace offsets = .assigned os := by
-  rw [plan.explainWith_iff,plan.synchronize_iff,plan.assignmentIssues_iff]
+  rw [plan.explain_iff,plan.synchronize_iff,plan.assignmentIssues_iff]
   by_cases clean : ∀ c ∈ trace, plan.Admissible through c
   · rw [plan.known_sync_iff through trace offsets clean]
     exact ⟨fun h => ⟨⟨h.1,clean⟩,h.2⟩,fun h => ⟨h.1.1,h.2⟩⟩

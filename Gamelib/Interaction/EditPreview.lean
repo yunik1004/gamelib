@@ -1,6 +1,9 @@
 import Gamelib.Simulation.Dynamics.Audit
 import Gamelib.Interaction.EditSession
 
+/-! Show a draft for a limited number of ticks, then roll the display back unless the player
+confirms. The draft stays editable. Expiry wins against a confirmation at the same tick. -/
+
 namespace Gamelib.EditSession
 
 /-- A temporary display override. The draft remains editable after rollback. -/

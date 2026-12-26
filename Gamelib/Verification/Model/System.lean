@@ -96,7 +96,7 @@ theorem reachable_iff_model_path (states : List S) (choices : List A)
 end Gamelib.System
 
 namespace Gamelib.System
-variable {S A E : Type} [DecidableEq S] (m : System S A E)
+variable {S A E : Type} [DecidableEq S] [Hashable S] (m : System S A E)
 
 /-- Check the initial state, transition closure under each menu, and the rule
 on every listed state. This check does not establish menu coverage. -/

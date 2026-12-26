@@ -47,7 +47,7 @@ def agree (frames : List (Frame Nat)) (rise fall offset : Nat) (level : Rat) : B
 
 def check (n : Nat) :=
   let steal : Stealing Nat := ⟨n,fun _ v => some v.task⟩
-  [steal.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
+  [steal.rule.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
     [0,1,5,15].all fun rise => [0,2,7,14].all fun fall =>
       [0,3,6,10].all fun offset =>
         ([-1,0,1/2,2] : List Rat).all (agree trace rise fall offset)
@@ -86,7 +86,7 @@ def checkLimit (frames : List (Frame Nat)) (w : Window) (limit : Rat) : Bool :=
 
 #guard (List.range 4).all fun n =>
   let steal : Stealing Nat := ⟨n,fun _ v => some v.task⟩
-  [steal.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
+  [steal.rule.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
     (List.range 14).all fun offset =>
       [1,4,13].all fun span =>
         ([-1,0,1/2,1,5/4,3/2,7/4,2] : List Rat).all
@@ -123,7 +123,7 @@ def sliderCheck (frames : List (Frame Nat)) (fixed : Voice Nat → Bool)
 
 #guard (List.range 4).all fun n =>
   let steal : Stealing Nat := ⟨n,fun _ v => some v.task⟩
-  [steal.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
+  [steal.rule.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
     (List.range 8).all fun mask =>
       [0,1,4,7].all fun steps => ([-1,0,1/2,1,5/4,2,5/2,4] : List Rat).all
         (sliderCheck trace (fun v => mask.testBit v.index) steps)
@@ -168,7 +168,7 @@ def rangeCheck (frames : List (Frame Nat)) (fixed : Voice Nat → Bool)
 
 #guard (List.range 4).all fun n =>
   let steal : Stealing Nat := ⟨n,fun _ v => some v.task⟩
-  [steal.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
+  [steal.rule.frames (prepare () clips),(VoicePool.mk n id).frames () clips].all fun trace =>
     [keep,fun _ => false].all fun fixed => (List.range 8).all fun mask =>
       ([-1,0,1/4,1] : List Rat).all fun level =>
         ([0,1,5/4,4] : List Rat).all (rangeCheck trace fixed mask level)

@@ -1,5 +1,7 @@
 import Gamelib.Interaction.Input
 
+/-! Build key presses, releases, ticks and cancellations. -/
+
 namespace Gamelib.Hold
 
 inductive Input (K : Type) where

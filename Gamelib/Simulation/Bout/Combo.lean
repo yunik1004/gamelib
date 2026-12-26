@@ -4,7 +4,8 @@ import Gamelib.Verification.Reachability.Peak
 
 /-! Combos of a fighting game: rows of hits from which the rival cannot escape. Find the strongest combo, an endless combo and the time that a person has for each input.
 
-The search plays each hit in the engine, so cancels, links, stun decay, damage scaling, pushes, walls and flights follow the rules of the game. It tries the moves of `Link` lists that you give. A combo that needs other waits is not found. -/
+The search plays each hit in the engine, so cancels, links, stun decay, damage scaling, pushes, walls and flights follow the rules of the game. It tries the moves of `Link` lists that you give. A
+combo that needs other waits is not found. -/
 
 namespace Gamelib.Bout
 variable (r : Rules)
@@ -49,7 +50,8 @@ def Rules.core (s : Scene) : Scene :=
 def Rules.endless (s : Scene) (links : List Link) (depth : Nat := 40) : RunResult Link :=
   (⟨r.core s,fun t l => (r.link t l).map fun n => ⟨r.core n,[]⟩⟩ : System Scene Link Empty).longestRun (fun _ _ _ => true) links depth
 
-/-- The ticks by which each hit of a row can come later, up to `most`, without an end of the combo. A person needs some spare ticks for each input. The first hit has no limit and is not in the list. -/
+/-- The ticks by which each hit of a row can come later, up to `most`, without an end of the combo. A person needs some spare ticks for each input. The first hit has no limit and is not in the list.
+-/
 def Rules.slack (s : Scene) (l : List Link) (most : Nat := 30) : Option (List Nat) := do
   let first :: rest := l | some []
   let (_,out) ← rest.foldlM (init := (← r.link s first,[])) fun (t,out) k => do

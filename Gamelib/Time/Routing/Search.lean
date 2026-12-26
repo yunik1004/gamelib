@@ -276,7 +276,7 @@ def repairStable (items : List (Booking I T)) (fixed : List (Nat × C)) (slots :
   Assignment.repair (coexistStable key) pin price (items.map (channelChoices allowed)) fixed
     (slotPreferences slots)
 
-theorem repairStable_spec (items : List (Booking I T)) (fixed : List (Nat × C)) (slots : List C) :
+theorem repairStable_spec [Hashable K] (items : List (Booking I T)) (fixed : List (Nat × C)) (slots : List C) :
     let prefs := slotPreferences slots
     match repairStable allowed key price items fixed slots with
     | .invalidRow p => p ∈ fixed ++ prefs ∧ items.length ≤ p.1

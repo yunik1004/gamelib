@@ -1,6 +1,7 @@
 import Gamelib.Presentation.Assembly.Index
 import Gamelib.Presentation.Assembly.Validation
 import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Std.Data.ExtHashSet
 
 /-! Check graph structure using hash tables and reuse the results across content edits. -/
@@ -236,12 +237,6 @@ private theorem indexedIssues_eq :
   simp only [indexedIssues,issues,repeated_eq,index_findPart,found,Index.run_root]
   rw [walk]
   cases ids.foldlM f [] <;> rfl
-
-/-- Check duplicates, links and cycles with hash tables, retaining diagnostic order. -/
-def issuesIndexed : List (AssetIssue I S) :=
-  a.indexedIssues a.index (a.map (·.asset.id))
-
-@[simp] theorem issuesIndexed_eq : a.issuesIndexed = a.issues := a.indexedIssues_eq
 
 end IndexedIssues
 

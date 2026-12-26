@@ -17,17 +17,16 @@ open Gamelib Menu Gamelib.DesignDoc
 
 /-! ## Style -/
 
-def t {A : Type} (name : String) (value : A) (means : String) : Token A := ⟨name,value,means⟩
 def style : Style where
-  colors := [t "ink" ⟨14,14,26⟩ "a plate that carries text",t "paper" ⟨250,244,226⟩ "text on a dark plate, and the plate of an explanation",t "coral" ⟨255,120,92⟩ "the choice of the player",
-    t "brass" ⟨255,206,84⟩ "money, dates and rewards",t "tide" ⟨16,74,92⟩ "the ground of the menu",t "deep" ⟨30,34,88⟩ "the ground of the crew pages",
-    t "dusk" ⟨88,34,84⟩ "the ground of a fight",t "slate" ⟨52,60,74⟩ "a locked thing",t "fog" ⟨58,66,44⟩ "the ground of the town",t "loss" ⟨236,72,112⟩ "loss of health or of a thing"]
-  faces := [t "shout" {size := 128, narrow := 31/50, least := 3} "the name of the place",t "head" {size := 64, narrow := 3/5, least := 3} "numbers and names that matter now",
-    t "body" {size := 40, narrow := 14/25} "entries and sentences",t "note" {size := 32, narrow := 14/25} "buttons and small facts"]
-  turns := [t "level" 0 "text that the player reads often",t "kick" (-1/25) "the name of the place",t "nod" (1/40) "a voice"]
-  gaps := [t "row" 76 "one entry",t "jump" 36 "the step of the selected entry",t "lean" 24 "the slant of a plate"]
-  times := [t "slide" 8 "a plate comes in",t "step" 1 "the wait between two plates",t "wipe" 24 "a change of the place",t "hold" 10 "the shortest life of a picture"]
-  sounds := [t "tick" 4 "the cursor moves",t "flag" 10 "a page opens",t "fold" 8 "a page closes",t "horn" 18 "something is done",t "thud" 9 "the game refuses"]
+  colors := [⟨"ink",⟨14,14,26⟩,"a plate that carries text"⟩,⟨"paper",⟨250,244,226⟩,"text on a dark plate, and the plate of an explanation"⟩,⟨"coral",⟨255,120,92⟩,"the choice of the player"⟩,
+    ⟨"brass",⟨255,206,84⟩,"money, dates and rewards"⟩,⟨"tide",⟨16,74,92⟩,"the ground of the menu"⟩,⟨"deep",⟨30,34,88⟩,"the ground of the crew pages"⟩,
+    ⟨"dusk",⟨88,34,84⟩,"the ground of a fight"⟩,⟨"slate",⟨52,60,74⟩,"a locked thing"⟩,⟨"fog",⟨58,66,44⟩,"the ground of the town"⟩,⟨"loss",⟨236,72,112⟩,"loss of health or of a thing"⟩]
+  faces := [⟨"shout",{size := 128, narrow := 31/50, least := 3},"the name of the place"⟩,⟨"head",{size := 64, narrow := 3/5, least := 3},"numbers and names that matter now"⟩,
+    ⟨"body",{size := 40, narrow := 14/25},"entries and sentences"⟩,⟨"note",{size := 32, narrow := 14/25},"buttons and small facts"⟩]
+  turns := [⟨"level",0,"text that the player reads often"⟩,⟨"kick",(-1/25),"the name of the place"⟩,⟨"nod",(1/40),"a voice"⟩]
+  gaps := [⟨"row",76,"one entry"⟩,⟨"jump",36,"the step of the selected entry"⟩,⟨"lean",24,"the slant of a plate"⟩]
+  times := [⟨"slide",8,"a plate comes in"⟩,⟨"step",1,"the wait between two plates"⟩,⟨"wipe",24,"a change of the place"⟩,⟨"hold",10,"the shortest life of a picture"⟩]
+  sounds := [⟨"tick",4,"the cursor moves"⟩,⟨"flag",10,"a page opens"⟩,⟨"fold",8,"a page closes"⟩,⟨"horn",18,"something is done"⟩,⟨"thud",9,"the game refuses"⟩]
 def look : Look := style.look
 def g (n : String) : Rat := style.gap n
 /-- Colors that a player must tell apart without help. Each loss of health also has a sign in its text. -/
@@ -376,7 +375,7 @@ def defaults : List (String × Bool) := [("automatic text",false),("hold to conf
 /-! ## Combined checks -/
 
 def spread {A : Type} (l : List A) (f : A → Bool) : Bool := (l.map fun x => Task.spawn fun _ => f x).all (·.get)
-def flaws (s : Screen) (c : Ctx) : List Screen.Fault := s.faults look {scale := c.scale}
+def flaws (s : Screen) (c : Ctx) : List Screen.Issue := s.issues look {scale := c.scale}
 /-- German names with fixed plates of an early draft. -/
 def tight (c : Ctx) : Screen := c.screen "tight" "tide" (c.entries [("tonic","×99",false)] c.left 400 560)
 /-- A sheet that lies over the health of the crew. -/
@@ -413,8 +412,8 @@ def measures : List Flow.Measure := [{beat := "First tonic", best := bestOf nav 
 
 def brief : List (Brief Nat) := [
   ⟨1,"Style system",[``style,``uses],[
-    .sample "No token repeats a name, a value or a meaning, and the sizes and angles keep their limits" (style.faults == []),
-    .sample "A name leaned by 13 degrees is too steep" (Style.faults {style with turns := style.turns ++ [t "tip" (23/200) "a joke"]} matches [.steep "tip" _]),
+    .sample "No token repeats a name, a value or a meaning, and the sizes and angles keep their limits" (style.issues == []),
+    .sample "A name leaned by 13 degrees is too steep" (Style.issues {style with turns := style.turns ++ [⟨"tip",(23/200),"a joke"⟩]} matches [.steep "tip" _]),
     .sample "The colors of a locked thing, of a loss and of the town appear nowhere else" ((screens {}).all fun s => s.misused uses == []),
     .sample "Players with a color vision deficiency can tell the important pairs apart" (style.confused rivals 25 == []),
     .review "Put all screens on one wall. Ask artists and players whether they look like one bold game, and which game they remember."]⟩,
@@ -441,8 +440,8 @@ def brief : List (Brief Nat) := [
     .sample "Exactly one entry of each list has the color of the choice" ((lists {}).all fun s => chosen s == 1),
     .sample "A slow change of the row color would lose the text on its way, so the color must jump" (!look.clearRamp "paper" "ink" "coral" (9/2) && look.clear "paper" "ink" (9/2) && look.clear "ink" "coral" (9/2))]⟩,
   ⟨8,"Ways through the pages",[``nav,``Nav.way_back],[
-    .sample "No page is a trap, no button is silent and no loss comes by habit" (nav.faults == []),
-    .sample "Two presses of the same button would choose a final answer in the first draft of the talk" ((nav (choices := talk [{act "c1" with harm := true},act "c2"])).faults == [.habit "talk" "c1",.eager "talk"])]⟩,
+    .sample "No page is a trap, no button is silent and no loss comes by habit" (nav.issues == []),
+    .sample "Two presses of the same button would choose a final answer in the first draft of the talk" ((nav (choices := talk [{act "c1" with harm := true},act "c2"])).issues == [.habit "talk" "c1",.eager "talk"])]⟩,
   ⟨9,"Task times",[``tasks,``player],[
     .sample "Each frequent task keeps its limit of presses and seconds" (slow nav still == []),
     .sample "Without direct buttons the coat takes too long" (slow (nav (shortcuts := [])) still == ["Put on the coat"]),
@@ -454,10 +453,10 @@ def brief : List (Brief Nat) := [
     .sample "A queue of two presses still loses 6" ((typed (.queue 2) 5).lost == 6),
     .sample "Waiting for each page would break the limits of three tasks" ((slow nav waits).length == 3)]⟩,
   ⟨11,"Motion between screens",[``turnPage,``flag,``Glide.settles],[
-    .sample "Each page rests after at most 18 ticks, and no text loses its contrast on the way" ((pageTurns {}).all fun (a,b) => (turnPage a b).faults look 18 == []),
-    .sample "The flag covers the whole picture when the place changes" ((places {}).all fun (a,b) => (flag a b).faults look 24 == []),
-    .sample "A narrow flag shows the jump of the picture" (((fight 12 200).faults look 24).contains .gap),
-    .sample "The first hit on Oddvar waits until the flag has passed" ((fight).faults look 24 [firstHit 24] == [] && (fight).faults look 24 [firstHit 14] == [.hidden "health of Oddvar" 14]),
+    .sample "Each page rests after at most 18 ticks, and no text loses its contrast on the way" ((pageTurns {}).all fun (a,b) => (turnPage a b).issues look 18 == []),
+    .sample "The flag covers the whole picture when the place changes" ((places {}).all fun (a,b) => (flag a b).issues look 24 == []),
+    .sample "A narrow flag shows the jump of the picture" (((fight 12 200).issues look 24).contains .gap),
+    .sample "The first hit on Oddvar waits until the flag has passed" ((fight).issues look 24 [firstHit 24] == [] && (fight).issues look 24 [firstHit 14] == [.hidden "health of Oddvar" 14]),
     .sample "Calm motion has no ticks of motion" ((pageTurns {}).all fun (a,b) => (turnPage a b 1 true).len == 0),
     .review "Play the slides in a prototype. Ask whether they feel like a hit or like a delay."]⟩,
   ⟨12,"Flashes",[``steady,``flips],[
@@ -465,7 +464,7 @@ def brief : List (Brief Nat) := [
     .sample "Without a shortest life of a picture, fast flips break it on each device" (!devices.any (steady 0)),
     .review "Test a recording of the finished menu with a tool for photosensitive epilepsy."]⟩,
   ⟨13,"Answers to input",[``replies],[
-    .sample "Each kind of press has a sound and a picture within 6 ticks, and a refusal sounds different" (Reply.faults replies style 6 == []),
+    .sample "Each kind of press has a sound and a picture within 6 ticks, and a refusal sounds different" (Reply.issues replies style 6 == []),
     .sample "A held direction never stacks the sound of the cursor" (piled ((style.sound? "tick").getD 99) repeats == 1),
     .sample "The horn would stack at that speed, so the cursor must not use it" (1 < piled ((style.sound? "horn").getD 0) repeats)]⟩,
   ⟨14,"Buttons and prompts",[``pad,``lefty],[
@@ -476,7 +475,7 @@ def brief : List (Brief Nat) := [
     .sample "A locked place tells its reason" ((chartScreen {}).spoken.any (·.endsWith (say .en "reason"))),
     .review "Play one evening with the screen reader and without a picture."]⟩,
   ⟨16,"Special states",[``bare,``sure],[
-    .sample "The empty bag explains itself and opens nothing" (bare.faults == [] && (bare.answers (bare.start "field") [.key "menu",.ok,.ok]).getLast? == some (.refused "The bag is empty.")),
+    .sample "The empty bag explains itself and opens nothing" (bare.issues == [] && (bare.answers (bare.start "field") [.key "menu",.ok,.ok]).getLast? == some (.refused "The bag is empty.")),
     .sample "A full bag refuses with a reason" (((nav true).press ((nav true).start "shop") .ok).1 == .refused "The bag holds 99 of this kind."),
     .sample "Two fast presses never sell the only whistle" ((nav.answers (nav.start "shop") [.down,.down,.down,.ok,.ok]).getLast? == some (.did "keep"))]⟩,
   ⟨17,"Battle commands",[``battle,``commands],[
@@ -493,36 +492,34 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has used this menu yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (style,nav,screens {},(pageTurns {}).map fun (a,b) => (turnPage a b).enter)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the calculation."
-def choice : Brief.Basis := .assumed "The limit is a choice of the designer."
 def rule (names : List Lean.Name) (why : String) : Brief.Basis := .derived names why
 def aim (key : Nat) (player : String) (bases : List (String × Brief.Basis)) (gaps : List String := []) : Brief.Aim Nat := ⟨key,player,bases.map fun (s,b) => .limit s b,gaps⟩
 def aims : List (Brief.Aim Nat) := [
-  aim 1 "Knows this game from any picture of its menu." [("No token repeats a name, a value or a meaning, and the sizes and angles keep their limits",choice),("A name leaned by 13 degrees is too steep",fit),
-    ("The colors of a locked thing, of a loss and of the town appear nowhere else",rule [``style] "Each color has one meaning."),("Players with a color vision deficiency can tell the important pairs apart",choice)]
+  aim 1 "Knows this game from any picture of its menu." [("No token repeats a name, a value or a meaning, and the sizes and angles keep their limits",.chosen),("A name leaned by 13 degrees is too steep",.seen),
+    ("The colors of a locked thing, of a loss and of the town appear nowhere else",rule [``style] "Each color has one meaning."),("Players with a color vision deficiency can tell the important pairs apart",.chosen)]
     ["No calculation can tell whether the style is bold, new or beautiful."],
-  aim 2 "Reads each text at once, although no plate stands upright." [("Each text lies in its slanted plate and has contrast on each color of its ground",.reported "WCAG 2.1, criterion 1.4.3" "Text needs a contrast of 4.5, and large text 3."),("A sheet over the health of the crew is found",fit)],
-  aim 3 "Gets the same menu in each language." [("Each text exists in four languages",rule [``langs] "The game supports four languages."),("The longest texts and the greatest numbers fit in 96 views",choice),("The early plates cut a German name at the large text size",fit)]
+  aim 2 "Reads each text at once, although no plate stands upright." [("Each text lies in its slanted plate and has contrast on each color of its ground",.reported "WCAG 2.1, criterion 1.4.3" "Text needs a contrast of 4.5, and large text 3."),("A sheet over the health of the crew is found",.seen)],
+  aim 3 "Gets the same menu in each language." [("Each text exists in four languages",rule [``langs] "The game supports four languages."),("The longest texts and the greatest numbers fit in 96 views",.chosen),("The early plates cut a German name at the large text size",.seen)]
     ["The widths of the letters are assumptions until a font is chosen."],
-  aim 4 "Sees the whole menu on each device." [("Each screen fits on a picture of 16:9, 16:10 and 21:9",choice)],
-  aim 5 "Reads the prompts from the sofa." [("Capital letters keep 16 minutes of arc on the television, the monitor and the handheld",choice)],
-  aim 6 "Knows the place from one glance." [("Three tenths of the picture differ between any two places. Only the target page looks like its fight",choice),("On the pause page the selected entry pulls more than the host and each other entry",choice)],
-  aim 7 "Never searches for the cursor." [("The selected entry of each list changes its shape or gets a pennant",choice),("A mark by color alone is found",fit),("Exactly one entry of each list has the color of the choice",rule [``style] "The color stands for the choice."),
+  aim 4 "Sees the whole menu on each device." [("Each screen fits on a picture of 16:9, 16:10 and 21:9",.chosen)],
+  aim 5 "Reads the prompts from the sofa." [("Capital letters keep 16 minutes of arc on the television, the monitor and the handheld",.chosen)],
+  aim 6 "Knows the place from one glance." [("Three tenths of the picture differ between any two places. Only the target page looks like its fight",.chosen),("On the pause page the selected entry pulls more than the host and each other entry",.chosen)],
+  aim 7 "Never searches for the cursor." [("The selected entry of each list changes its shape or gets a pennant",.chosen),("A mark by color alone is found",.seen),("Exactly one entry of each list has the color of the choice",rule [``style] "The color stands for the choice."),
     ("A slow change of the row color would lose the text on its way, so the color must jump",rule [``style] "The row and its text swap light and dark.")],
-  aim 8 "Dares to press fast, because nothing is lost by habit." [("No page is a trap, no button is silent and no loss comes by habit",choice),("Two presses of the same button would choose a final answer in the first draft of the talk",fit)],
-  aim 9 "Heals, dresses and strikes without a thought about the menu." [("Each frequent task keeps its limit of presses and seconds",choice),("Without direct buttons the coat takes too long",fit),("The second cast in a fight needs one press less, because the cursor remembers the enemy",fit)]
+  aim 8 "Dares to press fast, because nothing is lost by habit." [("No page is a trap, no button is silent and no loss comes by habit",.chosen),("Two presses of the same button would choose a final answer in the first draft of the talk",.seen)],
+  aim 9 "Heals, dresses and strikes without a thought about the menu." [("Each frequent task keeps its limit of presses and seconds",.chosen),("Without direct buttons the coat takes too long",.seen),("The second cast in a fight needs one press less, because the cursor remembers the enemy",.seen)]
     ["The seconds come from a keystroke model for a desktop keyboard. No player with a gamepad has confirmed them."],
-  aim 10 "Never waits for the menu." [("Presses each 5 ticks lead where slow presses lead",rule [``policy] "The menu cuts its motion short."),("A menu that ignores presses during its motion loses 8 of 15",fit),("A queue of two presses still loses 6",fit),("Waiting for each page would break the limits of three tasks",fit)],
-  aim 11 "Feels each page land like a stamp." [("Each page rests after at most 18 ticks, and no text loses its contrast on the way",choice),("The flag covers the whole picture when the place changes",rule [``flag] "The picture changes behind the flag."),("A narrow flag shows the jump of the picture",fit),
-    ("The first hit on Oddvar waits until the flag has passed",choice),("Calm motion has no ticks of motion",rule [``turnPage] "The setting removes each slide.")],
-  aim 12 "Plays without a risk from flashes." [("Fast flips between pages stay below the flash threshold on each device",.reported "WCAG 2.1, criterion 2.3.1" "At most three flashes in a second, or a small flashing area."),("Without a shortest life of a picture, fast flips break it on each device",fit)]
+  aim 10 "Never waits for the menu." [("Presses each 5 ticks lead where slow presses lead",rule [``policy] "The menu cuts its motion short."),("A menu that ignores presses during its motion loses 8 of 15",.seen),("A queue of two presses still loses 6",.seen),("Waiting for each page would break the limits of three tasks",.seen)],
+  aim 11 "Feels each page land like a stamp." [("Each page rests after at most 18 ticks, and no text loses its contrast on the way",.chosen),("The flag covers the whole picture when the place changes",rule [``flag] "The picture changes behind the flag."),("A narrow flag shows the jump of the picture",.seen),
+    ("The first hit on Oddvar waits until the flag has passed",.chosen),("Calm motion has no ticks of motion",rule [``turnPage] "The setting removes each slide.")],
+  aim 12 "Plays without a risk from flashes." [("Fast flips between pages stay below the flash threshold on each device",.reported "WCAG 2.1, criterion 2.3.1" "At most three flashes in a second, or a small flashing area."),("Without a shortest life of a picture, fast flips break it on each device",.seen)]
     ["The check follows a grid of 24 by 14 points and no cursor that jumps between two rows."],
-  aim 13 "Hears and sees each press." [("Each kind of press has a sound and a picture within 6 ticks, and a refusal sounds different",choice),("A held direction never stacks the sound of the cursor",choice),("The horn would stack at that speed, so the cursor must not use it",fit)],
+  aim 13 "Hears and sees each press." [("Each kind of press has a sound and a picture within 6 ticks, and a refusal sounds different",.chosen),("A held direction never stacks the sound of the cursor",.chosen),("The horn would stack at that speed, so the cursor must not use it",.seen)],
   aim 14 "Finds each command after any change of the buttons." [("Each direct button has a prompt on its page, also after a change of the buttons",rule [``nav] "The pages list the direct buttons."),("No page needs one button for two commands",rule [``nav] "The pages list the direct buttons.")],
-  aim 15 "Plays the menu without the picture." [("The reader says the page, then the entries, the sheet and the buttons",choice),("A locked place tells its reason",rule [``nav] "The place refuses.")],
-  aim 16 "Understands each refusal and loses nothing by accident." [("The empty bag explains itself and opens nothing",choice),("A full bag refuses with a reason",choice),("Two fast presses never sell the only whistle",choice)],
-  aim 17 "Gives a command with one press and knows why." [("Six commands lie on six buttons, and the target page still shows the weak point and the health",choice),("The buttons of the picture do what the page does",rule [``commands,``battle] "Both lists describe one page.")],
-  aim 18 "Reads at the speed that fits." [("Automatic text waits at least eight seconds for the long line in each language, and it is off at first",fit),("The log is one press away and one press back",choice)],
+  aim 15 "Plays the menu without the picture." [("The reader says the page, then the entries, the sheet and the buttons",.chosen),("A locked place tells its reason",rule [``nav] "The place refuses.")],
+  aim 16 "Understands each refusal and loses nothing by accident." [("The empty bag explains itself and opens nothing",.chosen),("A full bag refuses with a reason",.chosen),("Two fast presses never sell the only whistle",.chosen)],
+  aim 17 "Gives a command with one press and knows why." [("Six commands lie on six buttons, and the target page still shows the weak point and the health",.chosen),("The buttons of the picture do what the page does",rule [``commands,``battle] "Both lists describe one page.")],
+  aim 18 "Reads at the speed that fits." [("Automatic text waits at least eight seconds for the long line in each language, and it is off at first",.seen),("The log is one press away and one press back",.chosen)],
   aim 19 "Wants to open the menu once more just to see it move." [] (flow.gaps ++ (flow.clashes measures).map (·.describe))]
 
 run_cmd do
@@ -533,7 +530,7 @@ run_cmd do
       ("Calm motion has no ticks of motion",(pageTurns {}).all fun (a,b) => (turnPage a b 1 false).len == 0),
       ("Three tenths of the picture differ between any two places. Only the target page looks like its fight",(Screen.alike (screens {} ++ [{pauseScreen {row := 1} with name := "copy"}]) (3/10)).length == 1),
       ("The longest texts and the greatest numbers fit in 96 views",ctxs.all fun c => flaws (tight c) c == []),("Fast flips between pages stay below the flash threshold on each device",devices.all (steady 2))])
-  guardBriefMap rows (Brief.InterfaceTopic.menus ++ Brief.InterfaceTopic.battle ++ Brief.InterfaceTopic.talk ++ Brief.MapTopic.direction) [("Style system",[1]),("Shapes and text",[2]),("Languages and longest texts",[3]),("Aspect ratios",[4]),
+  guardBriefTopics rows (Brief.InterfaceTopic.menus ++ Brief.InterfaceTopic.battle ++ Brief.InterfaceTopic.talk ++ Brief.MapTopic.direction) [("Style system",[1]),("Shapes and text",[2]),("Languages and longest texts",[3]),("Aspect ratios",[4]),
     ("Reading distance",[5]),("First glance",[6]),("Selected entry",[7]),("Ways through the pages",[8]),("Task times",[9]),("Input in motion",[10]),("Motion between screens",[11]),("Flashes",[12]),("Answers to input",[13]),("Buttons and prompts",[14]),
     ("Screen reader",[15]),("Special states",[16]),("Battle commands",[17]),("Dialogue and text speed",[18]),("Flow of play",[19])]
   guardBriefFlow aims 19 flow measures

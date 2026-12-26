@@ -1,7 +1,8 @@
 import Gamelib.Verification.Balance.Career
 
-/-! A campaign with people who stay: a squad, a crew or a sports team over many missions. Members grow with each mission, get hurt and are lost for ever. Money pays members, recruits and upgrades. Your simulation plays the
-missions. `Campaign` follows a player through levels with stars and lives, and `Career` buys upgrades between runs. Both forget who took part. This module keeps the people and uses the shop of `Career` for upgrades. -/
+/-! A campaign with people who stay: a squad, a crew or a sports team over many missions. Members grow with each mission, get hurt and are lost for ever. Money pays members, recruits and upgrades.
+Your simulation plays the missions. `Campaign` follows a player through levels with stars and lives, and `Career` buys upgrades between runs. Both forget who took part. This module keeps the people
+and uses the shop of `Career` for upgrades. -/
 
 namespace Gamelib.Roster
 open Lab Career
@@ -26,7 +27,8 @@ structure State (K : Type) where
   purse : List Nat := []
   deriving Repr, Inhabited
 
-/-- The answer of one mission. `fate` has one entry for each member of the team in its order: `none` for a loss and otherwise the missions that the member must rest. A missing entry counts as a safe return. -/
+/-- The answer of one mission. `fate` has one entry for each member of the team in its order: `none` for a loss and otherwise the missions that the member must rest. A missing entry counts as a safe
+return. -/
 structure Report where
   won : Bool
   coins : Nat
@@ -89,14 +91,15 @@ def field (r : Rules K) (boss : Boss K) (play : Nat → List Nat → List (Membe
   let x := home n team o.fate
   {s with members := x.1 ++ bench,lost := s.lost ++ x.2,earned := s.earned+o.coins,stock := ⟨s.stock.levels,s.stock.coins+o.coins,s.stock.spent⟩
           results := o.won :: s.results,purse := (s.stock.coins+o.coins) :: s.purse}
-/-- One mission: hire, buy upgrades, pay everybody, choose the team, play and bring it home. `play` gets the mission, the levels of the upgrades, the team and dice. `struck` changes the state before the mission, for example to take two
-veterans away and test a bad loss. -/
+/-- One mission: hire, buy upgrades, pay everybody, choose the team, play and bring it home. `play` gets the mission, the levels of the upgrades, the team and dice. `struck` changes the state before
+the mission, for example to take two veterans away and test a bad loss. -/
 def mission (r : Rules K) (boss : Boss K) (play : Nat → List Nat → List (Member K) → Dice → Report) (seed : Nat) (struck : Nat → State K → State K) (s : State K) (n : Nat) : State K :=
   if r.strikes ≤ s.results.countP (!·) then s else
   let s := improves r boss n (r.shop.levels+1) (hires r boss n r.most (struck n s))
   field r boss play seed n (pay s (s.members.map r.upkeep).sum)
 /-- A whole campaign from a first squad and first coins. -/
-def run (r : Rules K) (boss : Boss K) (play : Nat → List Nat → List (Member K) → Dice → Report) (first : List (Member K)) (coins seed : Nat) (struck : Nat → State K → State K := fun _ s => s) : State K :=
+def run (r : Rules K) (boss : Boss K) (play : Nat → List Nat → List (Member K) → Dice → Report) (first : List (Member K)) (coins seed : Nat)
+    (struck : Nat → State K → State K := fun _ s => s) : State K :=
   (List.range r.missions).foldl (mission r boss play seed struck) {members := first,stock := {r.shop.empty with coins}}
 /-- Take the best `n` members away before one mission. They count as lost. -/
 def rob (at_ n : Nat) (mission : Nat) (s : State K) : State K :=
@@ -150,7 +153,8 @@ theorem hires_keeps (r : Rules K) (boss : Boss K) (n k : Nat) (s : State K) :
         omega
       · cases h
 theorem improves_keeps (r : Rules K) (boss : Boss K) (n k : Nat) (s : State K) :
-    wealth (improves r boss n k s) = wealth s ∧ (improves r boss n k s).members = s.members ∧ (improves r boss n k s).lost = s.lost ∧ (improves r boss n k s).hired = s.hired ∧ (improves r boss n k s).earned = s.earned := by
+    wealth (improves r boss n k s) = wealth s ∧ (improves r boss n k s).members = s.members ∧ (improves r boss n k s).lost = s.lost ∧
+      (improves r boss n k s).hired = s.hired ∧ (improves r boss n k s).earned = s.earned := by
   induction k generalizing s with
   | zero => simp [improves]
   | succ k ih =>
@@ -219,8 +223,9 @@ theorem run_fair (r : Rules K) (boss : Boss K) (play : Nat → List Nat → List
 /-! ## Reading many campaigns -/
 
 /-- The share of finished campaigns. -/
-def rate (r : Rules K) (l : List (State K)) : Rat := (l.countP (·.finished r) : Nat)/(max 1 l.length : Nat)
-/-- What a loss costs: the share of finished campaigns without the loss minus the share with it. A great number means that one bad day ends the campaign, and zero means that nobody has to fear a loss. -/
+def rate (r : Rules K) (l : List (State K)) : Rat := Lab.share l (·.finished r)
+/-- What a loss costs: the share of finished campaigns without the loss minus the share with it. A great number means that one bad day ends the campaign, and zero means that nobody has to fear a
+loss. -/
 def sting (r : Rules K) (usual robbed : List (State K)) : Rat := rate r usual - rate r robbed
 /-- Won and played games of each mission, for `Lab.offTarget`. -/
 def scores (r : Rules K) (l : List (State K)) : List (Nat × Nat) :=

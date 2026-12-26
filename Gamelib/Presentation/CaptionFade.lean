@@ -2,6 +2,8 @@ import Gamelib.Presentation.CaptionSchedule.Solver
 import Gamelib.Interaction.TextFade
 import Gamelib.Presentation.CaptionPanel
 
+/-! Readable ticks, fade shortfalls and scheduling with uncut ramps. -/
+
 namespace Gamelib.Caption
 variable {C T : Type} (row : Caption C)
 

@@ -1,5 +1,8 @@
 import Gamelib.Interaction.Interface
 
+/-! Move each axis the least distance that shows the entire target. The result is `none` for a
+target that is empty, larger than the screen or outside the document. -/
+
 namespace Gamelib
 
 /-- A screen rectangle displays part of a content rectangle. Offsets start at

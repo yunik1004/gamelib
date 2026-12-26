@@ -58,15 +58,16 @@ private def edgesFollow [DecidableEq S] (m : Model S) (known : S → Bool) :=
     known s && (states.next i).all fun j =>
       (m.successors s).contains (xs[j]?.getD l.first)
 
-def follows [DecidableEq S] (m : Model S) :=
+/-- Check that the model is valid and has each step of the prefix and the loop. -/
+def follows [DecidableEq S] [Hashable S] (l : Lasso S) (m : Model S) :=
   m.valid && l.edgesFollow m m.states.contains
 
-def followsIndexed [DecidableEq S] [Hashable S] (m : Model S) :=
-  m.indexedValid && l.edgesFollow m (Std.HashSet.ofList m.states).contains
+private def followsIndexed [DecidableEq S] [Hashable S] (l : Lasso S) (m : Model S) :=
+  m.valid && l.edgesFollow m (Std.HashSet.ofList m.states).contains
 
-theorem followsIndexed_eq [DecidableEq S] [Hashable S] (m : Model S) :
-    l.followsIndexed m = l.follows m := by
-  simp [followsIndexed,follows,edgesFollow,Model.indexedValid_eq,Std.HashSet.contains_ofList]
+@[csimp] private theorem follows_fast : @follows = @followsIndexed := by
+  funext S _ _ l m
+  simp [followsIndexed,follows,edgesFollow,Std.HashSet.contains_ofList]
 
 private def wrap (stem period i : Nat) :=
   if i < stem then i else stem + (i-stem) % period

@@ -1,5 +1,6 @@
 import Gamelib.Core.EraseIndices
 import Gamelib.Core.Words
+import Gamelib.Core.Foundation.Lists
 import Gamelib.Core.Foundation.Types
 import Gamelib.Core.Foundation.Checks
 import Gamelib.Core.Foundation.Sum
@@ -285,22 +286,22 @@ example (required actual : List String) (h : matchesDistinct required actual) : 
   obtain ⟨_,unique,perm⟩ := (matchesDistinct_iff _ _).mp h
   exact perm.nodup unique
 
-#guard nodupIndexed ([] : List String)
-#guard nodupIndexed ["menu","scene","map"]
-#guard !nodupIndexed ["menu","scene","map","menu"]
-#guard !nodupIndexed ["scene","scene"]
-#guard firstDuplicateIndexed? ([] : List String) == none
-#guard firstDuplicateIndexed? ["menu","scene","map"] == none
-#guard firstDuplicateIndexed? ["menu","scene","scene","menu"] == some (2,"scene")
-#guard firstDuplicateIndexed? ["map","map","map"] == some (1,"map")
+#guard allDistinct ([] : List String)
+#guard allDistinct ["menu","scene","map"]
+#guard !allDistinct ["menu","scene","map","menu"]
+#guard !allDistinct ["scene","scene"]
+#guard firstDuplicate? ([] : List String) == none
+#guard firstDuplicate? ["menu","scene","map"] == none
+#guard firstDuplicate? ["menu","scene","scene","menu"] == some (2,"scene")
+#guard firstDuplicate? ["map","map","map"] == some (1,"map")
 
 example {xs : List String} {i : Nat} {k : String}
-    (hit : firstDuplicateIndexed? xs = some (i,k)) : k ∈ xs.take i := by
-  obtain ⟨before, rest, rfl, rfl, _, mem⟩ := firstDuplicateIndexed?_evidence hit
+    (hit : firstDuplicate? xs = some (i,k)) : k ∈ xs.take i := by
+  obtain ⟨before, rest, rfl, rfl, _, mem⟩ := firstDuplicate?_evidence hit
   simpa using mem
 
-example (xs : List String) : nodupIndexed xs = true ↔ xs.Nodup :=
-  nodupIndexed_iff xs
+example (xs : List String) : allDistinct xs = true ↔ xs.Nodup :=
+  allDistinct_iff xs
 
 example (k : String) :
     (countByKey Prod.fst requests)[k]?.getD 0 = (requests.map Prod.fst).count k :=
@@ -341,8 +342,8 @@ private def firstPositions (keys : List Nat) : Bool :=
   let table := firstByKey Prod.fst Prod.snd keys.zipIdx
   let prepared := Grouping.Internal.buildFirst Prod.fst Prod.snd keys.zipIdx
   ([0,1,2,3].all fun k => prepared[k]? == table[k]? && table[k]? == expected.lookup k) &&
-    nodupIndexed keys == decide keys.Nodup &&
-    firstDuplicateIndexed? keys == repeated.map Prod.swap &&
+    allDistinct keys == decide keys.Nodup &&
+    firstDuplicate? keys == repeated.map Prod.swap &&
     actual == expected && distinctFirst keys == expected.map Prod.fst &&
     distinctFirstBy Prod.fst actual == actual && distinctFirstBy id keys == distinctFirst keys
 
@@ -444,5 +445,9 @@ private def lookupCost := memoBy (fun n : Nat => n%4) [1,5,2,1]
 example (queries : List Nat) :
     lookupCost.runMany queries = queries.map (fun n => if n%4 == 2 then none else some (n%4+1)) := by
   simp [lookupCost]
+
+-- Equal entries at different positions still make a pair.
+#guard pairsOf [1,2,2] == [(1,2),(1,2),(2,2)]
+#guard pairsOf [1] == []
 
 end GamelibTest.Core

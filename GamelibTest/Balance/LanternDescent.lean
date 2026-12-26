@@ -224,7 +224,8 @@ def knobs : List (Knob Table) := [
 /-! ## Checks -/
 
 def policies : List Policy := [.attack,.armor,.even]
-def runs : Nat := 600
+/-- With 600 runs, the checks below changed their answers with the seeds. -/
+def runs : Nat := 12000
 def trialOf (t : Table) (p : Policy) (h : Hero) (start : List Relic := []) (n : Nat := runs) : Trial :=
   trial n fun d => (play t h p start d).won
 def rateOf (t : Table) (p : Policy) (h : Hero) : Rat := (trialOf t p h).rate
@@ -240,10 +241,13 @@ def worthAt (t : Table) (n floor : Nat) (x : Relic) : Rat :=
       let own := play t h .random [] (.ofSeed k) true fun f => if f = floor then some (some x) else none
       some ((if own.won then 1 else 0) - (if base.won then 1 else 0) : Int)
   if rows.isEmpty then 0 else (rows.sum : Rat)/rows.length
-/-- Floors that a set of relics adds. No other relic comes into this build. -/
-def gain (t : Table) (n : Nat) (set : List Relic) : Rat :=
-  let depth (set : List Relic) := (t.heroes.map fun h => ((List.range n).map fun k => (play t h .random set (.ofSeed k) false).cleared).sum).sum
-  ((depth set : Rat) - depth [])/(n*t.heroes.length)
+/-- Floors that each relic and each pair adds, in `n` runs for each hero. No other relic comes into this build. -/
+def gains (t : Table) (n : Nat) : List (List Relic × Rat) :=
+  let depth (set : List Relic) := (t.heroes.map fun h => ((plays n fun d => (play t h .random set d false).cleared).sum)).sum
+  let base := depth []
+  (relics.map ([·]) ++ groups relics 2).map fun set => (set,((depth set : Rat) - base)/(n*t.heroes.length))
+/-- The pairs that are worth a quarter more than their parts. -/
+def strong (t : Table) : List (List Relic) := let l := gains t 2000; (combos relics (fun set => (l.lookup set).getD 0) 2 (5/4)).map (·.1)
 /-- All fights end before the limit of sixty rounds. -/
 def ends (t : Table) : Bool :=
   t.heroes.all fun h => (Policy.random :: policies).all fun p => (List.range 40).all fun k =>
@@ -267,12 +271,20 @@ def bought (t : Table) : List Nat := Id.run do
 /-! ## Results. Each value is computed once. -/
 
 def target : Band := ⟨1/10,3/10⟩
-def newcomers : List Verdict := table.heroes.map fun h => target.judge (trialOf table .random h).won runs
+def reached (t : Table) : Bool := t.heroes.all fun h => target.judge (trialOf t .random h).won runs == .inside
 /-- The rate of each plan for each hero. -/
 def plans (t : Table) : List (Policy × List (Hero × Rat)) := policies.map fun p => (p,t.heroes.map fun h => (h,rateOf t p h))
 def look (rows : List (Policy × List (Hero × Rat))) (p : Policy) (h : Hero) : Rat := (((rows.lookup p).getD []).lookup h).getD 0
 def before := plans draft
 def after := plans table
+/-- No plan loses to one other plan with each hero, and no plan is the best one with each hero, by five points. -/
+def choice (t : Table) (rows : List (Policy × List (Hero × Rat))) : Bool :=
+  dead policies t.heroes (look rows) (1/20) == [] && dominant policies t.heroes (look rows) (1/20) == []
+/-- The plans that win less often than a choice by chance with some hero. -/
+def traps (t : Table) (rows : List (Policy × List (Hero × Rat))) : List (Policy × Hero) := trap policies t.heroes (look rows) (rateOf t .random)
+/-- For each hero the best plan wins ten points more than a choice by chance. -/
+def skilled (t : Table) (rows : List (Policy × List (Hero × Rat))) : Bool :=
+  t.heroes.all fun h => rateOf t .random h + 1/10 < (policies.map fun p => look rows p h).foldl max 0
 /-- Relics and offers with a gain outside five to thirty points: the first, the fourth and the last offer. -/
 def offers (t : Table) : List (Relic × Nat) := mistimed relics [0,3,6] (fun x f => worthAt t 200 f x) ⟨5/100,30/100⟩
 /-- Pairs that win at most ten points less often than the best pair. -/
@@ -286,7 +298,13 @@ def wrong : List String × List String := misplaced knobs table (newcomer · [] 
 /-- The rates of an earlier review. A change of the numbers or of the rules shows up here. -/
 def marks : List Mark := [
   ⟨"newcomer",238/1000,1/50⟩,⟨reprStr Policy.attack,296/1000,1/50⟩,⟨reprStr Policy.armor,352/1000,1/50⟩,⟨reprStr Policy.even,357/1000,1/50⟩]
-def now : List (String × Rat) := ("newcomer",newcomer table) :: after.map fun row => (reprStr row.1,(row.2.map Prod.snd).sum/row.2.length)
+def now (t : Table) (rows : List (Policy × List (Hero × Rat))) : List (String × Rat) :=
+  ("newcomer",newcomer t) :: rows.map fun row => (reprStr row.1,(row.2.map Prod.snd).sum/row.2.length)
+/-- The runs of the Duelist that a change turns into losses, and the ones that it turns into wins. -/
+def turned (t : Table) : Nat × Nat :=
+  let h := table.heroes.getD 1 default
+  let (lost,won) := (trialOf table .even h).flips (trialOf t .even h)
+  (lost.length,won.length)
 /-- A version with hard guardians, in which two relics are worth much more together. The check must find this pair. -/
 def harsh : Table := {table with foeAttack := 20, foeHealth := 90}
 
@@ -297,60 +315,53 @@ def brief : List (Brief Nat) := [
   ⟨2,"Numbers and ranges",[``table,``knobs,``levers],[
     .sample "All numbers are inside their ranges" (outside knobs table == []),
     .sample "Only the five levers move the win rate by more than five points" (wrong == ([],[]))]⟩,
-  ⟨3,"Target for a new player",[``target,``newcomers],[
-    .sample "A new player wins between ten and thirty percent with each hero" (newcomers.all (· == .inside)),
+  ⟨3,"Target for a new player",[``target,``reached],[
+    .sample "A new player wins between ten and thirty percent with each hero" (reached table),
     .review "Record the wins of new players. A random plan is only a stand-in for them."]⟩,
   ⟨4,"Three plans",[``policies,``after],[
     .sample "The first version made a plan of armor useless" ((dead policies draft.heroes (look before) (1/20)).contains (.armor,.attack)),
-    .sample "Now no plan is useless and no plan is always the best"
-      (dead policies table.heroes (look after) (1/20) == [] && dominant policies table.heroes (look after) (1/20) == []),
-    .sample "No plan is worse than a choice by chance with any hero" (trap policies table.heroes (look after) (rateOf table .random) == []),
+    .sample "Now no plan is useless and no plan is always the best" (choice table after),
+    .sample "No plan is worse than a choice by chance with any hero" (traps table after == []),
     .sample "This check finds the plan of armor in the first version"
-      ((trap policies draft.heroes (look before) (rateOf draft .random)).any (·.1 == .armor)),
-    .sample "For each hero the best plan wins more often than a new player"
-      (table.heroes.all fun h => rateOf table .random h + 1/10 < (policies.map fun p => look after p h).foldl max 0)]⟩,
+      ((traps draft before).any (·.1 == .armor)),
+    .sample "For each hero the best plan wins more often than a new player" (skilled table after)]⟩,
   ⟨5,"Relics",[``relics,``offers],[
     .sample "Each relic helps at the first, the fourth and the last offer" (offers table == []),
     .sample "The purse of the first version is worth nothing at the last offer" (worthAt draft 200 6 purse == 0),
     .review "Ask players which relic they never take and why."]⟩,
-  ⟨6,"Pairs of relics",[``gain,``good],[
-    .sample "No pair is worth a quarter more than its parts" (combos relics (gain table 150) 2 (5/4) == []),
+  ⟨6,"Pairs of relics",[``gains,``good],[
+    .sample "No pair is worth a quarter more than its parts" (strong table == []),
     .sample "Five pairs or more are about as good as the best one, and no relic is in all of them"
       (open_ table),
     .sample "The check finds ember and purse in a version with hard guardians"
-      ((combos relics (gain harsh 150) 2 (5/4)).map (·.1) == [[ember,purse]])]⟩,
+      (strong harsh == [[ember,purse]])]⟩,
   ⟨7,"Gold and prices",[``bought,``cost],[
     .sample "The gold of each floor pays one or two upgrades" ((bought table).all fun n => 1 ≤ n && n ≤ 2),
     .sample "Without growth of the income a floor pays nothing" ((bought {table with goldGrowth := 0}).contains 0)]⟩,
   ⟨8,"Saved results",[``marks,``now],[
-    .sample "No result moved since the last review" (moved marks now == []),
-    .sample "One more point of attack for the guardians costs wins and gives none"
-      (let h := table.heroes.getD 1 default
-       let (lost,won) := (trialOf table .even h).flips (trialOf {table with foeAttack := 15} .even h)
-       30 < lost.length && won.length ≤ 3)]⟩]
+    .sample "No result moved since the last review" (moved marks (now table after) == []),
+    .sample "One more point of attack for the guardians costs at least five wins for each win that it gives"
+      (let (lost,won) := turned {table with foeAttack := 15}; 0 < won && 5*won ≤ lost)]⟩]
 
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 /-- The version of the numbers that a play test depends on. -/
 def version : String := Brief.version table
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the end of each fight coming.",[.limit "Every fight ends, also at the ends of all ranges" (.derived [``fight] "A fight without an end stops the game.")],[]⟩,
-  ⟨2,"Feels a difference after a patch only where the designer wants it.",[.limit "Only the five levers move the win rate by more than five points" wish],[]⟩,
-  ⟨3,"Loses the first runs and wants to try again.",[.limit "A new player wins between ten and thirty percent with each hero" wish],
+  ⟨2,"Feels a difference after a patch only where the designer wants it.",[.limit "Only the five levers move the win rate by more than five points" .chosen],[]⟩,
+  ⟨3,"Loses the first runs and wants to try again.",[.limit "A new player wins between ten and thirty percent with each hero" .chosen],
     ["In a comparison with real fights, choices by chance did much worse than real players. So new players can win more often than this check says."]⟩,
   ⟨4,"Chooses a plan and defends it.",[
     .limit "Now no plan is useless and no plan is always the best" (.derived [``policies] "A useless plan is no choice."),
     .limit "No plan is worse than a choice by chance with any hero" (.derived [``policies] "A plan that loses to chance is a trap."),
-    .limit "For each hero the best plan wins more often than a new player" wish],[]⟩,
-  ⟨5,"Is glad about each offer of relics.",[.limit "Each relic helps at the first, the fourth and the last offer" wish],[]⟩,
-  ⟨6,"Finds a good pair without a pair that ends the search.",[.limit "No pair is worth a quarter more than its parts" wish,
-    .limit "Five pairs or more are about as good as the best one, and no relic is in all of them" wish],
+    .limit "For each hero the best plan wins more often than a new player" .chosen],[]⟩,
+  ⟨5,"Is glad about each offer of relics.",[.limit "Each relic helps at the first, the fourth and the last offer" .chosen],[]⟩,
+  ⟨6,"Finds a good pair without a pair that ends the search.",[.limit "No pair is worth a quarter more than its parts" .chosen,
+    .limit "Five pairs or more are about as good as the best one, and no relic is in all of them" .chosen],
     ["Only one pair is worth five percent more than its parts. Good pairs are strong relics side by side, so there is little to discover."]⟩,
   ⟨7,"Buys something after each fight.",[.limit "The gold of each floor pays one or two upgrades" (.derived [``cost] "An empty shop is a wasted stop.")],[]⟩,
-  ⟨8,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" fit],[]⟩]
+  ⟨8,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" .seen],[]⟩]
 
 /-! ## Questions for other evaluators. They receive only these lines, not the brief. -/
 
@@ -417,12 +428,23 @@ run_cmd do
   guardBrief (List.range' 1 8) rows
   guardBriefSamples rows ``brief
     (broken := [("Every fight ends, also at the ends of all ranges",ends {table with foeHealth := 1000000,foeAttack := 0}),
-      ("No pair is worth a quarter more than its parts",combos relics (gain harsh 150) 2 (5/4) == []),
       ("Only the five levers move the win rate by more than five points",brittle knobs table (newcomer · [] 300) (5/100) == []),
+      ("A new player wins between ten and thirty percent with each hero",reached harsh),
+      ("The first version made a plan of armor useless",(dead policies table.heroes (look after) (1/20)).contains (.armor,.attack)),
+      ("Now no plan is useless and no plan is always the best",choice draft before),
+      ("No plan is worse than a choice by chance with any hero",traps draft before == []),
+      ("This check finds the plan of armor in the first version",(traps table after).any (·.1 == .armor)),
+      ("For each hero the best plan wins more often than a new player",let t := {table with attackStep := 0,armorStep := 0,bash := 0}; skilled t (plans t)),
+      ("Each relic helps at the first, the fourth and the last offer",offers {table with plateGain := 0} == []),
       ("The purse of the first version is worth nothing at the last offer",worthAt table 200 6 purse == 0),
-      ("Five pairs or more are about as good as the best one, and no relic is in all of them",open_ {table with leechRate := 25,bladeRate := 5,emberBurn := 1})])
-    (tools := [``runs,``trialOf,``newcomers,``marks,``gain,``worthAt,``good,``newcomer,``relics,``policies])
-  guardBriefMap rows Brief.MapTopic.balance [("Rules",[1]),("Parameters",[2]),("Win rate target",[3]),("Choices",[4,5]),
+      ("No pair is worth a quarter more than its parts",strong harsh == []),
+      ("The check finds ember and purse in a version with hard guardians",strong table == [[ember,purse]]),
+      ("Five pairs or more are about as good as the best one, and no relic is in all of them",open_ {table with leechRate := 25,bladeRate := 5,emberBurn := 1}),
+      ("No result moved since the last review",moved marks (now harsh (plans harsh)) == []),
+      ("One more point of attack for the guardians costs at least five wins for each win that it gives",
+        let (lost,won) := turned {table with foeAttack := 13}; 0 < won && 5*won ≤ lost)])
+    (tools := [``runs])
+  guardBriefTopics rows Brief.MapTopic.balance [("Rules",[1]),("Parameters",[2]),("Win rate target",[3]),("Choices",[4,5]),
     ("Combinations",[6]),("Income and prices",[7]),("Saved results",[8])]
   guardBriefAims rows aims version (admitted := List.range' 1 8)
   let .ok asked := questions rows | throwError "a weak limit has no question"

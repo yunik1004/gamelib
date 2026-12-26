@@ -81,7 +81,8 @@ structure Showdown (S A B : Type) where
   score : S → Rat
   over : S → Bool := fun _ => false
 
-/-- The answer for one state. The worth lies from `low` to `high`. Both numbers are equal if the search found an equilibrium in this state and in all later ones. The mixes are empty in a final state. -/
+/-- The answer for one state. The worth lies from `low` to `high`. Both numbers are equal if the search found an equilibrium in this state and in all later ones. The mixes are empty in a final state.
+-/
 structure Showdown.Stage (A B : Type) where
   low : Rat
   high : Rat
@@ -91,7 +92,8 @@ structure Showdown.Stage (A B : Type) where
 namespace Showdown
 variable {S A B : Type} [DecidableEq A] [DecidableEq B] (g : Showdown S A B)
 
-/-- Solve one state. `later` gives the limits for the states after it. Tables with up to `small` choices for each side use `Contest.equilibria`. Larger tables use `Contest.learn?` with `rounds` rounds. -/
+/-- Solve one state. `later` gives the limits for the states after it. Tables with up to `small` choices for each side use `Contest.equilibria`. Larger tables use `Contest.learn?` with `rounds`
+rounds. -/
 def stage (later : S → Rat × Rat) (s : S) (small : Nat := 4) (rounds : Nat := 200) : Stage A B :=
   let final : Stage A B := ⟨g.score s,g.score s,none,none⟩
   if g.over s then final else

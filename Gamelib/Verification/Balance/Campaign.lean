@@ -1,11 +1,12 @@
 import Gamelib.Time.Recharge
-import Gamelib.Verification.Balance.Lab
+import Gamelib.Verification.Balance.Sample
 import Gamelib.Verification.Balance.Stages
 
-/-! Follow players through a list of stages over days: tries, losses, stars, coins, lives that come back with time, visits that end without a life, and players who stop. The stages can be puzzle levels, maps
-of a tower defense game or missions. Your simulation or a table of recorded games gives the single tries.
+/-! Follow players through a list of stages over days: tries, losses, stars, coins, lives that come back with time, visits that end without a life, and players who stop. The stages can be puzzle
+levels, maps of a tower defense game or missions. Your simulation or a table of recorded games gives the single tries.
 
-`Career` covers runs that repeat with permanent upgrades. Use this module if the stages have an order and each has its own difficulty. The habits and the chance to stop are guesses until you measure real players. -/
+`Career` covers runs that repeat with permanent upgrades. Use this module if the stages have an order and each has its own difficulty. The habits and the chance to stop are guesses until you measure
+real players. -/
 
 namespace Gamelib.Campaign
 open Lab
@@ -215,7 +216,7 @@ end Road
 /-! ## Questions about many players -/
 
 /-- The share of players who win every stage. -/
-def finished (l : List Journey) : Rat := (l.countP (·.done) : Nat)/(max 1 l.length : Nat)
+def finished (l : List Journey) : Rat := share l (·.done)
 /-- The value of `f` that `percent` of 100 players do not pass. -/
 def typical (l : List Journey) (f : Journey → Nat) (percent : Nat := 50) : Nat := (quantile percent (l.map f)).getD 0
 /-- The share of visits that end because no life is left. -/

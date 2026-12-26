@@ -34,7 +34,7 @@ def copyBetter (payoff : A → A → Rat) (adopt : Distribution Bool) : MetaDyna
         if baseline < peer.2 then adopt.map (fun yes => if yes then peer.1 else current)
         else .certain current)
 
-variable [DecidableEq A] (m : MetaDynamics A) (population : Distribution A)
+variable [DecidableEq A] [Hashable A] (m : MetaDynamics A) (population : Distribution A)
 
 /-- Apply one simultaneous update and combine equal strategies with exact weights. -/
 def step : Distribution A :=

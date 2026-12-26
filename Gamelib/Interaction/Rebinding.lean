@@ -2,6 +2,9 @@ import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.Controls
 import Gamelib.Verification.Repair.Rows
 
+/-! Assign keys to control slots. Locks always hold, and the total weight of displaced
+preferences is minimal. A key with two owners in one context resolves to no action. -/
+
 namespace Gamelib.Keymap
 
 /-- A single control shared by all listed input contexts. -/
@@ -61,53 +64,53 @@ theorem owners_mem {entries : List (Entry C K A)} {e : Entry C K A} {c : C} {k :
     e ∈ owners entries c k ↔ e ∈ entries ∧ e.key = k ∧ c ∈ e.contexts := by
   simp [owners]
 
-/-- Pairwise compatibility is equivalent to unique input ownership in every context. -/
-theorem compatible_iff (entries : List (Entry C K A)) :
-    entries.Pairwise (fun x y => compatible x y) ↔
-      ∀ c k, (owners entries c k).length ≤ 1 := by
+omit [DecidableEq C] [DecidableEq K] in
+/-- At most one entry claims each input exactly when no two entries share an input. -/
+theorem pairwise_iff_sole {E I : Type} (claims : I → E → Bool) (entries : List E) :
+    entries.Pairwise (fun x y => ∀ i, claims i x → ¬ claims i y) ↔
+      ∀ i, (entries.filter (claims i)).length ≤ 1 := by
   induction entries with
-  | nil => simp [owners]
+  | nil => simp
   | cons e rest ih =>
     rw [List.pairwise_cons,ih]
+    simp only [List.filter_cons]
     constructor
-    · rintro ⟨head,tail⟩ c k
-      unfold owners
-      rw [List.filter_cons]
+    · rintro ⟨safe,bound⟩ i
       split
       · rename_i hit
-        have empty : owners rest c k = [] := by
-          apply List.eq_nil_iff_forall_not_mem.mpr
-          intro y hy
-          obtain ⟨mem,eq,ctx⟩ := owners_mem.mp hy
-          have safe := head y mem
-          simp [compatible] at safe
-          simp at hit
-          grind
-        exact show (e :: owners rest c k).length ≤ 1 by simp [empty]
-      · exact tail c k
+        simp [List.filter_eq_nil_iff]
+        exact fun y mem => by simpa using safe y mem i hit
+      · exact bound i
     · intro unique
       constructor
-      · intro y mem
-        simp [compatible]
-        by_cases same : e.key = y.key
-        · right
-          intro c ctx overlap
-          have bound := unique c e.key
-          have hit : y ∈ owners rest c e.key := owners_mem.mpr ⟨mem,same.symm,overlap⟩
-          have eq : owners (e :: rest) c e.key = e :: owners rest c e.key := by
-            simp [owners,ctx]
-          rw [eq,List.length_cons] at bound
-          have empty := List.length_eq_zero_iff.mp (show (owners rest c e.key).length = 0 by omega)
-          simp [empty] at hit
-        · exact Or.inl same
-      · intro c k
-        have bound := unique c k
-        unfold owners at bound ⊢
-        rw [List.filter_cons] at bound
+      · intro y mem i hx hy
+        have bound := unique i
+        simp [hx,List.filter_eq_nil_iff] at bound
+        simp [bound y mem] at hy
+      · intro i
+        have bound := unique i
         split at bound
         · rw [List.length_cons] at bound
           omega
         · exact bound
+
+omit [DecidableEq C] [DecidableEq K] in
+theorem eq_sole {E : Type} {xs : List E} (bound : xs.length ≤ 1) {e : E} (mem : e ∈ xs) : xs = [e] := by
+  match xs with
+  | [] => contradiction
+  | [x] => simp_all
+  | _ :: _ :: _ => simp at bound
+
+/-- Pairwise compatibility is equivalent to unique input ownership in every context. -/
+theorem compatible_iff (entries : List (Entry C K A)) :
+    entries.Pairwise (fun x y => compatible x y) ↔
+      ∀ c k, (owners entries c k).length ≤ 1 := by
+  have spec (x y : Entry C K A) : (compatible x y : Prop) ↔ ∀ i : C × K,
+      (x.key == i.2 && x.contexts.contains i.1) → ¬ (y.key == i.2 && y.contexts.contains i.1) := by
+    simp [compatible]
+    grind
+  simp only [spec]
+  exact (pairwise_iff_sole (fun (i : C × K) e => e.key == i.2 && e.contexts.contains i.1) entries).trans Prod.forall
 
 /-- Report each ambiguous context and control once, in first declaration order. -/
 def conflicts (entries : List (Entry C K A)) :=
@@ -133,18 +136,7 @@ theorem resolves {entries : List (Entry C K A)}
     (ok : entries.Pairwise (fun x y => compatible x y))
     {e : Entry C K A} (mem : e ∈ entries) {c : C} (ctx : c ∈ e.contexts) :
     (binding entries).resolve c e.key = some e.action := by
-  have bound := (compatible_iff _).mp ok c e.key
-  have hit : e ∈ owners entries c e.key := owners_mem.mpr ⟨mem,rfl,ctx⟩
-  unfold binding
-  cases eq : owners entries c e.key with
-  | nil => simp [eq] at hit
-  | cons x xs =>
-    rw [eq,List.length_cons] at bound
-    have empty := List.length_eq_zero_iff.mp (show xs.length = 0 by omega)
-    subst xs
-    simp [eq] at hit
-    subst x
-    simp [eq]
+  simp [binding,eq_sole ((compatible_iff _).mp ok c e.key) (owners_mem.mpr ⟨mem,rfl,ctx⟩)]
 
 omit [DecidableEq C] [DecidableEq K] in
 private theorem picked {slots : List (Slot C K A)} {entries : List (Entry C K A)}

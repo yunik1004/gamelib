@@ -85,7 +85,10 @@ private def attemptsAt (cache : Std.HashMap S (Thunk ((A → Bool) × List A))) 
   | none => distinctFirst (buttons s ++ candidates s)
 
 /-- Cache button membership and ordered attempts for the listed states on first use.
-Unlisted states still participate in the search. The limit includes the last attempt. -/
+Unlisted states still participate in the search. The limit includes the last attempt.
+Use this form when many inputs lead to the same screens with long menus, and you can list
+those screens. Use `diagnoseAvailabilityBy` for short menus, for inputs without a hash or
+without a list of screens. Both reports are equal. -/
 def diagnoseAvailabilityByIndexed (states : List S) (limit : Nat) :=
   let cache := menus buttons candidates states
   m.diagnoseInputIssueBy (availabilityIssue (enabledAt buttons cache))

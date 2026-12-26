@@ -8,11 +8,13 @@ namespace Gamelib.Distribution
 
 variable {A : Type}
 
-def evolve [DecidableEq A] (d : Distribution A) (step : A → Distribution A) (ticks : Nat) :=
+/-- Repeat a transition and merge equal outcomes after each tick. At zero ticks keep the
+initial rows unchanged. Repeated ordered rows let compiled code skip whole periods. -/
+def evolve [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A) (ticks : Nat) :=
   Nat.repeat (fun current : Distribution A => (current.bind step).compact) ticks d
 
 /-- Continue from an intermediate distribution without changing row order or weights. -/
-theorem evolve_add [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem evolve_add [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (ticks extra : Nat) :
     d.evolve step (ticks + extra) = (d.evolve step ticks).evolve step extra := by
   induction extra with
@@ -27,7 +29,7 @@ private theorem eq_of_rows {x y : Distribution A} (h : x.entries = y.entries) : 
   simpa only [Distribution.mk.injEq] using h
 
 /-- Once the same ordered rows recur, skip whole periods and run only the remaining ticks. -/
-theorem evolve_add_of_periodic [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem evolve_add_of_periodic [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (ticks period extra : Nat) (pos : 0 < period)
     (cycle : (d.evolve step (ticks+period)).entries = (d.evolve step ticks).entries) :
     d.evolve step (ticks + extra) = d.evolve step (ticks + extra % period) := by
@@ -42,7 +44,7 @@ theorem evolve_add_of_periodic [DecidableEq A] (d : Distribution A) (step : A �
 
 /-- If two consecutive rounds have identical ordered rows, every later round
 has exactly those rows. Equal expectations alone do not suffice. -/
-theorem evolve_add_of_stable [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem evolve_add_of_stable [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (ticks extra : Nat)
     (stable : (d.evolve step (ticks+1)).entries = (d.evolve step ticks).entries) :
     d.evolve step (ticks + extra) = d.evolve step ticks := by
@@ -68,23 +70,22 @@ end Internal
 open Internal in
 -- Brent's cycle search keeps one checkpoint. Double the window after each
 -- miss at its boundary. The distance to a matching checkpoint is a period.
-private def scan (step : A → Distribution A) [DecidableEq A]
-    (merge : Distribution A → Distribution A)
+private def scan (step : A → Distribution A) [DecidableEq A] [Hashable A]
     (checkpoint current : Distribution A) (distance window : Nat) : Nat → Distribution A
   | 0 => current
   | n+1 =>
-    let next := merge (current.bind step)
+    let next := (current.bind step).compact
     if n == 0 then next
     else if sameRows next.entries checkpoint.entries then
-      Nat.repeat (fun d : Distribution A => merge (d.bind step)) (n % (distance+1)) next
+      Nat.repeat (fun d : Distribution A => (d.bind step).compact) (n % (distance+1)) next
     else if distance+1 == window then
-      scan step merge next next 0 (2*window) n
-    else scan step merge checkpoint next (distance+1) window n
+      scan step next next 0 (2*window) n
+    else scan step checkpoint next (distance+1) window n
 
-private theorem scan_eq [DecidableEq A] (step : A → Distribution A)
+private theorem scan_eq [DecidableEq A] [Hashable A] (step : A → Distribution A)
     (checkpoint current : Distribution A) (distance window n : Nat)
     (atCurrent : checkpoint.evolve step distance = current) :
-    scan step compact checkpoint current distance window n = current.evolve step n := by
+    scan step checkpoint current distance window n = current.evolve step n := by
   induction n generalizing checkpoint current distance window with
   | zero => rfl
   | succ n ih =>
@@ -109,27 +110,15 @@ private theorem scan_eq [DecidableEq A] (step : A → Distribution A)
       · exact ih _ _ _ _ rfl
       · exact ih _ _ _ _ advance
 
-/-- Run the cycle search with a compactor that preserves the exact ordered rows. -/
-def Internal.evolveWith [DecidableEq A] (merge : Distribution A → Distribution A)
-    (_valid : ∀ x, merge x = x.compact) (d : Distribution A) (step : A → Distribution A)
-    (ticks : Nat) := scan step merge d d 0 1 ticks
-
-theorem Internal.evolveWith_eq [DecidableEq A] (merge : Distribution A → Distribution A)
-    (valid : ∀ x, merge x = x.compact) (d : Distribution A) (step : A → Distribution A)
-    (ticks : Nat) : Internal.evolveWith merge valid d step ticks = d.evolve step ticks := by
-  unfold Internal.evolveWith
-  rw [show merge = compact from funext valid]
-  exact scan_eq step d d 0 1 ticks rfl
-
-private def evolveCycles [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
-    (ticks : Nat) := scan step compact d d 0 1 ticks
+private def evolveCycles [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
+    (ticks : Nat) := scan step d d 0 1 ticks
 
 @[csimp] private theorem evolve_eq : @evolve = @evolveCycles := by
-  funext A inst d step ticks
+  funext A _ _ d step ticks
   exact (scan_eq step d d 0 1 ticks rfl).symm
 
 /-- Propagate an invariant that may depend on the number of transitions taken. -/
-theorem evolve_preserves [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem evolve_preserves [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (inv : Nat → A → Prop) (start : ∀ x ∈ d.entries.map Prod.fst, inv 0 x)
     (next : ∀ n x, inv n x → ∀ y ∈ (step x).entries.map Prod.fst, inv (n+1) y)
     (ticks : Nat) : ∀ y ∈ (d.evolve step ticks).entries.map Prod.fst, inv ticks y := by
@@ -142,7 +131,7 @@ theorem evolve_preserves [DecidableEq A] (d : Distribution A) (step : A → Dist
     exact next n x (ih x hx) y hy
 
 /-- Evaluate a terminal score by averaging it one transition at a time. -/
-theorem expectation_evolve [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem expectation_evolve [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (ticks : Nat) (score : A → Rat) :
     (d.evolve step ticks).expectation score =
       d.expectation (Nat.repeat (fun value a => (step a).expectation value) ticks score) := by
@@ -163,7 +152,7 @@ variable {B : Type} [DecidableEq A] [DecidableEq B]
 /-- Run a smaller state model when one transition gives the same expected
 score for every observation of the projected state. This preserves scores,
 even when several original states map to one outcome with different tickets. -/
-theorem expectation_evolve_project (d : Distribution A) (step : A → Distribution A)
+theorem expectation_evolve_project [Hashable A] [Hashable B] (d : Distribution A) (step : A → Distribution A)
     (project : A → B) (next : B → Distribution B)
     (commute : ∀ a score, (step a).expectation (fun x => score (project x)) =
       (next (project a)).expectation score) (ticks : Nat) (score : B → Rat) :
@@ -178,7 +167,7 @@ theorem expectation_evolve_project (d : Distribution A) (step : A → Distributi
     exact funext fun a => commute a _
 
 /-- Project a known starting state before running the reduced process. -/
-theorem expectation_evolve_project_certain (start : A) (step : A → Distribution A)
+theorem expectation_evolve_project_certain [Hashable A] [Hashable B] (start : A) (step : A → Distribution A)
     (project : A → B) (next : B → Distribution B)
     (commute : ∀ a score, (step a).expectation (fun x => score (project x)) =
       (next (project a)).expectation score) (ticks : Nat) (score : B → Rat) :
@@ -188,7 +177,7 @@ theorem expectation_evolve_project_certain (start : A) (step : A → Distributio
 
 /-- Every event determined by the projected state has the same probability
 in both processes. The initial distribution may include repeated states. -/
-theorem probability_evolve_project (d : Distribution A) (step : A → Distribution A)
+theorem probability_evolve_project [Hashable A] [Hashable B] (d : Distribution A) (step : A → Distribution A)
     (project : A → B) (next : B → Distribution B)
     (commute : ∀ a score, (step a).expectation (fun x => score (project x)) =
       (next (project a)).expectation score) (ticks : Nat) (event : B → Bool) :
@@ -200,7 +189,7 @@ end Projection
 
 /-- A score preserved in expectation by each step keeps its initial mean
 after any fixed number of transitions. -/
-theorem expectation_evolve_of_step [DecidableEq A] (d : Distribution A)
+theorem expectation_evolve_of_step [DecidableEq A] [Hashable A] (d : Distribution A)
     (step : A → Distribution A) (score : A → Rat)
     (preserves : ∀ a, (step a).expectation score = score a) (ticks : Nat) :
     (d.evolve step ticks).expectation score = d.expectation score := by
@@ -214,7 +203,7 @@ theorem expectation_evolve_of_step [DecidableEq A] (d : Distribution A)
 
 /-- A reachable state and a possible draw from it give a reachable successor.
 Zero-weight entries do not count as witnesses. -/
-theorem evolve_step_pos [DecidableEq A] (d : Distribution A) (step : A → Distribution A)
+theorem evolve_step_pos [DecidableEq A] [Hashable A] (d : Distribution A) (step : A → Distribution A)
     (n : Nat) {a b : A} (atA : 0 < (d.evolve step n).probability (· == a))
     (draw : 0 < (step a).probability (· == b)) :
     0 < (d.evolve step (n+1)).probability (· == b) := by

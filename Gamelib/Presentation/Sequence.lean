@@ -1,5 +1,7 @@
 import Gamelib.Presentation.Representation.Basic
 
+/-! Expansion and ordering of cues with relative timing. -/
+
 namespace Gamelib
 
 /-- Define a sequence by segment durations and the final value. -/

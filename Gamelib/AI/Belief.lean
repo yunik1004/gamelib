@@ -18,42 +18,40 @@ def observe [DecidableEq O] (sensor : S → O) (reading : O) : Belief S :=
   ⟨b.worlds.filter fun s => sensor s == reading⟩
 
 /-- Intersect two teammates' evidence about the same instant. -/
-def share [DecidableEq S] (ally : Belief S) : Belief S :=
+def share [DecidableEq S] [Hashable S] (ally : Belief S) : Belief S :=
   ⟨b.worlds.filter (ally.worlds.contains ·)⟩
 
-/-- Propagate uncertainty through one hidden turn. Combine repeated outcomes. -/
-def predict [DecidableEq S] (next : S → List S) : Belief S :=
-  ⟨(b.worlds.flatMap next).eraseDups⟩
-
-/-- Index the ally's worlds. Keep each matching occurrence in the original order. -/
-def shareIndexed [DecidableEq S] [Hashable S] (ally : Belief S) : Belief S :=
+private def shareFast [DecidableEq S] [Hashable S] (ally : Belief S) : Belief S :=
   let seen := Std.HashSet.ofList ally.worlds
   ⟨b.worlds.filter seen.contains⟩
 
-/-- Use a hash set to keep the first occurrence of each predicted world. -/
-def predictIndexed [DecidableEq S] [Hashable S] (next : S → List S) : Belief S :=
-  ⟨distinctFirst (b.worlds.flatMap next)⟩
-
-theorem shareIndexed_eq [DecidableEq S] [Hashable S] (ally : Belief S) :
-    b.shareIndexed ally = b.share ally := by
-  simp [shareIndexed,share]
-  congr 1
+@[csimp] private theorem share_fast : @share = @shareFast := by
+  funext S _ _ b ally
+  simp only [share,shareFast]
+  congr 2
   funext s
   simp
 
-theorem predictIndexed_eq [DecidableEq S] [Hashable S] (next : S → List S) :
-    b.predictIndexed next = b.predict next := by
-  simp [predictIndexed,predict,distinctFirst_eq]
+/-- Propagate uncertainty through one hidden turn. Combine repeated outcomes. -/
+def predict [DecidableEq S] [Hashable S] (next : S → List S) : Belief S :=
+  ⟨(b.worlds.flatMap next).eraseDups⟩
+
+private def predictFast [DecidableEq S] [Hashable S] (next : S → List S) : Belief S :=
+  ⟨distinctFirst (b.worlds.flatMap next)⟩
+
+@[csimp] private theorem predict_fast : @predict = @predictFast := by
+  funext S _ _ b next
+  simp only [predict,predictFast,distinctFirst_eq]
 
 theorem mem_observe [DecidableEq O] (sensor : S → O) (reading : O) (s : S) :
     s ∈ (b.observe sensor reading).worlds ↔ s ∈ b.worlds ∧ sensor s = reading := by
   simp [observe]
 
-theorem mem_share [DecidableEq S] (ally : Belief S) (s : S) :
+theorem mem_share [DecidableEq S] [Hashable S] (ally : Belief S) (s : S) :
     s ∈ (b.share ally).worlds ↔ s ∈ b.worlds ∧ s ∈ ally.worlds := by
   simp [share]
 
-theorem mem_predict [DecidableEq S] (next : S → List S) (s : S) :
+theorem mem_predict [DecidableEq S] [Hashable S] (next : S → List S) (s : S) :
     s ∈ (b.predict next).worlds ↔ ∃ x ∈ b.worlds, s ∈ next x := by
   simp [predict]
 

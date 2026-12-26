@@ -1,3 +1,4 @@
+import Gamelib.Verification.Balance.Sample
 import Gamelib.Verification.Balance.Stages
 
 /-! Review a list of levels of any game: a puzzle, a campaign of battles or a series of courses. Find new things that come too fast or before their answer, win rates outside their target, hard
@@ -100,14 +101,11 @@ theorem restless_nil {levels : List Aimed} {rates : List Rat} {rise : Rat} (h : 
 def unskilled (names : List String) (weak strong : List Rat) (least : Rat) : List (String × Rat) :=
   (names.zip (weak.zip strong)).filterMap fun (n,a,b) => if b-a < least then some (n,b-a) else none
 
-/-- The mean of a list, or zero for an empty one. -/
-def average (l : List Rat) : Rat := l.sum/max 1 l.length
-
-/-- The part of the results of one level that the player does not explain. `rates` holds the rate of each player model, and each model plays equally often. Give a win the value 1 and a loss the value 0: this
-is the mean spread inside one model divided by the whole spread. It is one if all models win equally often, and also if all always win or always lose. -/
+/-- The part of the results of one level that the player does not explain. `rates` holds the rate of each player model, and each model plays equally often. Give a win the value 1 and a loss the value
+0: this is the mean spread inside one model divided by the whole spread. It is one if all models win equally often, and also if all always win or always lose. -/
 def luckPart (rates : List Rat) : Rat :=
-  let m := average rates
-  if m*(1-m) = 0 then 1 else average (rates.map fun p => p*(1-p))/(m*(1-m))
+  let m := mean rates
+  if m*(1-m) = 0 then 1 else mean (rates.map fun p => p*(1-p))/(m*(1-m))
 
 /-! ## A limit of moves, turns or time
 

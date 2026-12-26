@@ -11,7 +11,8 @@ structure Progress (S : Type) where
 namespace Progress
 variable {S : Type} [DecidableEq S] (m : Progress S)
 
-def faults := m.states.filter fun s =>
+/-- The states that have a move out of the list, or that are no goal and have no move to a lower rank. -/
+def issues := m.states.filter fun s =>
   let successors := m.next s
   let rank := m.rank s
   !successors.all m.states.contains ||
@@ -20,11 +21,11 @@ def faults := m.states.filter fun s =>
 def valid : Prop := ∀ s ∈ m.states, (∀ t ∈ m.next s, t ∈ m.states) ∧
   (m.goal s = true ∨ ∃ t ∈ m.next s, m.rank t < m.rank s)
 
-theorem faults_iff : m.faults = [] ↔ m.valid := by
+theorem issues_iff : m.issues = [] ↔ m.valid := by
   have branch (b : Bool) (p : Prop) : (b = false → p) ↔ b = true ∨ p := by cases b <;> simp
-  simp [faults, List.filter_eq_nil_iff, valid, branch]
+  simp [issues, List.filter_eq_nil_iff, valid, branch]
 
-theorem checked (ok : m.faults = []) : m.valid := m.faults_iff.mp ok
+theorem checked (ok : m.issues = []) : m.valid := m.issues_iff.mp ok
 
 def SoftlockFree (start : S) : Prop := ∀ s, PathTo m.next start s →
   ∃ t, PathTo m.next s t ∧ m.goal t = true

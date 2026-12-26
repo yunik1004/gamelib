@@ -147,10 +147,10 @@ def taken : Rat := let l := drawn 300; (l.countP fair : Nat)/(l.length : Rat)
 /-- Tuning and the choice of the limits used seeds below 1000000. The checks use other seeds, also for the maps.
 The claims about ways and single cards need many runs. With a few hundred runs they changed with the seeds. -/
 def fresh : Nat := 1500000
-def runs : Nat := 1000
+def runs : Nat := 4000
 def results (g : DeckRun) (p : DeckRun.Player) (n : Nat := runs) (gift : Nat → DeckRun.State → DeckRun.State := fun _ s => s) : List Result :=
-  many n (fun d => g.run p fair d gift) fresh
-def won (l : List Result) : Rat := (l.countP (·.won) : Nat)/(l.length : Rat)
+  plays n (fun d => g.run p fair d gift) fresh
+def won (l : List Result) : Rat := share l (·.won)
 
 def careful : List (String × List Result) := plans.map fun (name,p) => (name,results game p)
 def visits : List DeckRun.Visit := (careful.flatMap (·.2)).flatMap (·.visits)
@@ -166,7 +166,7 @@ def names : List String := plans.map (·.1)
 
 /-- The win rate of each way on each map. -/
 def onMaps (g : DeckRun) (maps : List (Climb Room)) (n : Nat) : List (String × Nat × Rat) :=
-  routes.flatMap fun (name,taste) => maps.zipIdx.map fun (m,i) => (name,i,won (many n (fun d => g.play {usual with taste,fear := 0} m d) fresh))
+  routes.flatMap fun (name,taste) => maps.zipIdx.map fun (m,i) => (name,i,won (plays n (fun d => g.play {usual with taste,fear := 0} m d) fresh))
 def look (rows : List (String × Nat × Rat)) (name : String) (m : Nat) : Rat := ((rows.find? fun r => r.1 == name && r.2.1 == m).map (·.2.2)).getD 0
 def someMaps : List (Climb Room) := ((drawn 120).filter fair).take 20
 def ways : List (String × Nat × Rat) := onMaps game someMaps 800
@@ -185,7 +185,7 @@ def decks : List (String × List Nat) := [("start",starter),
   ("ring",deckOf [("Knock",4),("Brace",4),("Toll",1),("Carillon+",1),("Carillon",1),("Quick Rope",2),("Second Wind",1),("Deep Breath",1),("Pull Down",1)])]
 /-- The mean health after a fight, and zero for a defeat. The start deck fights the first enemies, and the other decks fight an elite, a late enemy and both bosses. -/
 def exam (r : Rules) (deck : List Nat) (late : Bool) (n : Nat) (sets : List (List Nat) := if late then [[7],[5],[10],[11]] else [[0],[1],[2,2],[3]]) : Rat :=
-  ((sets.map fun foes => (many n (fun d =>
+  ((sets.map fun foes => (plays n (fun d =>
     let f := CardFight.fight r usual.fight deck [] foes game.health game.health d
     if f.cleared then f.health else 0) fresh).sum).sum : Rat)/(n*sets.length : Nat)
 def offered : List Nat := (List.range cards.size).filter fun c => (cards[c]?).any (·.rank < 3)
@@ -212,7 +212,7 @@ def relicWorth (g : DeckRun) (n : Nat) : List (String × Rat) :=
   g.rules.relics.toList.zipIdx.map fun (x,k) => (x.name,won (results g usual n (ownRelic k)) - base)
 def nameOf (c : Nat) : String := ((cards[c]?).map (·.name)).getD ""
 def bossFights (r : Rules) (deck : List Nat) (n first : Nat) : List CardFight :=
-  game.bosses.flatMap fun foes => many n (fun d => CardFight.fight r usual.fight deck [] foes game.health game.health d) first
+  game.bosses.flatMap fun foes => plays n (fun d => CardFight.fight r usual.fight deck [] foes game.health game.health d) first
 def kept (l : List CardFight) : Rat := ((l.map fun f => if f.cleared then f.health else 0).sum : Nat)/(l.length : Rat)
 /-- The starting deck and up to two copies of each improved card. -/
 def copies (counts : List Nat) : List Nat := starter ++ (offered.zip counts).flatMap fun (c,n) => List.replicate n (c+1)
@@ -249,8 +249,12 @@ def scale (g : DeckRun) (percent : Nat) : DeckRun :=
   {g with rules := {g.rules with kinds := g.rules.kinds.map fun k => {k with low := k.low*percent/100,high := k.high*percent/100}}}
 /-- A version with bosses that end most runs. -/
 def harsh : DeckRun := {game with rules := {rules with kinds := kinds.map fun k => if 100 < k.low then {k with low := k.low*135/100,high := k.high*135/100} else k}}
-/-- A version with weak elites, and one with shops that nobody can pay. -/
-def gentle : DeckRun := {game with rules := {rules with kinds := kinds.mapIdx fun i k => if i = 7 || i = 8 || i = 9 then {k with low := k.low/5,high := k.high/5} else k}}
+/-- The health of the elites as `up/down` of the usual one. -/
+def elites (up down : Nat) : DeckRun :=
+  {game with rules := {rules with kinds := kinds.mapIdx fun i k => if i = 7 || i = 8 || i = 9 then {k with low := k.low*up/down,high := k.high*up/down} else k}}
+/-- A version with weak elites, one with strong elites, in which the brave way always loses, and one with shops that nobody can pay. -/
+def gentle : DeckRun := elites 1 5
+def grim : DeckRun := elites 3 1
 def poor : DeckRun := {game with prices := [900,900,900],relicPrice := 900,removePrice := 900}
 
 def knobs : List (Knob DeckRun) := [
@@ -295,7 +299,7 @@ def measures : List Flow.Measure := [
   pace "First elite" (fun v => v.room == .elite && v.floor < 7),pace "High floors" (fun v => 7 < v.floor && v.floor < 13),pace "Bell" (·.room == .boss)]
 
 /-- The rates of the last review. A change of a number or of a rule shows up here. -/
-def marks : List Mark := [⟨"newcomer",127/1000,1/50⟩,⟨"hammer",612/1000,1/50⟩,⟨"rot",585/1000,1/50⟩,⟨"wall",611/1000,1/50⟩,⟨"ring",609/1000,1/50⟩]
+def marks : List Mark := [⟨"newcomer",129/1000,1/50⟩,⟨"hammer",619/1000,1/50⟩,⟨"rot",594/1000,1/50⟩,⟨"wall",629/1000,1/50⟩,⟨"ring",614/1000,1/50⟩]
 def now : List (String × Rat) := ("newcomer",won newcomers) :: careful.map fun (name,l) => (name,won l)
 
 def brief : List (Brief Nat) := [
@@ -364,38 +368,36 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (game,plans,newcomer,routes)
-def fit : Brief.Basis := .fitted "The limit was set after the simulation showed the value."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Understands each card without a manual.",[.limit "No table names a missing card, enemy or price" (.derived [``game] "A missing entry stops the game.")],[]⟩,
   ⟨2,"Sees the whole way and weighs danger against reward.",[.limit "The rules draw no broken map in 300 tries" (.derived [``fair] "A dead end stops the run."),
-    .limit "The game takes at least a sixth of the drawn maps" fit,.limit "Each taken map has a way without an elite and a way with two of them" (.derived [``fair] "The rule for taken maps says the same.")],[]⟩,
-  ⟨3,"Takes another way on another map.",[.limit "Each of the four ways wins most often on some map" wish,
+    .limit "The game takes at least a sixth of the drawn maps" .seen,.limit "Each taken map has a way without an elite and a way with two of them" (.derived [``fair] "The rule for taken maps says the same.")],[]⟩,
+  ⟨3,"Takes another way on another map.",[.limit "Each of the four ways wins most often on some map" .chosen,
     .limit "No way is the best on all maps, and no way always loses to one other" (.derived [``routes] "A way that is always best is no choice.")],
     ["The four ways are fixed tastes. No search shows the best way on a map.",
      "On another set of 40 maps the way over the shops won most often only four times, so its worth is not certain."]⟩,
-  ⟨4,"Loses the first runs and wins more often after some practice.",[.limit "Each of the four careful players wins between 45 and 70 percent" fit,
-    .limit "A careless player wins between 10 and 30 percent" wish],["The careful players rate cards with a fixed list. Real players look at the whole deck."]⟩,
+  ⟨4,"Loses the first runs and wins more often after some practice.",[.limit "Each of the four careful players wins between 45 and 70 percent" .seen,
+    .limit "A careless player wins between 10 and 30 percent" .chosen],["The careful players rate cards with a fixed list. Real players look at the whole deck."]⟩,
   ⟨5,"Finds a theme and builds the deck around it.",[
-    .limit "No plan is the best against both bosses, and no plan loses to one other by five points against both" wish,.limit "Each plan beats the careless player by twenty points" wish],[]⟩,
-  ⟨6,"Is glad about different cards in different runs.",[.limit "Each card saves at least one health in a fight with some deck" wish,.limit "No card is among the best three for all decks" wish,
-    .limit "This check finds the first version of Wide Peal" fit],["Overtone helps only one of the five decks."]⟩,
-  ⟨7,"Discovers a strong pair without the end of all decisions.",[.limit "Each pair that is worth a quarter more than its parts contains Overtone" fit,
-    .limit "The search finds no six cards that keep nine tenths of the health against the bosses" fit],
+    .limit "No plan is the best against both bosses, and no plan loses to one other by five points against both" .chosen,.limit "Each plan beats the careless player by twenty points" .chosen],[]⟩,
+  ⟨6,"Is glad about different cards in different runs.",[.limit "Each card saves at least one health in a fight with some deck" .chosen,.limit "No card is among the best three for all decks" .chosen,
+    .limit "This check finds the first version of Wide Peal" .seen],["Overtone helps only one of the five decks."]⟩,
+  ⟨7,"Discovers a strong pair without the end of all decisions.",[.limit "Each pair that is worth a quarter more than its parts contains Overtone" .seen,
+    .limit "The search finds no six cards that keep nine tenths of the health against the bosses" .seen],
     ["Eight improved cards without any starting card beat both bosses almost without a loss. No check shows how seldom a run reaches such a deck."]⟩,
   ⟨8,"Never waits for the end of one turn.",[.limit "Each card that comes back costs more than it gives" (.derived [``TurnPlay.most_sound] "Then each turn has a proved limit."),
-    .limit "The first version has cards that feed themselves" fit,.limit "Eight of these first Quick Ropes play until the simulation stops the turn" fit,
+    .limit "The first version has cards that feed themselves" .seen,.limit "Eight of these first Quick Ropes play until the simulation stops the turn" .seen,
     .limit "No turn of a simulated run passes the proved limit of its last deck" (.derived [``TurnPlay.most_sound] "The simulation must follow the proved rule.")],[]⟩,
   ⟨9,"Has time for a plan and never waits for a decided fight.",[.limit "No fight goes on until the simulation stops it" (.derived [``rules] "Such a fight has no winner."),
-    .limit "Nineteen of twenty fights take two to eight turns, two to ten for elites and five to sixteen for a boss" fit],[]⟩,
-  ⟨10,"Feels that the tower gets harder and never hits a wall.",[.limit "Fights cost more health from the first floors to the last ones, then for elites and then for the boss" wish,
-    .limit "No floor ends more than two fifths of the runs that arrive" fit,.limit "This check finds the top floor in a version with stronger bosses" fit],
+    .limit "Nineteen of twenty fights take two to eight turns, two to ten for elites and five to sixteen for a boss" .seen],[]⟩,
+  ⟨10,"Feels that the tower gets harder and never hits a wall.",[.limit "Fights cost more health from the first floors to the last ones, then for elites and then for the boss" .chosen,
+    .limit "No floor ends more than two fifths of the runs that arrive" .seen,.limit "This check finds the top floor in a version with stronger bosses" .seen],
     ["More than nine of ten lost runs of the careful players end at the boss. The floors before it cost health but seldom a run."]⟩,
-  ⟨11,"Is glad about each relic.",[.limit "Each relic adds four to twenty points to the win rate from the start" fit],["The check gives each relic at the start only and not after an elite."]⟩,
-  ⟨12,"Buys something in most shops.",[.limit "At most a third of the visits to a shop end without a purchase" wish,.limit "Half of the winners keep less gold than a relic costs" wish],[]⟩,
+  ⟨11,"Is glad about each relic.",[.limit "Each relic adds four to twenty points to the win rate from the start" .seen],["The check gives each relic at the start only and not after an elite."]⟩,
+  ⟨12,"Buys something in most shops.",[.limit "At most a third of the visits to a shop end without a purchase" .chosen,.limit "Half of the winners keep less gold than a relic costs" .chosen],[]⟩,
   ⟨13,"Feels a patch only where the designer wants it.",[.limit "All numbers are inside their ranges" (.derived [``knobs] "The ranges belong to the design."),
-    .limit "Only the health of the enemies moves the win rate by more than five points" fit,.limit "No end of a range breaks a table or stops a fight" (.derived [``rules] "Such a version cannot ship.")],[]⟩,
-  ⟨14,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" fit],[]⟩,
+    .limit "Only the health of the enemies moves the win rate by more than five points" .seen,.limit "No end of a range breaks a table or stops a fight" (.derived [``rules] "Such a version cannot ship.")],[]⟩,
+  ⟨14,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" .seen],[]⟩,
   ⟨15,"Learns the enemies first and the map second.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -405,7 +407,7 @@ run_cmd do
   guardBriefSamples rows ``brief (broken := [
       ("The rules draw no broken map in 300 tries",(drawn 20).all fun m => ({m with floors := m.floors.dropLast} : Climb Room).issues == []),
       ("Each of the four ways wins most often on some map",leaders (onMaps gentle someMaps 60) someMaps.length == wayNames),
-      ("No way is the best on all maps, and no way always loses to one other",dead wayNames mapNumbers (look (onMaps gentle someMaps 60)) == []),
+      ("No way is the best on all maps, and no way always loses to one other",dead wayNames mapNumbers (look (onMaps grim someMaps 60)) == []),
       ("Each of the four careful players wins between 45 and 70 percent",judge skilled (results harsh usual) == .inside),
       ("A careless player wins between 10 and 30 percent",judge novice (results harsh newcomer) == .inside),
       ("No plan is the best against both bosses, and no plan loses to one other by five points against both",
@@ -439,7 +441,7 @@ run_cmd do
       ("No result moved since the last review",moved marks [("newcomer",won (results harsh newcomer))] == []),
       ("The simulation contradicts no time and no strain",(({flow with slack := 1} : Flow).clashes measures).isEmpty)])
     (tools := [``runs,``fresh])
-  guardBriefMap rows (Brief.MapTopic.deckRun ++ Brief.MapTopic.direction) [("Cards and enemies",[1]),("Map",[2]),("Every route",[2]),("Choice of routes",[3]),
+  guardBriefTopics rows (Brief.MapTopic.deckRun ++ Brief.MapTopic.direction) [("Cards and enemies",[1]),("Map",[2]),("Every route",[2]),("Choice of routes",[3]),
     ("Win rate target",[4]),("Plans",[5]),("Dead and forced cards",[6]),("Combinations",[7]),("Endless turns",[8]),("Fight length",[9]),("Difficulty by floor",[10]),
     ("Relics",[11]),("Gold and shops",[12]),("Parameters",[13]),("Saved results",[14]),("Flow of play",[15])]
   guardBriefFlow aims 15 flow measures

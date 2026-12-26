@@ -3,6 +3,8 @@ import Gamelib.Presentation.Captions.Basic
 import Gamelib.Time.Runs.Duration
 import Gamelib.Time.Runs.Intersection
 
+/-! Test total and uninterrupted reading time over one or more background stacks. -/
+
 namespace Gamelib.Caption
 
 /-- Foreground fades follow the caption slot. Background slots use absolute ticks.

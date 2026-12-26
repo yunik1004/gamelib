@@ -164,7 +164,7 @@ def fast : List (String × Float) := [("eye left",20),("eye right",20),("lips op
 /-- Every third picture of the scene in a game that stutters, with the hair. -/
 def shown : List (String × Picture) :=
   ((model.play cast (Hang.uneven scene) solver).toList.zipIdx.filter (·.2 % 3 == 0)).map fun ((t,v),_) => (s!"{t}",model.pose v)
-def lipFaults (v : Lips) : List Lips.Fault := Lips.faults (v.follow line (pictures 5)) line
+def lipIssues (v : Lips) : List Lips.Issue := Lips.issues (v.follow line (pictures 5)) line
 def mouthOnly : Lips := {voice with source := .level}
 
 /-! ## Paint and memory -/
@@ -203,14 +203,14 @@ def measures : List Flow.Measure := [{beat := "Ilva answers", best := some spoke
 
 def brief : List (Brief Nat) := [
   ⟨1,"Layers and parameters",[``model],[
-    .sample "The data has no fault" (model.faults poses == []),
+    .sample "The data has no fault" (model.issues poses == []),
     .sample "Each layer moves against its neighbors" (glued == []),
     .sample "Freckles need no layer of their own" (glued freckled == [("face","freckles")])]⟩,
   ⟨2,"Key forms",[``poses,``skull,``lashMirror,``lipSqueezed],[
-    .sample "The head has a form for each corner of turn and nod" ((skull.faults {points := Bend.net box.1 box.2 4 4, tris := #[(0,1,6)]} 0.35 1.8) == []),
+    .sample "The head has a form for each corner of turn and nod" ((skull.issues {points := Bend.net box.1 box.2 4 4, tris := #[(0,1,6)]} 0.35 1.8) == []),
     .sample "A head without the corner form fails" (((skull.without 2 2).broken).contains (.corner 1 1)),
-    .sample "Mirrored lashes turn over" (({model with layers := layers neck lashMirror}).faults poses matches [.form "lash left" (.shrinks ..),.form "lash right" (.shrinks ..)]),
-    .sample "Squeezed lips become too thin" ((({model with layers := layers neck lashLine lipSqueezed}).faults poses).any (· matches .form "upper lip" (.shrinks ..))),
+    .sample "Mirrored lashes turn over" (({model with layers := layers neck lashMirror}).issues poses matches [.form "lash left" (.shrinks ..),.form "lash right" (.shrinks ..)]),
+    .sample "Squeezed lips become too thin" ((({model with layers := layers neck lashLine lipSqueezed}).issues poses).any (· matches .form "upper lip" (.shrinks ..))),
     .review "Look at each key form and at each corner in the drawing program. Ask whether the head still looks round."]⟩,
   ⟨3,"Poses",[``poses],[.sample "The sampled poses have no flaw" (model.audit poses random == []),
     .sample "No corner of head, body, mouth and hair has a flaw" (cornerFlaws == []),
@@ -218,21 +218,21 @@ def brief : List (Brief Nat) := [
   ⟨4,"Places behind the layers",[``neck,``poses],[
     .sample "A neck that ends at the chin opens at the throat" (tightNeck.any (· matches .breaks (.covered "throat" _) _))]⟩,
   ⟨5,"Hair",[``calm,``hangs],[
-    .sample "The hair calms down in time at each frame rate" (model.hangFaults solver calm == ([],[])),
-    .sample "Short hair with one step for each picture explodes" ((({swing "lock left" with links := [⟨"lock left",12,5,1⟩]}).faults .frame (Hang.nudge "turn" (-1) 1) (calm "lock left")).any (· matches .explodes _))]⟩,
+    .sample "The hair calms down in time at each frame rate" (model.hangIssues solver calm == ([],[])),
+    .sample "Short hair with one step for each picture explodes" ((({swing "lock left" with links := [⟨"lock left",12,5,1⟩]}).issues .frame (Hang.nudge "turn" (-1) 1) (calm "lock left")).any (· matches .explodes _))]⟩,
   ⟨6,"Acting",[``cast,``listen,``report],[
-    .sample "Both motions close their loops" ([listen,report].all fun c => c.faults (fun _ => 0.01) (fun _ => 0.1) == []),
-    .sample "No two parts fight and no value passes its range" (model.actFaults cast scene 5 fast == []),
-    .sample "A smile that sets the mouth stops the speech" ((model.actFaults (cast voice blinks [frozenSmile]) scene 5 fast).any (· matches .fight "lips" "grin" "lips open" _)),
+    .sample "Both motions close their loops" ([listen,report].all fun c => c.issues (fun _ => 0.01) (fun _ => 0.1) == []),
+    .sample "No two parts fight and no value passes its range" (model.actIssues cast scene 5 fast == []),
+    .sample "A smile that sets the mouth stops the speech" ((model.actIssues (cast voice blinks [frozenSmile]) scene 5 fast).any (· matches .fight "lips" "grin" "lips open" _)),
     .sample "The scene has no torn or open picture" (Picture.audit (model.pose []) shown poses model.paper == []),
     .review "Play the scene to a person who does not know the story. Ask what Ilva hides."]⟩,
   ⟨7,"Blinks",[``blink,``winks],[
-    .sample "The blinks are uneven and avoid the wink" (blink.faults (blinks 9 60) winks == []),
-    .sample "Blinks at equal times look like a clock" (clockBlink.faults (clockBlink.starts 9 60) [] matches [.regular _])]⟩,
+    .sample "The blinks are uneven and avoid the wink" (blink.issues (blinks 9 60) winks == []),
+    .sample "Blinks at equal times look like a clock" (clockBlink.issues (clockBlink.starts 9 60) [] matches [.regular _])]⟩,
   ⟨8,"Lips",[``voice,``line],[
-    .sample "The lips close for m and b and in silence" (lipFaults voice == []),
-    .sample "Lips that follow the loudness stay open for m and b" ((lipFaults mouthOnly).filterMap (fun | .open_ n .. => some n | _ => none) == ["m","b"]),
-    .sample "Lips that start a fifth of a second late fail" ((lipFaults {voice with delay := 0.2}).any (· matches .off _)),
+    .sample "The lips close for m and b and in silence" (lipIssues voice == []),
+    .sample "Lips that follow the loudness stay open for m and b" ((lipIssues mouthOnly).filterMap (fun | .open_ n .. => some n | _ => none) == ["m","b"]),
+    .sample "Lips that start a fifth of a second late fail" ((lipIssues {voice with delay := 0.2}).any (· matches .off _)),
     .review "Record the line and write the true times of the sounds into the list."]⟩,
   ⟨9,"Gaze",[``gaze,``glance],[
     .sample "The eyes reach the map in less than a fifth of a second" (seen.any (· < 0.2)),
@@ -250,36 +250,34 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has watched this portrait yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (model,line,blink,voice,gaze)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the calculation."
-def choice : Brief.Basis := .assumed "The limit is a choice of the designer."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees one person and not a pile of pictures.",[.limit "The data has no fault" (.derived [``poses] "A torn mesh shows the trick."),
-    .limit "Each layer moves against its neighbors" choice,.limit "Freckles need no layer of their own" fit],[]⟩,
+    .limit "Each layer moves against its neighbors" .chosen,.limit "Freckles need no layer of their own" .seen],[]⟩,
   ⟨2,"Believes that the head is round.",[.limit "The head has a form for each corner of turn and nod" (.derived [``params] "Both parameters move at the same time."),
-    .limit "A head without the corner form fails" fit,.limit "Mirrored lashes turn over" fit,.limit "Squeezed lips become too thin" fit],[]⟩,
-  ⟨3,"Never sees a torn face.",[.limit "The sampled poses have no flaw" choice,.limit "No corner of head, body, mouth and hair has a flaw" choice,
-    .limit "Longer locks cover the open mouth at a corner" fit],[]⟩,
-  ⟨4,"Never sees through the body.",[.limit "A neck that ends at the chin opens at the throat" fit],[]⟩,
-  ⟨5,"Feels the weight of the hair.",[.limit "The hair calms down in time at each frame rate" choice,.limit "Short hair with one step for each picture explodes" fit],[]⟩,
-  ⟨6,"Notices that Ilva looks at something before she speaks.",[.limit "Both motions close their loops" choice,
+    .limit "A head without the corner form fails" .seen,.limit "Mirrored lashes turn over" .seen,.limit "Squeezed lips become too thin" .seen],[]⟩,
+  ⟨3,"Never sees a torn face.",[.limit "The sampled poses have no flaw" .chosen,.limit "No corner of head, body, mouth and hair has a flaw" .chosen,
+    .limit "Longer locks cover the open mouth at a corner" .seen],[]⟩,
+  ⟨4,"Never sees through the body.",[.limit "A neck that ends at the chin opens at the throat" .seen],[]⟩,
+  ⟨5,"Feels the weight of the hair.",[.limit "The hair calms down in time at each frame rate" .chosen,.limit "Short hair with one step for each picture explodes" .seen],[]⟩,
+  ⟨6,"Notices that Ilva looks at something before she speaks.",[.limit "Both motions close their loops" .chosen,
     .limit "No two parts fight and no value passes its range" (.derived [``params] "A value at the end of its range stops the motion."),
-    .limit "A smile that sets the mouth stops the speech" fit,.limit "The scene has no torn or open picture" choice],[]⟩,
-  ⟨7,"Does not notice the blinks.",[.limit "The blinks are uneven and avoid the wink" choice,.limit "Blinks at equal times look like a clock" fit],[]⟩,
-  ⟨8,"Hears and sees one voice.",[.limit "The lips close for m and b and in silence" choice,.limit "Lips that follow the loudness stay open for m and b" fit,
-    .limit "Lips that start a fifth of a second late fail" fit],[]⟩,
-  ⟨9,"Follows the eyes of Ilva to the map.",[.limit "The eyes reach the map in less than a fifth of a second" choice,
-    .limit "Eyes and head together reach 50 degrees" choice,.limit "The eyes alone do not reach 50 degrees" fit],[]⟩,
-  ⟨10,"Waits for no loading.",[.limit "The portrait fits into one page of 1024 pixels" choice],[]⟩,
-  ⟨11,"Sees no blank edge.",[.limit "Each layer has more paint under its neighbor than any sampled pose needs" choice,
+    .limit "A smile that sets the mouth stops the speech" .seen,.limit "The scene has no torn or open picture" .chosen],[]⟩,
+  ⟨7,"Does not notice the blinks.",[.limit "The blinks are uneven and avoid the wink" .chosen,.limit "Blinks at equal times look like a clock" .seen],[]⟩,
+  ⟨8,"Hears and sees one voice.",[.limit "The lips close for m and b and in silence" .chosen,.limit "Lips that follow the loudness stay open for m and b" .seen,
+    .limit "Lips that start a fifth of a second late fail" .seen],[]⟩,
+  ⟨9,"Follows the eyes of Ilva to the map.",[.limit "The eyes reach the map in less than a fifth of a second" .chosen,
+    .limit "Eyes and head together reach 50 degrees" .chosen,.limit "The eyes alone do not reach 50 degrees" .seen],[]⟩,
+  ⟨10,"Waits for no loading.",[.limit "The portrait fits into one page of 1024 pixels" .chosen],[]⟩,
+  ⟨11,"Sees no blank edge.",[.limit "Each layer has more paint under its neighbor than any sampled pose needs" .chosen,
     .limit "No sampled pose shows the upper end of the neck" (.derived [``neck] "The end of the neck is a straight cut.")],[]⟩,
   ⟨12,"Wants to call the station again.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 12) rows
-  guardBriefSamples rows ``brief (tries := 200) (tools := [``pictures,``random,``measures,``lipFaults,``margin])
+  guardBriefSamples rows ``brief (tries := 200) (tools := [``pictures,``random,``measures,``lipIssues,``margin])
     (broken := [("Each layer moves against its neighbors",glued freckled == [])])
-  guardBriefMap rows (Brief.PuppetTopic.portrait ++ Brief.MapTopic.direction) [("Layers and parameters",[1]),("Key forms",[2]),("Sampled poses",[3]),
+  guardBriefTopics rows (Brief.PuppetTopic.portrait ++ Brief.MapTopic.direction) [("Layers and parameters",[1]),("Key forms",[2]),("Sampled poses",[3]),
     ("Covered places",[4]),("Hanging parts",[5]),("Motions and expressions",[6]),("Blinks",[7]),("Lips",[8]),("Gaze",[9]),("Budget",[10]),("Work order",[11]),
     ("Flow of play",[12])]
   guardBriefFlow aims 12 flow measures

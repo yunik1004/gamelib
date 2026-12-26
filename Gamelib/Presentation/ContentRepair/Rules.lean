@@ -1,5 +1,7 @@
 import Gamelib.Presentation.Assembly.Audit
 
+/-! Resolve mount specifications and collect rules by asset ID in specification order. -/
+
 namespace Gamelib
 
 /-- An exception to one rule at one path, tied to the expected asset ID. -/

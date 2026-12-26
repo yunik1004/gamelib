@@ -7,61 +7,100 @@ import Gamelib.Time.Partition
 namespace Gamelib.CameraShake
 open CameraRig Motion
 
-/-- The shake hold includes its start. The geometric overlap excludes both edges. -/
-structure Crossing (Id : Type) where
-  target : Target Id
-  panel : Rect
+/-- The part of an open interval that lies inside one hold of the shake.
+The shake hold includes its start. The open interval excludes both edges. -/
+structure HoldSpan where
   hold : Window
   enter : Rat
   leave : Rat
   deriving Repr
 
-variable {Id I : Type}
+namespace HoldSpan
+variable (c : HoldSpan)
 
-private theorem midpoint (a b x y : Rat) (h : max a x < min b y) :
-    let t := (max a x + min b y)/2
-    a ≤ t ∧ t < b ∧ x < t ∧ t < y := by
-  have pos : (0 : Rat) < 2 := by decide
-  have lo : max a x < (max a x + min b y)/2 := by rw [Rat.lt_div_iff pos]; grind
-  have hi : (max a x + min b y)/2 < min b y := by rw [Rat.div_lt_iff pos]; grind
-  grind
-
-namespace Crossing
-
-def During (c : Crossing Id) (time : Rat) :=
+def During (time : Rat) :=
   c.hold.start ≤ time ∧ time < c.hold.stop ∧ c.enter < time ∧ time < c.leave
 
-def lower (c : Crossing Id) := max (c.hold.start : Rat) c.enter
-def upper (c : Crossing Id) := min (c.hold.stop : Rat) c.leave
-def witness (c : Crossing Id) := (c.lower + c.upper) / 2
+def lower := max (c.hold.start : Rat) c.enter
+def upper := min (c.hold.stop : Rat) c.leave
+def witness := (c.lower + c.upper) / 2
 
-theorem witness_spec (c : Crossing Id) (h : c.lower < c.upper) : c.During c.witness :=
-  midpoint c.hold.start c.hold.stop c.enter c.leave h
+theorem witness_spec (h : c.lower < c.upper) : c.During c.witness := by
+  have pos : (0 : Rat) < 2 := by decide
+  have lo : c.lower < c.witness := by unfold witness; rw [Rat.lt_div_iff pos]; grind
+  have hi : c.witness < c.upper := by unfold witness; rw [Rat.div_lt_iff pos]; grind
+  unfold lower upper at *
+  unfold During
+  grind
 
-theorem nonempty (c : Crossing Id) (t : Rat) (h : c.During t) : c.lower < c.upper := by
+theorem nonempty (t : Rat) (h : c.During t) : c.lower < c.upper := by
   have := c.hold.ordered
   unfold During at h
   unfold lower upper
   grind
 
-end Crossing
+end HoldSpan
 
+/-- A panel covers a subject during a part of a shake hold. -/
+structure Crossing (Id : Type) extends HoldSpan where
+  target : Target Id
+  panel : Rect
+  deriving Repr
+
+variable {Id I : Type}
 variable (camera : I) [DecidableEq I] (plan : List (Booking I Point))
   (w : Window) (first last : Shot) (targets : List (Target Id)) (panels : List Rect)
-
-def phase (t : Rat) := Tween.phase w t
-
-def stamp (u : Rat) := Tween.stamp w u
-
-private theorem time_iff (t a b : Rat) :
-    stamp w a < t ∧ t < stamp w b ↔ a < phase w t ∧ phase w t < b :=
-  Tween.stamp_iff w t a b
 
 def path (d : Point) (world : Rect) : Tween :=
   ⟨shifted first d world,shifted last d world⟩
 
-private def candidate (s : Window) (target : Target Id) (panel : Rect) (e : Exposure) :=
-  Crossing.mk target panel s (stamp w e.enter) (stamp w e.leave)
+/-- Place an exposure on the clock of the transition and keep its part inside one hold. -/
+private def clip? (s : Window) (found : Option Exposure) : Option HoldSpan := do
+  let e ← found
+  let c : HoldSpan := ⟨s,Tween.stamp w e.enter,Tween.stamp w e.leave⟩
+  if c.lower < c.upper then some c else none
+
+private theorem clip_witness {s : Window} {found : Option Exposure} {c : HoldSpan}
+    (hit : clip? w s found = some c) : c.During c.witness := by
+  simp only [clip?,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.ite_none_right_eq_some,Option.some.injEq] at hit
+  obtain ⟨e,_,h,rfl⟩ := hit
+  exact HoldSpan.witness_spec _ h
+
+private theorem active_real (s : Window) (t : Rat) (ht : 0 ≤ t) :
+    s.active t.floor.toNat ↔ s.start ≤ t ∧ t < s.stop := by
+  have pos : 0 ≤ t.floor := Rat.le_floor_iff.mpr (by simpa)
+  simp only [Window.active,Bool.and_eq_true,decide_eq_true_eq]
+  rw [← Rat.intCast_natCast,← Rat.intCast_natCast (n := s.stop),
+    ← Rat.le_floor_iff,← Rat.floor_lt_iff]
+  omega
+
+/-- A condition that a search decides at each fixed offset holds at time `t` exactly when `t` lies in a clipped span of some hold. -/
+private theorem clip_iff {find : Point → Option Exposure} {Holds : Point → Rat → Prop}
+    (spec : ∀ d u, (∃ e, find d = some e ∧ e.During u) ↔ (0 < u ∧ u < 1) ∧ Holds d u) (t : Rat) :
+    (∃ s ∈ w.partition (Capacity.boundaries camera plan), ∃ c,
+      clip? w s (find (offset camera plan s.start)) = some c ∧ c.During t) ↔
+    (w.start : Rat) < t ∧ t < w.stop ∧ Holds (offset camera plan t.floor.toNat) (Tween.phase w t) := by
+  have stable (s : Window) (m : s ∈ w.partition (Capacity.boundaries camera plan)) (on : s.active t.floor.toNat) :
+      offset camera plan t.floor.toNat = offset camera plan s.start := by
+    unfold offset
+    rw [Capacity.activeAt_stable camera plan (Window.partition_stable m on)]
+  simp only [clip?,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.ite_none_right_eq_some,Option.some.injEq]
+  constructor
+  · rintro ⟨s,m,_,⟨e,hit,_,rfl⟩,lo,hi,a,b⟩
+    have on := (active_real s t (Rat.le_trans Rat.natCast_nonneg lo)).mpr ⟨lo,hi⟩
+    have z := (spec _ _).mp ⟨e,hit,(Tween.stamp_iff w t _ _).mp ⟨a,b⟩⟩
+    have r := (Tween.phase_range w t).mpr z.1
+    exact ⟨r.1,r.2,stable s m on ▸ z.2⟩
+  · rintro ⟨lo,hi,hit⟩
+    have pos := Rat.le_trans Rat.natCast_nonneg (Rat.le_of_lt lo)
+    obtain ⟨s,m,on⟩ := (w.active_partition (Capacity.boundaries camera plan) _).mp
+      ((active_real w t pos).mpr ⟨Rat.le_of_lt lo,hi⟩)
+    rw [stable s m on] at hit
+    obtain ⟨e,he,during⟩ := (spec _ _).mpr ⟨(Tween.phase_range w t).mp ⟨lo,hi⟩,hit⟩
+    have hs := (active_real s t pos).mp on
+    have d : HoldSpan.During ⟨s,Tween.stamp w e.enter,Tween.stamp w e.leave⟩ t :=
+      ⟨hs.1,hs.2,(Tween.stamp_iff w t _ _).mpr during⟩
+    exact ⟨s,m,_,⟨e,he,HoldSpan.nonempty _ t d,rfl⟩,d⟩
 
 namespace Internal
 
@@ -80,10 +119,8 @@ theorem everyHold_eq (ok : Window × Point → Bool) :
   rw [everyHold,holds,List.all_map]
   rfl
 
-private def crossing? (s : Window) (target : Target Id) (motion : Tween) (panel : Rect) := do
-  let e ← motion.overlap (.fixed panel)
-  let c := candidate w s target panel e
-  if c.lower < c.upper then some c else none
+private def crossing? (s : Window) (target : Target Id) (motion : Tween) (panel : Rect) : Option (Crossing Id) :=
+  (clip? w s (motion.overlap (.fixed panel))).map fun c => {c with target,panel}
 
 def crossingsFor (h : Window × Point) :=
   targets.flatMap fun target =>
@@ -119,63 +156,35 @@ def collectCrossings :=
 
 end Internal
 
-theorem mem_crossings (c : Crossing Id) :
+private theorem mem_crossings (c : Crossing Id) :
     c ∈ crossings camera plan w first last targets panels ↔
-      c.hold ∈ w.partition (Capacity.boundaries camera plan) ∧ c.target ∈ targets ∧
-      c.panel ∈ panels ∧ c.lower < c.upper ∧ ∃ e,
-        (path first last (offset camera plan c.hold.start) c.target.world).overlap
-          (.fixed c.panel) = some e ∧ c.enter = stamp w e.enter ∧ c.leave = stamp w e.leave := by
+      c.target ∈ targets ∧ c.panel ∈ panels ∧ ∃ s ∈ w.partition (Capacity.boundaries camera plan),
+        clip? w s ((path first last (offset camera plan s.start) c.target.world).overlap (.fixed c.panel)) =
+          some c.toHoldSpan := by
   cases c
-  simp [crossings,Internal.crossingsFor,Internal.crossing?,List.mem_flatMap,List.mem_filterMap,Option.bind_eq_some_iff,
-    candidate]
+  simp [crossings,Internal.crossingsFor,Internal.crossing?,List.mem_flatMap,List.mem_filterMap]
   grind
-
-private theorem active_real (s : Window) (t : Rat) (ht : 0 ≤ t) :
-    s.active t.floor.toNat ↔ s.start ≤ t ∧ t < s.stop := by
-  have pos : 0 ≤ t.floor := Rat.le_floor_iff.mpr (by simpa)
-  simp only [Window.active,Bool.and_eq_true,decide_eq_true_eq]
-  rw [← Rat.intCast_natCast,← Rat.intCast_natCast (n := s.stop),
-    ← Rat.le_floor_iff,← Rat.floor_lt_iff]
-  omega
-
-private theorem phase_range (t : Rat) : (w.start : Rat) < t ∧ t < w.stop ↔ 0 < phase w t ∧ phase w t < 1 :=
-  Tween.phase_range w t
-
-private theorem stable (t : Rat) (s : Window) (m : s ∈ w.partition (Capacity.boundaries camera plan))
-      (on : s.active t.floor.toNat) :
-      offset camera plan t.floor.toNat = offset camera plan s.start := by
-    unfold offset
-    rw [Capacity.activeAt_stable camera plan (Window.partition_stable m on)]
 
 theorem crossings_iff (target : Target Id) (panel : Rect) (t : Rat) :
     (∃ c ∈ crossings camera plan w first last targets panels,
       c.target = target ∧ c.panel = panel ∧ c.During t) ↔
     target ∈ targets ∧ panel ∈ panels ∧ (w.start : Rat) < t ∧ t < w.stop ∧
       ((path first last (offset camera plan t.floor.toNat) target.world).sample
-        (phase w t)).Overlaps (.ofRect panel) := by
-  have range := phase_range w t
-  have stable := stable camera plan w t
+        (Tween.phase w t)).Overlaps (.ofRect panel) := by
+  rw [← clip_iff camera plan w (find := fun d => (path first last d target.world).overlap (.fixed panel))
+    (Holds := fun d u => ((path first last d target.world).sample u).Overlaps (.ofRect panel))
+    (fun d u => by simpa only [Tween.sample_fixed] using Tween.overlap_iff (path first last d target.world) (.fixed panel) u)]
   constructor
   · rintro ⟨c,mem,rfl,rfl,h⟩
-    obtain ⟨m,mt,mp,_,e,hit,enter,leave⟩ := (mem_crossings ..).mp mem
-    obtain ⟨lo,hi,a,b⟩ := h
-    have on := (active_real c.hold t (Rat.le_trans Rat.natCast_nonneg lo)).mpr ⟨lo,hi⟩
-    rw [enter] at a
-    rw [leave] at b
-    rw [stable _ m on]
-    have z := (Tween.overlap_iff _ _ (phase w t)).mp ⟨e,hit,(time_iff w t _ _).mp ⟨a,b⟩⟩
-    rw [Tween.sample_fixed] at z
-    exact ⟨mt,mp,(range.mpr z.1).1,(range.mpr z.1).2,z.2⟩
-  · rintro ⟨mt,mp,lo,hi,hit⟩
-    have pos := Rat.le_trans Rat.natCast_nonneg (Rat.le_of_lt lo)
-    obtain ⟨s,m,on⟩ := (w.active_partition (Capacity.boundaries camera plan) _).mp
-      ((active_real w t pos).mpr ⟨Rat.le_of_lt lo,hi⟩)
-    rw [stable _ m on,← Tween.sample_fixed panel (phase w t)] at hit
-    obtain ⟨e,he,during⟩ := (Tween.overlap_iff ..).mpr ⟨range.mp ⟨lo,hi⟩,hit⟩
-    have hs := (active_real s t pos).mp on
-    have d : (candidate w s target panel e).During t :=
-      ⟨hs.1,hs.2,(time_iff w t _ _).mpr during⟩
-    exact ⟨_,(mem_crossings ..).mpr ⟨m,mt,mp,Crossing.nonempty _ t d,e,he,rfl,rfl⟩,rfl,rfl,d⟩
+    obtain ⟨mt,mp,s,m,hit⟩ := (mem_crossings ..).mp mem
+    exact ⟨mt,mp,s,m,_,hit,h⟩
+  · rintro ⟨mt,mp,s,m,c,hit,h⟩
+    exact ⟨{c with target,panel},(mem_crossings ..).mpr ⟨mt,mp,s,m,hit⟩,rfl,rfl,h⟩
+
+theorem crossing_witness {c : Crossing Id} (m : c ∈ crossings camera plan w first last targets panels) :
+    c.During c.witness := by
+  obtain ⟨_,_,_,_,hit⟩ := (mem_crossings ..).mp m
+  exact clip_witness w hit
 
 theorem path_sample (d : Point) (world : Rect) (u : Rat) :
     (path first last d world).sample u =
@@ -188,7 +197,7 @@ theorem crossings_empty_iff :
     crossings camera plan w first last targets panels = [] ↔
       ∀ target ∈ targets, ∀ panel ∈ panels, ∀ t : Rat, (w.start : Rat) < t → t < w.stop →
         ¬((path first last (offset camera plan t.floor.toNat) target.world).sample
-          (phase w t)).Overlaps (.ofRect panel) := by
+          (Tween.phase w t)).Overlaps (.ofRect panel) := by
   constructor
   · intro empty target mt panel mp t lo hi hit
     obtain ⟨c,m,_⟩ := (crossings_iff ..).mpr ⟨mt,mp,lo,hi,hit⟩
@@ -196,10 +205,9 @@ theorem crossings_empty_iff :
   · intro clear
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro c m
-    have during := c.witness_spec ((mem_crossings ..).mp m).2.2.2.1
     obtain ⟨mt,mp,lo,hi,hit⟩ :=
       (crossings_iff camera plan w first last targets panels c.target c.panel c.witness).mp
-        ⟨c,m,rfl,rfl,during⟩
+        ⟨c,m,rfl,rfl,crossing_witness _ _ _ _ _ _ _ m⟩
     exact clear _ mt _ mp _ lo hi hit
 
 /-- A projected map must cover the screen. A projected subject must fit its window. -/
@@ -211,6 +219,10 @@ inductive Limit (Id : Type) where
 inductive Side where
   | left | right | top | bottom
   deriving Repr, DecidableEq
+
+def Side.all : List Side := [.left,.right,.top,.bottom]
+
+theorem Side.mem_all (side : Side) : side ∈ Side.all := by cases side <;> simp [Side.all]
 
 def Side.gap (side : Side) (outer inner : ScreenBox) : Rat :=
   match side with
@@ -234,50 +246,28 @@ private theorem gap_sample (limit : Limit Id) (side : Side) (p : Tween) (t : Rat
       limit.gap side p.start + t*(limit.gap side p.finish - limit.gap side p.start) := by
   cases limit <;> cases side <;> simp only [Limit.gap,Side.gap,Tween.sample] <;> grind
 
-structure Breach (Id : Type) where
+/-- A view crosses one edge of a limit during a part of a shake hold. -/
+structure Breach (Id : Type) extends HoldSpan where
   limit : Limit Id
   side : Side
-  hold : Window
-  enter : Rat
-  leave : Rat
   deriving Repr
-
-namespace Breach
-
-def During (b : Breach Id) (t : Rat) :=
-  b.hold.start ≤ t ∧ t < b.hold.stop ∧ b.enter < t ∧ t < b.leave
-
-def lower (b : Breach Id) := max (b.hold.start : Rat) b.enter
-def upper (b : Breach Id) := min (b.hold.stop : Rat) b.leave
-def witness (b : Breach Id) := (b.lower + b.upper) / 2
-
-theorem witness_spec (b : Breach Id) (h : b.lower < b.upper) : b.During b.witness :=
-  midpoint b.hold.start b.hold.stop b.enter b.leave h
-
-end Breach
 
 variable (limits : List (Limit Id))
 
-private def violation (s : Window) (l : Limit Id) (side : Side) :=
-  let p := path first last (offset camera plan s.start) l.world
-  Exposure.positive (l.gap side p.start) (l.gap side p.finish)
-
 namespace Internal
 
-private def breach? (s : Window) (l : Limit Id) (motion : Tween) (side : Side) := do
-  let e ← Exposure.positive (l.gap side motion.start) (l.gap side motion.finish)
-  let b := Breach.mk l side s (stamp w e.enter) (stamp w e.leave)
-  if b.lower < b.upper then some b else none
+private def breach? (s : Window) (l : Limit Id) (motion : Tween) (side : Side) : Option (Breach Id) :=
+  (clip? w s (Exposure.positive (l.gap side motion.start) (l.gap side motion.finish))).map fun c => {c with limit := l,side}
 
 def breachesFor (h : Window × Point) :=
   limits.flatMap fun l =>
     let motion := path first last h.2 l.world
-    [Side.left,.right,.top,.bottom].filterMap (breach? w h.1 l motion)
+    Side.all.filterMap (breach? w h.1 l motion)
 
 def edgesClear (h : Window × Point) :=
   limits.all fun l =>
     let motion := path first last h.2 l.world
-    [Side.left,.right,.top,.bottom].all fun side => (breach? w h.1 l motion side).isNone
+    Side.all.all fun side => (breach? w h.1 l motion side).isNone
 
 theorem edgesClear_iff (h : Window × Point) :
     edgesClear w first last limits h ↔ breachesFor w first last limits h = [] := by
@@ -305,19 +295,15 @@ end Internal
 
 private theorem mem_breaches (b : Breach Id) :
     b ∈ breaches camera plan w first last limits ↔
-      b.hold ∈ w.partition (Capacity.boundaries camera plan) ∧ b.limit ∈ limits ∧
-      b.lower < b.upper ∧ ∃ e,
-        violation camera plan first last b.hold b.limit b.side = some e ∧
-        b.enter = stamp w e.enter ∧ b.leave = stamp w e.leave := by
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
+      b.limit ∈ limits ∧ ∃ s ∈ w.partition (Capacity.boundaries camera plan),
+        let p := path first last (offset camera plan s.start) b.limit.world
+        clip? w s (Exposure.positive (b.limit.gap b.side p.start) (b.limit.gap b.side p.finish)) = some b.toHoldSpan := by
   cases b
-  simp only [breaches,Internal.breachesFor,Internal.breach?,List.mem_flatMap,List.mem_filterMap,sides,
-    true_and]
-  simp [Option.bind_eq_some_iff,violation]
+  simp [breaches,Internal.breachesFor,Internal.breach?,List.mem_flatMap,List.mem_filterMap,Side.mem_all]
   grind
 
 def gapAt (l : Limit Id) (side : Side) (t : Rat) :=
-  l.gap side ((path first last (offset camera plan t.floor.toNat) l.world).sample (phase w t))
+  l.gap side ((path first last (offset camera plan t.floor.toNat) l.world).sample (Tween.phase w t))
 
 theorem breaches_iff (l : Limit Id) (side : Side) (t : Rat) :
     (∃ b ∈ breaches camera plan w first last limits,
@@ -325,37 +311,21 @@ theorem breaches_iff (l : Limit Id) (side : Side) (t : Rat) :
       l ∈ limits ∧ (w.start : Rat) < t ∧ t < w.stop ∧
         0 < gapAt camera plan w first last l side t := by
   unfold gapAt
-  rw [gap_sample]
+  rw [← clip_iff camera plan w
+    (find := fun d => let p := path first last d l.world; Exposure.positive (l.gap side p.start) (l.gap side p.finish))
+    (Holds := fun d u => 0 < l.gap side ((path first last d l.world).sample u))
+    (fun d u => by simpa only [gap_sample] using Exposure.positive_iff _ _ u)]
   constructor
   · rintro ⟨b,mem,rfl,rfl,h⟩
-    obtain ⟨m,ml,_,e,hit,enter,leave⟩ := (mem_breaches ..).mp mem
-    obtain ⟨lo,hi,a,c⟩ := h
-    have on := (active_real b.hold t (Rat.le_trans Rat.natCast_nonneg lo)).mpr ⟨lo,hi⟩
-    rw [enter] at a
-    rw [leave] at c
-    rw [stable camera plan w t _ m on]
-    unfold violation at hit
-    have z := (Exposure.positive_iff _ _ (phase w t)).mp ⟨e,hit,(time_iff w t _ _).mp ⟨a,c⟩⟩
-    have r := (phase_range w t).mpr z.1
-    exact ⟨ml,r.1,r.2,z.2⟩
-  · rintro ⟨ml,lo,hi,hit⟩
-    have pos := Rat.le_trans Rat.natCast_nonneg (Rat.le_of_lt lo)
-    obtain ⟨s,m,on⟩ := (w.active_partition (Capacity.boundaries camera plan) _).mp
-      ((active_real w t pos).mpr ⟨Rat.le_of_lt lo,hi⟩)
-    rw [stable camera plan w t _ m on] at hit
-    obtain ⟨e,he,during⟩ := (Exposure.positive_iff ..).mpr ⟨(phase_range w t).mp ⟨lo,hi⟩,hit⟩
-    have hs := (active_real s t pos).mp on
-    let b := Breach.mk l side s (stamp w e.enter) (stamp w e.leave)
-    have d : b.During t := ⟨hs.1,hs.2,(time_iff w t _ _).mpr during⟩
-    have ne : b.lower < b.upper := by
-      unfold Breach.During at d
-      unfold Breach.lower Breach.upper
-      grind
-    exact ⟨b,(mem_breaches ..).mpr ⟨m,ml,ne,e,he,rfl,rfl⟩,rfl,rfl,d⟩
+    obtain ⟨ml,s,m,hit⟩ := (mem_breaches ..).mp mem
+    exact ⟨ml,s,m,_,hit,h⟩
+  · rintro ⟨ml,s,m,c,hit,h⟩
+    exact ⟨{c with limit := l,side},(mem_breaches ..).mpr ⟨ml,s,m,hit⟩,rfl,rfl,h⟩
 
 theorem breach_witness {b : Breach Id} (m : b ∈ breaches camera plan w first last limits) :
-    b.During b.witness :=
-  b.witness_spec ((mem_breaches ..).mp m).2.2.1
+    b.During b.witness := by
+  obtain ⟨_,_,_,hit⟩ := (mem_breaches ..).mp m
+  exact clip_witness w hit
 
 theorem breaches_empty_iff :
     breaches camera plan w first last limits = [] ↔
@@ -379,7 +349,7 @@ theorem breaches_empty_iff :
 /-- Include both endpoint offsets, even when a new hold begins at the final tick. -/
 def checkBounds :=
   (breaches camera plan w first last limits).isEmpty &&
-    limits.all fun l => [Side.left,.right,.top,.bottom].all fun side =>
+    limits.all fun l => Side.all.all fun side =>
       gapAt camera plan w first last l side w.start ≤ 0 &&
       gapAt camera plan w first last l side w.stop ≤ 0
 
@@ -388,16 +358,15 @@ namespace Internal
 -- A hold ending at the stop tick cannot supply the final endpoint's offset.
 def withinAt (t : Rat) :=
   let d := offset camera plan t.floor.toNat
-  let u := phase w t
+  let u := Tween.phase w t
   limits.all fun l =>
     let box := (path first last d l.world).sample u
-    [Side.left,.right,.top,.bottom].all fun side => l.gap side box ≤ 0
+    Side.all.all fun side => l.gap side box ≤ 0
 
 theorem withinAt_iff (t : Rat) :
     withinAt camera plan w first last limits t ↔
       ∀ l ∈ limits, ∀ side, gapAt camera plan w first last l side t ≤ 0 := by
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
-  simp only [withinAt,List.all_eq_true,sides,forall_const,decide_eq_true_eq,gapAt]
+  simp only [withinAt,List.all_eq_true,Side.mem_all,forall_const,decide_eq_true_eq,gapAt]
 
 private def boundsFast :=
   withinAt camera plan w first last limits w.start &&
@@ -407,10 +376,9 @@ private def boundsFast :=
 @[csimp] private theorem checkBounds_fast : @checkBounds = @boundsFast := by
   funext Id I camera inst plan w first last limits
   apply Bool.eq_iff_iff.mpr
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
   simp only [boundsFast,everyHold_eq,checkBounds,Bool.and_eq_true,List.isEmpty_iff,breaches_fast,
     collectBreaches,List.flatMap_eq_nil_iff,withinAt_iff,List.all_eq_true,edgesClear_iff,
-    sides,forall_const,decide_eq_true_eq,forall_and]
+    Side.mem_all,forall_const,decide_eq_true_eq,forall_and]
   exact and_comm
 
 end Internal
@@ -419,9 +387,8 @@ theorem checkBounds_iff :
     checkBounds camera plan w first last limits ↔
       ∀ l ∈ limits, ∀ side, ∀ t : Rat, (w.start : Rat) ≤ t → t ≤ w.stop →
         gapAt camera plan w first last l side t ≤ 0 := by
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
   simp only [checkBounds,Bool.and_eq_true,List.isEmpty_iff,breaches_empty_iff,List.all_eq_true,
-    sides,forall_const,decide_eq_true_eq]
+    Side.mem_all,forall_const,decide_eq_true_eq]
   have order := Rat.natCast_lt_natCast.mpr w.ordered
   constructor
   · rintro ⟨inside,ends⟩ l m side t lo hi

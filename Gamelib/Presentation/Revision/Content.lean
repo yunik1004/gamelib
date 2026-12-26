@@ -302,7 +302,7 @@ private def replacement? := difference? parts.findPart target.findPart
 
 /-- List changed payloads for IDs shared by both assemblies, in source order.
 Direct ID paths avoid repeating a replacement for every alias. -/
-def contentDiff : List (ContentEdit I S D) :=
+def contentDiff [Hashable I] : List (ContentEdit I S D) :=
   parts.filterMap fun p =>
     (parts.replacement? target p.asset.id).map fun value => ⟨⟨p.asset.id,[]⟩,value⟩
 
@@ -310,17 +310,22 @@ private def diffBy (ids : List I) (source dest : I → Option (Part I S D)) :
     List (ContentEdit I S D) :=
   ids.filterMap fun i => (difference? source dest i).map fun value => ⟨⟨i,[]⟩,value⟩
 
-/-- Compare previews in source order using their existing indexes. -/
-def AuditPlan.contentDiff (source dest : AuditPlan I S D) :=
-  diffBy source.ids source.index.findPart dest.index.findPart
-
-/-- Compare two lists using only part IDs as hash keys. No slot index or
-structural audit is needed for a payload comparison. -/
-def contentDiffIndexed [Hashable I] : List (ContentEdit I S D) :=
+-- One hash table for each list. Only the part IDs are keys.
+private def contentDiffFast [Hashable I] : List (ContentEdit I S D) :=
   let table := Internal.firstTable (fun p : Part I S D => p.asset.id) id
   let source := table parts
   let dest := table target
   diffBy (parts.map (·.asset.id)) (fun i => source[i]?) (fun i => dest[i]?)
+
+@[csimp] private theorem contentDiff_fast : @contentDiff = @contentDiffFast := by
+  funext I S D _ _ parts target _
+  simp only [contentDiffFast,diffBy,Internal.firstTable_eq,Option.map_id,
+    List.filterMap_map,Function.comp_def,contentDiff,replacement?]
+  rfl
+
+/-- Compare previews in source order using their existing indexes. -/
+def AuditPlan.contentDiff (source dest : AuditPlan I S D) :=
+  diffBy source.ids source.index.findPart dest.index.findPart
 
 @[simp] theorem prepareAudit_contentDiff [Hashable I] [Hashable S] :
     parts.prepareAudit.contentDiff target.prepareAudit = parts.contentDiff target := by
@@ -331,14 +336,7 @@ def contentDiffIndexed [Hashable I] : List (ContentEdit I S D) :=
   simp only [prepareAudit,diffBy,List.filterMap_map,Function.comp_def,contentDiff,replacement?]
 
 omit [DecidableEq S] in
-@[simp] theorem contentDiffIndexed_eq [Hashable I] :
-    parts.contentDiffIndexed target = parts.contentDiff target := by
-  simp only [contentDiffIndexed,diffBy,Internal.firstTable_eq,Option.map_id,
-    List.filterMap_map,Function.comp_def,contentDiff,replacement?]
-  rfl
-
-omit [DecidableEq S] in
-theorem mem_contentDiff (e : ContentEdit I S D) :
+theorem mem_contentDiff [Hashable I] (e : ContentEdit I S D) :
     e ∈ parts.contentDiff target ↔
       e.target.path = [] ∧ ∃ p q, parts.findPart e.target.root = some p ∧
         target.findPart e.target.root = some q ∧ p.asset.content ≠ q.asset.content ∧
@@ -360,7 +358,7 @@ theorem mem_contentDiff (e : ContentEdit I S D) :
     have eq : p.asset.id = id := by simpa using List.find?_some found
     exact ⟨p,List.mem_of_find?_eq_some found,value,by rw [eq]; exact h,⟨eq,rfl⟩,rfl⟩
 
-theorem contentDiff_nodup (clean : parts.issues = []) :
+theorem contentDiff_nodup [Hashable I] (clean : parts.issues = []) :
     ((parts.contentDiff target).map (·.target.root)).Nodup := by
   have ids := parts.ids_nodup clean
   rw [List.Nodup,List.pairwise_map] at ids ⊢
@@ -372,7 +370,7 @@ theorem contentDiff_nodup (clean : parts.issues = []) :
 
 private def patch (id : I) (old : D) := (parts.replacement? target id).getD old
 
-private theorem applies_diff (clean : parts.issues = []) :
+private theorem applies_diff [Hashable I] (clean : parts.issues = []) :
     parts.Applies (parts.contentDiff target) (parts.patch target) := by
   constructor
   · intro e mem
@@ -402,7 +400,7 @@ private theorem patch_at {p q : Part I S D} (before : parts.findPart p.asset.id 
   split <;> simp_all
 
 /-- Replaying the difference from a successful batch reproduces the result. -/
-theorem reviseMany_replay {updated : Assembly I S D}
+theorem reviseMany_replay [Hashable I] {updated : Assembly I S D}
     (ok : parts.reviseMany test edits specs = .ok updated) :
     parts.reviseMany test (parts.contentDiff updated) specs = .ok updated := by
   obtain ⟨clean,meets,f,_,rfl⟩ := (parts.reviseMany_iff test edits specs updated).mp ok
@@ -418,7 +416,7 @@ theorem reviseMany_replay {updated : Assembly I S D}
 
 /-- The reverse difference restores the original assembly. Supply requirements
 for the restored version, which may differ from those of the edited version. -/
-theorem reviseMany_undo {updated : Assembly I S D}
+theorem reviseMany_undo [Hashable I] {updated : Assembly I S D}
     (ok : parts.reviseMany test edits specs = .ok updated)
     (original : List (MountSpec I S R)) (passes : parts.audit test original = []) :
     updated.reviseMany test (updated.contentDiff parts) original = .ok parts := by

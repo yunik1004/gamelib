@@ -100,7 +100,7 @@ def boostSpeed : Float := 27.5
 /-- The camera behind an ace on a course, in 20 looks per second. -/
 def ridden (c : Course) (cam : Viewpoint.Chase) : List (Float × Viewpoint) :=
   let run := sorter.drive world .ace c.main (sorter.guide world c.main c.best) c.main.length
-  cam.along (run.toList.map fun r => (r.time,c.main.point r.s r.d,(c.main.at_ r.s).heading+Road.degrees r.turn))
+  cam.along (run.toList.map fun r => (r.time,c.main.point r.s r.d,(c.main.at_ r.s).heading+Angle.degrees r.turn))
 
 /-! ## Checkpoints and points -/
 
@@ -136,11 +136,10 @@ def helped : Driver := {Driver.novice with name := "helped novice", share := 0.7
 
 /-! ## Picture. Each player has a view, and the interface scales with it. -/
 
-def tok {A : Type} (name : String) (value : A) (means : String) : Menu.Token A := ⟨name,value,means⟩
 def style : Menu.Style where
-  colors := [tok "night" ⟨16,18,34⟩ "a plate that carries text",tok "sail" ⟨250,246,232⟩ "text",tok "amber" ⟨255,196,64⟩ "the first charge",tok "sky" ⟨72,150,255⟩ "the second charge",
-    tok "ember" ⟨180,20,56⟩ "the full charge",tok "road" ⟨84,88,104⟩ "the road"]
-  faces := [tok "place" {size := 96, least := 3} "the place",tok "fact" {size := 40} "lap, time and warnings"]
+  colors := [⟨"night",⟨16,18,34⟩,"a plate that carries text"⟩,⟨"sail",⟨250,246,232⟩,"text"⟩,⟨"amber",⟨255,196,64⟩,"the first charge"⟩,⟨"sky",⟨72,150,255⟩,"the second charge"⟩,
+    ⟨"ember",⟨180,20,56⟩,"the full charge"⟩,⟨"road",⟨84,88,104⟩,"the road"⟩]
+  faces := [⟨"place",{size := 96, least := 3},"the place"⟩,⟨"fact",{size := 40},"lap, time and warnings"⟩]
 def look : Menu.Look := style.look
 /-- The interface of one view. `scale` is the size of the text. A bell sign and the word name the kind of an attack, so the color carries nothing alone. -/
 def hud (name : String) (w h scale : Rat) (warn : Bool) : Menu.Screen :=
@@ -224,7 +223,6 @@ structure Game where
   first : Nat := 0
   runs : Nat := 80
 
-def pairs {A : Type} (l : List A) : List (A × A) := l.zipIdx.flatMap fun (a,i) => (l.drop (i+1)).map (a,·)
 def wins {A : Type} [DecidableEq A] (l : List Record) (label : Seat → A) (a : A) : Rat := (Lab.firsts (table l label) a).1/(l.length : Rat)
 
 namespace Game
@@ -243,7 +241,7 @@ def closed : Bool := g.courses.all fun c => c.main.road.issues == [] && 450 ≤ 
 def apart : Bool := g.courses.all fun c => c.main.crossings (apart := 10) (margin := build.edge) == [] && c.ways.all (·.lane.crossings (apart := 10) == [])
 def wide : Bool := g.courses.all fun c => c.main.road.pieces.all (·.width ≥ 3*1.4+4) && c.ways.all fun w => w.lane.road.pieces.all (·.width ≥ 2*1.4+4)
 def holds : Bool := g.courses.all fun c => g.karts.all fun k => c.main.road.hard k (0.8*k.top) true == []
-def differ : Bool := (pairs g.courses).all fun (a,b) => 0.6 ≤ a.unlike b
+def differ : Bool := (pairsOf g.courses).all fun (a,b) => 0.6 ≤ a.unlike b
 def solid : Bool := g.courses.all fun c => (g.level c).issues == []
 def tightRails : Bool := g.courses.all fun c => (leaks c g.open_).isEmpty
 def counted : Bool := g.courses.all fun c =>
@@ -291,7 +289,7 @@ def spread (l : List Record) : Float := (median (l.filterMap (·.heat.spread?)))
 def fairKarts (l : List Record) : Bool := karts.all fun k => let r := wins l (·.vehicle.name) k.name; 3/20 ≤ r && r ≤ 7/20
 def control (l : List Record) : Bool := l.all (·.heat.helpless ≤ 4)
 def acesWin (l : List Record) : Bool := let r := wins l (·.driver.name) "ace"; 1/2 ≤ r && r ≤ 9/10
-def leaderHolds (l : List Record) : Bool := let r := part l (·.heat.held); 1/2 ≤ r && r ≤ 17/20
+def leaderHolds (l : List Record) : Bool := let r := Lab.share l (·.heat.held); 1/2 ≤ r && r ≤ 17/20
 def lurkerLoses (l : List Record) : Bool := wins l (·.id) 0 < 1/8
 def together (l : List Record) : Bool := spread l ≤ 14
 def arrive (l : List Record) : Bool := l.all (·.heat.complete)
@@ -374,9 +372,9 @@ def brief : List (Brief Nat) := [
     .sample "The camera turns at most 90 degrees in a second, and with less motion at most 70" (game.calmCamera),
     .review "Test the camera with players who feel sick quickly. No number here says which turn is comfortable."]⟩,
   ⟨15,"Controls",[``grasps],[
-    .sample "No finger has two tasks at the same time, with two hands and with one hand" (grasps.all fun g => (g.faults moments).isEmpty && g.missing [.steer,.slide,.tool] == [])]⟩,
+    .sample "No finger has two tasks at the same time, with two hands and with one hand" (grasps.all fun g => (g.issues moments).isEmpty && g.missing [.steer,.slide,.tool] == [])]⟩,
   ⟨16,"Interface and split screen",[``hud,``style],[
-    .sample "The plates are complete and readable for one, two and four players" (views.all fun (n,w,h,s) => (hud n w h s true).faults look {pad := 2, scale := s} == [] && tv.small style s == []),
+    .sample "The plates are complete and readable for one, two and four players" (views.all fun (n,w,h,s) => (hud n w h s true).issues look {pad := 2, scale := s} == [] && tv.small style s == []),
     .sample "No plate covers the road ahead" (views.all fun (n,w,h,s) => roadFree (hud n w h s true)),
     .sample "The colors of the three charges differ in each kind of color vision" (style.confused [("amber","sky"),("sky","ember"),("amber","ember")] 16 == [])]⟩,
   ⟨17,"Sound",[``sounds,``pitch],[
@@ -395,7 +393,7 @@ def brief : List (Brief Nat) := [
     .sample "Each beat has a time, a role and a strain" flow.complete,
     .sample "The simulation contradicts no time" ((game.flow.clashes measures).isEmpty)]⟩]
 
-def topics : List Brief.MapTopic := Brief.RacingTopic.circuits ++ Brief.RacingTopic.karts ++ Brief.RacingTopic.cup ++ Brief.RacingTopic.splitScreen ++ Brief.RacingTopic.online ++ Brief.MapTopic.direction
+def topics : List Brief.Topic := Brief.RacingTopic.circuits ++ Brief.RacingTopic.karts ++ Brief.RacingTopic.cup ++ Brief.RacingTopic.splitScreen ++ Brief.RacingTopic.online ++ Brief.MapTopic.direction
 
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
@@ -543,7 +541,7 @@ run_cmd do
   guardBrief (List.range' 1 22) rows
   -- Slow checks get a faulty version of the design in place of many small changes.
   guardBriefSamples rows ``brief (tries := 60) (broken := faults ++ faults2 ++ luckyFaults 90000)
-  guardBriefMap rows topics [("Courses",[1]),("Course as solids",[2]),("Rounds and checkpoints",[3]),("Sight of the corners",[14]),("Vehicles",[5]),("Racing line",[7]),("Skill of the drivers",[8]),("Skill and luck",[10]),("Controls",[15]),("Interface",[16]),("Sound",[17]),
+  guardBriefTopics rows topics [("Courses",[1]),("Course as solids",[2]),("Rounds and checkpoints",[3]),("Sight of the corners",[14]),("Vehicles",[5]),("Racing line",[7]),("Skill of the drivers",[8]),("Skill and luck",[10]),("Controls",[15]),("Interface",[16]),("Sound",[17]),
     ("Comfort",[14]),("First race",[19]),("Progress",[20]),("Slide and boost",[6]),("Shortcuts",[4]),("Items",[9]),("Chain of hits",[9]),("Catch-up",[11]),("Waiting at the back",[10]),("Points of a cup",[12]),("Split screen",[14,16]),("Delay and equal results",[13]),("Flow of play",[22])]
   guardBriefFlow aims 22 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 22)

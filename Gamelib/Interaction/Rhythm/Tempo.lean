@@ -2,6 +2,9 @@ import Gamelib.Time.EventGrid
 import Gamelib.Core.Foundation.Types
 import Gamelib.Time.Spacetime.Basic
 
+/-! Exact conversion between beats and ticks under tempo changes. Beats start at zero. The tick
+of beat zero can be negative. -/
+
 namespace Gamelib
 
 /-- Constant tempo with a signed tick offset for beat zero. Beats are zero-based. -/

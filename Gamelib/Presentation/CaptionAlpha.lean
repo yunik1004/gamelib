@@ -1,5 +1,7 @@
 import Gamelib.Presentation.CaptionLayers.Mask
 
+/-! Convert 8-bit coverage to ordered patches, prove strip order and recover exact pixel values. -/
+
 namespace Gamelib.Caption.GlyphMask
 
 /-- Expand a mask into covered screen coordinates and exact coverage values. -/

@@ -3,15 +3,12 @@ import Gamelib.Core.Charge
 import Gamelib.Presentation.Attribution.Slack
 import Gamelib.Presentation.Attribution.Adjustment
 
+/-! Minimize the price of early and late timing changes over all assignments. The search can
+apply separate limits to each endpoint. The default price is one per tick. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)
-
-/-- Sum the necessary early and late changes once per offset entry. -/
-def totalSlack (trace : Timeline Nat (Cue E C I)) (offsets : List Offset) (owners : List Nat) :=
-  sumBy (fun o =>
-    let b := o.required trace owners
-    b.early + b.late) offsets
 
 private theorem sum_mono {A : Type} (items : List A) (f g : A → Nat)
     (le : ∀ a ∈ items, f a ≤ g a) : (items.map f).sum ≤ (items.map g).sum := by
@@ -21,17 +18,8 @@ private theorem sum_mono {A : Type} (items : List A) (f g : A → Nat)
     simp only [List.map_cons,List.sum_cons]
     exact Nat.add_le_add (le a (by simp)) (ih fun b hb => le b (by simp [hb]))
 
-omit [DecidableEq E] [DecidableEq C] [DecidableEq I] in
-theorem totalSlack_mono (trace : Timeline Nat (Cue E C I)) (offsets : List Offset)
-    (pre rest : List Nat) :
-    totalSlack trace offsets pre ≤ totalSlack trace offsets (pre ++ rest) := by
-  unfold totalSlack
-  apply sum_mono
-  intro o _
-  have h := o.required_mono trace pre rest
-  exact Nat.add_le_add h.1 h.2
-
-/-- Independent prices for admitting earlier and later targets. -/
+/-- Independent prices for admitting earlier and later targets. The default prices
+charge one per tick, so the cost is the sum of the changes. -/
 structure SlackPrice where
   early : Charge := .linear 1
   late : Charge := .linear 1
@@ -45,12 +33,6 @@ def slackCost (trace : Timeline Nat (Cue E C I)) (offsets : List Offset)
   sumBy (fun o =>
     let b := o.required trace owners
     (price o).early.cost b.early + (price o).late.cost b.late) offsets
-
-omit [DecidableEq E] [DecidableEq C] [DecidableEq I] in
-theorem slackCost_unit (trace : Timeline Nat (Cue E C I)) (offsets : List Offset) :
-    slackCost trace offsets (fun _ => {}) = totalSlack trace offsets := by
-  funext owners
-  simp [slackCost,totalSlack,Charge.linear]
 
 omit [DecidableEq E] [DecidableEq C] [DecidableEq I] in
 theorem slackCost_mono (trace : Timeline Nat (Cue E C I)) (offsets : List Offset)
@@ -350,48 +332,6 @@ theorem repairAtMinimumSlackWithin_spec (through : Nat) (trace : Timeline Nat (C
     exact best
 
 end Prices
-
-/-- Minimize the total change across all offsets and assignments without endpoint caps. -/
-def minimumTotalSlack (through : Nat) (trace : Timeline Nat (Cue E C I)) (offsets : List Offset) :=
-  plan.minimumSlackCost (fun _ => {}) through trace offsets
-
-theorem minimumTotalSlack_spec (through : Nat) (trace : Timeline Nat (Cue E C I))
-    (offsets : List Offset) :
-    let valid := plan.assignmentIssues through trace = [] ∧ ∀ o ∈ offsets, o.valid plan.rules.length
-    match plan.minimumTotalSlack through trace offsets with
-    | none => ¬ (valid ∧ plan.CanSync trace [])
-    | some (n,xs) => valid ∧ (plan.matching trace).accepts xs ∧
-        n = totalSlack trace offsets xs ∧
-        ∀ ys, (plan.matching trace).accepts ys → n ≤ totalSlack trace offsets ys := by
-  simpa only [minimumTotalSlack,slackCost_unit] using
-    plan.minimumSlackCost_spec (fun _ => {}) through trace offsets
-
-/-- Minimize the sum of endpoint changes within the individual early and late limits. -/
-def minimumTotalSlackWithin (through : Nat) (trace : Timeline Nat (Cue E C I))
-    (bs : List OffsetBudget) :=
-  plan.minimumSlackCostWithin (fun _ => {}) through trace bs
-
-theorem minimumTotalSlackWithin_spec (through : Nat) (trace : Timeline Nat (Cue E C I))
-    (bs : List OffsetBudget) :
-    let valid := plan.assignmentIssues through trace = [] ∧ ∀ b ∈ bs, b.offset.valid plan.rules.length
-    let fits := (plan.matching trace).acceptsPairs (offsetCheck trace (bs.map OffsetBudget.full))
-    let cost := totalSlack trace (bs.map OffsetBudget.offset)
-    match plan.minimumTotalSlackWithin through trace bs with
-    | none => ¬ (valid ∧ plan.CanSync trace (bs.map OffsetBudget.full))
-    | some (n,xs) => valid ∧ fits xs ∧ n = cost xs ∧ ∀ ys, fits ys → n ≤ cost ys := by
-  simpa only [minimumTotalSlackWithin,slackCost_unit] using
-    plan.minimumSlackCostWithin_spec (fun _ => {}) through trace bs
-
-/-- Even if another assignment uses different extensions, its total cannot be smaller. -/
-theorem minimumTotalSlackWithin_le {through : Nat} {trace : Timeline Nat (Cue E C I)}
-    {bs : List OffsetBudget} {n : Nat} {owners : List Nat}
-    (hit : plan.minimumTotalSlackWithin through trace bs = some (n,owners))
-    (early late : OffsetBudget → Nat)
-    (limits : ∀ b ∈ bs, early b ≤ b.early ∧ late b ≤ b.late)
-    (works : plan.CanSync trace (bs.map fun b => b.offset.extend (early b) (late b))) :
-    n ≤ (bs.map fun b => early b + late b).sum := by
-  simpa [Charge.linear] using
-    plan.minimumSlackCostWithin_le (fun _ => {}) hit early late limits works
 
 section Partial
 variable (price : Offset → SlackPrice) (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))

@@ -13,7 +13,7 @@ variable {S : Type} (step : S → Distribution S) (goal : S → Bool)
 private def tickUntil (x : Nat × S) : Distribution (Nat × S) :=
   if goal x.2 then .certain x else (step x.2).map (fun s => (x.1+1,s))
 
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 /-- Joint distribution of elapsed steps and state at first success or timeout.
 Check the start at time zero and the last state at the inclusive deadline.
@@ -252,7 +252,7 @@ theorem minimumDeadline_spec (start : S) (rate : Rat) (cap : Nat) :
 
 section Projection
 
-variable {B : Type} [DecidableEq B] (project : S → B) (next : B → Distribution B)
+variable {B : Type} [DecidableEq B] [Hashable B] (project : S → B) (next : B → Distribution B)
   (target : B → Bool) (goalSame : ∀ s, goal s = target (project s))
   (commute : ∀ s, goal s = false → ∀ f : B → Rat,
     (step s).expectation (fun x => f (project x)) = (next (project s)).expectation f)
@@ -343,7 +343,7 @@ private theorem visitRate_eq (start : S) (n : Nat) :
   exact same.symm
 
 @[csimp] private theorem reached_fast : @reached = @visitRate := by
-  funext S step goal inst start n
+  funext S step goal _ _ start n
   exact (visitRate_eq step goal start n).symm
 
 -- Keep the pending states at n and advance once to obtain both cumulative probabilities.
@@ -355,7 +355,7 @@ private def exactRate (start : S) : Nat → Rat
       d.probability Option.isNone
 
 @[csimp] private theorem atStep_fast : @atStep = @exactRate := by
-  funext S step goal inst start n
+  funext S step goal _ _ start n
   cases n with
   | zero => rw [atStep_zero,exactRate,visitRate_eq]
   | succ n =>
@@ -447,7 +447,7 @@ private def meanSteps (start : S) (deadline : Nat) :=
   accumulate step goal d d 0 1 0 deadline
 
 @[csimp] private theorem expectedSteps_fast : @expectedSteps = @meanSteps := by
-  funext S step goal inst start deadline
+  funext S step goal _ _ start deadline
   have eq := accumulate_eq step goal start 0 0 0 1 deadline rfl
   rw [expectedSteps_zero,Nat.zero_add] at eq
   exact eq.symm
@@ -517,7 +517,7 @@ private theorem scanDeadline_eq (start : S) (rate : Rat) (cap n base distance wi
         · exact ih (n+1) base (distance+1) window (by omega) (by omega) missed
 
 @[csimp] private theorem minimumDeadline_fast : @minimumDeadline = @firstDeadline := by
-  funext S step goal inst start rate cap
+  funext S step goal _ _ start rate cap
   unfold firstDeadline
   split
   · rename_i high

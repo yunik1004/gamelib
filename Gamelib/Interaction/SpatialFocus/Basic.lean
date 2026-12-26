@@ -60,7 +60,8 @@ theorem focusFrames_iff (id : I) (r : Rect) :
   simp [focusFrames,shown]
   grind
 
-/-- Choose a destination from the scoped content frames for a source and heading. -/
+/-- Choose a destination from the scoped content frames for a source and heading.
+`cone` and `wrapped` stand in `SpatialFocus`, and `beam` stands in `BeamFocus`. -/
 abbrev DirectionalTarget (Id : Type) :=
   List (Id × Rect) → Rect → Heading → Option (Id × Rect)
 
@@ -94,6 +95,20 @@ theorem directionalMoves_step [DecidableEq I] [DecidableEq K]
   simp only [Bool.and_eq_true,beq_iff_eq] at keys
   obtain ⟨rfl,rfl⟩ := keys
   exact (p.mem_directionalMoves scope s choose bindings e).mp (List.mem_of_find?_eq_some found)
+
+/-- The selector never leaves the given frames, and each target lies farther along the heading. -/
+def DirectionalTarget.Advances (choose : DirectionalTarget I) : Prop :=
+  ∀ frames src d w, choose frames src d = some w → w ∈ frames ∧ d.projection src < d.projection w.2
+
+/-- Every generated move stays in scope and advances along its bound heading. -/
+theorem directionalMoves_advance [DecidableEq I] [DecidableEq K] (ahead : choose.Advances)
+    (bindings : List (K × Heading)) {i j : I} {key : K}
+    (hit : (p.directionalMoves scope s choose bindings).step i key = some j) :
+    ∃ d src dst, (key,d) ∈ bindings ∧ (i,src) ∈ p.focusFrames scope s ∧
+      (j,dst) ∈ p.focusFrames scope s ∧ d.projection src < d.projection dst := by
+  obtain ⟨d,src,dst,bound,mem,target⟩ := p.directionalMoves_step scope s choose bindings hit
+  have step := ahead _ _ _ _ target
+  exact ⟨d,src,dst,bound,mem,step.1,step.2⟩
 
 /-- Recompute geometric moves and the modal scope together on each screen. -/
 def directionalPlan (bindings : List (K × Heading)) (activate : S → I → K → Option A)

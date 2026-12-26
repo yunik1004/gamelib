@@ -2,6 +2,8 @@ import Gamelib.Interaction.Access.Action
 import Gamelib.Interaction.Binding
 import Gamelib.Verification.Reachability.Search
 
+/-! Find a shortest pointer replay leading to a failed probe. -/
+
 namespace Gamelib
 
 namespace Panel

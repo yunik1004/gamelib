@@ -361,8 +361,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (house,portrait 37,gardener,watch,doll,child)
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Remembers the rooms and draws the plan in mind.",[],[]⟩,
   ⟨2,"Feels that each closed door has a reason nearby.",[
@@ -378,23 +376,23 @@ def aims : List (Brief.Aim Nat) := [
     .limit "Each ending has a route" (.derived [``endings,``museum] "The story promises three endings."),
     .limit "One visit never shows two endings" (.derived [``endings] "An ending is a result of one choice.")],[]⟩,
   ⟨7,"Fears for the flower and is glad about each vase.",[
-    .limit "Three petals are enough after every sequence of moves" fit,
-    .limit "Two petals are not enough" fit],[]⟩,
+    .limit "Three petals are enough after every sequence of moves" .seen,
+    .limit "Two petals are not enough" .seen],[]⟩,
   ⟨8,"Panics for a moment, then sees the way.",[
     .limit "The nursery is out of reach once the flame burns" (.derived [``museum] "The way back must be shut."),
     .limit "A player who leaves at once escapes unhurt" (.derived [``child,``portrait] "The chase must be fair."),
-    .limit "Two lost seconds cost one petal" fit,
-    .limit "Four lost seconds cost all petals" fit],[]⟩,
+    .limit "Two lost seconds cost one petal" .seen,
+    .limit "Four lost seconds cost all petals" .seen],[]⟩,
   ⟨9,"Holds the breath in a cupboard.",[
     .limit "The solids are valid" (.derived [``shelves] "Each solid needs a positive size."),
-    .limit "A player who starts at a good moment takes the seed unhurt" fit,
-    .limit "Another start costs a petal" fit,
-    .limit "On the way out the cupboard saves a player whom the open room does not" fit],[]⟩,
+    .limit "A player who starts at a good moment takes the seed unhurt" .seen,
+    .limit "Another start costs a petal" .seen,
+    .limit "On the way out the cupboard saves a player whom the open room does not" .seen],[]⟩,
   ⟨10,"Learns to hide and to run where a mistake is cheap.",[
-    .limit "The watch does not see a child who waits behind the coats until it has passed" fit,
+    .limit "The watch does not see a child who waits behind the coats until it has passed" .seen,
     .limit "The watch catches a child who leaves the coats at once" (.derived [``watch] "A blind watch gives no reason to hide."),
     .limit "A child who runs from the doll within a second is unhurt" (.derived [``doll,``child] "The doll is slower than the child."),
-    .limit "A child who waits for six seconds keeps a petal" fit],[]⟩,
+    .limit "A child who waits for six seconds keeps a petal" .seen],[]⟩,
   ⟨11,"Always knows a next wish and gets a rest after each peak.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -402,7 +400,7 @@ run_cmd do
   guardBrief (List.range' 1 11) rows
   guardBriefSamples rows ``brief (broken := broken)
     (tools := [``never,``finishes,``noTrap,``survives,``measures])
-  guardBriefMap rows (Brief.MapTopic.rooms ++ Brief.MapTopic.danger ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Room plan",[1]),("Links and locks",[2]),
+  guardBriefTopics rows (Brief.MapTopic.rooms ++ Brief.MapTopic.danger ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Room plan",[1]),("Links and locks",[2]),
     ("Complete route",[3]),("Dead ends",[4]),("Clues before puzzles",[5]),("Endings",[6]),("Health",[7]),("Chase",[8,10]),("Hiding",[9,10])]
   guardBriefFlow aims 11 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 11)

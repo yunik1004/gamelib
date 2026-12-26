@@ -1,3 +1,4 @@
+import Gamelib.Core.Angle
 import Gamelib.Core.Foundation
 import Gamelib.Core.Spawn
 
@@ -25,8 +26,7 @@ def lerp (a b : Pt) (t : Float) : Pt := (1-t)*a + t*b
 def finite (a : Pt) : Bool := (a.x+a.y).isFinite
 end Pt
 
-def radians (degrees : Float) : Float := degrees*3.141592653589793/180
-def degrees (radians : Float) : Float := radians*180/3.141592653589793
+open Angle (radians)
 /-- Turn a point around the origin, to the left for a positive angle in degrees. -/
 def Pt.turn (a : Pt) (angle : Float) : Pt :=
   let (c,s) := ((radians angle).cos,(radians angle).sin)
@@ -86,7 +86,7 @@ def border (s : Shape) : Array (Nat × Nat) :=
   all.filter fun (a,b) => !all.contains (b,a)
 def map (s : Shape) (f : Pt → Pt) : Shape := {s with points := s.points.map f}
 
-inductive Fault where
+inductive Issue where
   | empty
   /-- A number is not finite. -/
   | point (i : Nat)
@@ -98,7 +98,7 @@ inductive Fault where
   | loose (i : Nat)
   deriving Repr, BEq, DecidableEq
 
-def faults (s : Shape) : List Fault :=
+def issues (s : Shape) : List Issue :=
   if s.tris.isEmpty then [.empty] else
   let n := s.points.size
   (((List.range n).filter fun i => !(s.corner i).finite).map .point) ++
@@ -149,7 +149,7 @@ def bounds (p : Picture) : Pt × Pt :=
 end Picture
 
 /-- The layers over each point of a square grid. Bit `i` of a cell stands for layer `i`. Each reported place is exact for its point, but the
-grid cannot see a fault that lies between its points. -/
+grid cannot see an issue that lies between its points. -/
 structure Cover where
   step : Float
   /-- Number of the first column and row. Two covers with one step have their points at the same places. -/

@@ -6,3 +6,5 @@ import Gamelib.Presentation.Hierarchy.Groups
 import Gamelib.Presentation.Hierarchy.Diagnosis
 import Gamelib.Presentation.Hierarchy.Rebuild
 import Gamelib.Presentation.Hierarchy.Repair
+
+/-! All hierarchy and asset selection submodules. -/

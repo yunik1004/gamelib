@@ -79,7 +79,7 @@ def fresh : Nat := 2000000
 def runs : Nat := 2000
 def prepOf (r : Rules) (l : List Fighter := cast_) : Prep := prepare r l
 def prep : Prep := prepOf rules
-def fights (p : Prep) (a b : Team) (x : Pilot := good) (y : Pilot := good) (n : Nat := runs) (first : Nat := fresh) : List Record := p.many a b (x,y) n first
+def fights (p : Prep) (a b : Team) (x : Pilot := good) (y : Pilot := good) (n : Nat := runs) (first : Nat := fresh) : List Record := plays n (p.play a b (x,y)) first
 def field (p : Prep) (l : List Team) (n : Nat) (first : Nat := fresh) (x : Pilot := good) (y : Pilot := good) : List Record :=
   sweep n fun k => p.play (l.getD (k%l.length) default) (l.getD ((k%l.length + 1 + (k/l.length)%(l.length-1))%l.length) default) (x,y) (.ofSeed (first+k))
 /-- Battles between all teams, in turn. -/
@@ -208,7 +208,7 @@ def knobs : List (Knob Rules) := [
   ⟨"dice of a state",fun r => r.shift,fun r v => {r with shift := v.toNat},2,4⟩]
 def edge (r : Rules) : Rat := winRate (contest (prepOf r) good casual 700)
 def sound (r : Rules) : Bool := r.issues teams == [] && share (field (prepOf r) teams 300) (·.timed) ≤ 1/3
-def marks : List Lab.Mark := [⟨"good against casual",745/1000,3/100⟩,⟨"casual against novice",93/100,2/100⟩,⟨"starter against level five",30/100,3/100⟩,⟨"rounds",135/10,1/2⟩]
+def marks : List Lab.Mark := [⟨"good against casual",745/1000,3/100⟩,⟨"casual against novice",93/100,2/100⟩,⟨"starter against level five",32/100,3/100⟩,⟨"rounds",135/10,1/2⟩]
 def meanRounds (l : List Record) : Rat := ((l.map (·.rounds)).sum : Nat)/(l.length : Rat)
 def now : List (String × Rat) := [("good against casual",winRate better),("casual against novice",winRate beginner),("starter against level five",money 5 false),("rounds",meanRounds everyone)]
 
@@ -312,7 +312,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (rules,teams,good,casual,novice)
-def fit : Brief.Basis := .fitted "The limit was set after the simulation showed the value."
 def wish : Brief.Basis := .fitted "The designer wants this round number. The first simulations had shown the value before, and the limit did not change after that."
 /-- A limit, a range or a test that changed after a result. -/
 def changed (first : String) : Brief.Basis := .fitted first
@@ -320,9 +319,9 @@ def aims : List (Brief.Aim Nat) := [
   ⟨1,"Reads a card at once and knows which end counts now.",[.limit "No table has an empty team, a broken skill or a skill that no hand can pay" (.derived [``rules] "Such a table cannot be played."),
     .limit "Each kind of card has an end that lies on the table in at least 45 of 100 of its fair share" (changed "The first limit was half of the fair share. After a change of Moth and Wick, the card with one blade and one shield came to about half, and the check failed for three of eleven sets of seeds.")],
     ["The card with one blade and one shield lies on the table in about half of its fair share. It is the weakest card."]⟩,
-  ⟨2,"Hopes for each roll and is seldom sure.",[.limit "Nine attack dice against six defense dice have a mean between 1.3 and 1.4" fit,
+  ⟨2,"Hopes for each roll and is seldom sure.",[.limit "Nine attack dice against six defense dice have a mean between 1.3 and 1.4" .seen,
     .limit "Six attack dice still hurt nine defense dice in more than one of five cases" wish,.limit "Six more attack dice than defense dice still miss in one of ten cases or more" wish],[]⟩,
-  ⟨3,"Can use a skill in many rounds but must collect for it.",[.limit "Five cards from the full deck pay for each skill in 35 to 85 of 100 cases" fit,.limit "Three cards pay for each skill in at most two of three cases" fit,
+  ⟨3,"Can use a skill in many rounds but must collect for it.",[.limit "Five cards from the full deck pay for each skill in 35 to 85 of 100 cases" .seen,.limit "Three cards pay for each skill in at most two of three cases" .seen,
     .limit "The first hands of the simulation follow the exact chance of each skill" (.derived [``Deck.Mix.hands_total] "The simulation must follow the exact rule.")],
     ["The exact chance holds for a hand from the full deck. Cards that stay in the hand change it later in a battle."]⟩,
   ⟨4,"Can trust the chances in the card book.",[.limit "The damage of all attacks fits the sum of the exact means" (.derived [``Pool.damage_total] "The simulation must follow the exact rule."),
@@ -357,7 +356,7 @@ def aims : List (Brief.Aim Nat) := [
   ⟨14,"Does not blame the start.",[.limit "The side with the first attack wins 45 to 55 of 100 battles" wish],[]⟩,
   ⟨15,"Finishes a battle in a short break.",[.limit "Eight of ten battles take four to nine minutes" wish],["Nobody has measured the seconds of a round."]⟩,
   ⟨16,"Feels the same game after a small patch.",[.limit "All numbers are inside their ranges" (.derived [``knobs] "The ranges belong to the design."),
-    .limit "No end of a range breaks a table or sends a third of the battles to the last round" (changed "The limit is the first wish, but the range is not. The range of the rounds first began at 15 and failed. It begins at 17 now."),.limit "No number moves the rate of the better player by more than six points" fit],[]⟩,
+    .limit "No end of a range breaks a table or sends a third of the battles to the last round" (changed "The limit is the first wish, but the range is not. The range of the rounds first began at 15 and failed. It begins at 17 now."),.limit "No number moves the rate of the better player by more than six points" .seen],[]⟩,
   ⟨17,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" (changed "The first marks were 74 of 100 with two points of room, 92.5 of 100 and 13.7 rounds. They moved to the middle of more seeds, and the first one got three points of room. Then the second mark, at 92 of 100, failed for one of ten new sets of seeds. The middles are 74.5 and 93 now, from eight sets.")],[]⟩,
   ⟨18,"Learns one thing at a time.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
@@ -377,10 +376,10 @@ def crowned : List (String × String × Rat) :=
   new ++ meta_
 /-- One team wins fifteen battles of 100 more against each other team. -/
 def tyrant : List (String × String × Rat) := meta_.map fun (a,b,x) => (a,b,if a == "Bram Juno Moth" then x+15/100 else if b == "Bram Juno Moth" then x-15/100 else x)
-/-- A skill that costs cards and gives nothing. -/
-def hollow : List (String × Rat) :=
-  let weak : Fighter := {orla with skills := [{name := "Hot Cut",phase := .attack,ranges := Range.all,needs := [(.blade,3)],effects := [.dice 0]}]}
-  skillWorth [weak] 6000
+/-- A skill that adds twelve dice for three points. -/
+def wild : List (String × Rat) :=
+  let strong : Fighter := {orla with skills := [{name := "Hot Cut",phase := .attack,ranges := Range.all,needs := [(.blade,3)],effects := [.dice 12]}]}
+  skillWorth [strong] 400
 def slow : List Record := field (prepOf {rules with good := 1,bad := 5}) teams 300
 /-- A cast without the two characters who want the far distance. -/
 def nearsighted : List Fighter := [orla,bram,tansy,juno]
@@ -420,7 +419,7 @@ run_cmd do
         1/5 ≤ rate (fights prep starter (teamOf (starter.fighters.toList.map fun f => {f with health := f.health+4,attack := f.attack+3})) good good 400)),
       ("A better player with the first team keeps 45 of 100 battles or more against a casual player with that team",45/100 ≤ money 5 true casual good),
       ("Levels are worth something",money 1 false ≤ 40/100),
-      ("Each skill lifts the rate of its team by one to fifteen points",hollow.all fun (_,x) => 1/100 ≤ x && x ≤ 15/100),
+      ("Each skill lifts the rate of its team by one to fifteen points",wild.all fun (_,x) => 1/100 ≤ x && x ≤ 15/100),
       ("Each skill works at least once in two battles",
         let l := field prep teams 300 fresh runner runner; skills.all fun k => 1/2 ≤ (((l.map fun x => x.uses.countP (·.2.2 == k.name)).sum : Nat) : Rat)/(l.length : Nat)),
       ("The side with the first attack wins 45 to 55 of 100 battles",Band.judgeWins ⟨45/100,55/100⟩ (opened headStart) == .inside),
@@ -430,7 +429,7 @@ run_cmd do
       ("No result moved since the last review",moved marks [("rounds",meanRounds slow)] == []),
       ("The simulation contradicts no time and no strain",(({flow with slack := 1} : Flow).clashes measures).isEmpty)])
     (tools := [``runs,``fresh])
-  guardBriefMap rows (Brief.MapTopic.diceBattle ++ Brief.MapTopic.direction) [("Cards and characters",[1]),("Dice",[2]),("Skill chances",[3]),("Exact numbers and simulation",[4]),
+  guardBriefTopics rows (Brief.MapTopic.diceBattle ++ Brief.MapTopic.direction) [("Cards and characters",[1]),("Dice",[2]),("Skill chances",[3]),("Exact numbers and simulation",[4]),
     ("Distances",[5]),("Hidden choices",[6]),("Matchups",[7]),("Teams",[8]),("Luck and skill",[9]),("Course of a battle",[10]),("Stalling",[11]),("Levels and rare versions",[12]),
     ("Dead and forced cards",[1,13]),("First move",[14]),("Battle length",[15]),("Parameters",[16]),("Saved results",[17]),("Flow of play",[18])]
   guardBriefFlow aims 18 flow measures

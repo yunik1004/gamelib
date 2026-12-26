@@ -9,17 +9,20 @@ open Gamelib Gamelib.DesignDoc
 
 private def plan : Plan String String := {rooms := [⟨"hall",{},⟨8,6,3⟩⟩], doors := []}
 private def size : Nat := 3
-private def topics : List Brief.MapTopic := [⟨"Plan",[``Plan]⟩,⟨"Size",[]⟩]
+private def topics : List Brief.Topic := [⟨"Plan",[``Plan]⟩,⟨"Size",[]⟩]
 private def rows : List (Brief Nat) := [
   ⟨1,"Plan",[``plan],[.sample "one room" (plan.issues == [])]⟩,
   ⟨2,"Size",[``size],[.sample "three doors" (size == 3)]⟩,
   ⟨3,"Mood",[``size],[.review "Walk through the room."]⟩]
 
-run_cmd guardBriefMap rows topics [("Plan",[1]),("Size",[2,3])]
+run_cmd guardBriefTopics rows topics [("Plan",[1]),("Size",[2,3])]
+
+-- The topic check counts samples. The brief check tests their results.
+run_cmd guardBriefTopics [⟨1,"Size",[``size],[.sample "wrong" false,.conflict "Doors"]⟩] (topics.drop 1) [("Size",[1])]
 
 -- A brief with good samples still fails if no row contains a map.
-/-- error: map topic 'Plan' links no Gamelib.Plan -/
-#guard_msgs in run_cmd guardBriefMap rows topics [("Plan",[2]),("Size",[2])]
+/-- error: topic 'Plan' links no Gamelib.Plan -/
+#guard_msgs in run_cmd guardBriefTopics rows topics [("Plan",[2]),("Size",[2])]
 
 -- A library function and an argument of a function are no maps. An abbreviation and a function that gives a map are.
 private abbrev House := Plan String String
@@ -27,11 +30,11 @@ private def home : House := plan
 private def enlarge (n : Float) : House := {plan with rooms := [⟨"hall",{},⟨n,6,3⟩⟩]}
 private def count (p : House) : Nat := p.rooms.length
 #guard (enlarge 9).issues == [] && count home == 1
-run_cmd guardBriefMap [⟨1,"Plan",[``home],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
-run_cmd guardBriefMap [⟨1,"Plan",[``enlarge],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
-/-- error: map topic 'Plan' links no Gamelib.Plan -/
+run_cmd guardBriefTopics [⟨1,"Plan",[``home],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+run_cmd guardBriefTopics [⟨1,"Plan",[``enlarge],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+/-- error: topic 'Plan' links no Gamelib.Plan -/
 #guard_msgs in
-run_cmd guardBriefMap [⟨1,"Plan",[``count,``Plan.mk,``Plan.only],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+run_cmd guardBriefTopics [⟨1,"Plan",[``count,``Plan.mk,``Plan.only],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
 
 -- A list of records with a map in a field counts, up to three levels deep.
 private structure Site where
@@ -44,21 +47,21 @@ private def sites : List Site := [⟨"home",plan⟩]
 private def trip : Trip := ⟨some ⟨sites⟩⟩
 private def year : Year := ⟨#[trip]⟩
 #guard (sites.map (·.name)) == ["home"] && year.trips.size == 1
-run_cmd guardBriefMap [⟨1,"Plan",[``sites],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
-run_cmd guardBriefMap [⟨1,"Plan",[``trip],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
-/-- error: map topic 'Plan' links no Gamelib.Plan -/
-#guard_msgs in run_cmd guardBriefMap [⟨1,"Plan",[``year,``size],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+run_cmd guardBriefTopics [⟨1,"Plan",[``sites],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+run_cmd guardBriefTopics [⟨1,"Plan",[``trip],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
+/-- error: topic 'Plan' links no Gamelib.Plan -/
+#guard_msgs in run_cmd guardBriefTopics [⟨1,"Plan",[``year,``size],[.sample "x" true]⟩] (topics.take 1) [("Plan",[1])]
 
 /--
-error: unknown map topic 'Sound'
-map topic 'Plan' names missing row '9'
-map topic 'Plan' has no row
-map topic 'Size' has no sample
+error: unknown topic 'Sound'
+topic 'Plan' names missing row '9'
+topic 'Plan' has no row
+topic 'Size' has no sample
 -/
-#guard_msgs in run_cmd guardBriefMap rows topics [("Plan",[9]),("Size",[3]),("Sound",[1])]
+#guard_msgs in run_cmd guardBriefTopics rows topics [("Plan",[9]),("Size",[3]),("Sound",[1])]
 
-/-- error: empty map topic list -/
-#guard_msgs in run_cmd guardBriefMap rows [] []
+/-- error: the topic list is empty -/
+#guard_msgs in run_cmd guardBriefTopics rows [] []
 
 open Brief.MapTopic in
 #guard [courses ++ blockout,rooms ++ danger,expedition ++ openWorld,arenas,scene,chambers,rivalry,delve,balance,deckRun,brawlParty,ragdoll].map (· ++ direction) |>.all fun list =>

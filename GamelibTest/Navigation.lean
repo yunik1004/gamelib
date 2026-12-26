@@ -4,9 +4,7 @@ import Gamelib.Space.Route
 import Gamelib.Verification.Allocation
 import Gamelib.Verification.Flow
 import Gamelib.Verification.FlowRepair
-import Gamelib.Verification.FlowRepair.Indexed
 import Gamelib.Verification.FlowRoute
-import Gamelib.Verification.FlowRoute.Audit
 import Gamelib.Verification.FlowRoute.Indexed
 
 namespace GamelibTest.Navigation
@@ -48,8 +46,7 @@ private def agreesWithWalks (net : Network Nat) (src limit : Nat) : Bool :=
   let missed := targets.filter (fun dst => (expected dst).isNone)
   nodes.all (fun dst =>
     let answer := expected dst
-    net.distance src dst limit == answer && net.distanceIndexed src dst limit == answer) &&
-    net.unreachable src targets limit == missed && net.unreachableIndexed src targets limit == missed
+    net.distance src dst limit == answer) && net.unreachable src targets limit == missed
 
 -- All directed graphs on three nodes, including self-loops.
 example : (List.range 512).all (fun mask =>
@@ -170,7 +167,7 @@ example {N : Type} [DecidableEq N] [Hashable N] (net : Network N)
 -- Any reachable goal on three nodes has a simple path with at most two edges.
 private def agreesWithRanks (net : Network Nat) (goal : Nat) : Bool :=
   let m := progressTo nodes net.neighbors (· == goal)
-  m.faults == nodes.filter (fun n => (net.distance n goal 2).isNone)
+  m.issues == nodes.filter (fun n => (net.distance n goal 2).isNone)
 
 example : (List.range 512).all (fun mask =>
     nodes.all (agreesWithRanks (graph mask))) = true := by native_decide
@@ -204,20 +201,20 @@ example : halls.Walk 0 2 3 ∧ halls.distance 0 2 3 = some 2 := by
   · exact (halls.distance_eq_some_iff 0 2 3 2).mpr
       ⟨by decide, direct.snoc (by decide), (halls.distance_eq_none_iff 0 2 1).mp (by decide)⟩
 
-#guard line.unreachableIndexed 0 [] 50000 == []
-#guard line.distanceIndexed 0 50000 50000 == some 50000
-#guard line.unreachableIndexed 0 [50001,0,49999,50000,50001] 49999 == [50001,50000,50001]
+#guard line.unreachable 0 [] 50000 == []
+#guard line.distance 0 50000 50000 == some 50000
+#guard line.unreachable 0 [50001,0,49999,50000,50001] 49999 == [50001,50000,50001]
 
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
-  line.distanceIndexed 3 7 4 == some 4 &&
-    line.unreachableIndexed 3 [2,3,6,7,2] 3 == [2,7,2]
+  line.distance 3 7 4 == some 4 &&
+    line.unreachable 3 [2,3,6,7,2] 3 == [2,7,2]
 
 -- Each branch appears twice and points back to the start and on to the same exit.
 private def fan : Network Nat :=
   ⟨fun n => if n == 0 then (List.range' 1 20000).flatMap fun i => [i,i] else [0,20001]⟩
-#guard fan.distanceIndexed 0 20001 2 == some 2
-#guard fan.unreachableIndexed 0 [20001,1,0,20000,20002,20001] 1 == [20001,20002,20001]
+#guard fan.distance 0 20001 2 == some 2
+#guard fan.unreachable 0 [20001,1,0,20000,20002,20001] 1 == [20001,20002,20001]
 #guard
   letI : Hashable Nat := ⟨fun n => (n / 2).toUInt64⟩
   fan.route 0 (· == 20001) 2 == some [1,20001]
@@ -243,8 +240,7 @@ private def checkSignals (net : Network Nat) (dst : Nat) : Bool :=
       ["a","b"].findSome? fun name =>
         rows.find? fun s =>
           s.id == name && d ≤ s.radius && (walks net s.origin d).contains dst
-    (perceive net dst rows).map fields == expected.map fields &&
-    (perceiveIndexed net dst rows).map fields == expected.map fields
+    (perceive net dst rows).map fields == expected.map fields
 
 example : (List.range 512).all (fun mask => nodes.all (checkSignals (graph mask))) = true := by
   native_decide
@@ -256,19 +252,19 @@ example : (List.range 512).all (fun mask => nodes.all (checkSignals (graph mask)
   letI : Hashable Nat := ⟨fun _ => 0⟩
   let rows : List (Stimulus Nat) :=
     [⟨"a",1,1⟩,⟨"a",4,5⟩,⟨"b",1,3⟩,⟨"b",1,2⟩,⟨"c",0,4⟩]
-  (perceiveIndexed line 3 rows).map Stimulus.radius == some 3 &&
-    (perceiveIndexed line 3 rows.reverse).map Stimulus.radius == some 2 &&
-    (perceiveIndexed line 3 (rows.take 2)).isNone &&
-    (perceiveIndexed line 3 (rows ++ [⟨"local",3,0⟩])).map Stimulus.id == some "local"
+  (perceive line 3 rows).map Stimulus.radius == some 3 &&
+    (perceive line 3 rows.reverse).map Stimulus.radius == some 2 &&
+    (perceive line 3 (rows.take 2)).isNone &&
+    (perceive line 3 (rows ++ [⟨"local",3,0⟩])).map Stimulus.id == some "local"
 
 #guard
   let rows : List (Stimulus Nat) := List.replicate 99999 ⟨"a",0,31⟩ ++ [⟨"b",0,32⟩]
-  (perceiveIndexed line 32 rows).map Stimulus.id == some "b"
+  (perceive line 32 rows).map Stimulus.id == some "b"
 
 #guard
   let audible := fun (net : Network Nat) (distance : Nat) =>
     let rows : List (Stimulus Nat) := [⟨"a",0,distance-1⟩,⟨"b",0,distance⟩]
-    (perceiveIndexed net 20001 rows).map Stimulus.id == some "b"
+    (perceive net 20001 rows).map Stimulus.id == some "b"
   audible line 20001 && audible fan 2
 
 #guard Memory.recall ⟨"sound", 10⟩ 9 == some "sound"
@@ -297,7 +293,7 @@ private def fork : Transitions Nat Nat :=
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
   let rows : Transitions Nat Nat := [⟨0,9,1⟩,⟨0,3,2⟩,⟨0,3,4⟩,⟨0,9,5⟩]
-  rows.auditIndexed [0,1,2,6,6] 0 [2,3] == ⟨[(0,9),(0,3)],[3,4,5],[6],[1]⟩
+  rows.audit [0,1,2,6,6] 0 [2,3] == ⟨[(0,9),(0,3)],[3,4,5],[6],[1]⟩
 
 private def shortcut : Transitions Nat Nat := [⟨0,1,1⟩,⟨1,1,2⟩]
 
@@ -319,13 +315,30 @@ private def checkIndex (n code : Nat) : Bool :=
   let rows : Transitions Bool Bool := (List.range n).map fun i =>
     ⟨code.testBit (3*i),code.testBit (3*i+1),code.testBit (3*i+2)⟩
   let idx := rows.index
-  [false,true].all fun s =>
+  let both := [false,true]
+  -- One input reaches every state that a longer path reaches.
+  let near := fun s t => s == t || both.any fun a => rows.step s a == some t
+  let same := fun (found : List Bool) (test : Bool → Bool) =>
+    both.all fun t => found.count t == (test t).toNat
+  both.all fun s =>
+    let stuck := fun goals t => near s t && !goals.any (near t)
     [[],[s],[true,false,true]].all (fun states =>
       [[],[s],[!s],[true,false,true]].all fun goals =>
-        rows.auditIndexed states s goals == rows.audit states s goals) &&
-    rows.reachableStatesIndexed s == rows.reachableStates s &&
-    rows.findStrandedIndexed s [s] 1 == rows.findStranded s [s] 1 &&
-    rows.diagnoseStrandedIndexed s [s] 1 == rows.diagnoseStranded s [s] 1 &&
+        let report := rows.audit states s goals
+        same report.stranded (stuck goals) &&
+          same report.unreachable (fun t => states.contains t && !near s t) &&
+          same report.undeclared fun t => !states.contains t &&
+            (t == s || goals.contains t || rows.any fun e => e.source == t || e.target == t)) &&
+    same (rows.reachableStates s) (near s) &&
+    (match rows.findStranded s [s] 1 with
+      | .found path => path.length == 1 && (rows.follow s path).any (stuck [s])
+      | .unreachable => !both.any (stuck [s])
+      | _ => false) &&
+    (match rows.diagnoseStranded s [s] 1 with
+      | .found path t region => rows.findStranded s [s] 1 == .found path &&
+        rows.follow s path == some t && same region (near t)
+      | .unreachable => !both.any (stuck [s])
+      | _ => false) &&
     idx.actionsAt s == rows.actionsAt s &&
     idx.effective.neighbors s == rows.effective.neighbors s &&
     [false,true].all (fun a => idx.step s a == rows.step s a) &&
@@ -453,15 +466,14 @@ private def corrected := Transitions.applyButtonChanges menuKeys edits
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
   letI : Hashable String := ⟨fun _ => 0⟩
-  let changes := menuRows.buttonChangesIndexed menuKeys 0
+  let changes := menuRows.buttonChanges menuKeys 0
   let repeated := changes ++ [(1,⟨["wrong"],["cancel"]⟩)]
   let layout := Transitions.prepareButtonChanges menuKeys repeated
   let retry := Transitions.prepareButtonChanges layout.lookup
     (Transitions.repeatableButtonChanges repeated)
   changes == edits && layout.lookup 0 == ["next"] && layout.lookup 1 == ["cancel","cancel","more"] &&
-    layout.lookup 3 == ["ignored"] && menuRows.buttonChangesIndexed layout.lookup 0 == [] &&
-    [0,1,2,3].all (fun s => retry.lookup s == layout.lookup s) &&
-    menuRows.diagnoseAvailabilityIndexed menuKeys 0 2 == menuRows.diagnoseAvailability menuKeys 0 2
+    layout.lookup 3 == ["ignored"] && menuRows.buttonChanges layout.lookup 0 == [] &&
+    [0,1,2,3].all (fun s => retry.lookup s == layout.lookup s)
 
 example {path : List String} {s : Nat} (run : menuRows.follow 0 path = some s) (key : String) :
     key ∈ corrected s ↔ ∃ t, menuRows.step s key = some t :=
@@ -504,9 +516,7 @@ private def compareButtons (code mask : Nat) : Bool :=
     if reachable && !(missing.isEmpty && extra.isEmpty) then
       some (s,Transitions.ButtonChanges.mk missing extra)
     else none
-  rows.buttonChangesIndexed buttons false == changes &&
-    rows.diagnoseAvailabilityIndexed buttons false 2 == actual &&
-    keys.all (fun s => idx.buttonChangesAt buttons s == rows.buttonChangesAt buttons s &&
+  keys.all (fun s => idx.buttonChangesAt buttons s == rows.buttonChangesAt buttons s &&
       layout.lookup s == fixed s && once.lookup s == fixed s && twice.lookup s == fixed s) &&
     changes == allEdits && (rows.buttonChanges fixed false).isEmpty &&
     match actual.route with
@@ -533,20 +543,20 @@ private def compareButtons (code mask : Nat) : Bool :=
 #guard shortcut.diagnoseStranded 0 [2] 0 == .unreachable
 #guard fork.findRoute 0 3 (· == 2) == .unreachable
 
-#guard shortcut.findStrandedIndexed 0 [2] 0 == .unreachable
-#guard shortcut.diagnoseStrandedIndexed 0 [2] 0 == .unreachable
-#guard traps.findStrandedIndexed 0 [0] 0 == .cutoff
-#guard traps.diagnoseStrandedIndexed 0 [0] 0 == .cutoff
-#guard traps.diagnoseStrandedIndexed 2 [] 0 == .found [] 2 [2]
+#guard shortcut.findStranded 0 [2] 0 == .unreachable
+#guard shortcut.diagnoseStranded 0 [2] 0 == .unreachable
+#guard traps.findStranded 0 [0] 0 == .cutoff
+#guard traps.diagnoseStranded 0 [0] 0 == .cutoff
+#guard traps.diagnoseStranded 2 [] 0 == .found [] 2 [2]
 
 -- The first trap wins the tie. Its region follows table order after the endpoint.
 #guard
   letI : Hashable Nat := ⟨fun _ => 0⟩
   let rows : Transitions Nat Nat :=
     [⟨4,1,5⟩,⟨0,9,2⟩,⟨0,1,3⟩,⟨0,9,0⟩,⟨2,1,6⟩,⟨2,2,4⟩]
-  rows.reachableStatesIndexed 2 == [2,4,5,6] &&
-    rows.findStrandedIndexed 0 [0] 1 == .found [9] &&
-    rows.diagnoseStrandedIndexed 0 [0] 1 == .found [9] 2 [2,4,5,6]
+  rows.reachableStates 2 == [2,4,5,6] &&
+    rows.findStranded 0 [0] 1 == .found [9] &&
+    rows.diagnoseStranded 0 [0] 1 == .found [9] 2 [2,4,5,6]
 
 example : traps.Strands 0 [0] ["jump"] ∧
     ∀ xs, traps.Strands 0 [0] xs → ["jump"].length ≤ xs.length := by
@@ -606,19 +616,19 @@ private def repairRows (rows : Option (Transitions Nat Nat)) :=
 
 #guard
   let extra : Transitions Nat Nat := (List.range 100000).map fun k => ⟨0,k + 2,k + 2⟩
-  (drop.repairEscapesIndexed? 0 [1] extra price 0).any List.isEmpty
+  (drop.repairEscapes? 0 [1] extra price 0).any List.isEmpty
 
 -- Free replacements for an existing binding and unaffordable exits cannot help.
 #guard
   let ignored : Transitions Nat Nat := (List.range 100000).map fun i =>
     if i % 2 == 0 then ⟨1,2,0⟩ else ⟨1,3,0⟩
   let candidates := ignored ++ [Edge.mk 1 4 0]
-  repairRows (drop.repairEscapesIndexed? 0 [0] candidates price 1) == some [(1,4,0)]
+  repairRows (drop.repairEscapes? 0 [0] candidates price 1) == some [(1,4,0)]
 
 -- Either occurrence of a proposed key can win. Skip the earlier equal-cost exit.
 #guard
   let choose := fun (extra : Transitions Nat Nat) =>
-    repairRows (drop.repairEscapesIndexed? 0 [0] extra price 1)
+    repairRows (drop.repairEscapes? 0 [0] extra price 1)
   choose [⟨1,4,0⟩,⟨1,2,0⟩,⟨1,5,9⟩,⟨1,3,0⟩,⟨1,5,0⟩] == some [(1,5,0)] &&
     choose [⟨1,4,0⟩,⟨1,5,0⟩,⟨1,3,0⟩,⟨1,5,9⟩,⟨1,2,0⟩] == some [(1,5,0)]
 
@@ -630,7 +640,7 @@ private def repairRows (rows : Option (Transitions Nat Nat)) :=
   rows.blockedEscapes 0 [0] extra price 0 == [4,2,3] &&
     rows.blockedEscapes 0 [0] extra price 1 == [3] &&
     rows.blockedEscapes 0 [0] extra price 5 == [] &&
-    (rows.repairEscapesIndexed? 0 [0] extra price 5).isNone
+    (rows.repairEscapes? 0 [0] extra price 5).isNone
 
 example (extra : Transitions Nat Nat) (budget : Nat)
     (blocked : drop.blockedEscapes 0 [0] extra price budget ≠ []) :
@@ -644,25 +654,25 @@ example (extra : Transitions Nat Nat) (budget : Nat)
   pool.all fun a => pool.all fun b => pool.all fun c =>
     [[],[0],[1],[2]].all fun goals => [0,1,2].all fun budget =>
       let cost := fun (e : Edge Nat Nat) => e.action % 2
-      repairRows (drop.repairEscapesIndexed? 0 goals [a,b,c] cost budget) ==
-        repairRows (drop.repairEscapes? 0 goals [a,b,c] cost budget)
+      let repairs := [[],[a],[b],[c],[a,b],[a,c],[b,c],[a,b,c]].filter fun rows =>
+        ((drop ++ rows).audit [] 0 goals).stranded.isEmpty && (rows.map cost).sum ≤ budget
+      match drop.repairEscapes? 0 goals [a,b,c] cost budget with
+      | none => repairs.isEmpty
+      | some rows => repairs.any (fun other => repairRows (some other) == repairRows (some rows)) &&
+        repairs.all fun other => (rows.map cost).sum ≤ (other.map cost).sum
 
 #guard
   let free := fun (_ : Edge Nat Nat) => 0
-  repairRows (drop.repairEscapesIndexed? 0 [0] [⟨1,3,2⟩,⟨1,3,0⟩] free 0) == some [(1,3,0)] &&
-    repairRows (drop.repairEscapesIndexed? 0 [0] [⟨1,3,0⟩,⟨1,7,0⟩] free 0) == some [(1,7,0)]
+  repairRows (drop.repairEscapes? 0 [0] [⟨1,3,2⟩,⟨1,3,0⟩] free 0) == some [(1,3,0)] &&
+    repairRows (drop.repairEscapes? 0 [0] [⟨1,3,0⟩,⟨1,7,0⟩] free 0) == some [(1,7,0)]
 
 -- The declared goal may occur in a proposed row yet be unreachable from the trap.
 #guard
   let loops : Transitions Nat Nat := (List.range 40).map fun k => ⟨1,k + 10,1⟩
   let impossible := fun goals extra =>
-    (drop.repairEscapesIndexed? 0 goals (loops ++ [extra]) price 4).isNone
+    (drop.repairEscapes? 0 goals (loops ++ [extra]) price 4).isNone
   impossible [2] ⟨9,7,2⟩ && impossible [0] ⟨0,7,0⟩ &&
     impossible [0] ⟨1,2,0⟩ && impossible [0] ⟨1,3,0⟩
-
-example (budget : Nat) : drop.repairEscapesIndexed? 0 [0] proposals price budget =
-    drop.repairEscapes? 0 [0] proposals price budget :=
-  drop.repairEscapesIndexed_eq 0 [0] proposals price budget
 
 example (xs : List Nat) (s : Nat) (h : drop.follow 0 xs = some s) :
     (drop ++ proposals).follow 0 xs = some s :=

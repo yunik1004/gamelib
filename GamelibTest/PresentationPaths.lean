@@ -166,24 +166,24 @@ private def issueSample (n : Nat) : Assembly Nat Nat Nat :=
 
 #guard (List.range 4096).all fun n =>
   let parts := issueSample n
-  parts.issuesIndexed == parts.issues
+  parts.prepareAudit.errors == parts.issues
 
 -- A long prefix must not appear in the reported cycle.
 private def chainTo (n : Nat) (tail : List (Mount Nat Nat)) : Assembly Nat Nat Nat :=
   (List.range n).map (fun i => node i [⟨0,i+1⟩]) ++ [node n tail]
 
-#guard (chainTo 10000 []).issuesIndexed.isEmpty
-#guard (chainTo 10000 [⟨0,9998⟩]).issuesIndexed == [.cycle [9998,9999,10000,9998]]
+#guard (chainTo 10000 []).prepareAudit.errors.isEmpty
+#guard (chainTo 10000 [⟨0,9998⟩]).prepareAudit.errors == [.cycle [9998,9999,10000,9998]]
 
 -- Finish the deep branch before visiting the root's second slot.
 #guard let root := node 10001 [⟨0,0⟩,⟨1,10001⟩]
   let parts : Assembly Nat Nat Nat := root :: chainTo 10000 []
-  parts.issuesIndexed == [.cycle [10001,10001]]
+  parts.prepareAudit.errors == [.cycle [10001,10001]]
 
 -- The second branch reuses a completed descendant before closing a cycle at the root.
 #guard let branch : Assembly Nat Nat Nat :=
     [node 0 [⟨0,1⟩,⟨1,2⟩],node 1 [⟨0,3⟩],node 2 [⟨0,3⟩,⟨1,0⟩],node 3 []]
-  branch.issuesIndexed == [.cycle [0,2,0]]
+  branch.prepareAudit.errors == [.cycle [0,2,0]]
 
 #guard (wide 10000).prepareAudit.errors.isEmpty
 

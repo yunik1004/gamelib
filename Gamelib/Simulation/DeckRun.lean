@@ -190,7 +190,7 @@ def improveCard (p : Player) (s : State) (dice : Dice) : State × Dice :=
 
 private def pay (s : State) (n : Nat) : State := {s with gold := s.gold-n,spent := s.spent+n}
 
-/-- Visit a shop. The player buys relics first, then removes one card with a rating of zero or less and then buys cards. -/
+/-- Visit a shop. The player buys relics first, then removes one card with a rating of zero or less and then buys cards. Nobody pays for the last card, because it stays. -/
 def shop (p : Player) (s : State) (dice : Dice) : State × Dice := Id.run do
   let (relics,d) := t.newRelics s t.shopRelics dice
   let (cards,d) := t.offer t.shopCards d
@@ -204,7 +204,7 @@ def shop (p : Player) (s : State) (dice : Dice) : State × Dice := Id.run do
       d := d'
     if t.relicPrice ≤ s.gold && !skip then s := {pay s t.relicPrice with relics := x :: s.relics}
   let price := t.removePrice + t.removeGrowth*s.removed
-  if price ≤ s.gold && (p.blind || s.deck.any fun c => (p.cards.lookup c).getD 0 ≤ 0) then
+  if price ≤ s.gold && 1 < s.deck.length && (p.blind || s.deck.any fun c => (p.cards.lookup c).getD 0 ≤ 0) then
     let (s',d') := removeCard p s d
     s := {pay s' price with removed := s.removed+1}
     d := d'

@@ -24,7 +24,7 @@ example (choose : Panel.DirectionalTarget Nat) (bindings : List (String × Headi
     obtain ⟨_,_,_,_,mem,_⟩ := menu.directionalMoves_step _ _ choose bindings hit
     simp [Panel.focusFrames] at mem
 
-private def plan := menu.spatialPlan (fun _ i => i != 3)
+private def plan := menu.directionalPlan (fun _ i => i != 3) .cone
   [("next",.east),("back",.west)] fun _ i key => if key == "pick" then some i else none
 
 #guard (plan.moves true).step 0 "next" == some 1
@@ -44,7 +44,7 @@ private def game : System Bool Nat Nat :=
     | none => false
 
 -- A missing direction leaves later bindings and finally activation available.
-private def fallback := menu.spatialPlan (fun _ _ => true)
+private def fallback := menu.directionalPlan (fun _ _ => true) .cone
   [("cycle",.east),("cycle",.west),("edge",.east)]
   fun _ i _ => some i
 
@@ -58,7 +58,7 @@ private def fallback := menu.spatialPlan (fun _ _ => true)
   | .error _ => false
 
 private def pick (ws : List (Widget Nat Bool Unit Nat)) :=
-  (({menu with widgets := ws}).spatialTarget (fun _ _ => true) true ⟨0,8,4,4⟩ .east).map Prod.fst
+  (Panel.DirectionalTarget.cone (({menu with widgets := ws}).focusFrames (fun _ _ => true) true) ⟨0,8,4,4⟩ .east).map Prod.fst
 
 -- Identical centers do not move focus. Both cone boundaries are inclusive.
 #guard pick [tile 0 0 8,tile 1 4 3] == none
@@ -71,7 +71,7 @@ private def pick (ws : List (Widget Nat Bool Unit Nat)) :=
 -- of the two equally near widgets until the closest one becomes enabled.
 private def tiedTarget (on : Bool) (a b : Widget Nat Bool Unit Nat) :=
   let panel := {menu with widgets := [tile 5 20 8,tile 1 4 8,a,b]}
-  panel.spatialTarget (fun _ _ => true) on ⟨0,8,4,4⟩ .east
+  Panel.DirectionalTarget.cone (panel.focusFrames (fun _ _ => true) on) ⟨0,8,4,4⟩ .east
 
 #guard tiedTarget false (tile 4 8 5) (tile 3 8 11) == some (4,⟨8,5,4,4⟩)
 #guard tiedTarget false (tile 3 8 11) (tile 4 8 5) == some (3,⟨8,11,4,4⟩)
@@ -101,12 +101,12 @@ private def compareMask (mask : Nat) (d : Heading) :=
   let expected := ring.zipIdx.find? fun ((x,y),i) =>
     mask.testBit i && inside ((x : Int)-8) ((y : Int)-8) d
   let board := {menu with widgets := tile 8 8 8 :: ws}
-  let edges := board.spatialMoves (fun _ i => i == 8 || mask.testBit i) true [((),d)]
+  let edges := board.directionalMoves (fun _ i => i == 8 || mask.testBit i) true .cone [((),d)]
   edges.deterministic && edges.step 8 () == expected.map Prod.snd
 
 #guard (List.range 256).all fun mask => Heading.compass.all (compareMask mask)
 
-private def cycle := menu.wrappedPlan (fun _ i => i != 3)
+private def cycle := menu.directionalPlan (fun _ i => i != 3) .wrapped
   [("next",.east),("back",.west),("down",.south)] fun _ i _ => some i
 
 #guard (cycle.moves false).step 0 "back" == some 4
@@ -120,7 +120,7 @@ private def cycle := menu.wrappedPlan (fun _ i => i != 3)
   | .error _ => false
 
 private def east (ws : List (Widget Nat Bool Unit Nat)) :=
-  (({menu with widgets := ws}).wrappedTarget (fun _ _ => true) true ⟨0,8,4,4⟩ .east).map Prod.fst
+  (Panel.DirectionalTarget.wrapped (({menu with widgets := ws}).focusFrames (fun _ _ => true) true) ⟨0,8,4,4⟩ .east).map Prod.fst
 
 #guard east [tile 0 0 8,tile 1 0 8] == none
 #guard east [{tile 1 4 8 with frame := ⟨4,8,4,5⟩}] == none
@@ -150,7 +150,7 @@ private def expectedStep (mask i : Nat) (d : Heading) : Option Nat :=
     if 0 ≤ x ∧ x < 3 ∧ 0 ≤ y ∧ y < 3 ∧ mask.testBit j then some j else none
 
 private def checkGrid (mask : Nat) := Heading.compass.all fun d =>
-  let edges := grid.wrappedMoves (fun _ i => mask.testBit i) true [((),d)]
+  let edges := grid.directionalMoves (fun _ i => mask.testBit i) true .wrapped [((),d)]
   edges.deterministic && (List.range 9).all fun i =>
     edges.step i () == (if mask.testBit i then expectedStep mask i d else none)
 
@@ -158,7 +158,7 @@ private def checkGrid (mask : Nat) := Heading.compass.all fun d =>
 
 private def replay (p : Panel Nat Bool Unit Nat) (bindings : List (String × Heading))
     (i : Nat) (keys : List String) :=
-  let pad := p.wrappedPlan (fun _ _ => true) bindings fun _ j _ => some j
+  let pad := p.directionalPlan (fun _ _ => true) .wrapped bindings fun _ j _ => some j
   match p.controller {game with initial := true} pad i with
   | .error _ => none
   | .ok ui => (ui.runFrom ui.initial keys).map fun (out : Change (Bool × Nat) Nat) => (out.state,out.signals)

@@ -42,10 +42,10 @@ variable (camera : I) [DecidableEq I] (plan : List (Booking I Point))
 
 def excesses (t : Rat) : List (Excess Id) :=
   let d := offset camera plan t.floor.toNat
-  let u := phase w t
+  let u := Tween.phase w t
   limits.flatMap fun l =>
     let box := (path first last d l.world).sample u
-    [Side.left,.right,.top,.bottom].filterMap fun side =>
+    Side.all.filterMap fun side =>
       let gap := l.gap side box
       if 0 < gap then some ⟨l,side,gap⟩ else none
 
@@ -53,9 +53,8 @@ theorem mem_excesses (t : Rat) (x : Excess Id) :
     x ∈ excesses camera plan w first last limits t ↔
       x.limit ∈ limits ∧ 0 < x.pixels ∧
       x.pixels = gapAt camera plan w first last x.limit x.side t := by
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
   cases x
-  simp only [excesses,gapAt,List.mem_flatMap,List.mem_filterMap,sides,true_and]
+  simp only [excesses,gapAt,List.mem_flatMap,List.mem_filterMap,Side.mem_all,true_and]
   simp
   grind
 
@@ -113,7 +112,7 @@ def SafeMove : Prop :=
   Clear last targets panels (offset camera plan w.stop) ∧
   (∀ target ∈ targets, ∀ panel ∈ panels, ∀ t : Rat, (w.start : Rat) < t → t < w.stop →
     ¬((path first last (offset camera plan t.floor.toNat) target.world).sample
-      (phase w t)).Overlaps (.ofRect panel)) ∧
+      (Tween.phase w t)).Overlaps (.ofRect panel)) ∧
   ∀ l ∈ Limit.map rig :: targets.map Limit.subject, ∀ side, ∀ t : Rat,
     (w.start : Rat) ≤ t → t ≤ w.stop → gapAt camera plan w first last l side t ≤ 0
 
@@ -122,8 +121,7 @@ private theorem edges_iff :
       excesses camera plan w first last limits w.start = [] ∧
       excesses camera plan w first last limits w.stop = []) ↔
     checkBounds camera plan w first last limits := by
-  have sides (side : Side) : side ∈ [Side.left,.right,.top,.bottom] := by cases side <;> simp
-  simp only [checkBounds,Bool.and_eq_true,List.isEmpty_iff,List.all_eq_true,sides,
+  simp only [checkBounds,Bool.and_eq_true,List.isEmpty_iff,List.all_eq_true,Side.mem_all,
     forall_const,decide_eq_true_eq,excesses_empty_iff,forall_and]
 
 theorem review_iff :

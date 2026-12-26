@@ -19,7 +19,7 @@ private def scanKeys (seen : Std.HashMap K A) : List A → Option (A × A)
 
 /-- Stop at the earliest row whose value differs from the first row under
 its key. Return that original row and the disagreeing row in this order. -/
-def keyConflictIndexed? (xs : List A) := scanKeys key value ∅ xs
+def keyConflict? (xs : List A) := scanKeys key value ∅ xs
 
 open KeyConflicts
 
@@ -57,25 +57,25 @@ private theorem scanKeys_eq (seen : Std.HashMap K A) (before xs : List A)
         simpa [eq] using ih _ _ next
       · simp [eq]
 
-theorem keyConflictIndexed?_spec (xs : List A) :
-    keyConflictIndexed? key value xs = xs.findSome? (compareFirst key value xs) :=
+theorem keyConflict?_spec (xs : List A) :
+    keyConflict? key value xs = xs.findSome? (compareFirst key value xs) :=
   scanKeys_eq key value ∅ [] xs (by simp)
 
 /-- Characterize the returned pair by the consistent prefix before its second row. -/
-theorem keyConflictIndexed?_eq_some_iff (xs : List A) (x y : A) :
-    keyConflictIndexed? key value xs = some (x,y) ↔ KeyConflicts.First key value xs x y := by
-  rw [keyConflictIndexed?_spec,KeyConflicts.first_some_iff]
+theorem keyConflict?_eq_some_iff (xs : List A) (x y : A) :
+    keyConflict? key value xs = some (x,y) ↔ KeyConflicts.First key value xs x y := by
+  rw [keyConflict?_spec,KeyConflicts.first_some_iff]
 
-theorem keyConflictIndexed_some {xs : List A} {x y : A}
-    (hit : keyConflictIndexed? key value xs = some (x,y)) :
+theorem keyConflict_some {xs : List A} {x y : A}
+    (hit : keyConflict? key value xs = some (x,y)) :
     x ∈ xs ∧ y ∈ xs ∧ key x = key y ∧ value x ≠ value y := by
-  rw [keyConflictIndexed?_spec] at hit
+  rw [keyConflict?_spec] at hit
   exact KeyConflicts.first_some key value hit
 
-theorem keyConflictIndexed_none (xs : List A) :
-    keyConflictIndexed? key value xs = none ↔
+theorem keyConflict_none (xs : List A) :
+    keyConflict? key value xs = none ↔
       ∀ x ∈ xs, ∀ y ∈ xs, key x = key y → value x = value y := by
-  rw [keyConflictIndexed?_spec]
+  rw [keyConflict?_spec]
   exact KeyConflicts.first_none key value xs
 
 end Gamelib

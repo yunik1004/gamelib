@@ -126,8 +126,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version trail
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees three toys in a row and wants to try each.",[],[]⟩,
   ⟨2,"Understands what each toy is for.",[
@@ -138,11 +136,11 @@ def aims : List (Brief.Aim Nat) := [
     .limit "Nobody gets over the wall while the beetle lives" (.derived [``trail] "The shell must be needed."),
     .limit "Nobody gets over the hedge on foot" (.derived [``trail] "The goat must be needed."),
     .limit "Nobody crosses the canyon without the flight" (.derived [``trail] "The feather must be needed."),
-    .limit "A run without a hit takes less than twenty-five seconds" fit],[]⟩,
+    .limit "A run without a hit takes less than twenty-five seconds" .seen],[]⟩,
   ⟨5,"Gets a fair second try.",[
     .limit "The start and every mark are safe" (.derived [``trail] "A hit at the return is not the fault of the player.")],[]⟩,
   ⟨6,"Finds the use of the shell without a text.",[
-    .limit "Bots of three skills finish the whole course in most of 24 tries" fit],
+    .limit "Bots of three skills finish the whole course in most of 24 tries" .seen],
     ["A player who falls into the canyon returns without the feather and cannot cross it any more."]⟩,
   ⟨7,"Always knows a next wish and gets a rest after each peak.",[],[
     "'Shell and beetle' has less strain than 'Flight over the canyon' but causes more trouble in the simulation."]⟩]
@@ -154,7 +152,7 @@ run_cmd do
     (tools := [``novice,``measures])
     -- The 24 tries are too slow for many changes. Without a throw no bot may finish.
     (broken := [("Bots of three skills finish the whole course in most of 24 tries",mostFinish false)])
-  guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
+  guardBriefTopics rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.
   guardBriefFlow aims 7 flow measures

@@ -17,47 +17,19 @@ private def selectRows (fallback : Transitions S A) (seen : List (S × A)) :
 
 /-- Keep the first preferred row for each source and action, then all fallback
 rows for the remaining keys. Preserve declaration order within each table.
-The single pass over the fallback compares keys only against preferred keys. -/
-def prioritize (preferred fallback : Transitions S A) :=
+Compiled code indexes the preferred keys once. -/
+def prioritize [Hashable S] [Hashable A] (preferred fallback : Transitions S A) :=
   selectRows fallback [] preferred
 
--- The reversed output also records the keys already claimed by preferred rows.
-private def claimed (acc : Transitions S A) (e : Edge S A) :=
-  acc.any fun x => e.source == x.source && e.action == x.action
 
-private def collect (fallback acc : Transitions S A) : Transitions S A → Transitions S A
-  | [] => acc.reverseAux (fallback.filter fun e => !claimed acc e)
-  | e :: rest => collect fallback (if claimed acc e then acc else e :: acc) rest
-
-private theorem collect_eq (preferred fallback acc : Transitions S A) :
-    collect fallback acc preferred =
-      acc.reverse ++ selectRows fallback (acc.map fun e => (e.source,e.action)) preferred := by
-  induction preferred generalizing acc with
-  | nil => simp only [collect,selectRows,List.reverseAux_eq,List.contains_map,claimed]; rfl
-  | cons e rest ih =>
-    have key : claimed acc e ↔ (e.source,e.action) ∈ acc.map fun x => (x.source,x.action) := by
-      simp [claimed,List.mem_map]
-      grind
-    simp only [collect,selectRows,key]
-    split <;> simp [ih]
-
-private def prioritizeTR (preferred fallback : Transitions S A) := collect fallback [] preferred
-
-@[csimp] private theorem prioritize_eq : @prioritize = @prioritizeTR := by
-  funext S A s a preferred fallback
-  simp [prioritizeTR,collect_eq,prioritize]
-
-section Indexed
-variable [Hashable S] [Hashable A]
-
-private def collectIndexed (fallback : Transitions S A) (seen : Std.HashSet (S × A))
+private def collectIndexed [Hashable S] [Hashable A] (fallback : Transitions S A) (seen : Std.HashSet (S × A))
     (acc : Transitions S A) : Transitions S A → Transitions S A
   | [] => acc.reverseAux (fallback.filter fun e => !seen.contains (e.source,e.action))
   | e :: rest =>
     let (found,next) := seen.containsThenInsert (e.source,e.action)
     collectIndexed fallback next (if found then acc else e :: acc) rest
 
-private theorem collectIndexed_eq (preferred fallback acc : Transitions S A)
+private theorem collectIndexed_eq [Hashable S] [Hashable A] (preferred fallback acc : Transitions S A)
     (seen : Std.HashSet (S × A)) (keys : List (S × A)) (same : ∀ k, k ∈ seen ↔ k ∈ keys) :
     collectIndexed fallback seen acc preferred = acc.reverse ++ selectRows fallback keys preferred := by
   induction preferred generalizing seen keys acc with
@@ -78,19 +50,15 @@ private theorem collectIndexed_eq (preferred fallback acc : Transitions S A)
         grind)]
       simp
 
-/-- Index the preferred source and action pairs once. Preserve the first preferred
-row for each pair and every unshadowed fallback row in declaration order. -/
-def prioritizeIndexed (preferred fallback : Transitions S A) :=
+private def prioritizeFast [Hashable S] [Hashable A] (preferred fallback : Transitions S A) :=
   collectIndexed fallback ∅ [] preferred
 
-@[simp] theorem prioritizeIndexed_eq (preferred fallback : Transitions S A) :
-    prioritizeIndexed preferred fallback = prioritize preferred fallback := by
-  simpa [prioritizeIndexed,prioritize] using
-    collectIndexed_eq preferred fallback [] ∅ [] (by simp)
+@[csimp] private theorem prioritize_fast : @prioritize = @prioritizeFast := by
+  funext S A _ _ _ _ preferred fallback
+  simpa [prioritizeFast,prioritize] using
+    (collectIndexed_eq preferred fallback [] ∅ [] (by simp)).symm
 
-end Indexed
-
-@[simp] theorem prioritize_nil (fallback : Transitions S A) : prioritize [] fallback = fallback := by
+@[simp] theorem prioritize_nil [Hashable S] [Hashable A] (fallback : Transitions S A) : prioritize [] fallback = fallback := by
   simp [prioritize,selectRows]
 
 private theorem step_selectRows (preferred fallback : Transitions S A)
@@ -124,11 +92,11 @@ private theorem step_selectRows (preferred fallback : Transitions S A)
     · rw [cons,ih]
       grind
 
-theorem step_prioritize (preferred fallback : Transitions S A) (s : S) (a : A) :
+theorem step_prioritize [Hashable S] [Hashable A] (preferred fallback : Transitions S A) (s : S) (a : A) :
     (prioritize preferred fallback).step s a = (preferred.step s a).or (fallback.step s a) := by
   simp [prioritize,step_selectRows]
 
-theorem prioritize_deterministic (preferred fallback : Transitions S A)
+theorem prioritize_deterministic [Hashable S] [Hashable A] (preferred fallback : Transitions S A)
     (h : fallback.deterministic) : (prioritize preferred fallback).deterministic := by
   simp only [prioritize,deterministic,decide_eq_true_eq] at *
   apply decide_eq_true
@@ -179,7 +147,7 @@ private theorem filter_selectRows (preferred fallback : Transitions S A)
 
 /-- Stack two preference tables by listing the higher priority rows first.
 This preserves the complete output order, including unshadowed fallback rows. -/
-theorem prioritize_append (high low fallback : Transitions S A) :
+theorem prioritize_append [Hashable S] [Hashable A] (high low fallback : Transitions S A) :
     prioritize (high ++ low) fallback = prioritize high (prioritize low fallback) := by
   unfold prioritize
   suffices ∀ seen, selectRows fallback seen (high ++ low) =

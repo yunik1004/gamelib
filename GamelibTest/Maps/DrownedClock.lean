@@ -17,14 +17,13 @@ Lengths are meters. The first axis points along the way through the room, the se
 -/
 namespace GamelibTest.DrownedClock
 open Gamelib Blockout Blockout.Crew Gamelib.DesignDoc
+open Solid (slab)
 
 /-- Both divers have the same body. A jump crosses less than four meters. -/
 def diver : Runner := {speed := 5}
 
 /-! ## Parts of a room -/
 
-/-- A box from its ends along the three axes. -/
-def slab (name : String) (x0 x1 y0 y1 z0 z1 : Float) : Solid := .box name ⟨(x0+x1)/2,(y0+y1)/2,(z0+z1)/2⟩ ⟨x1-x0,y1-y0,z1-z0⟩
 /-- A press falls to the floor and rises 2.6 meters again in `loop` seconds. It is so high that nobody passes above it, also not from the head of a friend. Each touch hurts. Each press is five meters long, so nobody runs through in one loop. -/
 def press (name : String) (x0 x1 y0 y1 : Float) (z : Float := 0) (needs : List String := []) (loop : Float := 2) : Solid :=
   {slab name x0 x1 y0 y1 z (z+6) with drive := .path #[{},⟨0,0,2.6⟩] loop, hurts := true, needs}
@@ -211,7 +210,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No pair has played these rooms yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (reef,crusher,frogs,dash,tide)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the way of the other one before the own way.",[],[]⟩,
   ⟨2,"Knows at once that no jump helps here.",[
@@ -219,22 +217,22 @@ def aims : List (Brief.Aim Nat) := [
   ⟨3,"Cheers when both stand at the exit.",[.limit "The plan of each room brings both divers to the exit" (.derived [``dives] "Each room needs an end.")],[]⟩,
   ⟨4,"Never plays for two.",[
     .limit "The bound leaves no way for one diver" (.derived [``dives] "A strong player must not carry a weak one."),
-    .limit "One diver runs through a press of two meters" fit],[]⟩,
+    .limit "One diver runs through a press of two meters" .seen],[]⟩,
   ⟨5,"Is proud of the own power and envies the other one.",[
     .limit "The bound leaves no way without any of the powers" (.derived [``dives] "A power that nobody needs is no power."),
-    .limit "The bound proves nothing for the first sizes of the gaps and the presses" fit],[]⟩,
+    .limit "The bound proves nothing for the first sizes of the gaps and the presses" .seen],[]⟩,
   ⟨6,"Explains the third room with two hands.",[
     .limit "On the map both divers always can finish, and one never does" (.derived [``frogMap] "Nobody must restart because of a friend.")],[]⟩,
   ⟨7,"Tries things without fear of a dead end.",[
     .limit "The found walks of the third room fit the map and leave a way to the exit" (.derived [``frogMap] "A wrong step must stay repairable.")],[]⟩,
-  ⟨8,"Hears the right moment.",[.limit "Each whistle of rooms two and three works at three of ten moments" fit],[]⟩,
+  ⟨8,"Hears the right moment.",[.limit "Each whistle of rooms two and three works at three of ten moments" .seen],[]⟩,
   ⟨9,"Has something to do while the other one runs.",[
-    .limit "Each diver acts for three seconds and waits at most three seconds in one piece" fit],[]⟩,
+    .limit "Each diver acts for three seconds and waits at most three seconds in one piece" .seen],[]⟩,
   ⟨10,"Shouts three, two, one and runs.",[
     .limit "The plan works with a memory of three seconds and not with one second" (.derived [``dash] "The tone must fade behind the runners, not in front of them.")],[]⟩,
   ⟨11,"Looks down only once.",[
     .limit "The plan still works if the water rises four seconds earlier" (.derived [``tide] "A pair needs time for one mistake."),
-    .limit "The plan fails if the water rises twice as fast" fit],[]⟩,
+    .limit "The plan fails if the water rises twice as fast" .seen],[]⟩,
   ⟨12,"Wants to swap the roles and play again.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -253,7 +251,7 @@ run_cmd do
     ("The plan works with a memory of three seconds and not with one second",solves {name := "dash", crew := dash 2, quest := dashQuest, plan := dashPlan}),
     ("The plan still works if the water rises four seconds earlier",solves (flood 0.5 0)),
     ("The plan fails if the water rises twice as fast",!solves (flood 0.25 4))])
-  guardBriefMap rows (Brief.MapTopic.together ++ Brief.MapTopic.powers ++ Brief.MapTopic.direction) [("Level and players",[1]),("Player body",[2]),
+  guardBriefTopics rows (Brief.MapTopic.together ++ Brief.MapTopic.powers ++ Brief.MapTopic.direction) [("Level and players",[1]),("Player body",[2]),
     ("Complete solution",[3]),("Fewer players",[4]),("Exact map",[6]),("Dead ends",[7]),("Waiting",[9]),("Timing",[8,10,11]),("Powers",[2]),
     ("Needed powers",[5]),("Flow of play",[12])]
   guardBriefFlow aims 12 flow measures

@@ -1,5 +1,5 @@
 import Gamelib.Core.Tickets.Replay
-import Gamelib.Core.TicketSource
+import Gamelib.Core.TicketSource.Wide
 
 namespace GamelibTest.TicketSource
 open Gamelib
@@ -23,8 +23,9 @@ private def large : Distribution String := ⟨[("coin",9)],by decide⟩
 #guard (cycle.run 2 6 [old]).firstDifference (cycle.run 2 6 [old,bonus]) == some 1
 #guard cycle.run 0 6 [old] == ⟨[],6,.exhausted 0⟩
 #guard cycle.run 1 4 [old,patch,bonus] == ⟨[⟨"coin",0,1⟩],8,.exhausted 1⟩
-#guard cycle.run 0 6 [large] == ⟨[],6,.tooLarge 9⟩
-#guard cycle.run 1 4 [old,large] == ⟨[⟨"coin",0,1⟩],6,.tooLarge 9⟩
+-- Nine tickets need two words of a source with eight values.
+#guard cycle.run 0 6 [large] == ⟨[],6,.exhausted 0⟩
+#guard cycle.run 1 4 [old,large] == ⟨[⟨"coin",0,1⟩,⟨"coin",3,2⟩],10,.complete⟩
 #guard cycle.sample 3 6 1 == ⟨none,8,1⟩
 #guard cycle.sample 3 8 1 == ⟨some 0,10,1⟩
 #guard cycle.sample 3 6 2 == ⟨some 0,10,2⟩

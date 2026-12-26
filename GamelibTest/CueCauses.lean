@@ -192,12 +192,12 @@ def offset (n : Int) : CuePlan.Offset := ⟨0,1,⟨n,n,by omega⟩⟩
 #guard !decide (alerts.ExplainsWith 13 [bell 11,bell 11]
   [{offset 0 with target := 2}] [(7,0),(8,1)])
 
-#guard alerts.explainWith? 13 [bell 12,bell 11] [offset (-1)] == some [(7,0),(8,1)]
-#guard alerts.explainWith? 13 [bell 12,bell 11] [offset 0] == none
-#guard alerts.causeSupportWith 13 [bell 11,bell 11] [offset 0] == some [[7,8],[7,8]]
-#guard alerts.fillCausesWith 13 [bell 11,bell 11] [{offset 0 with source := 1}] == none
-#guard alerts.classifyCausesWith 13 [bell 11,bell 11] [{offset 0 with target := 2}] == .impossible
-#guard alerts.explainWith? 13 [bell 11 (some 8),bell 12] [offset 1] == none
+#guard alerts.explain? 13 [bell 12,bell 11] [offset (-1)] == some [(7,0),(8,1)]
+#guard alerts.explain? 13 [bell 12,bell 11] [offset 0] == none
+#guard alerts.causeSupport 13 [bell 11,bell 11] [offset 0] == some [[7,8],[7,8]]
+#guard alerts.fillCauses 13 [bell 11,bell 11] [{offset 0 with source := 1}] == none
+#guard alerts.classifyCauses 13 [bell 11,bell 11] [{offset 0 with target := 2}] == .impossible
+#guard alerts.explain? 13 [bell 11 (some 8),bell 12] [offset 1] == none
 
 -- Both ownership permutations, including reverse trace order and negative lags.
 #guard times.all fun a => times.all fun b => (List.range 9).all fun d =>
@@ -210,8 +210,8 @@ def offset (n : Int) : CuePlan.Offset := ⟨0,1,⟨n,n,by omega⟩⟩
     [7,8].filter fun k => valid.any fun xs => xs[i]? == some k
   (decide (alerts.ExplainsWith 13 trace [offset n] [(7,0),(8,1)]) == valid.contains [7,8]) &&
   (decide (alerts.ExplainsWith 13 trace [offset n] [(8,1),(7,0)]) == valid.contains [8,7]) &&
-  alerts.causeSupportWith 13 trace [offset n] == (if valid.isEmpty then none else some support) &&
-    match alerts.classifyCausesWith 13 trace [offset n] with
+  alerts.causeSupport 13 trace [offset n] == (if valid.isEmpty then none else some support) &&
+    match alerts.classifyCauses 13 trace [offset n] with
     | .impossible => valid.isEmpty
     | .unique xs => valid == [xs.map Prod.fst]
     | .multiple xs ys => xs.map Prod.fst != ys.map Prod.fst &&
@@ -264,7 +264,7 @@ private def recorded : Timeline Nat (Cue Nat Unit String) :=
 
 private def agree (p : CuePlan Nat Unit String) (trace : Timeline Nat (Cue Nat Unit String))
     (os : List CuePlan.Offset) : Bool :=
-  (p.explainWith? 13 (trace.map CuePlan.knownCause) os).isSome ==
+  (p.explain? 13 (trace.map CuePlan.knownCause) os).isSome ==
     match p.synchronize 13 trace os with
     | .assigned _ => true
     | _ => false
@@ -325,14 +325,14 @@ def targets : List CuePlan.Offset :=
 #guard (alerts.minimumCauseSlack 13 heard targets).any fun (n,xs) =>
   let changes := CuePlan.causeAdjustments heard targets xs
   n == 2 && changes.map (fun b => (b.early,b.late)) == [(2,0),(0,1),(0,0)] &&
-    alerts.explainWith? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
+    alerts.explain? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
 
 #guard let bs : List CuePlan.OffsetBudget :=
     [{offset := desired,early := 4},{offset := offset (-1),late := 1},{offset := desired,early := 6}]
   (alerts.minimumCauseSlackWithin 13 heard bs).any fun (n,xs) =>
     let changes := CuePlan.causeAdjustments heard (bs.map (·.offset)) xs
     n == 4 && changes.map (fun b => (b.early,b.late)) == [(4,0),(0,0),(4,0)] &&
-      alerts.explainWith? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
+      alerts.explain? 13 heard (changes.map CuePlan.OffsetBudget.full) == some xs
 
 private def twice := {alerts with rules :=
   [{alert 7 10 with count := ⟨2,2,by decide⟩},{alert 8 11 with count := ⟨2,2,by decide⟩}]}
@@ -347,7 +347,7 @@ private def twice := {alerts with rules :=
     (twice.minimumCauseSlack 13 trace [offset 0]).any fun (n,xs) =>
       let changes := CuePlan.causeAdjustments trace [offset 0] xs
       n == max early late && changes.map (fun b => (b.early,b.late)) == [(early,late)] &&
-        twice.explainWith? 13 trace (changes.map CuePlan.OffsetBudget.full) == some xs
+        twice.explain? 13 trace (changes.map CuePlan.OffsetBudget.full) == some xs
 
 def simultaneous : CuePlan.Offset := ⟨0,1,⟨0,0,by decide⟩⟩
 def prices (_ : CuePlan.Offset) : CuePlan.SlackPrice :=
@@ -355,7 +355,7 @@ def prices (_ : CuePlan.Offset) : CuePlan.SlackPrice :=
 
 #guard (alerts.repairCausesAtMinimum? prices 13 heard [simultaneous]).any
   fun (n,xs,r) => n == 1 && xs == [(7,0),(8,1)] && r.total == 1 &&
-    alerts.explainWith? 13 heard r.repaired == some xs
+    alerts.explain? 13 heard r.repaired == some xs
 
 #guard (alerts.repairCausesWithin? prices 13 heard [{offset := simultaneous,early := 1}]).any
   fun (xs,r) => xs == [(8,1),(7,0)] && r.total == 4
@@ -383,7 +383,7 @@ def prices (_ : CuePlan.Offset) : CuePlan.SlackPrice :=
 
 #guard let offsets := List.replicate 100000 desired
   let unit := fun _ : CuePlan.Offset => ({} : CuePlan.SlackPrice)
-  CuePlan.totalSlack heard offsets [0,1] == 200000 &&
+  CuePlan.slackCost heard offsets (fun _ => {}) [0,1] == 200000 &&
     CuePlan.slackCost heard offsets unit [0,1] == 200000 &&
     (CuePlan.SlackRepair.ofOwners unit heard offsets [0,1]).total == 200000
 

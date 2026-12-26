@@ -1,5 +1,7 @@
 import Gamelib.Presentation.CaptionSchedule.Timing
 
+/-! Measure the least lead and linger for a proposed edit or locate the first incompatible row. -/
+
 namespace Gamelib.Caption.Panel
 
 /-- A change that no increase in lead or linger can repair. -/

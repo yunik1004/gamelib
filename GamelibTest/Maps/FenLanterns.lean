@@ -107,7 +107,6 @@ def sample (g : Siege) (m : Map) (n : Nat := 100) (first : Nat := 0) (skills := 
 def share (g : Siege) (m : Map) (n : Nat := 100) (first : Nat := 0) (skills := hands) (hurry := false) (who := Who.learner) : Rat := rate (sample g m n first skills hurry who)
 /-- A rate for each set of seeds. The first set belongs to the tuning, so a claim about players must hold in all three. -/
 def three (test : Nat → Rat) : List Rat := sets.map test
-def mean (l : List Rat) : Rat := l.sum/l.length
 /-- All runs of new players on each map, one list for each set. -/
 def reports : List (List (List Report)) := maps.map fun m => sets.map (sample game m 200 ·)
 def firstRuns : List (List Report) := reports.map List.flatten
@@ -268,7 +267,7 @@ def building (m : Map) (p : Vec) (moves : Bool := true) : Option (Menu.P × Menu
 def limits : Menu.Screen.Limits := {target}
 /-- Each pad whose ring has a fault, does not fit or moves farther than two meters. -/
 def rings (moves : Bool := true) : List (String × Vec) := maps.flatMap fun m => (m.site.pads.filter fun p => match building m p moves with
-  | some (shift,s) => 96*96 < shift.sq || s.faults look limits != []
+  | some (shift,s) => 96*96 < shift.sq || s.issues look limits != []
   | none => true).map (m.field.name,·)
 /-- Pages for a pad controller. The cursor jumps from pad to pad. -/
 def nav (asks : Bool := true) : Menu.Nav where
@@ -324,7 +323,7 @@ def mixer (rank : Nat → Nat) (voices : Nat := 3) : VoicePool.Grouped Nat Nat w
   group := id
   limit := fun _ => 3
 /-- Leak sounds that do not play in full. -/
-def masked (rank : Nat → Nat) (voices : Nat) (x : Run Unit Follow) : Nat := (((mixer rank voices).durations () (clips x)).filter fun (v,n) => v.task = 9 && n < 5).length
+def masked (rank : Nat → Nat) (voices : Nat) (x : Run Unit Follow) : Nat := (((mixer rank voices).rule.durations () (clips x)).filter fun (v,n) => v.task = 9 && n < 5).length
 def loud (k : Nat) : Nat := if k = 9 then 2 else 1
 
 /-! ## Session and first map -/
@@ -425,7 +424,7 @@ def brief : List (Brief Nat) := [
     .sample "The whole map with its entrances and its goal fits the picture" (maps.all fun m => let p := screenOf m.site.size; p.x ≤ 1824 && p.y ≤ 1026),
     .sample "Without the shift some rings cover a plate or leave the safe area" (!(rings false).isEmpty),
     .sample "Letters keep 12 minutes of arc on the phone, and an enemy keeps 25" (phone.small style == [] && 25 ≤ Menu.Device.arcOf phone drawn),
-    .sample "No page is a trap and no sale happens by a double press" (nav.faults == [] && (nav false).faults != []),
+    .sample "No page is a trap and no sale happens by a double press" (nav.issues == [] && (nav false).issues != []),
     .sample "A pad controller builds in four seconds and casts a flare in two" ((reachFor "build Kettle").any (· ≤ 4) && (reachFor "flare").any (· ≤ 2)),
     .review "Let players with a phone, a mouse and a controller build ten towers. Count wrong taps."]⟩,
   ⟨17,"Reading without color",[``style],[
@@ -448,10 +447,8 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (game,maps)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) :=
-  let row (k : Nat) (player : String) (fits wishes : List String) (gaps : List String := []) : Brief.Aim Nat := ⟨k,player,fits.map (.limit · fit) ++ wishes.map (.limit · wish),gaps⟩
+  let row (k : Nat) (player : String) (fits wishes : List String) (gaps : List String := []) : Brief.Aim Nat := ⟨k,player,fits.map (.limit · .seen) ++ wishes.map (.limit · .chosen),gaps⟩
   [row 1 "Sees the whole way of the enemies at once." ["A wisp needs between 35 and 90 seconds from the entrance to the goal"] [],
   row 2 "Compares places before the first tower." ["Each pad sees between 4 and 26 percent of the roads at a range of 4.5 meters"] ["On each map with moths, four pads or more see six meters of their way"],
   row 3 "Changes the defense after a look at the next wave." [] ["Each enemy with an armor meets a tower that does twice as much for its price as another one"],
@@ -509,7 +506,7 @@ run_cmd do
       ("With three voices each leak sound plays in full in all loud runs",(loudRuns.map (masked (fun _ => 1) 3)).sum = 0),
       ("Without a priority some leak sounds get lost",0 < (loudRuns.map (masked loud 3)).sum),
       ("Half of the wins take between 3 minutes and 5, 9 and 15 minutes",(minutes (sample {game with rest := 1000} dike few)).1.getD 999 ≤ 50)])
-  guardBriefMap rows (Brief.MapTopic.sieges ++ Brief.MapTopic.campaigns ++ Brief.MapTopic.direction) [("Enemies and towers",[3]),("Ways and places",[1]),("Range over the ways",[2]),("Upgrades",[4]),
+  guardBriefTopics rows (Brief.MapTopic.sieges ++ Brief.MapTopic.campaigns ++ Brief.MapTopic.direction) [("Enemies and towers",[3]),("Ways and places",[1]),("Range over the ways",[2]),("Upgrades",[4]),
     ("Waves",[9]),("New enemies and their answers",[9]),("Money",[10]),("Win rate of a new player",[5]),("Careless player",[6]),("One tower alone",[7]),("Different winning plans",[8]),
     ("Skills and early calls",[5,10]),("Difficulty steps",[5,12]),("Pause and double speed",[13]),("Building on the screen",[16]),("Reading enemies",[16,17]),("Leaks that players notice",[18]),
     ("Session length",[19]),("Parameters",[14]),("Saved results",[14]),("Stars and gifts",[15]),("Flow of play",[20])]

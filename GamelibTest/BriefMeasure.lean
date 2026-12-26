@@ -3,7 +3,7 @@ import Gamelib.Tactic.Brief.Measure
 namespace GamelibTest.BriefMeasure
 open Gamelib Blockout
 
-private def box (name : String) (x0 x1 : Float) : Solid := {name, shape := .box ⟨x1-x0,6,1⟩, at_ := ⟨(x0+x1)/2,0,-0.5⟩}
+private def box (name : String) (x0 x1 : Float) : Solid := .slab name x0 x1 (-3) 3
 /-- A run, a gap of `wide` meters and another run. -/
 private def course (wide : Float) : Trail := {
   level := {solids := #[box "west" (-4) 10,box "east" (10+wide) (24+wide)]}, start := {}

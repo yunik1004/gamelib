@@ -1,6 +1,9 @@
 import Gamelib.Simulation.Dynamics.Audit
 import Gamelib.Simulation.Dynamics.Reachability
 
+/-! Edit one value across tabs and save it through an external store. Only a completion with the
+ticket of the open request changes the saved value. A failed save keeps the draft. -/
+
 namespace Gamelib
 
 /-- Edit one value across tabs. The caller defines the editable fields and

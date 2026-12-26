@@ -1,5 +1,7 @@
 import Gamelib.Time.Spacetime.Basic
 
+/-! Compute progress, deadlines and repeats in a tick interval. -/
+
 namespace Gamelib
 
 /-- The first hold fires after a positive delay. No period means one hold per press. -/

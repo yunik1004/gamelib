@@ -1,3 +1,4 @@
+import Gamelib.Core.Angle
 import Gamelib.Core.Foundation
 
 /-! Slanted, cut and torn shapes for a game interface, with exact hit areas and tilted text areas.
@@ -32,7 +33,7 @@ end P
 /-- A rounded value for reports and for limits that need roots. -/
 def real (r : Rat) : Float := Float.ofInt r.num/r.den.toFloat
 /-- The angle in degrees of a turn with half tangent `h`. -/
-def degrees (h : Rat) : Float := 2*(real h).atan*180/3.141592653589793
+def turnDegrees (h : Rat) : Float := 2*Angle.degrees (real h).atan
 
 /-- Positive for a point on the inner side of the edge from `a` to `b`. The number is the distance times the length of the edge. -/
 def side (a b p : P) : Rat := (b-a).cross (p-a)

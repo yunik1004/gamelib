@@ -32,7 +32,7 @@ def brain (shy : Bool) : Brain Piece := rules.best fun b i o =>
   let run := shy && (b.unit i).group = 1
   (match o.act with | .strike j => if run then 0 else 100+10*((b.unit i).kind.power : Int)-(b.unit j).health | .use .. => 105 | _ => 0) + (if run then (near : Int) else -near)
 def game (shy : Bool) : Battle Piece := rules.play task (sides [brain shy,brain false]) start
-#guard rules.faults task start == []
+#guard rules.issues task start == []
 #guard (rules.queue start) == [4,5,1,2,0,3]
 -- The squad wins if the prince fights, and it loses if the prince runs away.
 #guard (game false).won == some true && (game true).won == some false && !rules.broken (game true) && !rules.broken (game false)
@@ -40,6 +40,20 @@ def game (shy : Bool) : Battle Piece := rules.play task (sides [brain shy,brain 
 #guard (rules.attack (start.unit 1) (start.unit 4) (board.at_ 7 1)).isNone && (rules.attack (start.unit 1) (start.unit 3) (board.at_ 3 2)).isNone && (rules.attack (start.unit 1) (start.unit 4) (board.at_ 5 1)).isSome
 -- The push moves the enemy and keeps everybody on a cell of its own.
 #guard let b := start.change 2 fun f => {f with at_ := board.at_ 7 3}; (rules.obey? b 3 ⟨board.at_ 8 3,.use 0 2⟩).any fun c => (c.unit 2).at_ ≠ board.at_ 7 3 && !rules.broken c
+
+/-! Both sides follow the same rules. The goals and the order of the turns name the first side, so they are not in this comparison. -/
+/-- The same battle with the two sides exchanged. Each unit keeps its number. -/
+def _root_.exchanged {K : Type} (b : Battle K) : Battle K := {b with fighters := b.fighters.map fun f => {f with side := 1-f.side}}
+/-- Each unit has the same orders in the exchanged battle, the same cells of danger, and each order leads to the exchanged battle. -/
+def _root_.alike {K : Type} [Inhabited K] [BEq K] (r : Rules K) (b : Battle K) : Bool :=
+  let key (b : Battle K) := (b.fighters,b.dice.state,b.forecasts.map fun f => (f.mean,f.seen))
+  (b.living.map (·.1)).all fun i =>
+    let l := r.orders b i
+    l == r.orders (exchanged b) i && (r.dangers b i).map (·.stops) == (r.dangers (exchanged b) i).map (·.stops) &&
+      l.all fun o => match r.obey? b i o,r.obey? (exchanged b) i o with | some c,some d => key (exchanged c) == key d | _,_ => false
+#guard (List.range 6).all fun n => alike rules (rules.rounds task (sides [brain false,brain false]) n start)
+-- The compared battles hold attacks.
+#guard 5 ≤ (rules.rounds task (sides [brain false,brain false]) 5 start).forecasts.length
 end Hex
 
 /-! Rules of one attack. -/
@@ -58,7 +72,7 @@ def m : Mission := {name := "open field",start := [0,10],foes := [(sword,9,1),(s
 def s : Site := m.on ground {notice := 3,hasty := some 0}
 def b : Battle Soldier := m.opening [sword,bow] (.ofSeed 3)
 def go (b : Battle Soldier) (i to_ : Nat) (a : Act := .wait) : Battle Soldier := (s.rules.obey? b i ⟨to_,a⟩).getD {b with refused := 99}
-#guard s.rules.faults m.task b == []
+#guard s.rules.issues m.task b == []
 #guard s.style.hit bow 40 6 = 38 && s.style.hit sword 40 1 = 80 && s.style.hit bow 90 6 = 5
 -- Orders against the rules: too far, taken, out of reach, and a second shot without ammunition.
 #guard (s.rules.obey? b 0 ⟨5,.wait⟩).isNone && (s.rules.obey? b 0 ⟨10,.wait⟩).isNone && (s.rules.obey? b 0 ⟨1,.strike 2⟩).isNone && (s.rules.obey? b 0 ⟨4,.wait⟩).isSome
@@ -74,7 +88,7 @@ def go (b : Battle Soldier) (i to_ : Nat) (a : Act := .wait) : Battle Soldier :=
 #guard let c := arrive {b with round := 2}; c.fighters.size = 5 && (c.coming.map fun w => w.fighters.length) == [1] && (arrive (c.change 0 fun f => {f with at_ := 1})).fighters.size = 6
 #guard b.warned == [(2,19),(2,0)] && ({b with coming := b.coming.map fun w => {w with round := 3}} : Battle Soldier).warned == []
 -- Broken missions.
-#guard s.rules.faults {goals := [.protect 0],limit := 2} b == [.never 2,.noGoal] && s.rules.faults {goals := [.outlast 12],limit := 9} b == [.late (.outlast 12)]
+#guard s.rules.issues {goals := [.protect 0],limit := 2} b == [.never 2,.noGoal] && s.rules.issues {goals := [.outlast 12],limit := 9} b == [.late (.outlast 12)]
 #guard s.rules.broken (b.change 0 fun f => {f with at_ := 10})
 -- The same seed gives the same battle in any number of tasks, and a loaded battle goes on in the same way.
 #guard ((s.games [{name := "a"}] [sword,bow] 9 0 1).map (·.log)) == ((s.games [{name := "a"}] [sword,bow] 9 0 4).map (·.log))
@@ -86,6 +100,19 @@ def go (b : Battle Soldier) (i to_ : Nat) (a : Act := .wait) : Battle Soldier :=
 #guard let (same,all) := s.rules.kept m.task (sides [s.captain {name := "a"},s.enemy]) (b.wake 1 1) 1; same = all && all = 1
 -- Undo ends with a roll of the dice.
 #guard let u := remember (.start 5 b) (go b 0 2); u.undo?.isSome && (remember u (go ((b.wake 1 1).change 0 fun f => {f with at_ := 8}) 0 8 (.strike 2))).undo?.isNone
+-- The enemies see that a hit fells a unit whose armor leaves only one point of the damage.
+#guard let plate : Class := {sword with name := "plate",armor := 5}; let weak : Fighter Soldier := {plate.at_ 0 with health := 1}
+  (Hit.sure 1).points (sword.at_ 1 1) weak = 200 && (Hit.sure 1).points (sword.at_ 1 1) {weak with health := 2} = 100 && (s.style.back sword plate).rows.all (·.1 ≤ 1)
+-- So an enemy between two such units strikes the one that it can fell.
+#guard let plate : Class := {sword with name := "plate",armor := 5}
+  let t := ({m with start := [11,13],foes := [(sword,12,1)],waves := []} : Mission).on ground
+  let b := ((t.mission.opening [plate,plate] (.ofSeed 3)).wake 1 1).change 1 fun f => {f with health := 1}
+  (t.enemy b 2 b.mind).act == .strike 1
+-- Both sides walk, shoot, strike back, stand ready and wake in the same way, and the rule of the enemies plays both sides alike.
+#guard let t : Site := {s with rules := {s.style with hasty := some 0,guards := [0,1]}.rules ground}
+  (List.range 5).all fun n => let c := t.rounds [{name := "a"}] n b
+    let c := {c with fighters := c.fighters.mapIdx fun i f => {f with ready := i%2 = 0}}
+    alike t.rules c && c.living.all fun (i,_) => t.enemy c i c.mind == t.enemy (exchanged c) i c.mind
 /-! Each goal, in the state before and after the end of a round. -/
 def judge (g : List Goal) (b : Battle Soldier) (ended : Bool := false) : Option Bool := Task.judge {goals := g,limit := 5} b ended
 #guard judge [.hold [9] 5] (b.change 2 fun f => {f with at_ := 8}) = none && judge [.hold [9] 5] b = some false

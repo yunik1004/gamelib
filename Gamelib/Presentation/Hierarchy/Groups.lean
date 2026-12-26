@@ -3,6 +3,8 @@ import Gamelib.Core.Foundation.Types
 import Gamelib.Presentation.Hierarchy.Optimization
 import Gamelib.Verification.Assignment.Shared
 
+/-! Screen relative mount rules and minimize tree cost under group constraints. -/
+
 namespace Gamelib.AssetPlan
 
 variable {I S D R : Type} [DecidableEq S]

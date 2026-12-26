@@ -21,12 +21,12 @@ structure Viewpoint where
 
 namespace Viewpoint
 
-private def degrees (x : Float) : Float := x*180/3.141592653589793
+open Angle (degrees)
 
 /-- The vertical angle of a lens with a picture of the height `sensor`, in the unit of the focal length. -/
 def lensAngle (lens : RenderLens) (sensor : Rat) : Float := 2*degrees (Menu.real (sensor/(2*lens.focal))).atan
 /-- The width of the picture as an angle. -/
-def wide (v : Viewpoint) : Float := 2*degrees (v.aspect*(Blockout.radians v.tall/2).tan).atan
+def wide (v : Viewpoint) : Float := 2*degrees (v.aspect*(Angle.radians v.tall/2).tan).atan
 
 variable (v : Viewpoint)
 
@@ -43,7 +43,7 @@ def local_ (p : Vec) : Vec := let (r,u,f) := v.axes; let d := p-v.at_; ⟨d.dot 
 /-- The place in the picture. A point that is less than one centimeter in front of the camera has no place. A place beyond -1 or 1 lies outside of the picture. -/
 def place? (p : Vec) : Option (Float × Float) :=
   let q := v.local_ p
-  let t := (Blockout.radians v.tall/2).tan
+  let t := (Angle.radians v.tall/2).tan
   if q.z < 0.01 then none else some (q.x/(q.z*t*v.aspect),q.y/(q.z*t))
 
 /-- The point is in the picture. `edge` is the used part of the picture: 0.9 keeps the outer tenth free. -/
@@ -53,7 +53,7 @@ def holds (p : Vec) (edge : Float := 1) : Bool := match v.place? p with | some (
 def camera : Camera Vec (Option (Float × Float)) := ⟨⟨v.place?⟩,fun p => v.holds p = true⟩
 
 /-- The part of the height of the picture that `height` meters at a point fill. A thing behind the camera fills nothing. -/
-def fills (p : Vec) (height : Float) : Float := let q := v.local_ p; if q.z < 0.01 then 0 else height/(2*q.z*(Blockout.radians v.tall/2).tan)
+def fills (p : Vec) (height : Float) : Float := let q := v.local_ p; if q.z < 0.01 then 0 else height/(2*q.z*(Angle.radians v.tall/2).tan)
 
 /-- The visual angle in minutes of arc of a thing for a person in front of a screen. `part` is the part of the screen height that the picture uses, for example 1/2 for two players above each other. Compare it with `Menu.Device.arc`. -/
 def arcOf (d : Menu.Device) (p : Vec) (height : Float) (part : Float := 1) : Float :=
@@ -72,7 +72,7 @@ structure Subject where
   least : Float := 0
   deriving Repr, Inhabited
 
-inductive Fault where
+inductive Issue where
   | outside (name : String)
   | hidden (name : String)
   /-- The part of the height of the picture that the thing fills. -/
@@ -82,7 +82,7 @@ inductive Fault where
   deriving Repr, BEq
 
 /-- What is wrong with a picture. -/
-def faults (scene : Array Blockout.Scene) (l : List Subject) (edge : Float := 0.9) : List Fault :=
+def issues (scene : Array Blockout.Scene) (l : List Subject) (edge : Float := 0.9) : List Issue :=
   (if Blockout.Scene.clear scene (v.at_-⟨0,0,0.1⟩) (v.at_+⟨0,0,0.1⟩) then [] else [.inWall]) ++
   l.filterMap fun s =>
     if !v.holds s.at_ edge then some (.outside s.name) else if !Blockout.Scene.clear scene v.at_ s.at_ then some (.hidden s.name)
@@ -143,8 +143,7 @@ structure Chase where
 
 /-- A camera for a target at `p` with the direction `heading` in degrees. -/
 def Chase.at_ (c : Chase) (p : Vec) (heading : Float) : Viewpoint :=
-  let a := Blockout.radians heading
-  let f : Vec := ⟨a.cos,a.sin,0⟩
+  let f := Vec.heading heading
   {at_ := p-f.scale c.back+⟨0,0,c.up⟩, aim := p+f.scale c.ahead+⟨0,0,c.rise⟩, tall := c.tall, aspect := c.aspect}
 
 /-- The camera for each moment of a movement: the seconds, the place and the direction of the target in degrees. The times must rise. -/

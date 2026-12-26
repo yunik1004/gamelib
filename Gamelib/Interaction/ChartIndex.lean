@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Interaction.Consumption
 
+/-! Reuse press and rest data across chart judgments with an initial set of held keys. -/
+
 namespace Gamelib.KeyChange
 open InputCue
 

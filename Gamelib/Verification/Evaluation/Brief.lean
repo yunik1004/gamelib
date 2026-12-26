@@ -211,7 +211,7 @@ def Review.route (reviews : List Review) (required : List String := []) :
     | .structural missing =>
       if missing.any isBlank then throw s!"blank field name for '{r.key}'"
       structural := (r.key,missing) :: structural
-  if let some (_,key) := firstDuplicateIndexed? required then
+  if let some (_,key) := firstDuplicate? required then
     throw s!"duplicate saved review '{key}'"
   for key in required do
     unless seen.contains key do throw s!"missing review '{key}'"

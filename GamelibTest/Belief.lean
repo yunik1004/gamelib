@@ -26,20 +26,20 @@ private def plans := [(1,1),(1,3),(2,1),(1,2)]
 #guard (odd.share near).secure? attacks cover [] == none
 
 private def repeated : Belief Nat := ⟨[3,1,1,2,3]⟩
-#guard (repeated.shareIndexed ⟨[1,3,1]⟩).worlds == [3,1,1,3]
-#guard (repeated.shareIndexed ⟨[]⟩).worlds == []
-#guard (repeated.predictIndexed (fun x => [x,x+1])).worlds == [3,4,1,2]
-#guard (repeated.predictIndexed (fun _ => [])).worlds == []
+#guard (repeated.share ⟨[1,3,1]⟩).worlds == [3,1,1,3]
+#guard (repeated.share ⟨[]⟩).worlds == []
+#guard (repeated.predict (fun x => [x,x+1])).worlds == [3,4,1,2]
+#guard (repeated.predict (fun _ => [])).worlds == []
 #guard let all : Belief Nat := ⟨List.range 20000⟩
        let ally : Belief Nat := ⟨all.worlds.reverse⟩
-       (all.shareIndexed ally).predictIndexed (fun x => [x,x]) == all
+       (all.share ally).predict (fun x => [x,x]) == all
 
 private structure Room where
   index : Nat
   deriving DecidableEq
 private instance : Hashable Room := ⟨fun _ => 0⟩
 private def rooms : Belief Room := ⟨[⟨2⟩,⟨1⟩,⟨1⟩,⟨3⟩]⟩
-#guard (rooms.shareIndexed ⟨[⟨1⟩,⟨2⟩]⟩).worlds == [⟨2⟩,⟨1⟩,⟨1⟩]
-#guard (rooms.predictIndexed (fun r => [r,⟨2⟩])).worlds == [⟨2⟩,⟨1⟩,⟨3⟩]
+#guard (rooms.share ⟨[⟨1⟩,⟨2⟩]⟩).worlds == [⟨2⟩,⟨1⟩,⟨1⟩]
+#guard (rooms.predict (fun r => [r,⟨2⟩])).worlds == [⟨2⟩,⟨1⟩,⟨3⟩]
 
 end GamelibTest.Belief

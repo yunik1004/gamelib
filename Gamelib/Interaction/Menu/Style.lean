@@ -1,3 +1,4 @@
+import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.Menu.Shape
 import Gamelib.Interaction.SRGB
 
@@ -30,12 +31,13 @@ structure Face where
 /-- A letter that needs a whole square: Hangul syllables and letters, kana, ideographs and full-width signs. -/
 def full (c : Char) : Bool :=
   let n := c.toNat
-  0x1100 ≤ n && n ≤ 0x115f || 0x2e80 ≤ n && n ≤ 0xa4cf || 0xac00 ≤ n && n ≤ 0xd7a3 || 0xf900 ≤ n && n ≤ 0xfaff || 0xfe30 ≤ n && n ≤ 0xfe6f || 0xff00 ≤ n && n ≤ 0xff60 || 0xffe0 ≤ n && n ≤ 0xffe6
+  0x1100 ≤ n && n ≤ 0x115f || 0x2e80 ≤ n && n ≤ 0xa4cf || 0xac00 ≤ n && n ≤ 0xd7a3 ||
+  0xf900 ≤ n && n ≤ 0xfaff || 0xfe30 ≤ n && n ≤ 0xfe6f || 0xff00 ≤ n && n ≤ 0xff60 || 0xffe0 ≤ n && n ≤ 0xffe6
 
 /-- An upper bound for the width of a line, if the numbers of the face are upper bounds for its letters. Kerning that moves letters together keeps the bound. -/
 def Face.width (f : Face) (s : String) : Rat := s.toList.foldl (fun w c => w + if full c then f.wide else f.narrow) 0 * f.size
 
-/-- `turns` holds half tangents, `times` and `sounds` hold ticks, and `gaps` and type sizes hold units of the picture. -/
+/-- `turns` holds half tangents, `times` holds ticks, `sounds` holds the length of each sound in ticks, and `gaps` and type sizes hold units of the picture. -/
 structure Style where
   colors : List (Token RGB)
   faces : List (Token Face)
@@ -52,12 +54,12 @@ structure Style.Limits where
   most : Nat := 10
   deriving Repr
 
-inductive Style.Fault where
+inductive Style.Issue where
   | twice (token : String)
   | blank (token : String)
   /-- Two tokens of one kind have the same meaning. -/
   | synonyms (a b : String)
-  /-- Two sound tokens or two colors have one value, so the player cannot tell them apart. -/
+  /-- Two color tokens have one value, so the player cannot tell them apart. -/
   | same (a b : String)
   | steep (token : String) (degrees : Float)
   | near (a b : String)
@@ -67,26 +69,26 @@ inductive Style.Fault where
 
 namespace Style
 
-private def pairs {A : Type} (l : List A) : List (A × A) := l.zipIdx.flatMap fun (a,i) => (l.drop (i+1)).map (a,·)
-private def common {A : Type} (l : List (Token A)) : List Fault :=
+private def common {A : Type} (l : List (Token A)) : List Issue :=
   (l.filterMap fun t => if t.name == "" || t.means == "" then some (.blank t.name) else none) ++
-  (pairs l).flatMap fun (a,b) => (if a.name == b.name then [.twice a.name] else []) ++ if a.means == b.means then [.synonyms a.name b.name] else []
+  (pairsOf l).flatMap fun (a,b) => (if a.name == b.name then [.twice a.name] else []) ++ if a.means == b.means then [.synonyms a.name b.name] else []
 
-def faults (s : Style) (l : Limits := {}) : List Fault :=
+def issues (s : Style) (l : Limits := {}) : List Issue :=
   common s.colors ++ common s.faces ++ common s.turns ++ common s.gaps ++ common s.times ++ common s.sounds ++
-  ((pairs s.colors).filterMap fun (a,b) => if a.value == b.value then some (.same a.name b.name) else none) ++
-  (s.turns.filterMap fun t => if l.steep < (degrees t.value).abs then some (.steep t.name (degrees t.value)) else none) ++
-  ((pairs s.faces).filterMap fun (a,b) =>
+  ((pairsOf s.colors).filterMap fun (a,b) => if a.value == b.value then some (.same a.name b.name) else none) ++
+  (s.turns.filterMap fun t => if l.steep < (turnDegrees t.value).abs then some (.steep t.name (turnDegrees t.value)) else none) ++
+  ((pairsOf s.faces).filterMap fun (a,b) =>
     let (x,y) := (min a.value.size b.value.size,max a.value.size b.value.size)
     if y < l.spread*x then some (.near a.name b.name) else none) ++
   ([("colors",s.colors.length),("faces",s.faces.length),("turns",s.turns.length)].filterMap fun (k,n) => if l.most < n then some (.many k n) else none)
 
-def color? (s : Style) (n : String) : Option RGB := (s.colors.find? (·.name == n)).map (·.value)
-def face? (s : Style) (n : String) : Option Face := (s.faces.find? (·.name == n)).map (·.value)
-def turn? (s : Style) (n : String) : Option Rat := (s.turns.find? (·.name == n)).map (·.value)
-def time (s : Style) (n : String) : Nat := ((s.times.find? (·.name == n)).map (·.value)).getD 0
-def gap (s : Style) (n : String) : Rat := ((s.gaps.find? (·.name == n)).map (·.value)).getD 0
-def sound? (s : Style) (n : String) : Option Nat := (s.sounds.find? (·.name == n)).map (·.value)
+private def value? {A : Type} (l : List (Token A)) (n : String) : Option A := (l.find? (·.name == n)).map (·.value)
+def color? (s : Style) (n : String) : Option RGB := value? s.colors n
+def face? (s : Style) (n : String) : Option Face := value? s.faces n
+def turn? (s : Style) (n : String) : Option Rat := value? s.turns n
+def time (s : Style) (n : String) : Nat := (value? s.times n).getD 0
+def gap (s : Style) (n : String) : Rat := (value? s.gaps n).getD 0
+def sound? (s : Style) (n : String) : Option Nat := value? s.sounds n
 end Style
 
 /-! ## Color vision -/
@@ -112,13 +114,18 @@ def Vision.see (v : Vision) (c : RGB) : Float × Float × Float :=
   | .blue => by_ 1.255528 (-0.076749) (-0.178779) (-0.078411) 0.930809 0.147602 0.004733 0.691367 0.303900
   | .gray => let y := 0.2126*r+0.7152*g+0.0722*b; (y,y,y)
 
+/-- The CIE XYZ values (white D65) of the color in this kind of vision. The luminance `y` of white is 1. -/
+def Vision.xyz (v : Vision) (c : RGB) : Float × Float × Float :=
+  let (r,g,b) := v.see c
+  (0.4124*r+0.3576*g+0.1805*b,0.2126*r+0.7152*g+0.0722*b,0.0193*r+0.1192*g+0.9505*b)
+
 /-- The CIE 1976 color difference (CIELAB, white D65) of two colors in one kind of vision. About 2 is the smallest difference that a trained eye sees side by side. For marks
 in a moving game, choose a limit that is many times larger. -/
 def Vision.apart (v : Vision) (a b : RGB) : Float :=
   let lab (c : RGB) : Float × Float × Float :=
-    let (r,g,b) := v.see c
+    let (x,y,z) := v.xyz c
     let f (t : Float) := if 0.008856 < t then t.pow (1/3) else 7.787*t+16/116
-    let (x,y,z) := (f ((0.4124*r+0.3576*g+0.1805*b)/0.9505),f (0.2126*r+0.7152*g+0.0722*b),f ((0.0193*r+0.1192*g+0.9505*b)/1.089))
+    let (x,y,z) := (f (x/0.9505),f y,f (z/1.089))
     (116*y-16,500*(x-y),200*(y-z))
   let ((l,m,n),(p,q,r)) := (lab a,lab b)
   ((l-p)*(l-p)+(m-q)*(m-q)+(n-r)*(n-r)).sqrt
@@ -143,7 +150,7 @@ structure Device where
 
 namespace Device
 /-- The visual angle of a length on the screen in minutes of arc. -/
-def arcOf (d : Device) (length : Rat) : Float := 2*(real length*d.height/real d.units/(2*d.distance)).atan*180*60/3.141592653589793
+def arcOf (d : Device) (length : Rat) : Float := 120*Angle.degrees (real length*d.height/real d.units/(2*d.distance)).atan
 /-- An upper bound for the solid angle of an area in square units, in steradians: the area divided by the square of the distance. -/
 def solid (d : Device) (area : Rat) : Float := let k := d.height/real d.units/d.distance; real area*k*k
 /-- Type tokens that are too small on this device, with their capital height in minutes of arc. `scale` is the text size setting of the player. -/

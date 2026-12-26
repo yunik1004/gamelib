@@ -5,6 +5,8 @@ import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Threshold.Basic
 import Gamelib.Presentation.CueCompletion.Bounds
 
+/-! Find shortest additions with or without a limit on their count. -/
+
 namespace Gamelib.CuePlan
 
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]

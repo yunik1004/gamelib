@@ -15,7 +15,7 @@ private def first := start.advance 0
 #guard (Timed.Cursor.start 4 []).advance 0 == ([],⟨4,[]⟩)
 
 -- The raw queue blocks on a future record. Starting playback sorts the queue.
-#guard (Timed.drain changes 0).1 == []
+#guard (TimeOrder.drain Timed.atTime changes 0).1 == []
 #guard (TimeOrder.Cursor.start Timed.atTime changes).latest? == none
 #guard ((TimeOrder.Cursor.start Timed.atTime changes).advance Timed.atTime 0).1 == first.1
 

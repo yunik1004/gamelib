@@ -38,17 +38,17 @@ def shut (windows : List Plan.Window) : Blockout := {solids := (({house with doo
 
 def table : Solid := .box "table" ⟨3,1.5,0.4⟩ ⟨1,1,0.8⟩
 def room := level [] [table]
-def faults (at_ : Vec) (height : Float) (least : Float := 40) (l : Looker := {}) := clueFaults room ⟨4,3,0⟩ [⟨"ring",at_,height⟩] least l
-#guard faults ⟨3,1.5,0.85⟩ 0.3 == []
+def issues (at_ : Vec) (height : Float) (least : Float := 40) (l : Looker := {}) := clueIssues room ⟨4,3,0⟩ [⟨"ring",at_,height⟩] least l
+#guard issues ⟨3,1.5,0.85⟩ 0.3 == []
 -- Too small, in the table, behind the locked door, and out of reach at the ceiling.
-#guard faults ⟨3,1.5,0.85⟩ 0.01 matches [.small "ring" _]
-#guard faults ⟨3,1.5,0.4⟩ 0.3 == [.unseen "ring"]
-#guard faults ⟨4,9,1⟩ 0.3 == [.unseen "ring"]
-#guard faults ⟨4,3,9⟩ 0.3 == [.unseen "ring"]
+#guard issues ⟨3,1.5,0.85⟩ 0.01 matches [.small "ring" _]
+#guard issues ⟨3,1.5,0.4⟩ 0.3 == [.unseen "ring"]
+#guard issues ⟨4,9,1⟩ 0.3 == [.unseen "ring"]
+#guard issues ⟨4,3,9⟩ 0.3 == [.unseen "ring"]
 -- A thing of 30 centimeters one meter away fills 0.3/(2 tan 30) of the height: 281 of 1080 lines.
 #guard match ({reach := 1.01} : Looker).best? (nav room ⟨4,3,0⟩ 20) (Scene.blocks room) ⟨5,3,1.55⟩ 0.3 with
   | some b => 280 < b.lines && b.lines < 282 | none => false
 -- Less reach and fewer lines make it worse.
-#guard faults ⟨3,1.5,0.85⟩ 0.3 40 {reach := 0.5} == [.unseen "ring"]
-#guard faults ⟨3,1.5,0.85⟩ 0.1 60 == [] && faults ⟨3,1.5,0.85⟩ 0.1 60 {lines := 540} matches [.small _ _]
+#guard issues ⟨3,1.5,0.85⟩ 0.3 40 {reach := 0.5} == [.unseen "ring"]
+#guard issues ⟨3,1.5,0.85⟩ 0.1 60 == [] && issues ⟨3,1.5,0.85⟩ 0.1 60 {lines := 540} matches [.small _ _]
 end GamelibTest.BlockoutScout

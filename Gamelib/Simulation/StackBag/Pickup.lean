@@ -3,7 +3,7 @@ import Gamelib.Simulation.StackBag
 /-! Accept as much of a single-kind pickup as a valid stack inventory can hold. -/
 
 namespace Gamelib.StackBag
-variable {K : Type} [DecidableEq K] (bag : StackBag K) (items : List (K × Nat)) (k : K)
+variable {K : Type} [DecidableEq K] [Hashable K] (bag : StackBag K) (items : List (K × Nat)) (k : K)
 
 private def otherSlots :=
   (((pack items).filter (fun x => x.1 != k)).map
@@ -175,6 +175,7 @@ private theorem packed_unique (xs : List (K × Nat)) :
     have ne : b ≠ j := by rintro rfl; contradiction
     simp [ne]
 
+omit [Hashable K] in
 private theorem positive_count (xs : List (K × Nat)) (clean : ∀ row ∈ xs, 0 < row.2)
     (j : K) (mem : j ∈ xs.map Prod.fst) : 0 < Exchange.amount xs j := by
   induction xs with
@@ -242,40 +243,6 @@ An invalid opening inventory returns its fault without an updated bag. -/
 def applyPickup (offered : Nat) : Except (Fault K) (List (K × Nat) × Pickup) := do
   let p ← bag.pickup items k offered
   return (pack (items ++ [(k,p.accepted)]),p)
-
-section Indexed
-variable [Hashable K]
-
-/-- Count free space for a pickup using indexed occupancy. Invalid opening rows
-produce the same fault as `roomFor`, even when the picked kind is excluded. -/
-def roomForIndexed : Except (Fault K) Nat := do
-  let used ← bag.occupancyIndexed items
-  let held := Exchange.amount items k
-  return (bag.slots - used + stacks (bag.limit k) held) * bag.limit k - held
-
-@[simp] theorem roomForIndexed_eq : bag.roomForIndexed items k = bag.roomFor items k := by
-  rw [roomForIndexed,occupancyIndexed_eq,roomFor]
-
-/-- Split the offer into accepted and leftover units using indexed occupancy. -/
-def pickupIndexed (offered : Nat) : Except (Fault K) Pickup := do
-  let room ← bag.roomForIndexed items k
-  return ⟨min room offered, offered - room⟩
-
-@[simp] theorem pickupIndexed_eq (offered : Nat) :
-    bag.pickupIndexed items k offered = bag.pickup items k offered := by
-  rw [pickupIndexed,roomForIndexed_eq,pickup]
-
-/-- Pack the updated inventory by key. A zero row in the input reserves its
-kind's position if the pickup gives it a positive count. -/
-def applyPickupIndexed (offered : Nat) : Except (Fault K) (List (K × Nat) × Pickup) := do
-  let p ← bag.pickupIndexed items k offered
-  return (packIndexed (items ++ [(k,p.accepted)]),p)
-
-@[simp] theorem applyPickupIndexed_eq (offered : Nat) :
-    bag.applyPickupIndexed items k offered = bag.applyPickup items k offered := by
-  simp only [applyPickupIndexed,pickupIndexed_eq,packIndexed_eq,applyPickup]
-
-end Indexed
 
 theorem applyPickup_error_iff (offered : Nat) (fault : Fault K) :
     bag.applyPickup items k offered = .error fault ↔ bag.occupancy items = .error fault := by

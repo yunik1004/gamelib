@@ -1,6 +1,8 @@
 import Gamelib.Interaction.TimedRun
 import Gamelib.Interaction.Hold.Controller
 
+/-! Check timestamp order and remove redundant ticks while preserving the replay result. -/
+
 namespace Gamelib
 
 namespace Hold

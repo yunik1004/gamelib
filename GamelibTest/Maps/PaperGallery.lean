@@ -159,8 +159,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (gallery,dog,crane,statue,player)
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Remembers five rooms after one walk.",[],[]⟩,
   ⟨2,"Connects the key with the door.",[
@@ -172,16 +170,16 @@ def aims : List (Brief.Aim Nat) := [
   ⟨5,"Is frightened by the first steps.",[
     .limit "The statue notices a player who runs to the exit and hurts this player" (.derived [``statue] "The direct way must feel dangerous.")],[]⟩,
   ⟨6,"Holds the breath in the closet.",[
-    .limit "The statue gives up, and a patient player leaves unhurt" fit,
-    .limit "A player who leaves after eight seconds is hurt" fit,
-    .limit "A short screen shows the player to the statue" fit],[]⟩,
+    .limit "The statue gives up, and a patient player leaves unhurt" .seen,
+    .limit "A player who leaves after eight seconds is hurt" .seen,
+    .limit "A short screen shows the player to the statue" .seen],[]⟩,
   ⟨7,"Learns to run and to hide where a mistake is cheap.",[
     .limit "A player who runs from the dog at once keeps all petals" (.derived [``dog,``player] "The dog is slower than the player."),
-    .limit "A player who waits for ten seconds still has a petal" fit,
+    .limit "A player who waits for ten seconds still has a petal" .seen,
     .limit "The crane tears one petal of a player who does not hide" (.derived [``crane] "A harmless crane gives no reason to hide."),
-    .limit "The crane does not see a player who walks along the curtain and waits behind it until the crane turns" fit,
-    .limit "The crane sees a player who leaves the curtain too early" fit,
-    .limit "The crane sees a player who crosses the middle of the store" fit],[]⟩,
+    .limit "The crane does not see a player who walks along the curtain and waits behind it until the crane turns" .seen,
+    .limit "The crane sees a player who leaves the curtain too early" .seen,
+    .limit "The crane sees a player who crosses the middle of the store" .seen],[]⟩,
   ⟨8,"Always knows a next wish and gets a rest after each peak.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -189,7 +187,7 @@ run_cmd do
   guardBrief (List.range' 1 8) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``play,``measures])
-  guardBriefMap rows (Brief.MapTopic.scene ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Rooms",[1]),("Doors",[2]),("Player",[3]),("Way through",[4]),
+  guardBriefTopics rows (Brief.MapTopic.scene ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Rooms",[1]),("Doors",[2]),("Player",[3]),("Way through",[4]),
     ("Hunter",[5,7]),("Hiding places",[6,7])]
   guardBriefFlow aims 8 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 8)

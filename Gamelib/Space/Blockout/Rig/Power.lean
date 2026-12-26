@@ -41,7 +41,8 @@ def load (m : Room) (mass : Float) (hands : Nat := 2) : Rig × List Act :=
   let side (y : Float) : Option Spot := some {at_ := ⟨0.85,y,0.55⟩, on := some "load"}
   let up : Grip := .keep ⟨0.6,0,0.25⟩
   (m.rig [.box "floor" ⟨0,0,-0.5⟩ ⟨20,20,1⟩,{Solid.box "load" ⟨1,0,0.35⟩ ⟨0.3,0.5,0.7⟩ with drive := .free mass 1e9}],
-    [{name := "take",toward := some {at_ := ⟨0.5,0,0⟩},face := some ⟨1,0,0⟩,hands := .take (if hands < 2 then none else side 0.2) (side (if hands < 2 then 0 else -0.2)),ends := .held hands,limit := 3},
+    [{name := "take",toward := some {at_ := ⟨0.5,0,0⟩},face := some ⟨1,0,0⟩,
+      hands := .take (if hands < 2 then none else side 0.2) (side (if hands < 2 then 0 else -0.2)),ends := .held hands,limit := 3},
      {name := "lift",face := some ⟨1,0,0⟩,hands := up,ends := .moved "load" ⟨⟨1,0,1.85⟩,⟨4,4,2⟩⟩,limit := 3},
      {name := "hold",face := some ⟨1,0,0⟩,hands := up,ends := .after 1},
      {name := "still up",face := some ⟨1,0,0⟩,hands := up,ends := .moved "load" ⟨⟨1,0,1.75⟩,⟨4,4,2⟩⟩,limit := 0.1}])

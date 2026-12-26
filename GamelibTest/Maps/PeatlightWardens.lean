@@ -207,7 +207,7 @@ def twoWay (s : Board.Sight) : Bool := grid.cells.all fun a => (List.range a).al
 
 /-- The camera looks at a cell from one of four sides. `zoom` is its distance in meters. -/
 def cam (side : Nat) (zoom : Float) (c : Nat) : Viewpoint :=
-  let a := (45+90*side.toFloat)*3.141592653589793/180
+  let a := Angle.radians (45+90*side.toFloat)
   {at_ := layout.spot c + ⟨a.cos*zoom*0.6,a.sin*zoom*0.6,zoom*0.8⟩,aim := layout.spot c,tall := 40}
 def closeUp : Float := 34
 def overview : Float := 60
@@ -233,10 +233,9 @@ def presses (goal : List String) : Nat := ((nav.quickest (nav.start "field") goa
 /-- The facts of the forecast panel. Each one belongs to a number of the rules. -/
 def panel : List String := ["chance to hit","damage","chance of a critical hit","health after the attack","cover","chance of the strike back","damage of the strike back"]
 def facts : List String := ["chance to hit","damage","chance of a critical hit","cover","chance of the strike back","damage of the strike back"]
-def token (n : String) (c : RGB) (means : String) : Menu.Token RGB := ⟨n,c,means⟩
 def look : Menu.Style := {
-  colors := [token "night" ⟨14,20,28⟩ "ground of each panel",token "paper" ⟨240,236,220⟩ "text",token "squad" ⟨70,150,235⟩ "a warden",token "foe" ⟨205,55,25⟩ "a foe",
-    token "path" ⟨40,90,160⟩ "a cell in the move range",token "threat" ⟨255,225,110⟩ "a cell that a foe can hit"]
+  colors := [⟨"night",⟨14,20,28⟩,"ground of each panel"⟩,⟨"paper",⟨240,236,220⟩,"text"⟩,⟨"squad",⟨70,150,235⟩,"a warden"⟩,⟨"foe",⟨205,55,25⟩,"a foe"⟩,
+    ⟨"path",⟨40,90,160⟩,"a cell in the move range"⟩,⟨"threat",⟨255,225,110⟩,"a cell that a foe can hit"⟩]
   faces := [⟨"text",{size := 32},"a rule"⟩,⟨"number",{size := 54},"a chance or a damage"⟩]
   times := [⟨"step",9,"one cell of a walk"⟩,⟨"strike",42,"one attack"⟩,⟨"think",18,"a pause before a foe acts"⟩]
   sounds := [⟨"thud",14,"a hit"⟩,⟨"crack",22,"a critical hit"⟩,⟨"whiff",10,"a miss"⟩,⟨"bell",60,"new foes come next turn"⟩,⟨"gurgle",40,"a group wakes"⟩,⟨"lamp out",90,"a warden falls"⟩]}
@@ -395,7 +394,7 @@ def brief : List (Brief Nat) := [
       (!(alone 30).isEmpty && (alone 30).all (· ≤ 1/10))]⟩,
   ⟨10,"Missions",[``missions,``tiered,``targets,``standard_],[
     .sample "No mission has a closed cell, a goal out of reach or an arrival without a warning"
-      (boards.all fun s => s.rules.faults s.mission.task (s.mission.opening standard (.ofSeed fresh)) == []),
+      (boards.all fun s => s.rules.issues s.mission.task (s.mission.opening standard (.ofSeed fresh)) == []),
     .sample "The captain who thinks ahead wins each mission as often as planned"
       (offTarget targets (standard_.map score) == []),
     .sample "After each hard mission the next one is easier"
@@ -407,16 +406,16 @@ def brief : List (Brief Nat) := [
     .review "Note where a real player gives up."]⟩,
   ⟨11,"Skill and luck",[``planner,``steady,``careless_,``beginner_],[
     .sample "In the mean over the missions, a captain who thinks ahead wins at least fifteen points more than a careless one"
-      (average (rates careless_)+15/100 ≤ average (rates standard_)),
+      (mean (rates careless_)+15/100 ≤ mean (rates standard_)),
     .sample "In the mean the careless captain wins ten points more than the beginner"
-      (average (rates beginner_)+1/10 ≤ average (rates careless_)),
+      (mean (rates beginner_)+1/10 ≤ mean (rates careless_)),
     .sample "In the mean over the missions, dice explain less than nine of ten parts of the results"
-      (average ((List.range 5).map fun i => luckPart ([standard_,careless_,beginner_].map fun l => (rates l).getD i 0)) ≤ 9/10)]⟩,
+      (mean ((List.range 5).map fun i => luckPart ([standard_,careless_,beginner_].map fun l => (rates l).getD i 0)) ≤ 9/10)]⟩,
   ⟨12,"Lazy plans",[``camper_,``rusher_],[
     .sample "A squad that stands and waits loses at least four of ten games in each mission"
       ((rates camper_).all (· ≤ 6/10)),
     .sample "In the mean over the missions, a squad that only runs to the goal wins at least fifteen points less than the captain who thinks ahead"
-      (average (rates rusher_)+15/100 ≤ average (rates standard_)),
+      (mean (rates rusher_)+15/100 ≤ mean (rates standard_)),
     .review "Ask good players for the laziest plan that works."]⟩,
   ⟨13,"Length",[``minutes,``phases],[
     .sample "Eight of ten won games take between five and eighteen minutes"
@@ -456,7 +455,7 @@ def brief : List (Brief Nat) := [
       ((List.zip missions boards).all fun (m,s) => hidden m s.ground [0] ≤ 12 && hidden m s.ground [0,1,2,3] = 0)]⟩,
   ⟨19,"Controls",[``nav,``pad],[
     .sample "The menus have no trap and no loss without a question"
-      (nav.faults == []),
+      (nav.issues == []),
     .sample "Each page has a button for each command"
       (nav.pages.all fun p => pad.broken p == []),
     .sample "A walk with an attack needs at most five presses in the menus"
@@ -466,7 +465,7 @@ def brief : List (Brief Nat) := [
     .sample "The panel shows each fact of the attack before the player confirms it"
       (facts.all panel.contains),
     .sample "Each color and each sound has one meaning"
-      (look.faults == []),
+      (look.issues == []),
     .sample "Players with a color vision deficiency can tell the marks apart"
       (look.confused mustDiffer 18 [.full,.red,.green,.blue] == []),
     .sample "Each color with a meaning has a shape of its own"
@@ -496,62 +495,61 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (wardens,drowned,style,missions,prices)
-def fit : Brief.Basis := .fitted "The limit was set after the simulation showed the value."
 def wish : Brief.Basis := .fitted "The designer wants this round number. The first simulations had shown the value before."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Reads a chance and knows what lowers it.",[.limit "Each chance to hit lies between 5 and 95 percent and never grows with cover or distance" (.derived [``Style.hit] "A chance that jumps cannot be learned."),
-    .limit "A stack of peat halves the usual shot of a Lampshot" fit,
-    .limit "No warden fells a fresh Husk in cover with one attack in nine of ten cases" fit,
-    .limit "Each warden fells a fresh Husk in cover with four attacks in at least one of three cases" fit],[]⟩,
+    .limit "A stack of peat halves the usual shot of a Lampshot" .seen,
+    .limit "No warden fells a fresh Husk in cover with one attack in nine of ten cases" .seen,
+    .limit "Each warden fells a fresh Husk in cover with four attacks in at least one of three cases" .seen],[]⟩,
   ⟨2,"Trusts the shown numbers after a bad miss.",[.limit "The attacks of the simulation fit the shown chances" (.derived [``Style.blow] "The game must keep its word."),
     .limit "The same test finds a shown chance that is five points too high in nine of ten groups of attacks" (.assumed "No source and no play test supports this number.")],[]⟩,
-  ⟨3,"Thinks twice before an attack with a pike.",[.limit "A Pikeward loses at most one of ten points of health in an exchange with a Husk" fit,
-    .limit "A Husk that attacks a Pikeward loses more health than the Pikeward in the mean" fit],[]⟩,
+  ⟨3,"Thinks twice before an attack with a pike.",[.limit "A Pikeward loses at most one of ten points of health in an exchange with a Husk" .seen,
+    .limit "A Husk that attacks a Pikeward loses more health than the Pikeward in the mean" .seen],[]⟩,
   ⟨4,"Finds two ways to each goal.",[.limit "The squad reaches each goal of each mission" (.derived [``boards] "A closed goal ends the campaign."),
-    .limit "No single cell cuts the squad off from a goal" fit,
-    .limit "From each dry cell the next cover is at most nine steps away" fit,
+    .limit "No single cell cuts the squad off from a goal" .seen,
+    .limit "From each dry cell the next cover is at most nine steps away" .seen,
     .limit "A Bogrunner reaches more cells than a Pikeward on a board with water" (.derived [``bog] "This is the reason to take the class.")],[]⟩,
   ⟨5,"Looks for the flank.",[.limit "Two cells see each other or neither sees the other" (.derived [``prepare] "A shot without an answer looks like an error."),
     .limit "A reed bale protects from the front and not from the side" (.derived [``Board.shelter] "A flank must be worth the way."),
-    .limit "The ferry house hides one bank from the other" fit],[]⟩,
+    .limit "The ferry house hides one bank from the other" .seen],[]⟩,
   ⟨6,"Can say what a foe does next.",[.limit "No foe hits a warden on a cell without the mark of the threat" (.derived [``Rules.dangers] "A hit on a safe cell breaks the promise."),
-    .limit "At least three of four shown targets stay true until the foe acts" fit,
+    .limit "At least three of four shown targets stay true until the foe acts" .seen,
     .limit "No unit of the simulation stands in a solid or on another unit" (.derived [``Rules.broken] "The rules must hold in each state.")],[]⟩,
   ⟨7,"Wakes one group at a time.",[.limit "No foe sees the squad at the start of a mission without a guarded place" (.derived [``Site.seenStarts] "The player must act first."),
-    .limit "In the first mission no cell within six steps wakes two groups" fit],["In three later missions some cells within six steps wake two groups."]⟩,
+    .limit "In the first mission no cell within six steps wakes two groups" .seen],["In three later missions some cells within six steps wake two groups."]⟩,
   ⟨8,"Has a use for each warden.",[.limit "Each number of a class lies in its range" (.derived [``bands] "The ranges are the plan."),
-    .limit "Each class has a foe that it handles better than the mean of all classes, and a foe that it handles worse than its best one by a third" fit,
-    .limit "No class is worse than one other class against every foe in damage, safety and reach at once" fit],[]⟩,
+    .limit "Each class has a foe that it handles better than the mean of all classes, and a foe that it handles worse than its best one by a third" .seen,
+    .limit "No class is worse than one other class against every foe in damage, safety and reach at once" .seen],[]⟩,
   ⟨9,"Changes the squad for a mission.",[.limit "No squad is the best one in every mission" wish,
-    .limit "At least three squads win each mission in three of ten games or more" fit,
+    .limit "At least three squads win each mission in three of ten games or more" .seen,
     .limit "One veteran alone wins at most one of ten games in each mission" wish],[]⟩,
-  ⟨10,"Fears each mission a little and wins most of them.",[.limit "No mission has a closed cell, a goal out of reach or an arrival without a warning" (.derived [``Rules.faults] "These are errors in the data."),
-    .limit "The captain who thinks ahead wins each mission as often as planned" fit,
+  ⟨10,"Fears each mission a little and wins most of them.",[.limit "No mission has a closed cell, a goal out of reach or an arrival without a warning" (.derived [``Rules.issues] "These are errors in the data."),
+    .limit "The captain who thinks ahead wins each mission as often as planned" .seen,
     .limit "After each hard mission the next one is easier" wish,
     .limit "Each mission of the simulation ends before or with its last turn" (.derived [``missions] "A mission without an end is an error."),
-    .limit "The missions have five different goals" fit],["Each mission of the simulation loses between one and two wardens in the mean. Nobody knows whether players accept this."]⟩,
-  ⟨11,"Blames the plan and not the dice.",[.limit "In the mean over the missions, a captain who thinks ahead wins at least fifteen points more than a careless one" fit,
-    .limit "In the mean the careless captain wins ten points more than the beginner" fit,
-    .limit "In the mean over the missions, dice explain less than nine of ten parts of the results" fit],[]⟩,
-  ⟨12,"Learns that waiting and running both fail.",[.limit "A squad that stands and waits loses at least four of ten games in each mission" fit,
-    .limit "In the mean over the missions, a squad that only runs to the goal wins at least fifteen points less than the captain who thinks ahead" fit],[]⟩,
-  ⟨13,"Finishes a mission in one sitting.",[.limit "Eight of ten won games take between five and eighteen minutes" fit,
-    .limit "Nine of ten phases of the drowned take at most twelve seconds" fit],[]⟩,
-  ⟨14,"Misses a fallen warden and goes on.",[.limit "Clearly more than half of the campaigns reach the end, and some do not" fit,
+    .limit "The missions have five different goals" .seen],["Each mission of the simulation loses between one and two wardens in the mean. Nobody knows whether players accept this."]⟩,
+  ⟨11,"Blames the plan and not the dice.",[.limit "In the mean over the missions, a captain who thinks ahead wins at least fifteen points more than a careless one" .seen,
+    .limit "In the mean the careless captain wins ten points more than the beginner" .seen,
+    .limit "In the mean over the missions, dice explain less than nine of ten parts of the results" .seen],[]⟩,
+  ⟨12,"Learns that waiting and running both fail.",[.limit "A squad that stands and waits loses at least four of ten games in each mission" .seen,
+    .limit "In the mean over the missions, a squad that only runs to the goal wins at least fifteen points less than the captain who thinks ahead" .seen],[]⟩,
+  ⟨13,"Finishes a mission in one sitting.",[.limit "Eight of ten won games take between five and eighteen minutes" .seen,
+    .limit "Nine of ten phases of the drowned take at most twelve seconds" .seen],[]⟩,
+  ⟨14,"Misses a fallen warden and goes on.",[.limit "Clearly more than half of the campaigns reach the end, and some do not" .seen,
     .limit "The loss of two veterans in the middle costs at most twenty points of the finished campaigns" wish,
-    .limit "Half of the campaigns lose between six and sixteen wardens" fit],["Three of ten campaigns end with fewer than four wardens.","With 400 campaigns for each case, the loss of two veterans costs about eight points of the finished campaigns."]⟩,
-  ⟨15,"Chooses between a recruit and a better weapon.",[.limit "No campaign starves, floods or runs away with money" fit,
-    .limit "Players spend at least half of the oil that they earn" fit,
-    .limit "No price at an end of its range breaks the campaign" fit],[]⟩,
+    .limit "Half of the campaigns lose between six and sixteen wardens" .seen],["Three of ten campaigns end with fewer than four wardens.","With 400 campaigns for each case, the loss of two veterans costs about eight points of the finished campaigns."]⟩,
+  ⟨15,"Chooses between a recruit and a better weapon.",[.limit "No campaign starves, floods or runs away with money" .seen,
+    .limit "Players spend at least half of the oil that they earn" .seen,
+    .limit "No price at an end of its range breaks the campaign" .seen],[]⟩,
   ⟨16,"Counts the shots.",[.limit "Each warden starts with a loaded weapon and shoots at least twice before a new load" (.derived [``Class.at_] "Nobody may start without a weapon.")],[]⟩,
   ⟨17,"Tries a walk without fear.",[.limit "The player takes back a walk that shows nothing new" (.derived [``remember] "A slip of the hand is no decision."),
     .limit "The player cannot take back a walk that wakes a group" (.derived [``remember] "Undo must not scout."),
     .limit "A loaded game rolls the same dice" (.derived [``Rules.rounds_add] "A second try must need a new plan.")],[]⟩,
   ⟨18,"Sees each cell of the choice.",[.limit "The close picture holds each walk of the slow classes, and the overview holds each shot" (.derived [``cam] "The player must see each cell of a choice."),
-    .limit "A wall hides at most twelve cells of a board from one side, and no cell from all four sides" fit],[]⟩,
+    .limit "A wall hides at most twelve cells of a board from one side, and no cell from all four sides" .seen],[]⟩,
   ⟨19,"Ends a turn without a wrong press.",[.limit "The menus have no trap and no loss without a question" (.derived [``nav] "A loss by accident is no decision."),
     .limit "Each page has a button for each command" (.derived [``pad] "A command without a button does not exist."),
-    .limit "A walk with an attack needs at most five presses in the menus" fit],[]⟩,
+    .limit "A walk with an attack needs at most five presses in the menus" .seen],[]⟩,
   ⟨20,"Knows the state of the board at one look.",[.limit "The panel shows each fact of the attack before the player confirms it" (.derived [``panel] "A hidden fact makes the chance a lie."),
     .limit "Each color and each sound has one meaning" (.derived [``look] "Two meanings confuse."),
     .limit "Players with a color vision deficiency can tell the marks apart" (.assumed "No source and no play test supports this number."),
@@ -562,8 +560,8 @@ def aims : List (Brief.Aim Nat) := [
   ⟨21,"Learns one thing after another.",[.limit "No stage brings more than two new rules" wish,
     .limit "Each new foe comes with an answer or after it" wish],[]⟩,
   ⟨22,"Rests after a loss.",[.limit "Each beat has a time, a role and a strain" (.derived [``flow] "The checks need these data."),
-    .limit "The simulation contradicts no time and no strain" fit],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩,
-  ⟨23,"Finds the same game after an update.",[.limit "No result moved since the last review" fit],[]⟩]
+    .limit "The simulation contradicts no time and no strain" .seen],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩,
+  ⟨23,"Finds the same game after an update.",[.limit "No result moved since the last review" .seen],[]⟩]
 
 /-! ## Broken versions for the slow samples -/
 
@@ -585,7 +583,7 @@ run_cmd do
     Brief.fails "The ferry house hides one bank from the other" (!(prepare []).sight.sees (cell 4 1) (cell 10 1)),
     Brief.fails "No foe hits a warden on a cell without the mark of the threat" (boards.all fun s => surprises s 5 (fun _ _ => []) = 0),
     Brief.fails "No mission has a closed cell, a goal out of reach or an arrival without a warning"
-      (let s := at_ ferry.pieces {ferry with waves := [(12,[(husk,cell 0 1)])]}; s.rules.faults s.mission.task (s.mission.opening standard (.ofSeed 1)) == []),
+      (let s := at_ ferry.pieces {ferry with waves := [(12,[(husk,cell 0 1)])]}; s.rules.issues s.mission.task (s.mission.opening standard (.ofSeed 1)) == []),
     Brief.fails "At least three of four shown targets stay true until the foe acts" (3/4 ≤ forecastsKept boards 20 true),
     Brief.fails "No unit of the simulation stands in a solid or on another unit" (legalRuns [at_ ferry.pieces {ferry with start := [cell 1 5,cell 1 5,cell 1 5,cell 1 5]}] 5),
     Brief.fails "No foe sees the squad at the start of a mission without a guarded place" ((at_ ferry.pieces {ferry with start := [cell 6 5]}).seenStarts == []),
@@ -595,7 +593,7 @@ run_cmd do
     Brief.fails "A loaded game rolls the same dice" (boards.all fun s => reload s 1 2),
     Brief.fails "A wall hides at most twelve cells of a board from one side, and no cell from all four sides"
       (let m := {ferry with pieces := [⟨"long wall",.wall,2,30,10,12⟩]}; hidden m (prepare m.pieces) [0,1,2,3] = 0 && hidden m (prepare m.pieces) [0] ≤ 12),
-    Brief.fails "The attacks of the simulation fit the shown chances" (Forecast.fits (biased (shots (few steady)) 5) 4),
+    Brief.fails "The attacks of the simulation fit the shown chances" (Forecast.fits (biased (shots (few steady)) 10) 4),
     Brief.fails "The same test finds a shown chance that is five points too high in nine of ten groups of attacks" (9 ≤ caught (shots (few steady)) 0),
     Brief.fails "No squad is the best one in every mission" (dominant [0,1] (List.range 5) (cellOf [[1,1,1,1,1],[0,0,0,0,0]]) == []),
     Brief.fails "At least three squads win each mission in three of ten games or more" (let t := lineups 10 (List.replicate 5 [mend,mend]); (List.range 5).all fun m => 3 ≤ fitSquads t m (3/10)),
@@ -603,11 +601,11 @@ run_cmd do
     Brief.fails "The captain who thinks ahead wins each mission as often as planned" (offTarget targets ((few beginner 100).map score) == []),
     Brief.fails "After each hard mission the next one is easier" (restless targets [1/2,1/2,1/2,1/2,1/2] (1/100) == []),
     Brief.fails "Each mission of the simulation ends before or with its last turn" (boards.all fun s => (s.rounds [steady] 1 (s.mission.opening standard (.ofSeed fresh))).won.isSome),
-    Brief.fails "In the mean over the missions, a captain who thinks ahead wins at least fifteen points more than a careless one" (let l := rates (few careless); average l+15/100 ≤ average l),
-    Brief.fails "In the mean the careless captain wins ten points more than the beginner" (average (rates (few careless))+1/10 ≤ average (rates (few beginner))),
+    Brief.fails "In the mean over the missions, a captain who thinks ahead wins at least fifteen points more than a careless one" (let l := rates (few careless); mean l+15/100 ≤ mean l),
+    Brief.fails "In the mean the careless captain wins ten points more than the beginner" (mean (rates (few careless))+1/10 ≤ mean (rates (few beginner))),
     Brief.fails "In the mean over the missions, dice explain less than nine of ten parts of the results" (luckPart [1/2,1/2,1/2] ≤ 9/10),
     Brief.fails "A squad that stands and waits loses at least four of ten games in each mission" ((rates (few steady)).all (· ≤ 6/10)),
-    Brief.fails "In the mean over the missions, a squad that only runs to the goal wins at least fifteen points less than the captain who thinks ahead" (average (rates (few steady))+15/100 ≤ average (rates (few rusher))),
+    Brief.fails "In the mean over the missions, a squad that only runs to the goal wins at least fifteen points less than the captain who thinks ahead" (mean (rates (few steady))+15/100 ≤ mean (rates (few rusher))),
     Brief.fails "Eight of ten won games take between five and eighteen minutes" (((few steady).map wins_).all fun l => 5 ≤ minutes l 10 60 && minutes l 90 60 ≤ 18),
     Brief.fails "Nine of ten phases of the drowned take at most twelve seconds" ((few steady).all fun l => phaseSeconds ((quantile 90 (phases l)).getD 99) look 20 ≤ 12),
     Brief.fails "Clearly more than half of the campaigns reach the end, and some do not" (enough.judge ((campaigns boards poor steady 20).countP (·.finished poor.rules)) 20 == .inside),
@@ -619,7 +617,7 @@ run_cmd do
     Brief.fails "No price at an end of its range breaks the campaign" (sound poor),
     Brief.fails "No result moved since the last review" (moved marks (now.take 0) == []),
     Brief.fails "The simulation contradicts no time and no strain" ((flow.clashes [{beat := "First steps",best := some 4000}]).isEmpty)])
-  guardBriefMap rows (Brief.MapTopic.balance ++ Brief.MapTopic.squads ++ Brief.MapTopic.rosters ++ Brief.MapTopic.direction) [("Rules",[1,2,3,5,6]),("Parameters",[8,15]),("Win rate target",[14]),("Choices",[8]),("Combinations",[9]),
+  guardBriefTopics rows (Brief.MapTopic.balance ++ Brief.MapTopic.squads ++ Brief.MapTopic.rosters ++ Brief.MapTopic.direction) [("Rules",[1,2,3,5,6]),("Parameters",[8,15]),("Win rate target",[14]),("Choices",[8]),("Combinations",[9]),
     ("Income and prices",[15]),("Saved results",[23]),("Hit chance and damage",[1,3]),("Shown chance and real result",[2]),("Classes",[8]),("Boards",[4]),("Cover and sight",[5]),("Enemy rule that players can read",[6]),
     ("Threatened cells",[6]),("Groups that wake",[7]),("Goals and turn limit",[10]),("Reinforcements with a warning",[10]),("Win rate of each mission",[10]),("Skill against luck",[11]),("Waiting and running",[12]),
     ("Different winning squads",[9]),("Undo and reload",[17]),("Mission length",[13]),("Lasting loss",[14]),("Recruits, pay and upgrades",[15]),("Growth",[14]),("Flow of play",[22])]

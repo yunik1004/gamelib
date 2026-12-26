@@ -160,7 +160,7 @@ theorem way_back (n : Nav) (upper : List (String × Nat)) (root : String × Nat)
       | cons y l => exact n.back_once (name := name) (i := i) (by simpa using h) (ok (name,i) (by simp))
     simpa [play,List.replicate_succ] using ih (n.press a .back).2 one fun x m => ok x (by simp [m])
 
-inductive Fault where
+inductive Issue where
   | twice (page : String)
   /-- An entry leads to a page that does not exist. -/
   | missing (page target : String)
@@ -185,7 +185,7 @@ inductive Fault where
 private def targets (p : Page) : List String := p.all.filterMap fun (_,e) => if e.locked.isSome then none else match e.does with | .go q | .turn q => some q | .act .. => none
 
 /-- The losses that a second press of the same button can cause on a page that it has just opened. A remembered cursor can stand on each row. -/
-private def again (r : Page) (c : Cmd) : List Fault :=
+private def again (r : Page) (c : Cmd) : List Issue :=
   let next : List Entry := match r.keys.lookup c with
     | some x => [x]
     | none => if c == .ok then (if r.remembers then r.entries else r.entries.take 1) else []
@@ -213,7 +213,7 @@ where
     | k+1, l => let next := n.pages.map fun p => (p.name,one l p); if next == l then l else go one k next
 
 /-- `known` lists pages that only another state of the game opens. A root needs only an open entry that leads somewhere. -/
-def faults (n : Nav) (known : List String := []) : List Fault :=
+def issues (n : Nav) (known : List String := []) : List Issue :=
   let found := n.reach n.pages.length n.roots
   let exits := n.exits
   n.pages.flatMap fun p =>
@@ -372,7 +372,7 @@ structure Reply where
   deriving Repr, BEq
 
 /-- Kinds of answers without a reply, with an unknown sound or a blank picture, or later than `most` ticks. A refused press must not sound like one that worked. -/
-def Reply.faults (l : List Reply) (s : Style) (most : Nat) (kinds : List String := ["moved","edge","opened","turned","closed","did","refused"]) : List String :=
+def Reply.issues (l : List Reply) (s : Style) (most : Nat) (kinds : List String := ["moved","edge","opened","turned","closed","did","refused"]) : List String :=
   kinds.filter fun k => match l.find? (·.kind == k) with
     | none => true
     | some r => (s.sound? r.sound).isNone || r.picture == "" || most < r.delay || (k == "refused" && l.any fun q => q.kind == "did" && q.sound == r.sound)

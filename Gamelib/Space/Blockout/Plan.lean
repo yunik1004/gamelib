@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Space.AreaMap
 import Gamelib.Space.Blockout.Fight
 

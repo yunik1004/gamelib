@@ -1,6 +1,6 @@
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Foundation.Lists
-import Gamelib.Verification.FlowRoute.Audit
+import Gamelib.Verification.Flow
 import Gamelib.Verification.FlowRoute.Buttons
 import Gamelib.Verification.FlowRoute.Indexed
 import Gamelib.Verification.FlowRoute.Search
@@ -65,9 +65,11 @@ theorem buttonChangesAt_minimal (s : S) (changes : ButtonChanges A)
 
 /-- Report all inconsistent reachable screens, including those reached through
 an action missing from the UI. The start comes first, then table mention order. -/
-def buttonChanges (start : S) : List (S × ButtonChanges A) :=
+def buttonChanges [Hashable S] [Hashable A] (start : S) : List (S × ButtonChanges A) :=
   ((edges.reachableStates start).map fun s => (s,edges.buttonChangesAt buttons s)).filter
     fun row => !(row.2.enable.isEmpty && row.2.disable.isEmpty)
+
+variable [Hashable S] [Hashable A]
 
 theorem buttonChanges_nodup (start : S) :
     ((edges.buttonChanges buttons start).map Prod.fst).Nodup := by
@@ -153,17 +155,18 @@ Duplicates keep their first position. -/
 def availabilityAttempts (s : S) : List A :=
   System.availabilityAttempts buttons edges.actionsAt s
 
+omit [Hashable S] [Hashable A] in
 theorem mem_availabilityAttempts (s : S) (a : A) :
     a ∈ edges.availabilityAttempts buttons s ↔
       a ∈ buttons s ∨ (∃ t, edges.step s a = some t) := by
   simp [availabilityAttempts,System.mem_availabilityAttempts,mem_actionsAt]
 
-variable [Hashable S] (start : S) (limit : Nat)
-
 /-- Find a shortest sequence ending in a button the table rejects or an accepted
 table action missing from the enabled buttons. Count the last attempt. -/
-def diagnoseAvailability :=
+def diagnoseAvailability [Hashable S] [Hashable A] (start : S) (limit : Nat) :=
   (edges.system start).diagnoseAvailabilityBy buttons edges.actionsAt limit
+
+variable (start : S) (limit : Nat)
 
 /-- The diagnostic preserves the shortest path and the search status. -/
 theorem diagnoseAvailability_route :
@@ -196,8 +199,9 @@ theorem availability_iff
 end Availability
 
 section Indexed
-variable (buttons : S → List A) [Hashable A]
+variable (buttons : S → List A) [Hashable S] [Hashable A]
 
+omit [DecidableEq S] [Hashable S] in
 private theorem contains_keys (keys : List A) :
     (Std.HashSet.ofList keys).contains = keys.contains := by
   funext a
@@ -212,42 +216,35 @@ def Index.buttonChangesAt (idx : Index S A) (buttons : S → List A) (s : S) : B
   let visible := Std.HashSet.ofList shown
   ⟨actual.filter (!visible.contains ·),shown.filter (!enabled.contains ·)⟩
 
-variable [Hashable S]
-
 @[simp] theorem index_buttonChangesAt (s : S) :
     edges.index.buttonChangesAt buttons s = edges.buttonChangesAt buttons s := by
   simp only [Index.buttonChangesAt,buttonChangesAt,index_actionsAt,distinctFirst_eq,contains_keys]
 
-/-- Check every reachable screen, including screens behind a missing button.
-Use the same table index for reachability and button lookup. -/
-def buttonChangesIndexed (start : S) : List (S × ButtonChanges A) :=
+-- Use the same table index for reachability and button lookup.
+private def buttonChangesIndexed (start : S) : List (S × ButtonChanges A) :=
   let idx := edges.index
   ((Internal.regionFrom edges idx start).map fun s => (s,idx.buttonChangesAt buttons s)).filter
     fun row => !(row.2.enable.isEmpty && row.2.disable.isEmpty)
 
-@[simp] theorem buttonChangesIndexed_eq (start : S) :
-    edges.buttonChangesIndexed buttons start = edges.buttonChanges buttons start := by
-  have region : Internal.regionFrom edges edges.index start = edges.reachableStates start :=
-    edges.reachableStatesIndexed_eq start
-  simp only [buttonChangesIndexed,region,index_buttonChangesAt,buttonChanges]
+@[csimp] private theorem buttonChanges_eq_indexed : @buttonChanges = @buttonChangesIndexed := by
+  funext S A _ _ edges buttons _ _ start
+  simp only [buttonChangesIndexed,Internal.regionFrom_eq,index_buttonChangesAt,buttonChanges]
 
-/-- Applying the indexed report clears every reachable mismatch. -/
-theorem apply_buttonChangesIndexed (start : S) :
-    edges.buttonChangesIndexed
-      (prepareButtonChanges buttons (edges.buttonChangesIndexed buttons start)).lookup start = [] := by
-  simpa only [buttonChangesIndexed_eq,prepareButtonChanges_eq] using
-    edges.apply_buttonChanges buttons start
+/-- A prepared lookup of the report clears every reachable mismatch too. -/
+theorem apply_prepareButtonChanges (start : S) :
+    edges.buttonChanges
+      (prepareButtonChanges buttons (edges.buttonChanges buttons start)).lookup start = [] := by
+  simpa only [prepareButtonChanges_eq] using edges.apply_buttonChanges buttons start
 
-/-- Find a shortest mismatch, counting the final attempted input in the limit. -/
-def diagnoseAvailabilityIndexed (start : S) (limit : Nat) :=
+private def diagnoseIndexed (start : S) (limit : Nat) :=
   let idx := edges.index
   (idx.system start).diagnoseAvailabilityByIndexed buttons idx.actionsAt
     (start :: edges.map Edge.target) limit
 
-@[simp] theorem diagnoseAvailabilityIndexed_eq (start : S) (limit : Nat) :
-    edges.diagnoseAvailabilityIndexed buttons start limit =
-      edges.diagnoseAvailability buttons start limit := by
-  simp only [diagnoseAvailabilityIndexed,System.diagnoseAvailabilityByIndexed_eq,index_system,
+@[csimp] private theorem diagnoseAvailability_eq_indexed :
+    @diagnoseAvailability = @diagnoseIndexed := by
+  funext S A _ _ edges buttons _ _ start limit
+  simp only [diagnoseIndexed,System.diagnoseAvailabilityByIndexed_eq,index_system,
     diagnoseAvailability,
     show edges.index.actionsAt = edges.actionsAt from funext edges.index_actionsAt]
 

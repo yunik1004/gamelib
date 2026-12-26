@@ -3,6 +3,8 @@ import Gamelib.Space.PixelSlide
 import Gamelib.Presentation.CaptionMotion.Basic
 import Gamelib.Time.Settings.Sampling
 
+/-! Reading intervals and first contrast or mask failure across timestamped scene changes. -/
+
 namespace Gamelib.Caption.Motion
 
 /-- Move the mask or an effect by rebuilding its geometry only at pixel changes. -/

@@ -1,6 +1,8 @@
 import Gamelib.Core.NatRange
 import Gamelib.Presentation.CaptionSchedule.Bounds
 
+/-! Fit one or more panels at a fixed width, with optional per-row rules. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C T : Type} (p : Panel C T) (lead linger : Nat)

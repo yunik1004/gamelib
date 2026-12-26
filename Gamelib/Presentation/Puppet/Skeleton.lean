@@ -135,9 +135,9 @@ def solve (joints : List (Joint × Float)) : Moves × Std.HashMap Joint Float ×
     let way := goal-from_
     let d := max 1e-6 way.norm
     let least := max (a-b).abs (min (a+b) d)
-    let bend (x y z : Float) : Float := degrees (max (-1) (min 1 ((x*x+y*y-z*z)/(2*x*y)))).acos
+    let bend (x y z : Float) : Float := Angle.degrees (max (-1) (min 1 ((x*x+y*y-z*z)/(2*x*y)))).acos
     let side : Float := if r.left then 1 else -1
-    let angle (p : Pt) := degrees (p.y.atan2 p.x)
+    let angle (p : Pt) := Angle.degrees (p.y.atan2 p.x)
     -- The angle of the upper bone against the way to the target, and of the lower one against the upper one.
     let first := angle way - side*bend a least b
     let second := side*(180 - bend a b least)
@@ -168,11 +168,11 @@ def pose (skin : String) (f : Frame := {}) : Picture :=
       (p.shape.points.zip p.weights).map fun (v,w) => w.foldl (fun (a : Pt) (e : String × Float) => a + e.2*((moves.getD e.1 {}).at_ v)) ⟨0,0⟩
     return {name := l.name, shape := {p.shape with points}, drawn := p.drawn, clip := p.clip, page := p.page}).toArray
 
-inductive Fault where
+inductive Issue where
   | twice (name : String)
   /-- The part names something that does not exist, or a parent that comes later. -/
   | unknown (part name : String)
-  | mesh (skin slot : String) (fault : Shape.Fault)
+  | mesh (skin slot : String) (issue : Shape.Issue)
   /-- The weights do not match the points, are negative or do not add up to one. -/
   | weights (skin slot : String) (point : Nat)
   /-- The skin has no part for a slot that shows one. -/
@@ -185,8 +185,8 @@ inductive Fault where
 
 private def owns (skin : String) (b : Bone) : Bool := b.only.isEmpty || b.only.contains skin
 
-/-- Faults of the data at rest. `shown` lists the parts that clips put into slots. -/
-def faults (shown : List (String × Option String) := []) : List Fault := Id.run do
+/-- Issues of the data at rest. `shown` lists the parts that clips put into slots. -/
+def issues (shown : List (String × Option String) := []) : List Issue := Id.run do
   let mut out := #[]
   for l in [s.bones.map (·.name),s.slots.map (·.name),s.skins.map (·.name),s.reaches.map (·.name)] do
     for n in l.eraseDups do if 1 < l.count n then out := out.push (.twice n)
@@ -204,7 +204,7 @@ def faults (shown : List (String × Option String) := []) : List Fault := Id.run
   for k in s.skins do
     for (l,p) in wanted.eraseDups do if (s.part? k.name l p).isNone then out := out.push (.empty k.name l p)
     for p in k.parts ++ (if (s.skins.head?).any (·.name == k.name) then s.common else []) do
-      out := out ++ (p.shape.faults.map (Fault.mesh k.name p.slot)).toArray
+      out := out ++ (p.shape.issues.map (Issue.mesh k.name p.slot)).toArray
       unless wanted.contains (p.slot,p.name) do out := out.push (.unused k.name p.slot p.name)
       let home := ((s.slots.find? (·.name == p.slot)).map (·.bone)).toList
       let used := if p.weights.isEmpty then home else (p.weights.toList.flatMap fun w => w.map (·.1)).eraseDups

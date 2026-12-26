@@ -14,7 +14,7 @@ whether the wobbly bodies are fun.
 -/
 namespace GamelibTest.BolsterBash
 open Gamelib Blockout Rumble Gamelib.DesignDoc
-open Solid (box)
+open Solid (box slab)
 
 /-! ## Toys. Tweed is the measure for the others. -/
 
@@ -42,7 +42,7 @@ def gun : Weapon := {name := "cork gun", blow := {name := "cork gun", reach := 8
 
 /-! ## Arenas -/
 
-def ring8 (x y : Float) : Array Vec := (Array.range 8).map fun i => let a := radians (45*i.toFloat + 22.5); ⟨x*a.cos,y*a.sin,0⟩
+def ring8 (x y : Float) : Array Vec := (Array.range 8).map fun i => let a := Angle.radians (45*i.toFloat + 22.5); ⟨x*a.cos,y*a.sin,0⟩
 def drops (l : List (Weapon × Float × Float)) (first every : Float) : List Drop := l.zipIdx.map fun ((weapon,x,y),i) => {weapon,at_ := ⟨x,y,0⟩,first := first + 2*i.toFloat,every}
 
 /-- A knockout is short, so that a toy far from an edge often wakes up in time. -/
@@ -104,7 +104,6 @@ def mixed (_ : Nat) (d : Lab.Dice) : Array Seat := ((List.range 8).foldl (init :
 
 /-- Two teams carry lanterns from the middle to their boats. Two pits lie beside the middle. -/
 def harvest (ahead : Array Nat := #[]) (need : Nat := 9) : Rumble :=
-  let slab (name : String) (x0 x1 y0 y1 : Float) : Solid := box name ⟨(x0+x1)/2,(y0+y1)/2,-0.5⟩ ⟨x1-x0,y1-y0,1⟩
   {name := "Lanterns", starts := #[⟨-11,-4,0⟩,⟨11,4,0⟩,⟨-11,0,0⟩,⟨11,0,0⟩,⟨-11,4,0⟩,⟨11,-4,0⟩,⟨-9,-2,0⟩,⟨9,2,0⟩], sleep := nap
    level := {solids := #[slab "west" (-14) (-7) (-8) 8,slab "east" 7 14 (-8) 8,slab "path" (-7) 7 (-4) 4,slab "west shore" (-3) 3 (-8) (-4),slab "east shore" (-3) 3 4 8], tick := 0.05, floor := -6}
    goal := .haul ([-3,-1.5,0,1.5,3].flatMap fun y => [⟨-1.2,y,0⟩,⟨0,y,0⟩,⟨1.2,y,0⟩]) #[⟨⟨-12,0,1⟩,⟨3,6,4⟩⟩,⟨⟨12,0,1⟩,⟨3,6,4⟩⟩] 50 need 5 ahead, time := 150}
@@ -244,7 +243,7 @@ def measures (l : List Round) : List Flow.Measure :=
 
 /-- A sleeping toy slides down the wet deck if the slope pulls harder than the grip holds. -/
 def slides (a : Rumble) (degrees : Float) : Bool :=
-  a.level.solids.all fun s => s.name.endsWith "rail" || 0.2*tweed.body.accel*s.grip < a.level.gravity*(radians degrees).sin
+  a.level.solids.all fun s => s.name.endsWith "rail" || 0.2*tweed.body.accel*s.grip < a.level.gravity*(Angle.radians degrees).sin
 def lastWind : Vec := ((roof.gusts.getLast?).map (·.drift)).getD {}
 def cupRows : List (List PointMatch.Row) := cup mixed
 def fewer : Rat × Nat := teamRounds 3 4 tough #[extra,0]
@@ -305,7 +304,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (arenas.map fun a => (a.level,a.starts,a.storm,a.gusts,a.drops),toys,points)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Picks a favorite toy and laughs at its body.",[
     .limit "Everybody can lift everybody, but only Moss can lift Moss" (.derived [``toys] "The heavy toy needs one clear advantage."),
@@ -317,7 +315,7 @@ def aims : List (Brief.Aim Nat) := [
     .limit "The danger ends each round of eight peaceful toys" (.derived [``arenas] "Two players who avoid each other must not keep six others waiting."),
     .limit "A sleeping toy slides over the wet deck" (.derived [``ferry] "The roll of the ship must matter."),
     .limit "A train hits a toy that waits on a track, and nothing hits a toy between the tracks" (.derived [``yard] "The danger must have a safe place."),
-    .limit "Ice makes a kick go twice as far" fit,
+    .limit "Ice makes a kick go twice as far" .seen,
     .limit "The last wind is faster than each toy" (.derived [``roof,``toys] "The wind must end the round.")],[]⟩,
   ⟨4,"Says 'one more round'.",[.limit "Nine of ten rounds take 10 to 90 seconds, and none reaches the time limit" (.assumed "A short round forgives a loss.")],[]⟩,
   ⟨5,"Blames or praises a friend and not the game.",[.limit "Opponents cause at least 60 of 100 exits, and own mistakes at most 30" (.assumed "The players are the main danger.")],[]⟩,
@@ -325,20 +323,20 @@ def aims : List (Brief.Aim Nat) := [
     .limit "Each start wins between a twentieth and a quarter of the rounds" (.assumed "The limits are half and twice of a fair share, rounded."),
     .limit "This also holds after a shift of all starts by one meter in the two narrow arenas" (.assumed "The same limits apply.")],[]⟩,
   ⟨7,"Takes the toy that looks best.",[.limit "No toy beats or loses to another one too often, in each arena and in all arenas" (.assumed "The choice may matter a little.")],[]⟩,
-  ⟨8,"Runs for a weapon and is sometimes glad to have none.",[.limit "Each weapon helps, and none is worth more than twice as much as another one" fit],[]⟩,
+  ⟨8,"Runs for a weapon and is sometimes glad to have none.",[.limit "Each weapon helps, and none is worth more than twice as much as another one" .seen],[]⟩,
   ⟨9,"Shakes a button as long as hope is left.",[
-    .limit "A fifth of the sleeping toys wake up in the round, one winner of ten was knocked out, and nobody sleeps four times in a row" fit],[]⟩,
+    .limit "A fifth of the sleeping toys wake up in the round, one winner of ten was knocked out, and nobody sleeps four times in a row" .seen],[]⟩,
   ⟨10,"Watches the others and laughs.",[.limit "Half of the losers wait at most 30 seconds, and 95 of 100 at most 70 seconds" (.assumed "A longer wait invites players to leave.")],
     ["The first player who leaves the plateau can wait for a minute."]⟩,
   ⟨11,"Wins a round on the first evening.",[.limit "A beginner with a pillow wins 2 to 12 of 100 rounds against seven practiced players" (.assumed "One evening has about thirty rounds.")],[]⟩,
   ⟨12,"Calls to the team and shares a plan.",[
     .limit "The solids of the team round are valid" (.derived [``harvest] "The round needs valid data."),
     .limit "Two equal teams win 35 to 65 of 100 rounds, and one round of ten reaches the time limit at most" (.assumed "The two sides are mirror images."),
-    .limit "Three toys with help win 25 to 60 of 100 rounds against four on both sides" fit],["The simulated toys have no plan as a team."]⟩,
+    .limit "Three toys with help win 25 to 60 of 100 rounds against four on both sides" .seen],["The simulated toys have no plan as a team."]⟩,
   ⟨13,"Believes in a win before the last round.",[
-    .limit "Half of the matches leave at most two players without a chance, each match has a winner, and a third of the winners did not lead after two rounds" fit],[]⟩,
+    .limit "Half of the matches leave at most two players without a chance, each match has a winner, and a third of the winners did not lead after two rounds" .seen],[]⟩,
   ⟨14,"Enjoys the crown and pays for it.",[
-    .limit "If players look for the leader in 15 of 100 decisions, the leader still wins 3 of 100 next rounds" fit],[]⟩,
+    .limit "If players look for the leader in 15 of 100 decisions, the leader still wins 3 of 100 next rounds" .seen],[]⟩,
   ⟨15,"Breathes after each round.",[],flow.gaps ++ (flow.clashes (measures (rounds field))).map (·.describe)⟩]
 
 run_cmd do
@@ -365,7 +363,7 @@ run_cmd do
       open_ firstPoints (cup mixed 60)),
     ("If players look for the leader in 15 of 100 decisions, the leader still wins 3 of 100 next rounds",3/100 ≤ crowned (cup (spiteful 100))),
     ("The simulation contradicts no time",(flow.clashes (measures (rounds dull))).isEmpty)])
-  guardBriefMap rows (Brief.MapTopic.brawlParty ++ Brief.MapTopic.direction) [("Characters",[1]),("Solids",[2]),("Dangers",[3]),("Round length",[4]),("Ways to leave",[5]),
+  guardBriefTopics rows (Brief.MapTopic.brawlParty ++ Brief.MapTopic.direction) [("Characters",[1]),("Solids",[2]),("Dangers",[3]),("Round length",[4]),("Ways to leave",[5]),
     ("Fair starts",[6]),("Fair characters",[7]),("Weapons",[8]),("Knockouts",[9]),("Waiting",[10]),("New players",[11]),("Teams",[12]),("Points of a match",[13]),
     ("Crowding on the leader",[14]),("Flow of play",[15])]
   guardBriefFlow aims 15 flow (measures (rounds field))

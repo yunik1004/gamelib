@@ -226,7 +226,7 @@ private def slackAgrees (mask : Nat) : Bool :=
   let total := needed Nat.add
   let needed := needed max
   let best := (orders.map needed).min?
-  let sumOK := (triple.minimumTotalSlack 105 ticks offsets).any fun (n,owners) =>
+  let sumOK := (triple.minimumSlackCost (fun _ => {}) 105 ticks offsets).any fun (n,owners) =>
     (orders.map total).min? == some n && orders.contains owners && total owners == n
   let priced := fun (owners : List Nat) => offsets.foldl (fun n o =>
     let delta := (owners.idxOf o.target : Int) - (owners.idxOf o.source : Int)
@@ -274,7 +274,7 @@ private def earlyOnly : Budget := {offset := lag 7,early := 2}
 private def expensiveDelay (_ : Gamelib.CuePlan.Offset) : Gamelib.CuePlan.SlackPrice :=
   { late := .linear 5 }
 
-#guard twice.minimumTotalSlack 105 reversed [lag 1] == some (1,[1,0])
+#guard twice.minimumSlackCost (fun _ => {}) 105 reversed [lag 1] == some (1,[1,0])
 #guard twice.minimumSlackCost expensiveDelay 105 reversed [lag 1] == some (3,[0,1])
 #guard (twice.repairAtMinimumSlack? expensiveDelay 105 reversed [lag 1]).any fun (n,r) =>
   n == 1 && r.total == 5 && r.owners == [1,0]
@@ -315,7 +315,7 @@ private def withinAgrees (mask pattern : Nat) : Bool :=
     let late := (delta - b.offset.lag.last).toNat
     if early > b.early || late > b.late then none else some (combine n (max early late))) (some 0)
   let total := required Nat.add
-  let sumOK := match triple.minimumTotalSlackWithin 105 ticks bs with
+  let sumOK := match triple.minimumSlackCostWithin (fun _ => {}) 105 ticks bs with
     | none => (orders.filterMap total).isEmpty
     | some (n,owners) =>
       (orders.filterMap total).min? == some n && orders.contains owners && total owners == some n
@@ -355,14 +355,14 @@ example : ((List.range 256).all fun mask => (List.range 16).all (withinAgrees ma
 
 -- A cycle can spread the error over two edges or concentrate it on one.
 #guard triple.minimumSlack 105 ticks (ordering.take 3) == some 2
-#guard triple.minimumTotalSlack 105 ticks (ordering.take 3) == some (3,[0,1,2])
-#guard (triple.minimumTotalSlackWithin 105 ticks
+#guard triple.minimumSlackCost (fun _ => {}) 105 ticks (ordering.take 3) == some (3,[0,1,2])
+#guard (triple.minimumSlackCostWithin (fun _ => {}) 105 ticks
     ((ordering.take 3).map fun o => ⟨o,2,2⟩)).map Prod.fst == some 4
-#guard plan.minimumTotalSlack 104 good [] == none
-#guard plan.minimumTotalSlack 105 good [{lag 5 with target := 0}] == none
-#guard plan.minimumTotalSlack 105 good [lag 4,lag 4] == some (2,[0,1])
-#guard optional.minimumTotalSlack 105 single [lag 999] == some (0,[0])
-#guard multi.minimumTotalSlack 105 (good ++ [⟨101,7,true,1⟩]) [lag 5] == some (1,[0,1,0])
+#guard plan.minimumSlackCost (fun _ => {}) 104 good [] == none
+#guard plan.minimumSlackCost (fun _ => {}) 105 good [{lag 5 with target := 0}] == none
+#guard plan.minimumSlackCost (fun _ => {}) 105 good [lag 4,lag 4] == some (2,[0,1])
+#guard optional.minimumSlackCost (fun _ => {}) 105 single [lag 999] == some (0,[0])
+#guard multi.minimumSlackCost (fun _ => {}) 105 (good ++ [⟨101,7,true,1⟩]) [lag 5] == some (1,[0,1,0])
 
 private def changes (offset : Gamelib.CuePlan.Offset) (times owners : List Nat) :=
   let trace : Timeline Nat (Cue Nat Bool Nat) := times.map fun t => ⟨t,7,true,1⟩
@@ -397,9 +397,9 @@ private def crowded := {plan with rules :=
 private def crowdedTrace : Timeline Nat (Cue Nat Bool Nat) :=
   [⟨100,7,true,0⟩,⟨101,7,false,2⟩] ++ List.replicate 48 ⟨102,7,true,1⟩
 
-#guard crowded.minimumTotalSlack 105 crowdedTrace [lag 2] ==
+#guard crowded.minimumSlackCost (fun _ => {}) 105 crowdedTrace [lag 2] ==
   some (1,[0,1] ++ List.replicate 48 2)
-#guard crowded.minimumTotalSlackWithin 105 crowdedTrace [{offset := lag 2,early := 1}] ==
+#guard crowded.minimumSlackCostWithin (fun _ => {}) 105 crowdedTrace [{offset := lag 2,early := 1}] ==
   some (1,[0,1] ++ List.replicate 48 2)
 
 end GamelibTest.CuePlan

@@ -261,7 +261,7 @@ def rules (inside : Placement.Cell → Bool) (stands : Part → Placement.Cell �
   open_ p := !p.gives || p.name.free
 /-- A dragged belt through corners. The last cell has the heading `last`. -/
 def drag (corners : List Placement.Cell) (last : Nat) (part : Part := .belt 5) : List (Placement.Piece Part) := (Placement.trail corners last).map fun (c,h) => ⟨part,c,h⟩
-/-- The line of a layout. Lanes get their numbers in the order of the pieces. Check the layout with `Placement.Rules.faults` too, because an output without a partner has no way here. -/
+/-- The line of a layout. Lanes get their numbers in the order of the pieces. Check the layout with `Placement.Rules.issues` too, because an output without a partner has no way here. -/
 def ofLayout (book : RecipeBook) (items : Nat) (l : List (Placement.Piece Part)) (mains : Option Nat := none) : Belts :=
   let r := rules fun _ => true
   let (lanes,_) := l.foldl (fun (out,n) p => (out ++ [(p,n)],n+p.kind.lanes.length)) (([] : List (Placement.Piece Part × Nat)),0)
@@ -280,8 +280,8 @@ def connect? (r : Placement.Rules Part Slot) (belt : Part) (l : List (Placement.
   return l ++ best.map fun (c,h) => ⟨belt,c,h⟩
 /-- Lay all belts one after another: from a piece, its item and to a piece. The answer has no fault. `none` proves nothing, because an earlier belt can close the way of a later one. Try another order. -/
 def wire? (r : Placement.Rules Part Slot) (belt : Part) (links : List (Nat × Option Nat × Nat)) (l : List (Placement.Piece Part)) : Option (List (Placement.Piece Part)) :=
-  (links.foldlM (fun l (a,k,b) => connect? r belt l a k b) l).filter fun l => (r.faults l).isEmpty
-theorem wire?_sound {r : Placement.Rules Part Slot} {belt : Part} {links : List (Nat × Option Nat × Nat)} {l m : List (Placement.Piece Part)} (h : wire? r belt links l = some m) : r.faults m = [] := by
+  (links.foldlM (fun l (a,k,b) => connect? r belt l a k b) l).filter fun l => (r.issues l).isEmpty
+theorem wire?_sound {r : Placement.Rules Part Slot} {belt : Part} {links : List (Nat × Option Nat × Nat)} {l m : List (Placement.Piece Part)} (h : wire? r belt links l = some m) : r.issues m = [] := by
   simpa using (Option.filter_eq_some_iff.mp h).2
 /-- Place and route: find spots for the parts, next to the pieces in `fixed`, and lay the belts between them. `links` counts the fixed pieces first and then the parts. The search takes the first spots that work, so shuffle
 or sort the spots for other layouts. The answer has no fault. `none` proves nothing. -/
@@ -289,7 +289,7 @@ def design? (r : Placement.Rules Part Slot) (belt : Part) (parts : List Part) (l
     (tries : Nat := 2000) : Option (List (Placement.Piece Part)) :=
   (({r with open_ := fun _ => true} : Placement.Rules Part Slot).arrange? parts spots fixed turns tries fun l => (wire? r belt links l).isSome).bind (wire? r belt links)
 theorem design?_sound {r : Placement.Rules Part Slot} {belt : Part} {parts : List Part} {links : List (Nat × Option Nat × Nat)} {spots : List Placement.Cell} {fixed m : List (Placement.Piece Part)} {turns : List Nat} {tries : Nat}
-    (h : design? r belt parts links spots fixed turns tries = some m) : r.faults m = [] := by
+    (h : design? r belt parts links spots fixed turns tries = some m) : r.issues m = [] := by
   obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
   exact wire?_sound h
 /-- The number of the first node of a piece. -/

@@ -112,20 +112,11 @@ theorem mem_pooledLedger (s : S) (k : T) :
       ∃ i ∈ roots s, k ∈ (p.attachmentLedger (fun _ => i) select entries).items s := by
   simp [pooledLedger,List.mem_flatMap]
 
-variable [DecidableEq T] (opening : List T)
+variable [DecidableEq T] [Hashable T] (opening : List T)
 
 /-- Check roots and mount rules before reconciling pooled stock. -/
 def attachmentAudit :=
   (p.requireRoots roots).replayAudit.combine ((p.pooledLedger roots select entries).audit opening)
-
-/-- Check mount rules first, then use a hash map for pooled item counts. -/
-def attachmentAuditIndexed [Hashable T] :=
-  (p.requireRoots roots).replayAudit.combine
-    ((p.pooledLedger roots select entries).auditIndexed opening)
-
-theorem attachmentAuditIndexed_eq [Hashable T] :
-    p.attachmentAuditIndexed roots select entries opening = p.attachmentAudit roots select entries opening := by
-  rw [attachmentAuditIndexed, Ledger.auditIndexed_eq, attachmentAudit]
 
 theorem attachmentAudit_valid :
     (p.attachmentAudit roots select entries opening).Valid game ↔
@@ -134,6 +125,7 @@ theorem attachmentAudit_valid :
       ((p.pooledLedger roots select entries).audit opening).Valid game := by
   rw [attachmentAudit,ReplayAudit.combine_valid,requireRoots_valid,and_assoc]
 
+omit [Hashable T] in
 theorem pooledStock (s : S) (k : T) :
     (p.pooledLedger roots select entries).stock s k =
       ((roots s).eraseDups.map fun i =>
@@ -203,20 +195,11 @@ theorem ownerLedger_items (pooled : E → List (Exchange T)) (s : S) :
       (p.pooledLedger roots select pooled).items s :=
   Ledger.byOwner_items roots _ entries s
 
-variable [DecidableEq T] (opening : List (I × T))
+variable [DecidableEq T] [Hashable I] [Hashable T] (opening : List (I × T))
 
 /-- Require the listed owners and check every handoff against the event stream. -/
 def ownerAudit :=
   (p.requireRoots roots).replayAudit.combine ((p.ownerLedger roots select entries).audit opening)
-
-/-- Check mount rules first, then use a hash map for counts by owner and item. -/
-def ownerAuditIndexed [Hashable I] [Hashable T] :=
-  (p.requireRoots roots).replayAudit.combine
-    ((p.ownerLedger roots select entries).auditIndexed opening)
-
-theorem ownerAuditIndexed_eq [Hashable I] [Hashable T] :
-    p.ownerAuditIndexed roots select entries opening = p.ownerAudit roots select entries opening := by
-  rw [ownerAuditIndexed, Ledger.auditIndexed_eq, ownerAudit]
 
 theorem ownerAudit_valid :
     (p.ownerAudit roots select entries opening).Valid game ↔
@@ -308,20 +291,11 @@ theorem placement_stock (s : S) (q : MountPath I K) (k : T) :
     exact absent (List.mem_flatMap.mpr ⟨q.root,List.mem_eraseDups.mpr listed,
       (p.parts s).attachmentPaths_complete valid resolved ne bound⟩)
 
-variable (opening : List (MountPath I K × T))
+variable [Hashable I] [Hashable K] [Hashable T] (opening : List (MountPath I K × T))
 
 /-- Check recorded movements between slots, including moves within one owner. -/
 def placementAudit :=
   (p.requireRoots roots).replayAudit.combine ((p.placementLedger roots select entries).audit opening)
-
-/-- Check mount rules first, then use a hash map for counts by full slot path and item. -/
-def placementAuditIndexed [Hashable I] [Hashable K] [Hashable T] :=
-  (p.requireRoots roots).replayAudit.combine
-    ((p.placementLedger roots select entries).auditIndexed opening)
-
-theorem placementAuditIndexed_eq [Hashable I] [Hashable K] [Hashable T] :
-    p.placementAuditIndexed roots select entries opening = p.placementAudit roots select entries opening := by
-  rw [placementAuditIndexed, Ledger.auditIndexed_eq, placementAudit]
 
 theorem placementAudit_valid :
     (p.placementAudit roots select entries opening).Valid game ↔

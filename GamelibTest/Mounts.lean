@@ -57,9 +57,9 @@ private def invalid : Plan := {plan with parts := fun s => lamp s 3}
 #guard (ReplayAudit.regressions plan.audit).findIssue game keys 2 == .unreachable
 #guard plan.findIssue game keys 2 == .found [false,false]
 
-private def assetIssue : MountIssue String String Rule → String ⊕ MountIssue String String Rule
-  | .atPath _ _ (.rejected id (.palette _)) => .inl id
-  | issue => .inr issue
+private def assetIssue : MountIssue String String Rule → String × String
+  | .atPath _ _ (.rejected id (.palette _)) => (id,"")
+  | issue => ("",reprStr issue)
 
 -- The same palette violation moves with the lamp. A second copy of the rule
 -- introduces one extra occurrence whose full diagnostic names the new hand.

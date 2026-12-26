@@ -3,6 +3,10 @@ import Gamelib.Core.Rounding
 import Gamelib.Interaction.TimedRun
 import Gamelib.Interaction.Hold.Input
 
+/-! Turn raw axis samples into levels and button changes. A reading up to the dead zone gives
+level zero. A gate has separate press and release thresholds, so noise between the two causes no
+change. -/
+
 namespace Gamelib.Analog
 
 /-- Linear response on one side of an axis. Raw distances up to dead yield zero.

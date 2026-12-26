@@ -4,6 +4,9 @@ import Gamelib.Interaction.Rhythm.Tempo
 import Gamelib.Time.Transition.Plan
 import Gamelib.Core.Threshold.Witness
 
+/-! Find the earliest cut on a beat grid that leaves enough time to prepare the scene for every
+preparation time in the range. -/
+
 namespace Gamelib
 
 namespace TransitionRule

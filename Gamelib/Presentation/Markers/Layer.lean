@@ -4,6 +4,9 @@ import Gamelib.Presentation.Animation
 import Gamelib.Time.CycleIndices
 import Gamelib.Presentation.Markers.Order
 
+/-! List or count the local markers that a playing layer emits in a half-open tick range. A cut
+suppresses its own tick. Weight and masks do not suppress events. -/
+
 namespace Gamelib.Animation.Clip
 variable {P E : Type} (c : Clip P)
 
@@ -142,24 +145,14 @@ theorem events_at (markers : Timeline (Fin l.clip.duration) E) (start stop t : N
 
 theorem events_inside (markers : Timeline (Fin l.clip.duration) E) (start stop : Nat)
     (x : Timed Nat E) (m : x ∈ l.events markers start stop) :
-    start ≤ x.atTime ∧ x.atTime < stop := by
-  have atX : x ∈ (l.events markers start stop).filter (·.atTime == x.atTime) := by simp [m]
-  rw [events_at] at atX
-  split at atX
-  · assumption
-  · contradiction
+    start ≤ x.atTime ∧ x.atTime < stop :=
+  Timed.inside_of_at (l.events_at markers start stop) m
 
 /-- Adjacent playback updates neither lose nor repeat boundary markers. -/
 theorem events_append (markers : Timeline (Fin l.clip.duration) E) (a b c : Nat)
     (ab : a ≤ b) (bc : b ≤ c) :
-    l.events markers a b ++ l.events markers b c = l.events markers a c := by
-  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨l.events_ordered ..,
-    l.events_ordered ..,?_⟩) (l.events_ordered ..) ?_
-  · intro x mx y my
-    exact Nat.le_trans (Nat.le_of_lt (l.events_inside _ _ _ _ mx).2) (l.events_inside _ _ _ _ my).1
-  · intro t
-    rw [List.filter_append,events_at,events_at,events_at]
-    split <;> split <;> split <;> simp <;> omega
+    l.events markers a b ++ l.events markers b c = l.events markers a c :=
+  Timed.read_append (l.events markers) _ (l.events_at markers) (l.events_ordered markers) ab bc
 
 /-- Counts add across adjacent updates, including empty ones. -/
 theorem eventCount_add (markers : Timeline (Fin l.clip.duration) E) (a b c : Nat)

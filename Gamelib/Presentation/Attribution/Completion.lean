@@ -1,5 +1,7 @@
 import Gamelib.Presentation.Attribution.Search
 
+/-! Fill missing IDs only where all feasible assignments agree. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)
@@ -18,18 +20,18 @@ private theorem agreed_iff {row : List E} (nonempty : row ≠ []) (e : E) :
 
 /-- Fill only causes on which every valid assignment agrees. An inconsistent
 recording returns none. Ambiguous causes remain absent in the returned trace. -/
-def fillCausesWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
-    (offsets : List Offset) :=
-  (plan.causeSupportWith through trace offsets).map fun rows =>
+def fillCauses (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+    (offsets : List Offset := []) :=
+  (plan.causeSupport through trace offsets).map fun rows =>
     trace.zipWith (fun c row => {c with event := {c.event with cause := agreed row}}) rows
 
-theorem fillCausesWith_spec {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
-    {offsets : List Offset} (ok : plan.fillCausesWith through trace offsets = some filled) :
+theorem fillCauses_spec {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
+    {offsets : List Offset} (ok : plan.fillCauses through trace offsets = some filled) :
     filled.length = trace.length ∧ ∀ i (hi : i < trace.length),
       ∃ c, filled[i]? = some {trace[i] with event := {trace[i].event with cause := c}} ∧
         ∀ e, c = some e ↔ ∀ xs, plan.ExplainsWith through trace offsets xs → (xs.map Prod.fst)[i]? = some e := by
   obtain ⟨rows,h,rfl⟩ := Option.map_eq_some_iff.mp ok
-  have spec := plan.causeSupportWith_spec through trace offsets
+  have spec := plan.causeSupport_spec through trace offsets
   rw [h] at spec
   obtain ⟨⟨w,valid⟩,len,mem⟩ := spec
   refine ⟨by simp [len],?_⟩
@@ -52,22 +54,22 @@ theorem fillCausesWith_spec {through : Nat} {trace filled : Timeline Nat (Cue (O
       obtain ⟨xs,fits,atA⟩ := (mem i bound a).mp seen
       exact Option.some.inj (atA.symm.trans (all xs fits))
 
-theorem fillCausesWith_none (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
+theorem fillCauses_none (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
-    plan.fillCausesWith through trace offsets = none ↔ ∀ xs, ¬ plan.ExplainsWith through trace offsets xs := by
-  have spec := plan.causeSupportWith_spec through trace offsets
-  unfold fillCausesWith
-  cases h : plan.causeSupportWith through trace offsets <;> rw [h] at spec
+    plan.fillCauses through trace offsets = none ↔ ∀ xs, ¬ plan.ExplainsWith through trace offsets xs := by
+  have spec := plan.causeSupport_spec through trace offsets
+  unfold fillCauses
+  cases h : plan.causeSupport through trace offsets <;> rw [h] at spec
   · exact iff_of_true rfl spec
   · obtain ⟨⟨xs,ok⟩,_⟩ := spec
     simp only [Option.map_some,reduceCtorEq,false_iff]
     exact fun bad => bad xs ok
 
-theorem fillCausesWith_known {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
-    {offsets : List Offset} (ok : plan.fillCausesWith through trace offsets = some filled)
+theorem fillCauses_known {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
+    {offsets : List Offset} (ok : plan.fillCauses through trace offsets = some filled)
     {i : Nat} (hi : i < trace.length)
     {e : E} (known : trace[i].event.cause = some e) : filled[i]? = some trace[i] := by
-  obtain ⟨c,atC,agrees⟩ := (plan.fillCausesWith_spec ok).2 i hi
+  obtain ⟨c,atC,agrees⟩ := (plan.fillCauses_spec ok).2 i hi
   have eq : c = some e := by
     apply (agrees e).mpr
     intro xs fits
@@ -79,26 +81,5 @@ theorem fillCausesWith_known {through : Nat} {trace filled : Timeline Nat (Cue (
     simp [known] at accepted
     simp [atK,accepted]
   rw [atC,eq,← known]
-
-/-- Fill only causes on which every valid assignment agrees. An inconsistent
-recording returns none. Ambiguous causes remain absent in the returned trace. -/
-def fillCauses (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :=
-  plan.fillCausesWith through trace []
-
-theorem fillCauses_spec {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
-    (ok : plan.fillCauses through trace = some filled) :
-    filled.length = trace.length ∧ ∀ i (hi : i < trace.length),
-      ∃ c, filled[i]? = some {trace[i] with event := {trace[i].event with cause := c}} ∧
-        ∀ e, c = some e ↔ ∀ xs, plan.Explains through trace xs → (xs.map Prod.fst)[i]? = some e := by
-  simpa only [explainsWith_nil] using plan.fillCausesWith_spec (offsets := []) ok
-
-theorem fillCauses_none (through : Nat) (trace : Timeline Nat (Cue (Option E) C I)) :
-    plan.fillCauses through trace = none ↔ ∀ xs, ¬ plan.Explains through trace xs := by
-  simpa only [fillCauses,explainsWith_nil] using plan.fillCausesWith_none through trace []
-
-theorem fillCauses_known {through : Nat} {trace filled : Timeline Nat (Cue (Option E) C I)}
-    (ok : plan.fillCauses through trace = some filled) {i : Nat} (hi : i < trace.length)
-    {e : E} (known : trace[i].event.cause = some e) : filled[i]? = some trace[i] := by
-  exact plan.fillCausesWith_known (offsets := []) ok hi known
 
 end Gamelib.CuePlan

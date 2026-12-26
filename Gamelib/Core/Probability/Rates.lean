@@ -15,24 +15,25 @@ theorem probability_entry [DecidableEq A] (d : Distribution A)
   rw [probability_eq_tickets]
   rw [matchingTickets, countTickets_of_mem d.entries unique (a,n) mem]
 
-/-- Exact probabilities for all reachable outcomes in first occurrence order. -/
-def rates [DecidableEq A] (d : Distribution A) : List (A × Rat) :=
+/-- Exact probabilities for all reachable outcomes in first occurrence order. A zero-weight
+row reserves its outcome's position if a later row contributes positive weight. -/
+def rates [DecidableEq A] [Hashable A] (d : Distribution A) : List (A × Rat) :=
   let entries := d.compact.entries
   let total := (entries.map Prod.snd).sum
   entries.map fun (a,n) => (a,(n : Rat) / total)
 
-private def ratesTR [DecidableEq A] (d : Distribution A) : List (A × Rat) :=
+private def ratesTR [DecidableEq A] [Hashable A] (d : Distribution A) : List (A × Rat) :=
   let entries := d.compact.entries
   let total := totalWeight entries
   entries.map fun (a,n) => (a,(n : Rat) / total)
 
 @[csimp] private theorem rates_eq : @rates = @ratesTR := rfl
 
-theorem rates_nodup [DecidableEq A] (d : Distribution A) :
+theorem rates_nodup [DecidableEq A] [Hashable A] (d : Distribution A) :
     (d.rates.map Prod.fst).Nodup := by
   simpa only [rates,List.map_map,Function.comp_def] using d.compact_nodup
 
-theorem mem_rates_iff [DecidableEq A] (d : Distribution A) (a : A) (p : Rat) :
+theorem mem_rates_iff [DecidableEq A] [Hashable A] (d : Distribution A) (a : A) (p : Rat) :
     (a,p) ∈ d.rates ↔ 0 < p ∧ d.probability (· == a) = p := by
   rw [← d.probability_compact]
   constructor
@@ -54,13 +55,13 @@ theorem mem_rates_iff [DecidableEq A] (d : Distribution A) (a : A) (p : Rat) :
       (d.compact.probability_entry d.compact_nodup row).symm⟩
 
 /-- Grouping outcomes adds the probabilities of all outcomes in the group. -/
-theorem mem_rates_map_iff [DecidableEq B] (d : Distribution A) (group : A → B) (b : B) (p : Rat) :
+theorem mem_rates_map_iff [DecidableEq B] [Hashable B] (d : Distribution A) (group : A → B) (b : B) (p : Rat) :
     (b,p) ∈ (d.map group).rates ↔ 0 < p ∧ d.probability (fun a => group a == b) = p := by
   rw [mem_rates_iff,probability,expectation_map]
   rfl
 
 /-- Adding the rates for any selected outcomes recovers their event probability. -/
-theorem sum_filter_rates [DecidableEq A] (d : Distribution A) (event : A → Bool) :
+theorem sum_filter_rates [DecidableEq A] [Hashable A] (d : Distribution A) (event : A → Bool) :
     ((d.rates.filter (fun x => event x.1)).map Prod.snd).sum = d.probability event := by
   rw [← d.probability_compact,probability_eq_tickets,matchingTickets,countTickets]
   unfold rates
@@ -74,7 +75,7 @@ theorem sum_filter_rates [DecidableEq A] (d : Distribution A) (event : A → Boo
       simp [h,ih,Rat.natCast_add]
     rw [Rat.div_def,Rat.div_def,Rat.div_def,Rat.add_mul]
 
-theorem sum_rates [DecidableEq A] (d : Distribution A) :
+theorem sum_rates [DecidableEq A] [Hashable A] (d : Distribution A) :
     (d.rates.map Prod.snd).sum = 1 := by
   have all := d.sum_filter_rates (fun _ => true)
   rw [probability_eq_tickets,matchingTickets,countTickets] at all
@@ -85,7 +86,7 @@ theorem sum_rates [DecidableEq A] (d : Distribution A) :
 
 /-- A nonnegative score averages to zero exactly when every drawable outcome
 scores zero. Rows with zero weight impose no condition. -/
-theorem expectation_eq_zero_iff_draw [DecidableEq A] (d : Distribution A)
+theorem expectation_eq_zero_iff_draw [DecidableEq A] [Hashable A] (d : Distribution A)
     (f : A → Rat) (nonneg : ∀ a, 0 ≤ f a) :
     d.expectation f = 0 ↔ ∀ t a, d.draw? t = some a → f a = 0 := by
   constructor

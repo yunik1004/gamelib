@@ -9,11 +9,11 @@ private def box (name : String) (x0 y0 x1 y1 : Float) (drawn : Bool := true) : P
 
 /-! ## Shapes -/
 #guard near ((⟨1,0⟩ : Pt).turn 90).y 1 && near (shortTurn 270) (-90) && near (shortTurn (-190)) 170
-#guard [Shape.grid ⟨0,0⟩ ⟨4,2⟩ 3 2,.oval ⟨0,0⟩ 3 2,.oval ⟨0,0⟩ 3 2 7 3,.fan [⟨0,0⟩,⟨2,0⟩,⟨2,2⟩,⟨0,2⟩],.band [(⟨0,0⟩,1),(⟨0,-5⟩,1),(⟨2,-9⟩,0.5)]].all (·.faults == [])
+#guard [Shape.grid ⟨0,0⟩ ⟨4,2⟩ 3 2,.oval ⟨0,0⟩ 3 2,.oval ⟨0,0⟩ 3 2 7 3,.fan [⟨0,0⟩,⟨2,0⟩,⟨2,2⟩,⟨0,2⟩],.band [(⟨0,0⟩,1),(⟨0,-5⟩,1),(⟨2,-9⟩,0.5)]].all (·.issues == [])
 #guard (Shape.grid ⟨0,0⟩ ⟨4,2⟩ 3 2).points.size == 12 && (Shape.grid ⟨0,0⟩ ⟨4,2⟩ 3 2).border.size == 10
-#guard ({points := #[], tris := #[]} : Shape).faults == [.empty]
-#guard ({points := #[⟨0,0⟩,⟨0,1⟩,⟨1,0⟩,⟨5,5⟩], tris := #[(0,1,2),(0,1,9)]} : Shape).faults == [.turned 0,.index 1,.loose 3]
-#guard ({points := #[⟨0/0,0⟩,⟨1,0⟩,⟨0,1⟩], tris := #[(0,1,2)]} : Shape).faults matches .point 0 :: _
+#guard ({points := #[], tris := #[]} : Shape).issues == [.empty]
+#guard ({points := #[⟨0,0⟩,⟨0,1⟩,⟨1,0⟩,⟨5,5⟩], tris := #[(0,1,2),(0,1,9)]} : Shape).issues == [.turned 0,.index 1,.loose 3]
+#guard ({points := #[⟨0/0,0⟩,⟨1,0⟩,⟨0,1⟩], tris := #[(0,1,2)]} : Shape).issues matches .point 0 :: _
 -- A turn keeps the area. A mirror image turns it over.
 private def unit : Shape := .grid ⟨0,0⟩ ⟨1,1⟩
 #guard let s := unit.strain (unit.map (·.turn 77)); near s.area 1 && near s.stretch 1

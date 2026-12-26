@@ -20,6 +20,13 @@ set_option verso.code.warnLineLength 110
 tag := "assets"
 %%%
 
+Check characters, items and effects before they reach the game engine.
+
+* Items: {ref "assets-inventory-rules-and-mounts"}[inventory rules and mounts], {ref "assets-find-appearance-issue"}[transfers and attachments], {ref "assets-check-impact-timing"}[strike timing and appearance].
+* Selection: {ref "assets-catalog-selection"}[a catalog under several budgets], {ref "assets-nested-assets-and-revisions"}[nested assets].
+* Mounts: {ref "assets-add-delays-along-a-mount-path"}[mount paths and exceptions], {ref "assets-revise-a-shared-asset-and-check-every-required-path"}[revisions].
+* Motion: {ref "assets-radical-joint"}[joints, contact and fluids], {ref "assets-layer-a-landing-over-a-walk-cycle"}[animation layers], {ref "assets-budget-overlapping-particle-effects"}[particles].
+
 {include 1 Guide.Assets.Inventory}
 
 {include 1 Guide.Assets.Motion}

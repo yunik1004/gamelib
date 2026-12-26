@@ -4,9 +4,10 @@ import Gamelib.Space.Blockout.Crew.Bound
 A state that a play reaches and the bound does not have is a mistake in the bound. -/
 namespace GamelibTest.BlockoutCrewBound
 open Gamelib Blockout Blockout.Crew
+open Solid (slab)
 
 private def toy : Runner := {height := 1, speed := 5}
-private def block (name : String) (x0 x1 z0 z1 : Float) : Solid := .box name ⟨(x0+x1)/2,0,(z0+z1)/2⟩ ⟨x1-x0,3,z1-z0⟩
+private def block (name : String) (x0 x1 z0 z1 : Float) : Solid := .slab name x0 x1 (-1.5) 1.5 z0 z1
 /-- A side view from -3 to 20 meters with walls at both ends. The players start on the left. -/
 private def level (count : Nat) (solids : List Solid) (goal : Float := 18) (high : Float := 0) : Crew := {
   level := {solids := (block "west" (-4) (-3) (-6) 14 :: block "east" 20 21 (-6) 14 :: solids).toArray, floor := -5}
@@ -98,7 +99,6 @@ private def roll (n : Nat) : Dice Nat := do
   return (s >>> 33).toNat % n
 private def toss (n of_ : Nat) : Dice Bool := do return (← roll of_) < n
 private def pick {A : Type} [Inhabited A] (l : List A) : Dice A := do return l.getD (← roll l.length) default
-private def slab (name : String) (x0 x1 y0 y1 z0 z1 : Float) : Solid := .box name ⟨(x0+x1)/2,(y0+y1)/2,(z0+z1)/2⟩ ⟨x1-x0,y1-y0,z1-z0⟩
 private def f (n : Nat) : Float := n.toFloat
 
 /-- A random side view room of tiles. Each tile is ground at a height, a pit, a plate, a step, a shelf or a crate. -/

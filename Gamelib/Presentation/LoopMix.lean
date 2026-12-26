@@ -2,6 +2,9 @@ import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.Loop
 import Gamelib.Time.Fade.Basic
 
+/-! Crossfade between two scenes with linear gains. A changed channel uses two voices during the
+fade, and silent allocated voices count toward the limit. -/
+
 namespace Gamelib
 
 /-- A channel can need two playback voices while its owner changes. -/

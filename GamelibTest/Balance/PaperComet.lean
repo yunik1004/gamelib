@@ -94,7 +94,7 @@ def casual : Pilot := {slip := 20}
 def novice : Pilot := {slip := 40,swap := false}
 def fresh : Nat := 2000000
 def runs : Nat := 2000
-def fights (r : Rules) (a b : Deck) (x : Pilot := good) (y : Pilot := good) (n : Nat := runs) (first : Nat := fresh) : List Record := many r a b (x,y) n first
+def fights (r : Rules) (a b : Deck) (x : Pilot := good) (y : Pilot := good) (n : Nat := runs) (first : Nat := fresh) : List Record := plays n (play r a b (x,y)) first
 /-- Battles of each deck on the first side against each deck on the second side. Each pair of seats has its own seeds. -/
 structure Seats where
   rows : List ((String × String) × List Record)
@@ -160,12 +160,12 @@ def plays_ : List (String × String × Rat) := deckNames.flatMap fun d => (plays
 def plain (name : String) : Rules := {rules with cards := rules.cards.map fun c => if c.name == name then {c with name := c.name ++ " ",combo := none} else c}
 def combos_ : List (String × String) := [("Ember Dancer","sparks"),("Net Mender","harbor"),("Comet Rider","sparks"),("Whale Lantern","harbor"),("Copper Abbot","market")]
 /-- Both players share the rules, so a second set of cards holds the version without the combo. -/
-def twin (name : String) (d : Deck) : Rules × Deck :=
+def twin (rules : Rules) (name : String) (d : Deck) : Rules × Deck :=
   let c := rules.card (id_ name)
   ({rules with cards := rules.cards.push {c with name := c.name ++ " without a text",combo := none}},d.map fun (x,n) => (if x = id_ name then rules.cards.size else x,n))
 /-- The gain of the combo in the rate of the deck. -/
-def comboWorth (n : Nat) (l : List (String × String) := combos_) : List (String × Rat) := l.map fun (name,d) =>
-  let (r,other) := twin name (deckBy d)
+def comboWorth (n : Nat) (l : List (String × String) := combos_) (rules : Rules := rules) : List (String × Rat) := l.map fun (name,d) =>
+  let (r,other) := twin rules name (deckBy d)
   (name,facing r (deckBy d) other n - 1/2)
 def pairWorth : List (String × Rat) := comboWorth 5000
 
@@ -315,7 +315,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (rules,decks,good,casual,novice)
-def fit : Brief.Basis := .fitted "The limit was set after the simulation showed the value."
 def wish : Brief.Basis := .fitted "The designer wants this round number. The first simulations had shown the value before, and the limit did not change after that."
 /-- A limit that changed after a result. -/
 def changed (first : String) : Brief.Basis := .fitted first
@@ -323,32 +322,32 @@ def aims : List (Brief.Aim Nat) := [
   ⟨1,"Finds a complete deck in the box.",[.limit "Each deck has fifty cards, at most sixteen climax cards, at most four copies and a partner for each combo" (.derived [``rules] "The rules of the deck say the same."),
     .limit "Each card is in a deck" (.derived [``decks] "A card without a deck has no use yet.")],[]⟩,
   ⟨2,"Holds the breath at each attack.",[.limit "One point against a full deck with twelve climax cards counts in 76 of 100 cases, and four points in about 32 of 100" (.derived [``Reveal.hit_through] "The numbers are exact for a full deck."),
-    .limit "Three full attacks with three points each deal three to four points in the mean" fit,.limit "A deck of 25 cards with all twelve climax cards takes only a third of this damage" fit,
+    .limit "Three full attacks with three points each deal three to four points in the mean" .seen,.limit "A deck of 25 cards with all twelve climax cards takes only a third of this damage" .seen,
     .limit "The steady attack is better with four and five points against a full deck, with all numbers against a small deck with eight climax cards, and with none against a small deck with two" (.derived [``Reveal.through] "The numbers are exact for this deck.")],[]⟩,
   ⟨3,"Can trust the chance that the book shows.",[.limit "The attacks that count fit the sum of the exact chances" (.derived [``Reveal.hit_through] "The simulation must follow the exact rule."),
     .limit "The same test finds a wrong count of one climax card in nine of ten sets of battles" (.assumed "A test must be able to fail."),
     .limit "The first hands of each deck follow the exact chance of a hand without a unit of level zero" (.derived [``Gamelib.Deck.Mix.hands_total] "The simulation must follow the exact rule.")],
     ["The exact chance knows the cards of the deck. A player only sees the open cards and must guess the rest."]⟩,
   ⟨4,"Feels the danger grow from level to level.",[.limit "Nobody can lose the exact race in five turns, and with twelve climax cards at most one of 100 players loses in six" wish,
-    .limit "After seven turns of full attacks a player with twelve climax cards has lost in at most one of ten cases, with eight in half of them and with four in 95 of 100 or more" fit,
+    .limit "After seven turns of full attacks a player with twelve climax cards has lost in at most one of ten cases, with eight in half of them and with four in 95 of 100 or more" .seen,
     .limit "The first three levels come not before the turns two, four and seven of a battle in nineteen of twenty cases" (changed "The first limits were the turns two, four and six, and they held. The turns two, five and eight failed after a change of the cards.")],
     ["The exact race has only full attacks. Real attackers use steady attacks against many climax cards, so the battles differ less than the race.","The exact race uses a fixed list of attacks, and all cards of the hand go to the used cards at once. It compares rules and does not predict the length of a battle."]⟩,
   ⟨5,"Builds an own deck.",[.limit "Each deck loses three points or more with eight climax cards and one point or more with sixteen" (changed "The first rules allowed eight climax cards, and eight were always best. Then the steady attack came, and turned-up climax cards began to weaken an attack. Both limits come from the first simulations of the new rules."),
-    .limit "Ten climax cards in place of twelve cost the deck sparks two points or more and the deck market at most one" fit],
+    .limit "Ten climax cards in place of twelve cost the deck sparks two points or more and the deck market at most one" .seen],
     ["The best number holds for these units, these colors and these simulated players. The lists of the fill cards are choices of the designer, and other lists move the best number."]⟩,
-  ⟨6,"Can do something in each turn.",[.limit "At most sixteen of 100 first hands have no unit of level zero" (changed "The first limit was fourteen of 100. More climax cards leave less room for units."),.limit "At most four of 100 players miss one of their colors after nine cards" fit,
+  ⟨6,"Can do something in each turn.",[.limit "At most sixteen of 100 first hands have no unit of level zero" (changed "The first limit was fourteen of 100. More climax cards leave less room for units."),.limit "At most four of 100 players miss one of their colors after nine cards" .seen,
     .limit "In at most eleven of 100 turns the hand has units but none can enter an empty place because of its level or color" (changed "The first wish was eight of 100. It failed after the decks got more climax cards.")],
     ["The exact chance for the first hand holds before the exchange of cards."]⟩,
   ⟨7,"Fears the end of the deck a little.",[.limit "Nineteen of twenty battles have one to seven new decks for both players together" (changed "The first limit was one to six. The battles got longer."),
-    .limit "The penalty of one point raises the chance to lose the exact race after eight turns by five to ten points" fit],[]⟩,
+    .limit "The penalty of one point raises the chance to lose the exact race after eight turns by five to ten points" .seen],[]⟩,
   ⟨8,"Can win with each deck.",[.limit "Each deck wins 45 to 55 of 100 battles against each other one" (.fitted "The limit is the first wish. The cards changed until it held.")],["Three decks are a small field. A new card can change it."]⟩,
   ⟨9,"Waits for the right moment and is glad about it.",[.limit "Each combo lifts the rate of its deck by one to fourteen points" (changed "The first wish was half a point to twelve points. A combo without a worth passed the lower limit too often, and the best combo is close to twelve."),.limit "Each combo happens in four of ten battles or more" (changed "The first wish was five of ten battles. It failed.")],[]⟩,
-  ⟨10,"Is glad about each card.",[.limit "Players play one copy of each card in at least one of eight battles" fit,.limit "No card is played more than once in the mean of a battle for each copy" (changed "The first wish was three of four battles. The battles got longer.")],
+  ⟨10,"Is glad about each card.",[.limit "Players play one copy of each card in at least one of eight battles" .seen,.limit "No card is played more than once in the mean of a battle for each copy" (changed "The first wish was three of four battles. The battles got longer.")],
     ["The number of plays says nothing about the worth of a card."]⟩,
   ⟨11,"Can beat a better player tonight.",[.limit "A better player wins 53 to 65 of 100 battles against a casual one, and 65 to 80 against a novice" wish,
-    .limit "Luck explains more than nine tenths of one battle between a good and a casual player" fit,
-    .limit "The choice between the full and the steady attack is worth three points or more against each player without it" fit,
-    .limit "A player who counts the open climax cards wins 51 of 100 battles or more against one who trusts the chance of a full deck" fit],
+    .limit "Luck explains more than nine tenths of one battle between a good and a casual player" .seen,
+    .limit "The choice between the full and the steady attack is worth three points or more against each player without it" .seen,
+    .limit "A player who counts the open climax cards wins 51 of 100 battles or more against one who trusts the chance of a full deck" .seen],
     ["Counting the open cards gains only a few points. Most of the gain comes from the rule of thumb for a full deck."]⟩,
   ⟨12,"Has hope for a long time.",[.limit "At most three of ten battles are decided in the first half" wish,.limit "In three of ten battles the winner was behind by five points of damage" wish],[]⟩,
   ⟨13,"Does not blame the start.",[.limit "The first player wins 45 to 55 of 100 battles" wish,.limit "The first player wins 45 to 55 of 100 battles between two equal decks, for each deck" wish],
@@ -356,7 +355,7 @@ def aims : List (Brief.Aim Nat) := [
   ⟨14,"Knows how long a battle takes.",[.limit "Each battle has a winner" (.derived [``rules] "Each new deck costs a point, so nobody can wait."),.limit "Eight of ten battles take fourteen to twenty-three minutes" (changed "The first limit was nine to sixteen minutes. The steady attack and more climax cards made the battles longer.")],["Nobody has measured the seconds of a turn."]⟩,
   ⟨15,"Feels the same game after a small patch.",[.limit "All numbers are inside their ranges" (.derived [``knobs] "The ranges belong to the design."),
     .limit "No end of a range breaks a table or leaves a battle without a winner" (.derived [``sound] "Such a version cannot ship."),.limit "Only the cards for a level move the length of a battle by more than two and a half turns" (changed "The first limit was one turn. The battles got longer, and the first hand and the penalty of a new deck passed this limit.")],[]⟩,
-  ⟨16,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" fit],[]⟩,
+  ⟨16,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" .seen],[]⟩,
   ⟨17,"Learns one thing at a time.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 /-! ## Broken versions. Each check must fail for its version. -/
@@ -394,7 +393,7 @@ run_cmd do
       ("The penalty of one point raises the chance to lose the exact race after eight turns by five to ten points",5/100 ≤ after (doom 12 0) 8 - after (doom 12 0) 8),
       ("Each deck wins 45 to 55 of 100 battles against each other one",lopsided deckNames (lifted 100).look ⟨45/100,55/100⟩ == []),
       ("Each combo lifts the rate of its deck by one to fourteen points",
-        (comboWorth 5000 [("Rope Keeper","sparks")]).all fun (_,x) => 1/100 ≤ x && x ≤ 14/100),
+        (comboWorth 400 [("Ember Dancer","sparks")] {rules with cards := cards.map fun c => {c with combo := c.combo.map fun (n,_) => (n,List.replicate 60 (.burn 1))}}).all fun (_,x) => 1/100 ≤ x && x ≤ 14/100),
       ("Each combo happens in four of ten battles or more",combos_.all fun (n,_) => 4/10 ≤ perBattle (fights rules sparks sparks good good 100) fun x => x.combos.countP (· == (true,n))),
       ("Players play one copy of each card in at least one of eight battles",
         let l := fights rules sparks sparks good good 100; (List.range cards.size).all fun c => 1/8 ≤ perBattle l fun x => x.played.countP (· == (true,c))),
@@ -417,7 +416,7 @@ run_cmd do
       ("The simulation contradicts no time and no strain",-- A full battle stands in the place of the first lesson.
         (flow.clashes (pace "First wind" (led "sparks") :: measures.drop 1)).isEmpty)])
     (tools := [``runs,``fresh])
-  guardBriefMap rows (Brief.MapTopic.clockBattle ++ Brief.MapTopic.direction) [("Cards and decks",[1]),("Chance to cancel",[2]),("Exact numbers and simulation",[3]),("Damage race",[4]),
+  guardBriefTopics rows (Brief.MapTopic.clockBattle ++ Brief.MapTopic.direction) [("Cards and decks",[1]),("Chance to cancel",[2]),("Exact numbers and simulation",[3]),("Damage race",[4]),
     ("Number of climax cards",[5]),("Stuck hands",[6]),("New deck",[7]),("Matchups",[8]),("Combinations",[9]),("Dead and forced cards",[10]),("Luck and skill",[11]),("Course of a battle",[12]),
     ("First move",[13]),("Battle length",[14]),("Parameters",[15]),("Saved results",[16]),("Flow of play",[17])]
   guardBriefFlow aims 17 flow measures

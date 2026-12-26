@@ -140,7 +140,7 @@ theorem allows_policy : menu.Allows menu.policy := by
   obtain ⟨a,h,eq⟩ := Option.map_eq_some_iff.mp hit
   exact ⟨a,(menu.best_choice h).1,eq⟩
 
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 theorem policy_successChance (s : S) (budget n : Nat) :
     menu.policy.successChance s budget n = (menu.best s budget n).value := by
@@ -182,7 +182,7 @@ theorem best_optimal {p : AttemptPolicy S} (legal : menu.Allows p) (s : S) (budg
           exact fun t _ => ih t _
         · exact spec.1
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 /-- Increasing the budget or the attempt limit preserves attainable success. -/
 theorem best_mono_resources (s : S) {lo hi n m : Nat} (le : lo ≤ hi) (time : n ≤ m) :
     (menu.best s lo n).value ≤ (menu.best s hi m).value := by
@@ -223,7 +223,7 @@ theorem best_mono_resources (s : S) {lo hi n m : Nat} (le : lo ≤ hi) (time : n
           apply Distribution.expectation_mono
           exact fun t _ => ih t (Nat.sub_le_sub_right le _) (Nat.le_of_succ_le_succ time)
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 /-- Extra funds preserve all previously affordable choices. -/
 theorem best_mono (s : S) {lo hi : Nat} (le : lo ≤ hi) (n : Nat) :
     (menu.best s lo n).value ≤ (menu.best s hi n).value :=
@@ -234,13 +234,13 @@ theorem best_mono (s : S) {lo hi : Nat} (le : lo ≤ hi) (n : Nat) :
 def bestStep (s : S) (budget : Nat) (future : S → Nat → Rat) : PolicyValue A :=
   pick (menu.rate s budget future) (menu.actions s)
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 theorem best_step (s : S) (budget n : Nat) (miss : ¬menu.goal s) :
     menu.best s budget (n+1) = menu.bestStep s budget fun t b => (menu.best t b n).value := by
   rw [best,ite_eq_right miss]
   rfl
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 /-- At a nonterminal decision, choose the first action reaching the optimal
 positive success probability. If no action does, stop. -/
 theorem best_choice_eq_find (s : S) (budget n : Nat) (miss : ¬menu.goal s) :
@@ -253,7 +253,7 @@ theorem best_choice_eq_find (s : S) (budget n : Nat) (miss : ¬menu.goal s) :
   rw [menu.best_step s budget n miss]
   exact pick_choice_eq_find _ _
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 theorem best_bounds (s : S) (budget n : Nat) :
     0 ≤ (menu.best s budget n).value ∧ (menu.best s budget n).value ≤ 1 := by
   induction n generalizing s budget with
@@ -280,23 +280,6 @@ theorem best_bounds (s : S) (budget n : Nat) :
         apply Distribution.expectation_mono
         exact fun t _ => (ih t _).2
       · decide
-
-/-- Check a probability target. A nonpositive target always passes and a target
-above one always fails, even when the attempt limit is large. -/
-def reaches (s : S) (budget limit : Nat) (target : Rat) : Bool :=
-  if target ≤ 0 then true else if 1 < target then false
-  else decide (target ≤ (menu.best s budget limit).value)
-
-omit [DecidableEq S] in
-theorem reaches_eq (s : S) (budget limit : Nat) (target : Rat) :
-    menu.reaches s budget limit target = decide (target ≤ (menu.best s budget limit).value) := by
-  obtain ⟨lo,hi⟩ := menu.best_bounds s budget limit
-  unfold reaches
-  split
-  · exact (decide_eq_true (Rat.le_trans ‹_› lo)).symm
-  split
-  · exact (decide_eq_false (fun h => Rat.not_lt.mpr (Rat.le_trans h hi) ‹_›)).symm
-  · rfl
 
 end AttemptMenu
 end Gamelib

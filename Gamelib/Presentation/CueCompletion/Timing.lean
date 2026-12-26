@@ -4,6 +4,8 @@ import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Threshold.Candidates
 import Gamelib.Presentation.CueCompletion.Search
 
+/-! Find the latest feasible start and a shortest schedule from that tick. -/
+
 namespace Gamelib.CuePlan
 
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]

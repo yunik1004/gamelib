@@ -16,6 +16,14 @@ def even : Distribution Nat := ⟨[(0,1),(1,1),(2,1)],by decide⟩
 -- The learned mixes prove narrow limits.
 #guard (hands.learn? 3000).any fun (x,y) => ((hands.floor? x).any (-1/20 ≤ ·)) && (hands.ceiling? y).any (· ≤ 1/20)
 #guard (hands.learn? 0).isNone
+/-- The same game from the seat of the other player. -/
+def flip (g : Contest Nat Nat) : Contest Nat Nat := ⟨g.columns,g.rows,fun b a => ((g.payoff a b).2,(g.payoff a b).1)⟩
+-- Both seats get the same worth, learn the same mixes and prove the same limits.
+def lopsided (seed : Nat) : Contest Nat Nat := .zeroSum [0,1,2] [0,1,2,3] (fun a b => Distribution.certain (a,b)) fun (a,b) => (((seed+3)*(5*a+7*b+a*b*seed+1))%11 : Nat) - 5
+#guard (hands :: (List.range 12).map lopsided).all fun g =>
+  let sort (l : List Rat) := l.mergeSort (· ≤ ·)
+  sort (g.equilibria.filterMap fun (x,_) => g.floor? x) == sort ((flip g).equilibria.filterMap fun (_,y) => ((flip g).ceiling? y).map (-·)) &&
+    ((g.learn? 200).map fun (x,y) => (g.floor? x,g.ceiling? y)) == ((flip g).learn? 200).map fun (y,x) => (((flip g).ceiling? x).map (-·),((flip g).floor? y).map (-·))
 #guard ((⟨[],[0],fun _ _ => (0,0)⟩ : Contest Nat Nat).learn? 5).isNone
 #guard ((⟨[0],[],fun _ _ => (0,0)⟩ : Contest Nat Nat).floor? (.certain 0)).isNone
 

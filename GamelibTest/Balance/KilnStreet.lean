@@ -1,3 +1,4 @@
+import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.Buffer
 import Gamelib.Interaction.Layout.Frame
 import Gamelib.Interaction.Menu.Flash
@@ -64,7 +65,6 @@ def table : List Row := levels.map fun l => ⟨l,games l novice 160,games l usua
 def score (r : Row) (g : List Game) : Score := scoreIn r.level.moves (g.map (·.left))
 def rate (r : Row) (g : List Game) : Rat := (score r g).rate
 def row (t : List Row) (l : Level) : Row := (t.find? (·.level.name == l.name)).getD default
-def share (l : List Game) (ok : Game → Bool) : Rat := (l.countP ok : Nat)/(max 1 l.length : Nat)
 
 /-- The intended rate of the usual player. -/
 def targets : List Aimed := [⟨"First Firing",⟨97/100,1⟩,false⟩,⟨"Long Shelf",⟨3/4,1⟩,false⟩,⟨"Split Kiln",⟨6/10,95/100⟩,false⟩,⟨"Sooty Hearth",⟨3/4,1⟩,false⟩,⟨"Crate Yard",⟨7/10,1⟩,false⟩,
@@ -166,7 +166,7 @@ def look : Menu.Look := style.look
 def tileNames : List String := ["cobalt","leaf","ochre","ash","rose"]
 /-- Each tile has an outline of its own. -/
 def outlines : List (String × String) := [("cobalt","wave"),("leaf","leaf"),("ochre","round sun"),("ash","square"),("rose","bud with five points")]
-def couples : List (String × String) := tileNames.zipIdx.flatMap fun (a,i) => (tileNames.drop (i+1)).map (a,·)
+def couples : List (String × String) := pairsOf tileNames
 /-- Pairs that look alike for some eyes and have the same outline. -/
 def alike (o : List (String × String)) : List (String × String) := ((style.confused couples 25).map fun (a,b,_) => (a,b)).eraseDups.filter fun (a,b) => o.lookup a == o.lookup b
 
@@ -236,13 +236,13 @@ def keeps (e : Engine) (b : Board) (change : Board → Board := id) : Bool := (e
 def startsWell (l : List Level) : Bool := l.all fun x => (List.range 40).all fun k => ((kiln x).start? (.ofSeed (fresh+k))).any fun b => ((kiln x).found b).isEmpty && !((kiln x).acts b).isEmpty
 def skill (t : List Row) (weak good : Row → List Game) (mean : Rat) : Bool :=
   let l := t.filter (·.level.name != firstFiring.name)
-  unskilled (l.map (·.level.name)) (rates l weak) (rates l good) 0 == [] && mean ≤ average (rates l good)-average (rates l weak)
+  unskilled (l.map (·.level.name)) (rates l weak) (rates l good) 0 == [] && mean ≤ Lab.mean (rates l good)-Lab.mean (rates l weak)
 def firstMeeting (l : List Level) (t : List Row) (least : Rat) : Bool := (l.zip (debuts (l.map (·.parts)))).all fun (x,p) => p.isEmpty || least ≤ rate (row t x) (row t x).usual
 def limit (l : Level) (moves : Nat) (t : List Row) : List Row := t.map fun r => if r.level.name == l.name then {r with level := {r.level with moves}} else r
 def tense (t : List Row) (step : Nat) : Bool := hardOnes.all fun l => let r := row t l
   let (a,b,c) := around r.level.moves step (r.usual.map (·.left))
   [(a,b),(b,c)].all fun (a,b) => a+2/100 ≤ b && b ≤ a+20/100
-def helps (l : List (String × List (Rat × Rat))) : Bool := l.all fun (_,x) => x.all (fun (_,b) => b ≤ 85/100) && 5/100 ≤ average (x.map fun (a,b) => b-a)
+def helps (l : List (String × List (Rat × Rat))) : Bool := l.all fun (_,x) => x.all (fun (_,b) => b ≤ 85/100) && 5/100 ≤ Lab.mean (x.map fun (a,b) => b-a)
 def fits (p : Phone) (l : Level) : Bool := let s := screen p l; s.valid && s.smallTargets () (7*p.dense-p.dense/2,7*p.dense-p.dense/2) == [] && s.conflicts () == []
 def hints (p : Player) (e : Engine) (b : Board) : Bool := (p.pick e b b.dice).1.any (e.legal b)
 def near (t : List Row) (l : Level) : Rat := let r := row t l; nearLosses r.level.moves 2 (r.usual.map (·.left))
@@ -250,7 +250,7 @@ def noFarm (r : Campaign.Road) : Bool := (List.range r.stages).all fun s => (Lis
 
 def brief : List (Brief Nat) := [
   ⟨1,"Board, swaps and falling tiles",[``rules,``Level,``kiln],[
-    .sample "No level has a mistake in its data" (levels.all fun l => (kiln l).faults == []),
+    .sample "No level has a mistake in its data" (levels.all fun l => (kiln l).issues == []),
     .sample "After each move nothing matches and no loose tile lies above an empty cell" (everyBoard settled),
     .sample "A swap works exactly if it is legal, from both sides" (everyBoard refuses 2 6),
     .sample "Each start board has no ready line and at least one legal swap" (startsWell levels),
@@ -303,7 +303,7 @@ def brief : List (Brief Nat) := [
   ⟨17,"Colors and outlines",[``style,``outlines],[
     .sample "Tiles that look alike for some eyes have different outlines" (alike outlines == []),
     .sample "Each tile has a contrast of 3 to 1 on the shelf" (tileNames.all fun n => look.clear n "kiln" 3),
-    .sample "The style has no repeated name, meaning or value" (style.faults matches [])]⟩,
+    .sample "The style has no repeated name, meaning or value" (style.issues matches [])]⟩,
   ⟨18,"Flashes and shake",[``blinks,``shakes],[
     .sample "No cell flashes more than three times in a second" (flashes (cascades table) ≤ 3),
     .sample "The shelf never moves more than nine pixels" ((cascades table).all fun s => (CameraShake.firstExcess? () (shakes s) 9).isNone),
@@ -314,8 +314,8 @@ def brief : List (Brief Nat) := [
     .review "Listen to a long cascade. The last chime should sound like an end."]⟩,
   ⟨20,"Animation",[``landing,``blend,``shine],[
     .sample "A landing tile keeps its area within three percent and ends before the next step" (keepsArea landing 0.03 && landing.length < 24),
-    .sample "The tiles of a new power are together before it is full, and all is over before the tiles fall" ((blend.value? "gather" 8).any (1 ≤ ·) && (blend.value? "power" 8).any (· < 1) && blend.length ≤ 12 && (blend.faults (fun _ => 0) (fun _ => 0)).isEmpty),
-    .sample "The shine of a power has no jump at its seam" ((shine.faults (fun _ => 0.01) (fun _ => 0.1)).isEmpty)]⟩,
+    .sample "The tiles of a new power are together before it is full, and all is over before the tiles fall" ((blend.value? "gather" 8).any (1 ≤ ·) && (blend.value? "power" 8).any (· < 1) && blend.length ≤ 12 && (blend.issues (fun _ => 0) (fun _ => 0)).isEmpty),
+    .sample "The shine of a power has no jump at its seam" ((shine.issues (fun _ => 0.01) (fun _ => 0.1)).isEmpty)]⟩,
   ⟨21,"Lives",[``lives,``road],[
     .sample "At most one of 12 visits of a usual player with two rides a day ends without lives" (Campaign.blockedShare (ways table (·.usual) commuter) ≤ 1/12),
     .sample "Nine of ten usual players lose no level more than four times in a row" (Campaign.typical (ways table (·.usual) commuter) (·.worst) 90 ≤ 4)]⟩,
@@ -343,51 +343,50 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (levels,rules,usual,novice,planner,targets,boosters,prices)
-def wish : Brief.Basis := .assumed "The designer wants this number. No player has confirmed it."
 /-- A limit that changed or was set after a simulation. The text gives the first limit and the present one. -/
 def fit (first : String) : Brief.Basis := .fitted first
 def rule (names : List Lean.Name) (reason : String) : Brief.Basis := .derived names reason
 def aims : List (Brief.Aim Nat) := [
-  ⟨1,"Sees after each move a full and quiet shelf.",[.limit "No level has a mistake in its data" (rule [``Engine.faults] "A level with a mistake is not the level that the designer means."),
+  ⟨1,"Sees after each move a full and quiet shelf.",[.limit "No level has a mistake in its data" (rule [``Engine.issues] "A level with a mistake is not the level that the designer means."),
     .limit "After each move nothing matches and no loose tile lies above an empty cell" (rule [``Engine.fall] "The rule of falling tiles says so."),
     .limit "A swap works exactly if it is legal, from both sides" (rule [``Engine.legal] "The rule of swaps says so."),
     .limit "Each start board has no ready line and at least one legal swap" (rule [``Engine.start?_ready] "The start mixes the tiles until this holds."),.limit "Each cascade ends after at most 30 steps" (fit "First limit: 30 steps, set after the simulation. Now: 30 steps.")],
     ["The checks play random moves. They do not prove that every cascade ends. The engine stops a cascade after 60 steps and says so."]⟩,
-  ⟨2,"Is glad about each power.",[.limit "Neither a rod nor an ember removes more goal items in every level" wish],
+  ⟨2,"Is glad about each power.",[.limit "Neither a rod nor an ember removes more goal items in every level" .chosen],
     ["A prism removes the most goal items in each level with colors or soot. It is also the rarest power. It fires about six times in ten games, and the others fire about 15 to 20 times.","A rod and an ember have nearly the same worth."]⟩,
-  ⟨3,"Wants to bring two powers together.",[.limit "Each pair of powers hits at least as many cells as each of the two alone" wish],[]⟩,
+  ⟨3,"Wants to bring two powers together.",[.limit "Each pair of powers hits at least as many cells as each of the two alone" .chosen],[]⟩,
   ⟨4,"Never loses because a level is impossible.",[.limit "New tiles and lines reach each goal item of each level" (rule [``Engine.unreached] "A goal that nothing reaches cannot be won."),
     .limit "The search finds a win for 14 of 16 start boards of each hard level" (fit "First limit: 14 of 16 boards, set after the simulation. Now: 14 of 16 boards.")],["The search knows the next tiles. A board without a found win can still have one."]⟩,
   ⟨5,"Learns one part at a time.",[.limit "No level has more than one new part" (fit "First and present limit: one new part. The levels changed: thick crates and the gap were new in The Flue, a hard level, and moved to Tea Break and Split Kiln. Soot in two layers was new in Night Firing and moved to Quiet Shelf."),
     .limit "The usual player wins at least half of the games in a level with a new part" (fit "First wish: 60 of 100 games. Now: 50 of 100. Iron Clamps and Two Jugs lie at 60 to 69."),
-    .limit "No new part appears in a hard level" wish],[]⟩,
+    .limit "No new part appears in a hard level" .chosen],[]⟩,
   ⟨6,"Always has a next level.",[.limit "A way leads to the last level" (rule [``street] "The street must have an end."),.limit "No order of levels leaves the player stuck" (rule [``street] "A win stays."),
     .limit "One star for each earlier level opens each gate of the main road" (rule [``gates] "A player who wins each level once must get on.")],["The map does not count stars. The simulated players do, and they go back for stars if a gate is closed."]⟩,
   ⟨7,"Finds a hard extra level by choice.",[.limit "The street ends without the cellar" (rule [``street] "The cellar is optional.")],[]⟩,
   ⟨8,"Wins often, meets two hard levels and rests after the first.",[.limit "The usual player wins each level as often as intended" (fit "First ranges in percent, then the present ones: Split Kiln 75-100, now 60-95. Crate Yard 65-95, now 70-100. Iron Clamps 55-85, now 50-85. Two Jugs 55-85, now 50-90. Cracked Floor 50-80, now 40-80. The Flue and Night Firing 30-60, now 25-65. Cellar 30-60, now 20-65. Other ranges did not change. Night Firing also went from 19 to 17 moves."),
     .limit "An easier level follows each hard level of the main road" (fit "First wish: 15 points easier. Now: 10 points easier.")],["The usual player is a rule and no person."]⟩,
   ⟨9,"Gets better by thinking.",[.limit "The usual player wins no level less often than the weak player, and wins 12 points more on average" (fit "First wish: 10 points more in each level. Second: more in each level and 15 points on average. Now: not less in any level and 12 points on average.")],["A player who looks one whole move ahead wins about five points more than the usual player."]⟩,
-  ⟨10,"Has luck now and then but wins by own moves.",[.limit "With five colors at most half of the tiles fall by a cascade" wish,.limit "In at least a third of the lost games of a hard level one or two goal items are left" (fit "First limit: 4 of 10 lost games. Now: 1 of 3. The Cellar went down to 38 of 100.")],
+  ⟨10,"Has luck now and then but wins by own moves.",[.limit "With five colors at most half of the tiles fall by a cascade" .chosen,.limit "In at least a third of the lost games of a hard level one or two goal items are left" (fit "First limit: 4 of 10 lost games. Now: 1 of 3. The Cellar went down to 38 of 100.")],
     ["With four colors about six of ten tiles fall by a cascade."]⟩,
-  ⟨11,"Feels that each move counts.",[.limit "Two moves more or fewer change the rate of each hard level by 2 to 20 points" (fit "First limit: 4 to 28 points. Now: 2 to 20 points. The simulation showed 4 to 12 points."),.limit "Fewer colors give longer cascades" wish,.limit "All moves and colors are inside their ranges" (rule [``knobs] "The ranges belong to the design.")],[]⟩,
+  ⟨11,"Feels that each move counts.",[.limit "Two moves more or fewer change the rate of each hard level by 2 to 20 points" (fit "First limit: 4 to 28 points. Now: 2 to 20 points. The simulation showed 4 to 12 points."),.limit "Fewer colors give longer cascades" .chosen,.limit "All moves and colors are inside their ranges" (rule [``knobs] "The ranges belong to the design.")],[]⟩,
   ⟨12,"Seldom sees a shuffle.",[.limit "A shuffle keeps all tiles and gives a legal swap" (rule [``Engine.shuffle?_ready] "A theorem says so for each shuffle that succeeds."),.limit "At most 15 of 100 games of a level need a shuffle, and no shuffle fails" (fit "First wish: 10 of 100 games. Now: 15 of 100.")],[]⟩,
   ⟨13,"Uses a booster by choice.",[.limit "Each booster lifts the hard levels by five points on average and makes none a sure win" (fit "First wish: 5 points on average and no loss in any level. Second: 3 points on average. Now: 5 points on average, and a booster can fail to help in one level.")],[]⟩,
   ⟨14,"Never waits long.",[.limit "Nine of ten moves take at most two and a half seconds" (fit "First limit: 2.5 seconds, set after the simulation. Now: 2.5 seconds."),.limit "Of 100 moves, 99 take less than four seconds" (fit "First limit: 4 seconds, set after the simulation. Now: 4 seconds.")],["The longest cascade in the games takes more than seven seconds.","The faster steps after the third one hardly change these times."]⟩,
-  ⟨15,"Moves the tile that they mean.",[.limit "A short or diagonal drag does nothing, and a clear one swaps" wish,.limit "A swap waits up to a third of a second for the end of a cascade" wish,.limit "The hint is always a legal swap" (rule [``Engine.legal] "A false hint would be a lie.")],[]⟩,
+  ⟨15,"Moves the tile that they mean.",[.limit "A short or diagonal drag does nothing, and a clear one swaps" .chosen,.limit "A swap waits up to a third of a second for the end of a cascade" .chosen,.limit "The hint is always a legal swap" (rule [``Engine.legal] "A false hint would be a lie.")],[]⟩,
   ⟨16,"Hits each cell with a thumb.",[.limit "On three phones each cell is at least 6.5 millimeters wide and nothing covers the shelf" (fit "First wish: 7 millimeters on one phone. Now: 6.5 millimeters on three phones. The smallest phone gives 6.9 in a level with eight columns.")],["Three phones upright have a check, and no tablet and no phone on its side."]⟩,
-  ⟨17,"Tells the tiles apart without color.",[.limit "Tiles that look alike for some eyes have different outlines" wish,.limit "Each tile has a contrast of 3 to 1 on the shelf" wish,.limit "The style has no repeated name, meaning or value" (rule [``style] "Two equal tokens confuse the team.")],
+  ⟨17,"Tells the tiles apart without color.",[.limit "Tiles that look alike for some eyes have different outlines" .chosen,.limit "Each tile has a contrast of 3 to 1 on the shelf" .chosen,.limit "The style has no repeated name, meaning or value" (rule [``style] "Two equal tokens confuse the team.")],
     ["The outlines are names. Nobody has drawn them."]⟩,
-  ⟨18,"Can look at each cascade.",[.limit "No cell flashes more than three times in a second" (.reported "WCAG 2.1, criterion 2.3.1" "Not more than three flashes in one second."),.limit "The shelf never moves more than nine pixels" wish,.limit "With reduced motion the shelf stays still" (rule [``CameraShake.offset_withSettings] "The setting hides all shake.")],["The check looks at one cell that fires in each step and not at the whole picture."]⟩,
-  ⟨19,"Hears the cascade rise.",[.limit "At most three chimes sound at the same time" wish,.limit "Each chime is higher than the one before" wish],[]⟩,
-  ⟨20,"Feels the weight of a tile.",[.limit "A landing tile keeps its area within three percent and ends before the next step" wish,.limit "The tiles of a new power are together before it is full, and all is over before the tiles fall" wish,.limit "The shine of a power has no jump at its seam" wish],[]⟩,
-  ⟨21,"Can play when they have time.",[.limit "At most one of 12 visits of a usual player with two rides a day ends without lives" (fit "First wish: 1 of 20 visits. Now: 1 of 12."),.limit "Nine of ten usual players lose no level more than four times in a row" wish],
+  ⟨18,"Can look at each cascade.",[.limit "No cell flashes more than three times in a second" (.reported "WCAG 2.1, criterion 2.3.1" "Not more than three flashes in one second."),.limit "The shelf never moves more than nine pixels" .chosen,.limit "With reduced motion the shelf stays still" (rule [``CameraShake.offset_withSettings] "The setting hides all shake.")],["The check looks at one cell that fires in each step and not at the whole picture."]⟩,
+  ⟨19,"Hears the cascade rise.",[.limit "At most three chimes sound at the same time" .chosen,.limit "Each chime is higher than the one before" .chosen],[]⟩,
+  ⟨20,"Feels the weight of a tile.",[.limit "A landing tile keeps its area within three percent and ends before the next step" .chosen,.limit "The tiles of a new power are together before it is full, and all is over before the tiles fall" .chosen,.limit "The shine of a power has no jump at its seam" .chosen],[]⟩,
+  ⟨21,"Can play when they have time.",[.limit "At most one of 12 visits of a usual player with two rides a day ends without lives" (fit "First wish: 1 of 20 visits. Now: 1 of 12."),.limit "Nine of ten usual players lose no level more than four times in a row" .chosen],
     ["More than half of the visits of a weak player with one long evening end without lives."]⟩,
-  ⟨22,"Can finish the street without money.",[.limit "Weak players spend a fifth to two thirds of their coins on moves" (fit "First limit: a quarter to two thirds. Now: a fifth to two thirds."),.limit "Each further offer in one try costs more, but at most twice as much" wish,.limit "A level that is won again pays nothing" (rule [``road] "Coins without end would make the prices useless.")],
+  ⟨22,"Can finish the street without money.",[.limit "Weak players spend a fifth to two thirds of their coins on moves" (fit "First limit: a quarter to two thirds. Now: a fifth to two thirds."),.limit "Each further offer in one try costs more, but at most twice as much" .chosen,.limit "A level that is won again pays nothing" (rule [``road] "Coins without end would make the prices useless.")],
     ["A usual player spends about a tenth of the coins. The coins need another use."]⟩,
   ⟨23,"Finds the same shelf after a phone call.",[.limit "A saved board comes back with its next tiles" (rule [``codec] "A new start must not give new tiles."),.limit "A save of another version is refused" (rule [``codec] "Old lists can mean other things.")],[]⟩,
-  ⟨24,"Understands the game in eight minutes.",[.limit "Each beat has a time, a role and a strain" (rule [``flow] "The other checks need them."),.limit "The simulation contradicts no time and no strain" wish,
+  ⟨24,"Understands the game in eight minutes.",[.limit "Each beat has a time, a role and a strain" (rule [``flow] "The other checks need them."),.limit "The simulation contradicts no time and no strain" .chosen,
     .limit "The first level cannot be lost in 160 games of a weak player" (fit "First and present limit: no loss. The level changed: with 16 moves a weak player lost one game in one of the sets of seeds. It has 20 moves now.")],flow.gaps ++ (flow.clashes (measuresOf table)).map (·.describe)⟩,
-  ⟨25,"Has something to do for weeks.",[.limit "The street lasts nine of ten weak players at most a week" wish,.limit "At least three of four weak players with little patience reach the end" wish],["A usual player finishes all levels in a day or two. A month needs a few hundred levels, and this design has thirteen."]⟩,
+  ⟨25,"Has something to do for weeks.",[.limit "The street lasts nine of ten weak players at most a week" .chosen,.limit "At least three of four weak players with little patience reach the end" .chosen],["A usual player finishes all levels in a day or two. A month needs a few hundred levels, and this design has thirteen."]⟩,
   ⟨26,"Finds the same difficulty after a repair.",[.limit "No rate of a hard level moved since the last review" (fit "First marks with their slack: The Flue 48 and 10, Night Firing 45 and 12, Cellar 42 and 10. Now: 37, 49 and 34 with a slack of 9 points each.")],[]⟩,
   ⟨27,"Wants one more try.",[],["No simulation can answer this."]⟩]
 
@@ -433,7 +432,7 @@ run_cmd do
       ("The hint is always a legal swap",everyBoard (fun e b => e.legal b (.swap (e.grid.cells.getD 0 0) (e.grid.cells.getD 1 0))) 1 2),
       ("On three phones each cell is at least 6.5 millimeters wide and nothing covers the shelf",phones.all fun p => fits p {hearth with width := 11}),
       ("Tiles that look alike for some eyes have different outlines",alike (outlines.map fun (a,b) => (a,if a == "rose" then "leaf" else b)) == []),
-      ("The style has no repeated name, meaning or value",({style with colors := ⟨"soot",⟨34,26,30⟩,"layer below a tile"⟩ :: style.colors} : Menu.Style).faults matches []),
+      ("The style has no repeated name, meaning or value",({style with colors := ⟨"soot",⟨34,26,30⟩,"layer below a tile"⟩ :: style.colors} : Menu.Style).issues matches []),
       ("No cell flashes more than three times in a second",flashes (cascades table) 8 4 ≤ 3),
       ("The shelf never moves more than nine pixels",(cascades table).all fun s => (CameraShake.firstExcess? () (shakes s) 7).isNone),
       ("With reduced motion the shelf stays still",(cascades table).all fun s => (CameraShake.firstExcess? () (CameraShake.withSettings (shakes s) true []) 0).isNone),
@@ -451,7 +450,7 @@ run_cmd do
       ("At least three of four weak players with little patience reach the end",3/4 ≤ Campaign.finished (ways table (·.novice) {impatient with stops := fun losses => if losses ≤ 2 then 0 else 25})),
       ("No rate of a hard level moved since the last review",moved marks (now (limit flue 20 table)) == [])])
     (tools := [``fresh])
-  guardBriefMap rows (Brief.PuzzleTopic.tiles ++ Brief.PuzzleTopic.levels ++ Brief.PuzzleTopic.growth ++ Brief.PuzzleTopic.lives ++ Brief.MapTopic.direction) [("Tiles and controls",[1]),("Falling and cascades",[1]),("Powers and their pairs",[2,3]),
+  guardBriefTopics rows (Brief.PuzzleTopic.tiles ++ Brief.PuzzleTopic.levels ++ Brief.PuzzleTopic.growth ++ Brief.PuzzleTopic.lives ++ Brief.MapTopic.direction) [("Tiles and controls",[1]),("Falling and cascades",[1]),("Powers and their pairs",[2,3]),
     ("Start boards and shuffles",[1,12]),("Goals within reach",[4]),("Time of a cascade",[14]),("Tiles without color",[17]),("Hint",[15]),("New parts in order",[5]),("Difficulty curve",[8]),("Rest after a hard level",[8]),
     ("Limit of moves",[11]),("Skill against luck",[9,10]),("Near losses",[10]),("Search for a win",[4]),("Saved results",[26]),("Way through the levels",[21]),("Kinds of players",[25]),("Gates and optional levels",[6,7]),
     ("Players who stop",[25]),("Save in a level",[23]),("Lives and waiting",[21]),("Coins and prices",[22]),("Boosters",[13]),("No need to pay",[22]),("Flow of play",[24])]

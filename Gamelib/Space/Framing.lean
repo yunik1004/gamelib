@@ -13,7 +13,7 @@ namespace CameraRig
 
 inductive Axis where
   | horizontal | vertical
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Hashable
 
 /-- Keep the entire world rectangle inside a screen-local window. -/
 structure Target (Id : Type) where

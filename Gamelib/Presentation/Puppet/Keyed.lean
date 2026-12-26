@@ -4,7 +4,7 @@ import Gamelib.Presentation.Puppet.Picture
 /-! Points that one or two parameters move between key forms. Check each blend over its whole range and find corners without a form.
 
 A form is a list of points for one key of each axis. Between the keys the points move on a straight line for one axis, and as a blend of four forms for
-two axes. The limits of `Keyed.faults` hold for all values between the keys, because `BlendBound` bounds the polynomial of each triangle.
+two axes. The limits of `Keyed.issues` hold for all values between the keys, because `BlendBound` bounds the polynomial of each triangle.
 The check reads the exact value of each `Float` in the forms. The rounding of the game while it blends is not included. -/
 
 namespace Gamelib.Puppet
@@ -79,7 +79,7 @@ def at_ (k : Keyed) (value : String → Float) : Array Pt :=
     let one (j : Nat) := if s == 0 then k.form i j else ((k.form i j).zip (k.form (i+1) j)).map fun (p,q) => p.lerp q s
     if t == 0 then one j else ((one j).zip (one (j+1))).map fun (p,q) => p.lerp q t
 
-inductive Fault where
+inductive Issue where
   /-- More than two axes, no key, or keys that do not rise. -/
   | axes
   /-- The forms do not match the keys, or a form has another number of points. -/
@@ -90,12 +90,12 @@ inductive Fault where
   | shrinks (tri : Nat) (x y : Float) (share : Float)
   /-- At these values the edge is longer than the wanted multiple of its length at rest. -/
   | stretches (a b : Nat) (x y : Float) (ratio : Float)
-  /-- The area comes so close to its limit that the search gives no answer. -/
+  /-- The area or an edge of the triangle comes so close to its limit that the search gives no answer. -/
   | undecided (tri : Nat)
   deriving Repr, BEq
 
-/-- Faults of the data alone. -/
-def broken (k : Keyed) : List Fault :=
+/-- Issues of the data alone. -/
+def broken (k : Keyed) : List Issue :=
   if 2 < k.axes.length || k.axes.any fun a => a.keys.isEmpty || !((a.keys.zip (a.keys.drop 1)).all fun (x,y) => x < y) then [.axes] else
   let n := ((k.forms.findSome? id).map (·.size)).getD 0
   if k.forms.size != (k.keys 0).length*(k.keys 1).length then [.size k.forms.size] else
@@ -103,12 +103,13 @@ def broken (k : Keyed) : List Fault :=
   (k.keys 0).zipIdx.flatMap fun (x,i) => (k.keys 1).zipIdx.filterMap fun (y,j) => if (k.drawn i j).isNone then some (.corner x y) else none
 
 /-- Bound the triangles of a mesh over every blend. `least` is a share of the area at rest and `most` a multiple of the length at rest. For each
-field between the keys report the first triangle and the first edge that fails. No fault apart from a missing corner means that the limits hold for all values. -/
-def faults (k : Keyed) (rest : Shape) (least most : Float) (depth : Nat := 6) : List Fault := Id.run do
+field between the keys report the first triangle and the first edge that fails. No issue apart from a missing corner means that the limits hold for all values. -/
+def issues (k : Keyed) (rest : Shape) (least most : Float) (depth : Nat := 6) : List Issue := Id.run do
   let bad := k.broken
   if bad.any fun | .corner .. => false | _ => true then return bad
   if (k.form 0 0).size != rest.points.size then return .size 0 :: bad
   let mut out := bad.toArray
+  let real (q : Rat) := Float.ofInt q.num/q.den.toFloat
   let (xs,ys) := ((k.keys 0).toArray,(k.keys 1).toArray)
   -- An axis with one key gives one field whose sides are equal.
   for i in [0:max 1 (xs.size-1)] do
@@ -119,12 +120,11 @@ def faults (k : Keyed) (rest : Shape) (least most : Float) (depth : Nat := 6) : 
         let (a,b,c,d) := (a.getD n default,b.getD n default,c.getD n default,d.getD n default)
         (⟨⟨exact a.x,exact b.x,exact c.x,exact d.x⟩,⟨exact a.y,exact b.y,exact c.y,exact d.y⟩⟩ : BlendBound.Point)
       let value (s t : Rat) : Float × Float :=
-        let go (l : Array Float) (i i' : Nat) (s : Rat) := l[i]! + (l[i']!-l[i]!)*(Float.ofInt s.num/s.den.toFloat)
+        let go (l : Array Float) (i i' : Nat) (s : Rat) := l[i]! + (l[i']!-l[i]!)*real s
         (go xs i i' s,go ys j j' t)
       let blend (s t : Rat) : Shape := {rest with points := points.map fun p =>
-        let f (q : Rat) := Float.ofInt q.num/q.den.toFloat
-        let (s,t) := (f s,f t)
-        let mix (c : BlendBound.Corners) := (1-s)*(1-t)*f c.v00 + s*(1-t)*f c.v10 + (1-s)*t*f c.v01 + s*t*f c.v11
+        let (s,t) := (real s,real t)
+        let mix (c : BlendBound.Corners) := (1-s)*(1-t)*real c.v00 + s*(1-t)*real c.v10 + (1-s)*t*real c.v01 + s*t*real c.v11
         ⟨mix p.x,mix p.y⟩}
       let point n := points.getD n ⟨⟨0,0,0,0⟩,⟨0,0,0,0⟩⟩
       for t in rest.tris, n in [0:rest.tris.size] do
@@ -135,15 +135,15 @@ def faults (k : Keyed) (rest : Shape) (least most : Float) (depth : Nat := 6) : 
           let (x,y) := value u v
           out := out.push (.shrinks n x y ((blend u v).area t/rest.area t))
           break
-      for t in rest.tris do
+      for t in rest.tris, n in [0:rest.tris.size] do
         let hit := (Shape.edges t).findSome? fun (a,b) =>
           let long := (rest.corner a - rest.corner b).norm
           match (BlendBound.shortness (point a) (point b)).judge (-exact (most*most*long*long)) depth with
           | .broken u v =>
             let (x,y) := value u v
             let q := blend u v
-            some (Fault.stretches a b x y ((q.corner a - q.corner b).norm/long))
-          | .undecided => some (.undecided 0)
+            some (Issue.stretches a b x y ((q.corner a - q.corner b).norm/long))
+          | .undecided => some (.undecided n)
           | .proved => none
         if let some f := hit then
           out := out.push f

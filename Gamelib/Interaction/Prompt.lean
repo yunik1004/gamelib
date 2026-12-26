@@ -3,6 +3,8 @@ import Gamelib.Time.Order
 import Std.Data.HashSet
 import Gamelib.Interaction.Input
 
+/-! Extract fresh presses and assign each input to at most one prompt. -/
+
 namespace Gamelib
 
 structure Press (K : Type) where

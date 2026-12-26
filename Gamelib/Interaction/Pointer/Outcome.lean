@@ -2,6 +2,8 @@ import Gamelib.Interaction.Interface
 import Gamelib.Interaction.Binding
 import Gamelib.Interaction.Probe
 
+/-! Click outcomes and the first mismatch at specified coordinates. -/
+
 namespace Gamelib.Panel
 section ClickChecks
 variable {I S K A E R : Type} (p : Panel I S K A) (game : System S A E)

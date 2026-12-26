@@ -29,7 +29,7 @@ private def volume := Timed.prepare 1 changes
 #guard (List.range 12).all fun a =>
   (List.range 12).all fun b =>
     let sorted := changes.mergeSort Timed.noLater
-    (volume.lookup a).advance b == (Timed.between sorted a b,volume.lookup (max a b))
+    (volume.lookup a).advance b == (TimeOrder.between Timed.atTime sorted a b,volume.lookup (max a b))
 
 private def holds : List (Booking Nat Nat) :=
   [⟨0,1,⟨0,10,by decide⟩⟩,⟨0,2,⟨2,9,by decide⟩⟩,

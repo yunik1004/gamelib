@@ -1,5 +1,7 @@
 import Gamelib.Presentation.ParticlePlayback
 
+/-! Trace live particles to marker and template indices at a tick, including survivors after a cutoff. -/
+
 namespace Gamelib.Particle
 
 /-- One marker and template pair, aggregating all its live repetitions.

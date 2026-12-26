@@ -291,7 +291,18 @@ def broken : List (String × Bool) := [
   ("The tunnel hides it",!visible meadow),
   ("Nobody reaches the plateau with a silent bell",
     bells.any fun b => unlocked.walkthrough .beach (fun s => s.place == .plateau && !s.held.contains b) 40 == .unreachable),
-  ("Without the glider the wind does not help",fails (gear ["glider"]) toShrine)]
+  ("Without the glider the wind does not help",fails (gear ["glider"]) toShrine),
+  -- These samples search or fight for seconds. Nobody has a glider, the ledge is missing, the hero cannot die, and the fire is cold.
+  ("A glide from the tower opens it too",((trek (glider := false)).journey? glideDown 8).isSome),
+  ("A rest on the ledge opens the way",((trek false).journey? byLedge 24).any (·.1 < 30)),
+  ("The golem needs a player who dodges half of its attacks or more",
+    ((trek).dodgeNeeded {hero with health := 100000} golem summit 5 90).any (50 ≤ ·)),
+  ("A fire skill makes the golem easier",
+    match (trek).dodgeNeeded hero golem summit 5 90,(trek).dodgeNeeded {hero with skills := [{torch with damage := 0}]} golem summit 5 90 with
+      | some a,some b => b < a | _,_ => false),
+  ("The search finds every way with the gear that it names",(ways.filter (·.dst == .shrine)).all fun w => ((gear []).journey? w.journey w.width).isSome),
+  -- Each beat lasts one second.
+  ("The simulation contradicts no time and no strain",(({flow with beats := flow.beats.map fun b => {b with seconds := 1}} : Flow).clashes measures).isEmpty)]
 
 def brief : List (Brief Nat) := [
   ⟨1,"Land and buildings",[``isle,``land,``tunnel,``plateau],[
@@ -377,10 +388,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of all values that a play test depends on. -/
 def version : String := Brief.version (trek,camp,partner,ambush,golem,archer,hero)
-/-- The designer chose a round number and has no measurement. -/
-def guess : Brief.Basis := .assumed "A round number of the designer. No measurement or reference supports it."
-/-- The search result was known first. -/
-def fit : Brief.Basis := .fitted "The limit was set after the simulation gave its result."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"The island feels like a place that somebody lived in, and the player wants to look around.",[
     .limit "The solids are valid" (.derived [``isle] "Each solid needs a positive size and a valid movement."),
@@ -390,25 +397,25 @@ def aims : List (Brief.Aim Nat) := [
     ["The houses are plain boxes without rooms.","The island has no trees, ruins or puzzles.",
      "The plateau is a plain cylinder and the shrine is a flat box."]⟩,
   ⟨2,"The player plans a way by the stamina that is left.",[
-    .limit "One climb covers twenty meters" guess,
+    .limit "One climb covers twenty meters" .chosen,
     .play "Measure climb, glide and swim speeds in the engine. Then correct the table and repeat the journeys."],[]⟩,
   ⟨3,"The player sees the needle, walks there and climbs it without a hint.",[
-    .limit "The beach leads to the meadow in ten seconds" guess,
-    .limit "The tunnel crosses the hill in twenty seconds" guess,
-    .limit "The player can climb the needle" guess,
+    .limit "The beach leads to the meadow in ten seconds" .chosen,
+    .limit "The tunnel crosses the hill in twenty seconds" .chosen,
+    .limit "The player can climb the needle" .chosen,
     .play "Let a new player start on the beach without a hint. Note where the player goes first."],[]⟩,
   ⟨4,"The cliff refuses the player once. Then the player learns to rest on the ledge or to glide.",[
     .limit "The cliff needs more stamina than the player has" (.derived [``rules,``plateauTop] "The climb time follows from the height and the stamina table."),
     .limit "Nobody climbs the plateau on foot without the ledge" (.derived [``plateau] "The ledge must be the lesson, so other sides must stay closed."),
     .limit "With a glider the search finds no climb from four sides either" (.derived [``cliffs] "The glider must not open the cliff from below."),
-    .limit "A rest on the ledge opens the way" guess,
-    .limit "A glide from the tower opens it too" guess,
+    .limit "A rest on the ledge opens the way" .chosen,
+    .limit "A glide from the tower opens it too" .chosen,
     .play "Watch whether a new player sees the ledge. Then try the cliff with the glider and the wind, which the proof does not cover."],
     []⟩,
   ⟨5,"The player discovers that wind carries a glider and that the sea is not a wall.",[
-    .limit "The wind lifts the player to the shrine" guess,
+    .limit "The wind lifts the player to the shrine" .chosen,
     .limit "A weak wind does not" (.derived [``toShrine] "The wind must be the only way up."),
-    .limit "The player can cross the water to the islet" guess,
+    .limit "The player can cross the water to the islet" .chosen,
     .play "Watch whether a new player notices the wind and tries it."],
     []⟩,
   ⟨6,"The player always knows where the next goal is.",[
@@ -426,11 +433,11 @@ def aims : List (Brief.Aim Nat) := [
     .limit "The sparring partner costs a new player little, and a player who dodges stays unhurt" (.derived [``partner] "A lesson must be safe."),
     .limit "The raiders in the northeast hurt a player who never dodges more than the camp does" (.derived [``ambush,``camp] "A test asks for more than a lesson."),
     .limit "The hut and the edge of the plateau are safe places to rest" (.derived [``hutDoor,``rest_] "A rest needs a place without a chase."),
-    .limit "The golem needs a player who dodges half of its attacks or more" fit,
+    .limit "The golem needs a player who dodges half of its attacks or more" .seen,
     .limit "A fire skill makes the golem easier" (.derived [``golemBody] "The weak point must matter."),
-    .limit "Medicine or two partners turn a lost fight into a win" fit,
-    .limit "Fire on the wet golem ends the fight earlier" fit,
-    .limit "Ice on the wet golem gives the player three more seconds or more" fit,
+    .limit "Medicine or two partners turn a lost fight into a win" .seen,
+    .limit "Fire on the wet golem ends the fight earlier" .seen,
+    .limit "Ice on the wet golem gives the player three more seconds or more" .seen,
     .limit "A player can walk up to the archer and win" (.derived [``archer] "A player without a bow needs an answer to arrows."),
     .play "Play each fight in the engine. Measure the hits, the medicine and the reactions there."],[]⟩,
   ⟨9,"The player chooses the order of the bells and sees the storm end.",[
@@ -441,7 +448,7 @@ def aims : List (Brief.Aim Nat) := [
     .limit "Without the glider the wind does not help" (.derived [``regions] "The village must matter."),
     .limit "Without the rope a player without the glider stays on the needle" (.derived [``rope] "The rope exists for this player.")],[]⟩,
   ⟨10,"The player finds something before getting bored.",[
-    .limit "No land lies more than forty meters from a thing to do" fit],
+    .limit "No land lies more than forty meters from a thing to do" .seen],
     []⟩,
   ⟨11,"Always knows a next wish and gets a rest after each peak.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
@@ -450,7 +457,7 @@ run_cmd do
   guardBrief (List.range' 1 11) rows
   guardBriefSamples rows ``brief (tries := 200) (broken := broken)
     (tools := [``noticed,``go,``measures,``noTrap])
-  guardBriefMap rows (Brief.MapTopic.expedition ++ Brief.MapTopic.openWorld ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Region order",[9]),("Dead ends",[9]),("Spread of places",[10]),("Land",[1]),("Travel rules",[2]),("Journeys",[3,5]),
+  guardBriefTopics rows (Brief.MapTopic.expedition ++ Brief.MapTopic.openWorld ++ Brief.MapTopic.direction) [("Flow of play",[11]),("Region order",[9]),("Dead ends",[9]),("Spread of places",[10]),("Land",[1]),("Travel rules",[2]),("Journeys",[3,5]),
     ("Closed places",[4]),("Sightlines",[6]),("Guards",[7]),("Chases and fights",[8])]
   guardBriefFlow aims 11 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 11)

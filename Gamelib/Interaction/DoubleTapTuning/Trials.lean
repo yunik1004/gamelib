@@ -57,7 +57,7 @@ private theorem limit_iff (t : Trial K Id) (g : Option Nat) :
   cases h : t.want <;> simp [limit,h,Band.accepts,Requirement.fits] <;> omega
 
 section
-variable [DecidableEq K] (gap : K → Option Nat) (trials : List (Trial K Id))
+variable [DecidableEq K] [Hashable K] (gap : K → Option Nat) (trials : List (Trial K Id))
 
 /-- Preserve trial order and labels when grouping latency ranges by key. -/
 def Internal.trialLimits := trials.map fun t => (t.key,limit t)

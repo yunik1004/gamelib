@@ -20,7 +20,7 @@ private def backwards : Network (Option S) :=
 Only listed nodes participate in the search. A node that is itself a goal needs
 no moves. One reverse search starts from all listed goals. -/
 def cannotReach : List S :=
-  ((g.backwards nodes goals).unreachableIndexed none (nodes.map some)
+  ((g.backwards nodes goals).unreachable none (nodes.map some)
     (nodes.length + 1)).filterMap id
 
 private theorem from_source (x : S) :

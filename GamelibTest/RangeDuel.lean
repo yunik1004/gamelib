@@ -48,27 +48,40 @@ def body : Body := {health := 8}
 #guard attackDice rules cook {body with marks := #[0,0,0,9,0,0,0]} .far hand [(2,false)] [] == 4
 #guard defenseDice rules cook body hand [(3,false)] [] == 5
 
+/-- Both sides have the same team. One side is weak and changes its character, and the other one uses a skill for the move. -/
+def hook : Skill := {name := "Hook",phase := .move,ranges := Range.all,needs := [(.step,2)],effects := [.wound 2]}
+def smith : Fighter := {name := "Smith",health := 8,attack := 4,defense := 4,skills := [hook]}
+def crew : Team := ⟨"crew",#[smith,{smith with name := "Mason"}],#[]⟩
+def weakSide : Side := {bodies := #[{health := 1},{health := 8}]}
+def hookSide : Side := {bodies := #[{health := 8},{health := 8}],hand := #[45]}
+def moved (one two : Side) : List (Nat × List Nat) :=
+  let s : State := {one,two,range := .middle,pile := #[],dice := .ofSeed 1}
+  let (_,s,_) := s.move (prepare rules crew.fighters.toList) (fun _ => crew) (fun _ => {}) {}
+  [s.one,s.two].map fun x => (x.active,(x.bodies.map (·.health)).toList)
+-- A skill for the move meets the character who stood in front before the move, whichever side uses it. So the numbers of the sides do not matter.
+#guard moved weakSide hookSide == [(1,[0,8]),(0,[8,8])] && moved hookSide weakSide == (moved weakSide hookSide).reverse
+
 /-- Two cards from the full deck with three points of blades: two cards with a two, or one of them and one card with a one. -/
 def exact : Rat := (15*14/2 + 15*9 : Nat)/(54*53/2 : Nat)
 #guard rules.ready cut 2 == exact
 #guard rules.ready cut 1 == 0
 
 /-! ## Battles -/
-def plain : List Record := prep.many a b ({},{}) 300
+def plain : List Record := plays 300 (prep.play a b ({},{}))
 -- The seeds decide everything, and `first` moves them.
 def key (l : List Record) : List (Option Bool × Nat × List Int) := l.map fun x => (x.won,x.rounds,x.course.lead)
-#guard key (prep.many a b ({},{}) 7 3) == key ((plain.drop 3).take 7)
+#guard key (plays 7 (prep.play a b ({},{})) 3) == key ((plain.drop 3).take 7)
 #guard plain.all fun x => x.rounds ≤ rules.rounds && x.course.lead.length == x.rounds
 #guard plain.all fun x => x.won.isSome || x.timed
 #guard Forecast.fits (plain.flatMap (·.forecasts))
 #guard Forecast.fits (opening rules cut (rules.ready cut 5) plain)
 #guard !Forecast.fits (opening rules cut (rules.ready cut 4) plain)
 -- A die with one more good face than the table is found.
-#guard !Forecast.fits (({prep with rules := {rules with good := 3,bad := 3}} : Prep).many a b ({},{}) 100 |>.flatMap (·.forecasts))
+#guard !Forecast.fits ((plays 100 (({prep with rules := {rules with good := 3,bad := 3}} : Prep).play a b ({},{}))).flatMap (·.forecasts))
 -- A player who never attacks deals no damage, and a better player wins more often.
-#guard (prep.many a b ({hide := true},{}) 50).all fun x => x.blows.all (!·.first)
-#guard rate (prep.many a a ({},{slip := 60,skills := false}) 200) > 7/10
-#guard (prep.many a a ({hide := true},{hide := true}) 20).all fun x => x.timed
+#guard (plays 50 (prep.play a b ({hide := true},{}))).all fun x => x.blows.all (!·.first)
+#guard rate (plays 200 (prep.play a a ({},{slip := 60,skills := false}))) > 7/10
+#guard (plays 20 (prep.play a a ({hide := true},{hide := true}))).all fun x => x.timed
 -- No card appears twice and none gets lost: the first hands hold ten different cards.
 #guard plain.all fun x => (x.hands.1 ++ x.hands.2).Nodup && x.hands.1.length == 5
 #guard ((spread plain).map (·.2)).sum == 1

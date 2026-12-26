@@ -2,6 +2,10 @@ import Gamelib.Verification.Reachability.Search
 import Gamelib.Verification.Response
 import Gamelib.Interaction.Remap
 
+/-! Find a shortest accepted recording that no target key sequence within a policy can
+reproduce. A policy can forbid key changes and limit the total effort. Live play chooses each
+key without knowledge of later inputs. -/
+
 namespace Gamelib.Binding
 variable {C I K A S E M F : Type} (source : Binding C I A) (target : Binding C K A)
   (game : System S A E) (context : S → C) (keys : List K) (policy : System M K F)

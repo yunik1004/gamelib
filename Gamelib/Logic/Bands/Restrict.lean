@@ -1,5 +1,5 @@
 import Gamelib.Logic.Bands.Restrict.Basic
-import Gamelib.Logic.Bands.Indexed
+import Gamelib.Logic.Bands.Conflict
 import Gamelib.Core.Grouping.Memo
 
 /-! Reuse a successful range check when restricting candidate settings. -/
@@ -30,9 +30,9 @@ private theorem lookup_ranges (keys : List K) (f : K → Band Unit) (k : K) :
     · simp only [List.map_cons,List.lookup_cons,beq_eq_false_iff_ne.mpr (Ne.symm eq),ih]
       simp [Ne.symm eq]
 
-theorem restrictRanges_eq {ranges} (h : feasibleRangesIndexed required = .ok ranges) :
+theorem restrictRanges_eq {ranges} (h : feasibleRanges required = .ok ranges) :
     restrictRanges (O := O) ranges = restrictBy required := by
-  rw [feasibleRangesIndexed_eq,feasibleRanges,collectRanges_eq] at h
+  rw [feasibleRanges,collectRanges_eq] at h
   split at h
   · contradiction
   cases h

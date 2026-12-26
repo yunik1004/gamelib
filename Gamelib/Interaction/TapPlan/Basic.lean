@@ -3,6 +3,8 @@ import Gamelib.Time.Spacetime.Order
 import Gamelib.Interaction.Timing
 import Gamelib.Interaction.Consumption
 
+/-! Timing parameters, trace construction and feasibility conditions. -/
+
 namespace Gamelib.InputCue
 
 variable {K : Type}

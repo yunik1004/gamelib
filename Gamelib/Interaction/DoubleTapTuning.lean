@@ -206,7 +206,7 @@ theorem forecast_iff (xs : List (Group Id)) (a : Nat) :
 
 /-- Any successful fit that includes these trials reproduces the requested
 groups, even when other recordings or latency limits constrain the same key. -/
-theorem tune_replay (xs : List (Group Id)) (ts : List (Trial K Id))
+theorem tune_replay [Hashable K] (xs : List (Group Id)) (ts : List (Trial K Id))
     (included : trialsFor k xs ⊆ ts) {out : K → Option Nat} (ok : tune gap ts = .ok out) :
     let raw := inputs k (latency (out k)) 0 xs
     ((system config out).replay raw).map (fun result =>
@@ -216,7 +216,7 @@ theorem tune_replay (xs : List (Group Id)) (ts : List (Trial K Id))
   exact (trialsFor_iff config out k xs 0).mp fun t m => spec.1 t (included m)
 
 /-- A fitted controller reproduces the full forecast, including the final clock. -/
-theorem tune_forecast (xs : List (Group Id)) (ts : List (Trial K Id))
+theorem tune_forecast [Hashable K] (xs : List (Group Id)) (ts : List (Trial K Id))
     (included : trialsFor k xs ⊆ ts) {out : K → Option Nat} (ok : tune gap ts = .ok out) :
     let wait := latency (out k)
     (system config out).replay (inputs k wait 0 xs) = some (forecast k wait 0 xs) := by

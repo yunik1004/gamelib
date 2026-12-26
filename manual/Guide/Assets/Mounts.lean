@@ -48,10 +48,10 @@ private def checkResult2 : Bool :=
   delay ["hand","badge"] matches .error (.missingSlot "lamp" "badge")
 #guard checkResult2
 
-#guard rig.issuesIndexed.isEmpty
+#guard rig.prepareAudit.errors.isEmpty
 def broken : Assembly String String Nat :=
   [⟨⟨"rig","",2⟩,[⟨"badge","lens"⟩,⟨"badge","rig"⟩]⟩]
-#guard broken.issuesIndexed ==
+#guard broken.prepareAudit.errors ==
   [.occupied "rig" "badge",.missing "rig" "badge" "lens",.cycle ["rig","rig"]]
 
 def catalog := rig.index
@@ -79,7 +79,7 @@ end AssetsExamples.AddDelaysAlongAMountPath
 
 `foldPath_value` proves agreement with a left fold over `lineage`. `foldPath_resolve` proves the terminal asset matches `resolve`. By `foldPath_error_iff`, changing the accumulator or update function preserves the path error.
 
-For a large catalog, `issuesIndexed` uses hash tables to count IDs and slots, resolve children and track visited parts. It reports duplicate IDs first. For each part in source order it lists occupied slots before missing children. It then reports the first cycle found in traversal order. `issuesIndexed_eq` proves that this list matches `issues` exactly.
+For a large catalog, `prepareAudit.errors` uses hash tables to count IDs and slots, resolve children and track visited parts. It reports duplicate IDs first. For each part in source order it lists occupied slots before missing children. It then reports the first cycle found in traversal order. `prepareAudit_errors` proves that this list matches `issues` exactly.
 
 A shared child can occur on several branches. The traversal remembers completed parts across branches and removes each part from the active path on return. Only a link back to an active ancestor closes a cycle. For a path `[0,1,2,3,2]`, the diagnostic contains `[2,3,2]`. The indexed traversal stores pending visits and returns in a list. It processes each child before its next sibling without adding a call frame for each level. The list still needs memory for pending work.
 

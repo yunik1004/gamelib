@@ -114,21 +114,21 @@ def stopping (speed : Float) : Float := speed*speed/(2*v.brake)
 /-- The greatest turn in radians per second at a speed. `sliding` uses the numbers of the slide. -/
 def turning (speed : Float) (sliding : Bool := false) (grip : Float := 1) : Float :=
   let (g,a) := match sliding,v.slide with | true,some s => (s.grip,s.agile) | _,_ => (v.grip,v.agile)
-  min (Blockout.radians a) (min (max 0 speed/max 1e-6 v.lock) (grip*g/max 1e-6 speed))
+  min (Angle.radians a) (min (max 0 speed/max 1e-6 v.lock) (grip*g/max 1e-6 speed))
 /-- The radius of the tightest turn at a speed. -/
 def radius (speed : Float) (sliding : Bool := false) (grip : Float := 1) : Float := speed/max 1e-9 (v.turning speed sliding grip)
 /-- The greatest speed in a corner with this radius, or zero if the steering is too weak for it. -/
 def cornering (radius : Float) (sliding : Bool := false) (grip : Float := 1) : Float :=
   let (g,a) := match sliding,v.slide with | true,some s => (s.grip,s.agile) | _,_ => (v.grip,v.agile)
-  if radius < v.lock then 0 else min (v.top+v.extra) (min (Blockout.radians a*radius) (grip*g*radius).sqrt)
+  if radius < v.lock then 0 else min (v.top+v.extra) (min (Angle.radians a*radius) (grip*g*radius).sqrt)
 /-- Meters of a flight from a ramp with `angle` degrees. The landing lies `drop` meters below the edge. A landing above the greatest height gives zero. -/
 def leap (gravity speed angle : Float) (drop : Float := 0) : Float :=
-  let a := Blockout.radians angle
+  let a := Angle.radians angle
   let up := speed*a.sin
   let root := up*up+2*gravity*drop
   if root < 0 || gravity ≤ 0 then 0 else speed*a.cos*(up+root.sqrt)/gravity
 /-- The least speed that clears a flat gap. -/
-def leapSpeed (gravity length angle : Float) : Float := let a := Blockout.radians angle; (length*gravity/(2*a.sin*a.cos)).sqrt
+def leapSpeed (gravity length angle : Float) : Float := let a := Angle.radians angle; (length*gravity/(2*a.sin*a.cos)).sqrt
 /-- Seconds of the boost after a slide of this length. -/
 def Slide.reward (l : Slide) (time : Float) : Float := l.levels.foldl (fun b (t,x) => if t ≤ time then x else b) 0
 
@@ -136,7 +136,8 @@ def Slide.reward (l : Slide) (time : Float) : Float := l.levels.foldl (fun b (t,
 def issues : List String :=
   let pos (n : String) (x : Float) := if 0 < x && x.isFinite then [] else [s!"{n} must be positive"]
   let part (n : String) (x : Float) := if 0 ≤ x && x ≤ 1 then [] else [s!"{n} must lie between 0 and 1"]
-  pos "top" v.top ++ pos "pull" v.pull ++ pos "brake" v.brake ++ pos "grip" v.grip ++ pos "agile" v.agile ++ pos "lock" v.lock ++ pos "mass" v.mass ++ pos "width" v.width ++ pos "length" v.length ++ pos "kick" v.kick ++ pos "fade" v.fade ++
+  pos "top" v.top ++ pos "pull" v.pull ++ pos "brake" v.brake ++ pos "grip" v.grip ++ pos "agile" v.agile ++ pos "lock" v.lock ++
+    pos "mass" v.mass ++ pos "width" v.width ++ pos "length" v.length ++ pos "kick" v.kick ++ pos "fade" v.fade ++
     (if 0 ≤ v.extra && 0 ≤ v.coast then [] else ["extra and coast must not be negative"]) ++
     match v.slide with
     | none => []
@@ -192,7 +193,7 @@ end Vehicle
 /-- Pieces that this vehicle cannot drive at the speed `speed` on the line `side` meters inside of the middle: the position of the piece, its radius there and the greatest speed. Use the slide with `sliding`. -/
 def Road.hard (t : Road) (v : Vehicle) (speed : Float) (sliding : Bool := false) (side : Float := 0) : List (Nat × Float × Float) :=
   t.pieces.zipIdx.filterMap fun (q,i) => if q.turn == 0 then none else
-    let r := q.length/(Blockout.radians q.turn).abs-side
+    let r := q.length/(Angle.radians q.turn).abs-side
     let most := v.cornering r sliding
     if most < speed then some (i,r,most) else none
 
@@ -224,7 +225,7 @@ def step (g : World) (l : Road.Lane) (r : Ride) (w : Wheel) (most : Float := 1) 
     let n := max 0 (r.v-v.brake*dt)
     return {clock r with v := n, s := r.s+(r.v+n)/2*dt, side := 0, charge := 0, boost := 0, turn := 0}
   let ground := g.ground p r.d
-  let (r,yaw,way) := v.press dt r w ground most (g.gravity*g.hills*p.slope) (g.gravity*(Blockout.radians p.bank).sin)
+  let (r,yaw,way) := v.press dt r w ground most (g.gravity*g.hills*p.slope) (g.gravity*(Angle.radians p.bank).sin)
   -- The turn relative to the road uses the direction in the middle of the step.
   let m := r.turn+(yaw*dt-p.bend*way)/2
   let ds := way*m.cos/max 0.05 (1-r.d*p.bend)

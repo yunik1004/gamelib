@@ -1,6 +1,9 @@
 import Gamelib.Time.WindowPeak
 import Gamelib.Presentation.ParticleBounds
 
+/-! Find the peak load of looping effects, for all time or in one window, and the earliest peak
+tick of a window. The interval bounds are cheaper but can exceed the true peak. -/
+
 namespace Gamelib.Particle
 
 variable {I E : Type} (w : Window)

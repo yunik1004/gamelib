@@ -405,10 +405,10 @@ def brief : List (Brief Nat) := [
     .sample "All parts of the screen are inside, apart from each other and away from the fighters" (hud.all fun (n,r) => screen.fits r && !r.overlaps stageArea && hud.all fun (k,q) => n == k || !r.overlaps q),
     .sample "Players with a color deficiency can tell the bars apart, and the numbers are large enough on a handheld" (style.confused [("health","loss"),("health","meter"),("loss","ground"),("loss","meter")] 15 == [] && (handheld.small style).isEmpty)]⟩,
   ⟨18,"Controls",[``pad,``board,``slots,``simple],[
-    .sample "Each attack is free with the direction on both devices, and no key has two meanings" ((pad.faults moments).isEmpty && (board.faults moments).isEmpty && (Keymap.conflicts keys).isEmpty && (Keymap.missing slots (Keymap.binding keys)).isEmpty),
+    .sample "Each attack is free with the direction on both devices, and no key has two meanings" ((pad.issues moments).isEmpty && (board.issues moments).isEmpty && (Keymap.conflicts keys).isEmpty && (Keymap.missing slots (Keymap.binding keys)).isEmpty),
     .sample "Specials with one button make the best combo weaker, by at most a fifth" ((best rules middle 0).zip (best simple middle 0) |>.all fun (a,b) => 80*a ≤ 100*b && 100*b < 100*a)]⟩,
   ⟨19,"Pictures of the moves",[``clip,``figure],[
-    .sample "The clip of each move shows the hit at the ticks and at the reach of the rules" (wardens.all fun w => w.moves.all fun m => m.area.front = 0 || ((clip m).faults (figure m.area.front.toNat) "plain").isEmpty),
+    .sample "The clip of each move shows the hit at the ticks and at the reach of the rules" (wardens.all fun w => w.moves.all fun m => m.area.front = 0 || ((clip m).issues (figure m.area.front.toNat) "plain").isEmpty),
     .review "Look at each move at full speed. Name the moves that look alike."]⟩,
   ⟨20,"Feel of a hit",[``cuePlan,``catalog,``freeze],[
     .sample "Each kind of contact has its own sound, flash and freeze within one tick" ((cuePlan scene).issues 400 (played scene) == [] && (catalog.entries.map (·.1)).eraseDups.length = 18 && (contacts.map freeze).eraseDups.length = contacts.length),
@@ -432,10 +432,9 @@ def brief : List (Brief Nat) := [
 
 def version : String := Brief.version rules
 def wish : Brief.Basis := .assumed "The designer wants this. The limit was written before the first result."
-def fit : Brief.Basis := .fitted "The limit was set or the numbers were changed after the first results."
 /-- One aim for each row. Its samples are the limits. -/
 def aimsFor (rows : List (Brief Nat)) (player : Nat → String) (gaps : Nat → List String) (fitted : List Nat) : List (Brief.Aim Nat) := rows.map fun row =>
-  ⟨row.key,player row.key,row.sampleLabels.map fun l => .limit l (if fitted.contains row.key then fit else wish),gaps row.key⟩
+  ⟨row.key,player row.key,row.sampleLabels.map fun l => .limit l (if fitted.contains row.key then .seen else wish),gaps row.key⟩
 def wanted : Nat → String
   | 1 => "Knows whose turn it is after each contact." | 2 => "Is glad to punish a careless move." | 3 => "Has to think about the kind of the attack." | 4 => "Never misses at a distance that looks close."
   | 5 => "Lands a combo that ends." | 6 => "Learns the first combo in one evening." | 7 => "Fears the wall and gets out of it." | 8 => "Guesses after a knockdown, on both sides." | 9 => "Gets the move that the hands meant."
@@ -478,11 +477,11 @@ run_cmd do
       Brief.fails "The same test finds a throw that reaches too far for at least three of the four wardens" (3 ≤ all.countP fun w => 55/100 < idea rules thrower w 60),
       Brief.fails "Each level of the computer wins at least 53 of 100 rounds against the level two steps below" (53/100 ≤ rate (bouts rules 0 0 100 (levels.getD 0 default).2 usual)),
       Brief.fails "Nine of ten new players have a fitting rating after 50 matches" (settling 8 ≤ 50)]) (tools := [``fresh])
-  guardBriefMap rows (Brief.FighterTopic.versus ++ Brief.FighterTopic.guards ++ Brief.FighterTopic.commands ++ Brief.FighterTopic.ladder) [
+  guardBriefTopics rows (Brief.FighterTopic.versus ++ Brief.FighterTopic.guards ++ Brief.FighterTopic.commands ++ Brief.FighterTopic.ladder) [
     ("Moves",[1]),("Rules",[4,10]),("Frame data",[1]),("Unsafe moves",[2]),("Reach",[4]),("Combos",[5]),("Endless combos",[5]),("Time for inputs",[6]),("Edge of the stage",[7]),("Both sides alike",[12]),("Balance of the fighters",[13]),
     ("One idea is not enough",[14]),("Length of a round",[11]),("Camera and screen",[17]),("Controls",[18]),("Pictures of the moves",[19]),("Feel of a hit",[20]),("New players",[6,21]),("Guard and throws",[3,23]),("Wake up",[8]),
     ("Projectiles and jumps",[15]),("Meter",[10]),("Commands",[9]),("Network",[16]),("Ladder and matches",[22]),("Computer rivals",[22])]
-  guardBriefMap rows Brief.MapTopic.direction [("Flow of play",[21])]
+  guardBriefTopics rows Brief.MapTopic.direction [("Flow of play",[21])]
   guardBriefFlow aims 21 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 23)
 end GamelibTest.VaneDuel

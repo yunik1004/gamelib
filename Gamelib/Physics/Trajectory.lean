@@ -109,6 +109,49 @@ theorem firstStep_before (events : Nat → List (Id × Rat))
         have := Rat.natCast_le_natCast.mpr (show n+1 ≤ k by omega)
         exact ⟨_,hu,by change t < cutoff at lt; change u < cutoff; grind⟩
 
+/-- If contacts of a later step come later, the first nonempty step holds the first contacts of all steps. -/
+theorem mem_earliest_firstStep (events : Nat → List (Id × Rat))
+    (order : ∀ {k n a b}, a ∈ events k → b ∈ events n → k < n → a.2 < b.2) (n count : Nat) (id : Id) (time : Rat) :
+    (id,time) ∈ earliest (firstStep events n count) ↔
+      (∃ k, n ≤ k ∧ k < n+count ∧ (id,time) ∈ events k) ∧
+        ∀ k, n ≤ k → k < n+count → ∀ h ∈ events k, time ≤ h.2 := by
+  rw [mem_earliest]
+  induction count generalizing n with
+  | zero => simp [firstStep]; grind
+  | succ count ih =>
+    rw [firstStep]
+    split
+    · rename_i e
+      have empty := List.isEmpty_iff.mp e
+      rw [ih]
+      constructor
+      · rintro ⟨⟨k,lo,hi,hit⟩,least⟩
+        refine ⟨⟨k,by omega,by omega,hit⟩,fun j low high h mem => ?_⟩
+        have ne : j ≠ n := by
+          rintro rfl
+          simp [empty] at mem
+        exact least j (by omega) (by omega) h mem
+      · rintro ⟨⟨k,lo,hi,hit⟩,least⟩
+        have ne : k ≠ n := by
+          rintro rfl
+          simp [empty] at hit
+        exact ⟨⟨k,by omega,by omega,hit⟩,fun j low high => least j (by omega) (by omega)⟩
+    · rename_i e
+      obtain ⟨a,ha⟩ := List.exists_mem_of_ne_nil (events n) (fun h => e (by simp [h]))
+      constructor
+      · rintro ⟨hit,least⟩
+        refine ⟨⟨n,by omega,by omega,hit⟩,fun j low high h mem => ?_⟩
+        by_cases eq : j = n
+        · exact least h (eq ▸ mem)
+        · exact Rat.le_of_lt (order hit mem (by omega))
+      · rintro ⟨⟨k,lo,hi,hit⟩,least⟩
+        have eq : k = n := by
+          apply Nat.le_antisymm _ lo
+          exact Nat.le_of_not_gt fun lt =>
+            Rat.not_le.mpr (order ha hit lt) (least n (Nat.le_refl _) (by omega) a ha)
+        subst k
+        exact ⟨hit,least n (Nat.le_refl _) (by omega)⟩
+
 theorem earliest_before (hits : List (Id × Rat)) (cutoff : Rat) :
     (∃ h ∈ earliest hits, h.2 < cutoff) ↔ ∃ h ∈ hits, h.2 < cutoff := by
   constructor
@@ -125,6 +168,32 @@ theorem earliest_before (hits : List (Id × Rat)) (cutoff : Rat) :
       obtain ⟨a,ha,rfl⟩ := List.mem_map.mp mem
       have := bound _ (List.mem_map.mpr ⟨h,m,rfl⟩)
       exact ⟨a,by simp [earliest,eq,ha],by grind⟩
+
+/-- The search finds nothing only if every step is empty. -/
+theorem earliest_firstStep_eq_nil (events : Nat → List (Id × Rat)) (n count : Nat) :
+    earliest (firstStep events n count) = [] ↔ ∀ k, n ≤ k → k < n+count → events k = [] := by
+  have nil (hits : List (Id × Rat)) : earliest hits = [] ↔ hits = [] := by
+    constructor
+    · intro empty
+      apply List.eq_nil_iff_forall_not_mem.mpr
+      intro h m
+      obtain ⟨a,ha,_⟩ := (earliest_before hits (h.2+1)).mpr ⟨h,m,by grind⟩
+      simp [empty] at ha
+    · rintro rfl
+      rfl
+  rw [nil]
+  induction count generalizing n with
+  | zero => simp [firstStep]; omega
+  | succ count ih =>
+    rw [firstStep]
+    split
+    · rename_i e
+      refine (ih (n+1)).trans ⟨fun h k lo hi => ?_,fun h k lo hi => h k (by omega) (by omega)⟩
+      by_cases eq : k = n
+      · exact eq ▸ List.isEmpty_iff.mp e
+      · exact h k (by omega) (by omega)
+    · rename_i e
+      exact ⟨fun h => (e (by simp [h])).elim,fun h => h n (Nat.le_refl _) (by omega)⟩
 
 /-- First solid obstacles along the free trajectory. Times are absolute entry
 boundaries. Preserve ties in input order and stop after the first blocked step. -/

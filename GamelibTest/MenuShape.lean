@@ -18,7 +18,7 @@ private def text (x : Rat) : Quad := {at_ := ⟨x,110⟩, width := 240, height :
 
 /-! A turn keeps each length exactly. -/
 #guard (P.turn (1/20) ⟨300,40⟩).sq == P.sq ⟨300,40⟩ && P.turn 1 ⟨5,0⟩ == ⟨0,5⟩ && P.turn 0 ⟨5,2⟩ == ⟨5,2⟩
-#guard (degrees (1/20)-5.725).abs < 0.001 && (degrees 1-90).abs < 0.000001 && (degrees (-1/20)+5.725).abs < 0.001
+#guard (turnDegrees (1/20)-5.725).abs < 0.001 && (turnDegrees 1-90).abs < 0.000001 && (turnDegrees (-1/20)+5.725).abs < 0.001
 private def tilted : Quad := {at_ := ⟨200,200⟩, width := 300, height := 50, turn := -1/20}
 #guard (Shape.plate tilted 10).valid && (Shape.plate tilted 10).carries tilted 10 && !(Shape.plate tilted 10).carries tilted 11
 -- An upright plate of the same size does not carry the tilted text.

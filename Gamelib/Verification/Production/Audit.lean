@@ -1,4 +1,4 @@
-import Gamelib.Simulation.Exchange.Basic
+import Gamelib.Simulation.Exchange.Sequence
 
 /-! Check whether repeated recipes can grow inventory without bound. -/
 

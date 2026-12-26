@@ -240,15 +240,15 @@ def shop (row : Nat) (second : String := "Rope") : Screen where
   back := .flat "tide"
   elements := [good 0 "Lamp" (row == 0),good 1 second (row == 1)]
 
-#guard style.faults == []
-#guard (shop 0).faults style.look == []
-#guard (shop 0 "A very long rope from the harbor").faults style.look ==
+#guard style.issues == []
+#guard (shop 0).issues style.look == []
+#guard (shop 0 "A very long rope from the harbor").issues style.look ==
   [.cut "A very long rope from the harbor" "A very long rope from the harbor"]
 #guard (shop 0).marks (shop 1) "Lamp" == [.shape,.paint]
 end LayoutExamples.Bold
 ```
 
-{name Gamelib.Menu.Screen.faults}`Screen.faults` sees only the screens that you build. Give it each language, width and text size with the longest names. {name Gamelib.Menu.Screen.marks}`Screen.marks` shows that the chosen plate also moves, so a player does not need its color.
+{name Gamelib.Menu.Screen.issues}`Screen.issues` sees only the screens that you build. Give it each language, width and text size with the longest names. {name Gamelib.Menu.Screen.marks}`Screen.marks` shows that the chosen plate also moves, so a player does not need its color.
 
 Write the pages of the menu apart from their pictures. Then count the presses for a task, and test input that comes during the motion.
 
@@ -269,8 +269,8 @@ def nav (question : List Entry) : Nav where
     sell question]
 def menu : Nav := nav [keep,gone]
 
-#guard menu.faults == []
-#guard (nav [gone,keep]).faults == [.habit "sure" "sell",.eager "sure"]
+#guard menu.issues == []
+#guard (nav [gone,keep]).issues == [.habit "sure" "sell",.eager "sure"]
 #guard menu.quickest (menu.start "town") ["buy"] == some [.ok,.ok]
 
 def fast (policy : Policy) : Desk At Cmd :=
@@ -281,7 +281,7 @@ def fast (policy : Policy) : Desk At Cmd :=
 end LayoutExamples.BoldFlow
 ```
 
-If the question starts on the loss, a second fast press sells the thing. {name Gamelib.Menu.Nav.faults}`Nav.faults` finds this habit. The policy `drop` ignores presses for 15 ticks after each press, so two presses are lost. {name Gamelib.Menu.Desk.cut_keeps}`Desk.cut_keeps` and {name Gamelib.Menu.Desk.same_end}`Desk.same_end` prove that `cut` loses none at any speed. {name Gamelib.Menu.Player.seconds}`Player.seconds` turns presses into seconds with a simple model. Its numbers come from desktop keyboards, so measure real players too.
+If the question starts on the loss, a second fast press sells the thing. {name Gamelib.Menu.Nav.issues}`Nav.issues` finds this habit. The policy `drop` ignores presses for 15 ticks after each press, so two presses are lost. {name Gamelib.Menu.Desk.cut_keeps}`Desk.cut_keeps` and {name Gamelib.Menu.Desk.same_end}`Desk.same_end` prove that `cut` loses none at any speed. {name Gamelib.Menu.Player.seconds}`Player.seconds` turns presses into seconds with a simple model. Its numbers come from desktop keyboards, so measure real players too.
 
 # Check a map after a swipe and a resize
 %%%
@@ -371,7 +371,7 @@ tag := "layout-check-proposed-slots"
 
 A notice can fit on screen even when the designer excluded its slot. Here slot 1 fits but is absent from the options. Slot 3 is listed but extends past the right edge.
 
-Import `Gamelib.Interaction.Layout.Timed.Validation`.
+Import `Gamelib.Interaction.Layout.Notice.Validation`.
 
 ```lean
 namespace LayoutExamples.ProposedSlots
@@ -379,10 +379,8 @@ open Gamelib
 
 def notice : Booking Unit String := ⟨(),"Ready",Window.mk 1 4⟩
 
-def hud : TimedLayout Unit String Nat where
-  safe := ⟨0,0,300,40⟩
-  options _ := [2,3,0]
-  frame _ slot := ⟨100 * slot,0,100,40⟩
+def hud : NoticeLayout Unit String Nat :=
+  .fixed ⟨0,0,300,40⟩ (fun _ => [2,3,0]) fun _ slot => ⟨100 * slot,0,100,40⟩
 
 #guard hud.fits (notice,1)
 #guard !hud.fits (notice,3)
@@ -393,9 +391,9 @@ def hud : TimedLayout Unit String Nat where
 end LayoutExamples.ProposedSlots
 ```
 
-Use `fits` to check a single frame and `clear` to check whether two notices share any active pixel. For those checks alone, import `Gamelib.Interaction.Layout.Timed.Geometry` or `Gamelib.Interaction.Layout.Moving.Geometry`.
+Use `fits` to check a single frame and `clear` to check whether two notices share any active pixel. For those checks alone, import `Gamelib.Interaction.Layout.Notice.Geometry`.
 
-Both layout types expose `choices` and `mem_choices`. The list keeps the designer's order and repeated options. Each entry must be listed and safe for the entire booking. To check a proposed set of paths, import `Gamelib.Interaction.Layout.Moving.Validation`. The validation modules include geometry and leave out assignment search.
+`choices` lists the safe options, as proved by `mem_choices`. It keeps the designer's order and repeated options. Each entry must be listed and safe for the entire booking. The validation module includes geometry and leaves out assignment search. The same checks work for {ref "layout-choose-paths-for-moving-notices"}[moving notices].
 
 # Place timed notices without overlap
 %%%
@@ -404,7 +402,7 @@ tag := "layout-place-timed-notices-without-overlap"
 
 A 300-pixel HUD has two top slots, each 160 pixels wide. They share 20 pixels. A second notice can move to a lower row while the first is visible. At tick 5 a third notice can reuse the first notice's rectangle.
 
-Import `Gamelib.Interaction.Layout.Timed`.
+Import `Gamelib.Interaction.Layout.Notice`.
 
 ```lean
 namespace LayoutExamples.PlaceTimedNoticesWithoutOverlap
@@ -417,10 +415,9 @@ inductive Slot where
 def notices : List (Booking Unit String) :=
   [⟨(),"Ready",Window.mk 1 5⟩,⟨(),"Joined",Window.mk 3 7⟩,⟨(),"Go",Window.mk 5 8⟩]
 
-def hud : TimedLayout Unit String Slot where
-  safe := ⟨0,0,300,80⟩
-  options b := if b.task == "Joined" then [.right,.lower] else [.left]
-  frame _ slot := match slot with
+def hud : NoticeLayout Unit String Slot := .fixed ⟨0,0,300,80⟩
+  (fun b => if b.task == "Joined" then [.right,.lower] else [.left])
+  fun _ slot => match slot with
     | .left => ⟨0,0,160,40⟩
     | .right => ⟨140,0,160,40⟩
     | .lower => ⟨140,40,160,40⟩
@@ -446,23 +443,23 @@ def conflictingTasks :=
 end LayoutExamples.PlaceTimedNoticesWithoutOverlap
 ```
 
-Use `options` for each booking's permitted slots and `frame` for its actual dimensions at each slot. All owners share one screen. Each frame stays fixed during its booking and must have positive area inside `safe`. Rectangles may touch at an edge. A notice may start at another's exclusive stop.
+Give `NoticeLayout.fixed` the safe rectangle, each booking's permitted slots and its actual dimensions at each slot. All owners share one screen. Each frame stays fixed during its booking and must have positive area inside `safe`. Rectangles may touch at an edge. A notice may start at another's exclusive stop.
 
-`collision?` checks only the given windows and rectangles. It returns the first shared tick and the top-left shared pixel, as proved by `collision?_spec`. Use `check` to verify the slot count, eligibility, safe area and pairwise separation. `check_iff` relates the result to `TimedLayout.Valid`.
+`collision?` checks only the given windows and rectangles. It returns the first shared tick and the top-left shared pixel, as proved by `collision?_spec`. Use `check` to verify the slot count, eligibility, safe area and pairwise separation. `check_iff` relates the result to `NoticeLayout.Valid`.
 
 Use `issues` to locate failures in a proposed plan. Positions start at zero and distinguish repeated bookings. A count mismatch gives the expected and actual counts. With matching counts, you get every unavailable or unsafe choice in input order. Once all choices pass, you get all colliding pairs in order of their first index, then their second. Here “Joined” overlaps both neighbors, while “Ready” ends just as “Go” starts.
 
-`issues_eq_nil_iff` proves that an empty list means the plan passes `check` and vice versa. Both layout types use `Assignment.choiceIssues`. See `Assignment.mem_choiceIssues` for the exact conditions for each error.
+`issues_eq_nil_iff` proves that an empty list means the plan passes `check` and vice versa. The list comes from `Assignment.choiceIssues`. See `Assignment.mem_choiceIssues` for the exact conditions for each error.
 
 Use `firstIssue?` to stop at the first failure. It returns the same result as taking the head of `issues`, as proved by `firstIssue?_eq`. Use `check` when you only need a yes or no.
 
-For both fixed and moving notices, compiled `check`, `issues` and `firstIssue?` check whether start ticks are in nondecreasing order. If so, each notice only needs comparisons with later notices that start before it ends. Windows that touch at one endpoint share no active tick. With N notices and K overlapping pairs, the scan takes O(N + K) work excluding the cost of the layout rules. The full list can contain K collisions.
+Compiled `check`, `issues` and `firstIssue?` check whether start ticks are in nondecreasing order. If so, each notice only needs comparisons with later notices that start before it ends. Windows that touch at one endpoint share no active tick. With N notices and K overlapping pairs, the scan takes O(N + K) work excluding the cost of the layout rules. The full list can contain K collisions.
 
 If a start tick goes backwards, the scan keeps the original indices and can visit all N(N − 1)/2 pairs. The same worst case applies when every window overlaps. The scan uses O(N) working space in addition to its output.
 
 `place` returns booking and slot pairs in input order. `place_valid` proves validity and `place_check` proves that the selected slots pass the checker. By `place_none_iff`, failure rules out all combinations of the supplied options. Use `placeOrConflict` when you need a plan on success and a diagnosis on failure. It runs the initial search once. If that fails, it searches sublists to isolate the conflict. `placeOrConflict_spec` proves that the plan matches `place` and the failing sublist matches `conflict` in their respective cases. Every proper sublist of the conflict fits by `conflict_minimal`. Other conflicts may contain fewer bookings.
 
-For fixed and moving notices, compiled `place`, `placeOrConflict` and `conflict` try each booking’s first safe option together. If those choices fit, `Assignment.solve_of_heads` proves that the ordinary solver would pick the same plan. “Ready” and “Go” can both take the left slot because their windows only touch. Adding “Joined” forces the search to try its lower slot.
+Compiled `place`, `placeOrConflict` and `conflict` try each booking’s first safe option together. If those choices fit, `Assignment.solve_of_heads` proves that the ordinary solver would pick the same plan. “Ready” and “Go” can both take the left slot because their windows only touch. Adding “Joined” forces the search to try its lower slot.
 
 With start ticks in order, testing the initial plan takes O(N + K) work after preparing the choices, excluding the cost of each pair check. If the first choices collide, the solver backtracks over the prepared options. Searching for a complete placement can still take exponential time in the number of notices.
 
@@ -473,7 +470,7 @@ tag := "layout-choose-paths-for-moving-notices"
 
 Two markers trade places over four ticks. They start and finish apart but meet at pixel `(2,0)` on tick 2. Give the second marker a choice of rows so it can pass below the first.
 
-Import `Gamelib.Interaction.Layout.Moving`.
+Import `Gamelib.Interaction.Layout.Notice`.
 
 ```lean
 namespace LayoutExamples.ChoosePathsForMovingNotices
@@ -483,7 +480,7 @@ def crossing (reverse lower : Bool) : PixelPath where
   first := ⟨0,(if reverse then 4 else 0,lower.toNat)⟩
   rest := [⟨4,(if reverse then 0 else 4,lower.toNat)⟩]
 
-def hud : MovingLayout Unit Nat Bool where
+def hud : NoticeLayout Unit Nat Bool where
   safe := ⟨0,0,5,2⟩
   options b := if b.task == 0 then [false] else [false,true]
   path b lower := crossing (b.task != 0) lower

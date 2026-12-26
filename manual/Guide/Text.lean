@@ -47,6 +47,10 @@ set_option verso.code.warnLineLength 110
 tag := "text"
 %%%
 
+* Dialogue: {ref "text-check-branching-dialogue"}[check the branches], {ref "text-check-whether-every-conversation-ends"}[their ends] and {ref "text-audit-grant"}[quest rewards].
+* {ref "text-translations-and-layout"}[Translations and layout] covers missing translations, formats and text boxes.
+* {ref "text-caption-timing-and-space"}[Caption timing and space] covers reading time, fades, panels and contrast.
+
 # Check branching dialogue
 %%%
 tag := "text-check-branching-dialogue"
@@ -397,7 +401,7 @@ At each state, menu and rendering errors take priority. `labelIssue_conflict` pr
 
 `labelIssue_conflict_iff` gives the priority rule. All text checks must pass. The first locale with an ambiguous reply takes priority, even if another locale has a conflict earlier in the menu. Within that locale, the check stops at the first reply whose normalized label already identifies a different action.
 
-The label check uses `keyConflictIndexed?` with the normalized text as the key and the action as the value. It keeps the first original label for each key.
+The label check uses `keyConflict?` with the normalized text as the key and the action as the value. It keeps the first original label for each key.
 
 ## Apply scene labels before menu defaults
 %%%
@@ -471,29 +475,29 @@ open Gamelib
 def bindings : List (String × String) :=
   [("A","Jump"), ("B","Run"), ("B","Back"), ("A","Select")]
 
-#guard keyConflictIndexed? Prod.fst Prod.snd bindings ==
+#guard keyConflict? Prod.fst Prod.snd bindings ==
   some (("B","Run"), ("B","Back"))
 #guard conflictingPairsBy Prod.fst Prod.snd bindings == [(0,3),(1,2)]
 #guard !consistentBy Prod.fst Prod.snd bindings
 
 example (extra : List (String × String)) :
-    keyConflictIndexed? Prod.fst Prod.snd (bindings ++ extra) =
+    keyConflict? Prod.fst Prod.snd (bindings ++ extra) =
       some (("B","Run"), ("B","Back")) := by
-  have hit : keyConflictIndexed? Prod.fst Prod.snd bindings =
+  have hit : keyConflict? Prod.fst Prod.snd bindings =
       some (("B","Run"), ("B","Back")) := by
-    rw [keyConflictIndexed?_spec]
+    rw [keyConflict?_spec]
     decide
-  rw [keyConflictIndexed?_eq_some_iff] at hit ⊢
+  rw [keyConflict?_eq_some_iff] at hit ⊢
   exact hit.append extra
 
 end TextExamples.FirstConflict
 ```
 
-Use `keyConflictIndexed?` to stop at the first disagreement. It stores one row per distinct key. Use `conflictingPairsBy` to list every pair of positions, ordered by the first index and then the second. The first pair in that list can refer to a later disagreement.
+Use `keyConflict?` to stop at the first disagreement. It stores one row per distinct key. Use `conflictingPairsBy` to list every pair of positions, ordered by the first index and then the second. The first pair in that list can refer to a later disagreement.
 
-`keyConflictIndexed?_eq_some_iff` identifies the two rows. Before the second row, every key has a single value. The first row is the earliest occurrence of the second row’s key. Appending bindings preserves this pair. Inserting a row before the disagreement can change it.
+`keyConflict?_eq_some_iff` identifies the two rows. Before the second row, every key has a single value. The first row is the earliest occurrence of the second row’s key. Appending bindings preserves this pair. Inserting a row before the disagreement can change it.
 
-For ordered keys, `keyConflict?` uses a tree map. When both searches apply and the order is lawful, `keyConflictIndexed?_eq` proves they return the same pair. For hashable keys, `keyConflictIndexed?_eq_none_iff` proves the search returns `none` exactly when `consistentBy` succeeds.
+`keyConflict?_eq_none_iff` proves the search returns `none` exactly when `consistentBy` succeeds.
 
 # Translations and layout
 %%%
@@ -556,19 +560,19 @@ def idx := (PausePlan.prepare [⟨2,7,by decide⟩]).index
 def cues : List (TimerFormat.Cue String) :=
   [⟨0,"expire"⟩,⟨1,"flash"⟩,⟨2,"ready"⟩,⟨1,"chime"⟩]
 def events := timer.scheduleCues idx 0 8 cues
-def first := Timed.drain events 1
-def nextFrame := Timed.drain first.2 14
+def first := TimeOrder.drain Timed.atTime events 1
+def nextFrame := TimeOrder.drain Timed.atTime first.2 14
 
 #guard first.1 == [⟨0,"ready"⟩]
 #guard nextFrame.1 == [⟨9,"flash"⟩,⟨9,"chime"⟩,⟨13,"expire"⟩]
 #guard nextFrame.2 == []
-#guard Timed.between events 9 14 == [⟨13,"expire"⟩]
+#guard TimeOrder.between Timed.atTime events 9 14 == [⟨13,"expire"⟩]
 end TextExamples.TriggerCountdownWarningsAcrossSkippedFrames
 ```
 
 Pass a wall start tick and a duration in active ticks to `scheduleCues`. Thresholds use displayed units, so one second corresponds to 10 units when `places` is 1. A cue fires at the first tick at or below its threshold, including the start tick. Events at the same tick retain declaration order, including duplicates.
 
-Schedule once for a fixed pause plan. On each frame, pass the remaining queue to `Timed.drain` with the current wall tick. It stops at the first future event. On a chronological queue, the first list contains all due events and the second contains only future events. For an unsorted queue, an earlier event can remain behind a later one. `Timed.drain_append` proves that joining both lists always recovers the input. `Timed.drain_next` proves that consecutive calls with nondecreasing timestamps deliver exactly the events after the previous timestamp through the new one. `scheduleCues_between` relates that batch to every threshold crossed by the displayed count.
+Schedule once for a fixed pause plan. On each frame, pass the remaining queue to `TimeOrder.drain` with the current wall tick. It stops at the first future event. On a chronological queue, the first list contains all due events and the second contains only future events. For an unsorted queue, an earlier event can remain behind a later one. `TimeOrder.drain_append` proves that joining both lists always recovers the input. `TimeOrder.drain_next` proves that consecutive calls with nondecreasing timestamps deliver exactly the events after the previous timestamp through the new one. `scheduleCues_between` relates that batch to every threshold crossed by the displayed count.
 
 ## Handle pauses during live play
 %%%
@@ -1344,7 +1348,7 @@ def bus : Stealing String :=
 def sounds : List (Booking Unit String) :=
   [⟨(),"line",⟨0,8,by decide⟩⟩, ⟨(),"bell",⟨4,6,by decide⟩⟩,
    ⟨(),"line",⟨5,9,by decide⟩⟩]
-def trace := bus.frames (prepare () sounds)
+def trace := bus.rule.frames (prepare () sounds)
 def ds := traceDurations () sounds trace
 #guard ds.map Prod.snd == [4,2,0]
 
@@ -1358,9 +1362,9 @@ def audit (text : List (Caption String)) :=
 end TextExamples.EndCaptionsWhenAVoiceIsReplaced
 ```
 
-Use the same bus and original booking list for playback and caption checks. Changing their order changes the occurrence IDs. `Stealing.durations` computes the trace and returns lengths in booking order. Use `traceDurations` to reuse existing frames. A sound displaced at its start tick has length zero.
+Use the same bus and original booking list for playback and caption checks. Changing their order changes the occurrence IDs. `Admission.durations` computes the trace and returns lengths in booking order. Use `traceDurations` to reuse existing frames. A sound displaced at its start tick has length zero.
 
-`Stealing.duration_iff` proves that a voice appears in the playback snapshot exactly from its start through the last tick before its computed end. This covers every tick, including those between arrivals. The result describes voice allocation before gain or mute settings.
+`Admission.duration_iff` proves that a voice appears in the playback snapshot exactly from its start through the last tick before its computed end. This covers every tick, including those between arrivals. The result describes voice allocation before gain or mute settings.
 
 `Caption.auditTrace_iff` connects a passing report to coverage of every required playing voice and the permitted margins for each caption. `Caption.gapTrace_spec` identifies the first uncovered playing tick for each reported occurrence. Both proofs require the frames to account for every active voice and arrival. Supply `bus.follows_frames () sounds` for this example. The fixed-priority policy provides the same guarantee through `VoicePool.follows_frames`.
 
@@ -1380,7 +1384,7 @@ open Gamelib VoicePool
 def sounds : List (Booking Unit String) :=
   [⟨(),"line",⟨1,9,by decide⟩⟩, ⟨(),"bell",⟨6,8,by decide⟩⟩]
 def policy : Stealing String := ⟨1,fun _ _ => some 0⟩
-def trace := policy.frames (prepare () sounds)
+def trace := policy.rule.frames (prepare () sounds)
 def fade (v : Voice String) : Fade := if v.task == "line" then ⟨4,4⟩ else {}
 def volume (v : Voice String) : Rat := if v.task == "bell" then 0 else 1/2
 def audit (rows : List (Caption String)) :=
@@ -1397,7 +1401,7 @@ The line could reach five qualifying ticks with uninterrupted playback. The bell
 
 Use a constant linear volume per occurrence. Nonpositive volume mutes a voice while it still occupies a channel. The threshold is inclusive, so choose a positive value to exclude silence. The check multiplies each voice’s fade gain by its volume. It does not sum simultaneous signals or apply time-varying ducking.
 
-`Caption.auditMix_iff` relates a passing report to playback minimums, caption coverage and display margins. `Caption.mixGap_spec` identifies the first qualifying tick without text. Supply `policy.follows_frames () sounds` with the original bookings and frames for either playback policy.
+`Caption.auditMix_iff` relates a passing report to playback minimums, caption coverage and display margins. `Caption.mixGap_spec` identifies the first qualifying tick without text. Supply `policy.rule.follows_frames () sounds` with the original bookings and frames for either playback policy.
 
 ## Choose a voice limit across languages
 %%%
@@ -1464,8 +1468,8 @@ def clips : List (Booking String String) :=
   [⟨"speech","line",⟨0,12,by decide⟩⟩, ⟨"fx","bell",⟨3,9,by decide⟩⟩,
    ⟨"fx","alert",⟨5,8,by decide⟩⟩]
 def policy : Stealing String := ⟨1,fun _ _ => some 0⟩
-def effects := policy.frames (prepare "fx" clips)
-def speech := policy.frames (prepare "speech" clips)
+def effects := policy.rule.frames (prepare "fx" clips)
+def speech := policy.rule.frames (prepare "speech" clips)
 def reductions := traceDucks "fx" clips
   (fun v => if v.task == "bell" then some {depth := 6,release := 2} else none) effects
 def gaps (rows : List (Caption String)) :=
@@ -1545,7 +1549,7 @@ open Gamelib VoicePool
 def clips : List (Booking Unit String) :=
   [⟨(),"line",⟨1,9,by decide⟩⟩, ⟨(),"bell",⟨6,8,by decide⟩⟩]
 def policy : Stealing String := ⟨1,fun _ _ => some 0⟩
-def trace := policy.frames (prepare () clips)
+def trace := policy.rule.frames (prepare () clips)
 def text (v : Voice String) := if v.task == "line" then some "Go!" else none
 def fade (_ : Voice String) : Fade := ⟨4,4⟩
 def level (_ : Voice String) : Rat := 1/2
@@ -1558,13 +1562,13 @@ def review (cs : List (Caption String)) :=
 
 example : (review rows).ok :=
   Caption.timeTrace_audit () clips text String.length fade level 0 0 trace
-    (policy.follows_frames () clips)
+    (policy.rule.follows_frames () clips)
 end TextExamples.CaptionGainTrace
 ```
 
 The stop tick is exclusive. Shortening the row by one tick leaves tick 5 uncovered. `gainGapTrace_spec` identifies the first missing qualifying tick for each reported occurrence. `auditGainTrace_zero` recovers the full playback report from `auditTrace`, including diagnostic order.
 
-The functions accept a list of frames without validating its origin. The coverage proofs require `VoicePool.Follows` for the same bus and bookings. The example uses `Stealing.follows_frames` to supply that proof. For an external recording, {ref "audio-validate-voice-trace"}[validate its frames] before generating captions. For a standard pool, `timeTrace_frames` and `auditGainTrace_frames` give exactly the rows and reports from `timeRows` and `auditGain`.
+The functions accept a list of frames without validating its origin. The coverage proofs require `VoicePool.Follows` for the same bus and bookings. The example uses `Admission.follows_frames` to supply that proof. For an external recording, {ref "audio-validate-voice-trace"}[validate its frames] before generating captions. For a standard pool, `timeTrace_frames` and `auditGainTrace_frames` give exactly the rows and reports from `timeRows` and `auditGain`.
 
 ## Choose one caption luminance across background ranges
 %%%
@@ -2260,7 +2264,7 @@ end TextExamples.AdjustCaptionTimesToFitASharedPanel
 
 Pass the maximum lead, maximum linger, panel width and mandatory intervals to `Panel.retime`. For intervals from playback, call `Caption.timeRows` with zero lead and linger first. This applies the allowances once. `Panel.Retimed.auditGain` proves that a zero-margin timing audit still passes after adjustment with the supplied margins.
 
-For a known width, `Gamelib.Presentation.CaptionSchedule.Retime` suffices. If the width can vary, {name Gamelib.Caption.Panel.minimumRetimed}`Panel.minimumRetimed` searches from zero through the screen limit and keeps the rows at the narrowest passing width. The seven characters in “Go now!” need a single line here, so a screen limit of six fails. If you only need the width, use `minimumRetimedWidth`. The theorem `minimumRetimed_width` proves that the two results agree on the width and on failure.
+For a known width, `Gamelib.Presentation.CaptionSchedule.Retime` suffices. If the width can vary, {name Gamelib.Caption.Panel.minimumRetimed}`Panel.minimumRetimed` searches from zero through the screen limit and keeps the rows at the narrowest passing width. The seven characters in “Go now!” need a single line here, so a screen limit of six fails. If you only need the width, take the first part of the result.
 
 Each output keeps the booking, content and input order. {name Gamelib.Caption.Panel.Retimed.map}`Panel.Retimed.map` proves that applying the same content lookup to both tracks preserves the timing allowances. Check the new text separately for wrapping and reading time.
 

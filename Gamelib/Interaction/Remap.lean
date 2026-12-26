@@ -2,6 +2,9 @@ import Gamelib.Simulation.Dynamics.Reachability
 import Gamelib.Verification.Assignment.Path
 import Gamelib.Interaction.Binding
 
+/-! Translate a recording to other controls so that each step executes the same action in the
+same state. A failure proves that no sequence over the supplied keys can do so. -/
+
 namespace Gamelib.Binding
 
 inductive RemapIssue (S I A : Type) where

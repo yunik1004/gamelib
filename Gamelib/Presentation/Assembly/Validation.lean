@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Presentation.Assembly.Basic
 
 /-! Check duplicate IDs, occupied slots, missing children and cycles. -/

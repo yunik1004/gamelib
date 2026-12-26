@@ -415,9 +415,6 @@ def fight (r : Rules) (p : Pilot) (deck relics kinds : List Nat) (most health : 
   let (f,d) := start r deck relics kinds most health dice
   (f.finish r p d).1
 
-/-- Play `runs` fights in parallel. The order of the results follows the seeds from `first` on. This is `Lab.plays`. -/
-def many {A : Type} (runs : Nat) (play : Dice → A) (first : Nat := 0) : List A := Lab.plays runs play first
-
 /-! ## Turns without an end -/
 
 /-- The effect of a card on the plays of its turn. A relic with `every` can act after each play, so its whole gain counts for each card. This makes

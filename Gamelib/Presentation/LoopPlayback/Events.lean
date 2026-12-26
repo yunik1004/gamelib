@@ -76,27 +76,14 @@ theorem events_ordered (key : C × K) (region : Window) (markers : Timeline Nat 
 
 theorem events_inside (key : C × K) (region : Window) (markers : Timeline Nat E)
     (a b : Nat) (x : Timed Nat E) (mem : x ∈ play.events key region markers a b) :
-    a ≤ x.atTime ∧ x.atTime < b := by
-  have hit : x ∈ (play.events key region markers a b).filter (·.atTime == x.atTime) := by
-    simp [mem]
-  rw [events_at] at hit
-  split at hit
-  · assumption
-  · contradiction
+    a ≤ x.atTime ∧ x.atTime < b :=
+  Timed.inside_of_at (play.events_at key region markers a b) mem
 
 theorem events_append (key : C × K) (region : Window) (markers : Timeline Nat E)
     (a b c : Nat) (ab : a ≤ b) (bc : b ≤ c) :
     play.events key region markers a b ++ play.events key region markers b c =
-      play.events key region markers a c := by
-  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨play.events_ordered ..,
-    play.events_ordered ..,?_⟩) (play.events_ordered ..) ?_
-  · intro x mx y my
-    exact Nat.le_trans (Nat.le_of_lt (play.events_inside _ _ _ _ _ _ mx).2)
-      (play.events_inside _ _ _ _ _ _ my).1
-  · intro t
-    rw [List.filter_append,events_at,events_at,events_at]
-    by_cases h : t < b
-    · simp [h,show ¬ b ≤ t by omega,show t < c by omega]
-    · simp [h,show a ≤ t by omega,show b ≤ t by omega]
+      play.events key region markers a c :=
+  Timed.read_append (play.events key region markers) _ (play.events_at key region markers)
+    (play.events_ordered key region markers) ab bc
 
 end Gamelib.LoopPlayback

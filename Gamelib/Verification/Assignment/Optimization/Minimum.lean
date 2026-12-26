@@ -206,7 +206,8 @@ theorem minimizeWithin_spec (rows : List (List A)) (required : List (CountRule A
     simpa [Below] using spec.cover ys good
 
 /-- Minimize the objective while enforcing required counts, pairwise
-compatibility and the final predicate. Keep the first assignment on ties. -/
+compatibility and the final predicate. Keep the first assignment on ties. Pass `.counts prefs` to
+balance counts by price. -/
 def minimizeWith (rows : List (List A)) (required : List (CountRule A))
     (objective : Objective A) (accept : List A → Bool := fun _ => true) :
     Option (List A × Nat) :=
@@ -223,21 +224,5 @@ theorem minimizeWith_spec (rows : List (List A)) (required : List (CountRule A))
   unfold minimizeWith
   cases h : minimizeWithin compatible rows required [] objective accept <;>
     rw [h] at spec <;> simpa using spec
-
-/-- Minimize per-unit count penalties while enforcing required counts, pairwise
-compatibility and the final predicate. Keep the first assignment on ties. -/
-def balanceCounts (rows : List (List A)) (required : List (CountRule A))
-    (prefs : List (CountCost A)) (accept : List A → Bool := fun _ => true) :
-    Option (List A × Nat) :=
-  minimizeWith compatible rows required (.counts prefs) accept
-
-theorem balanceCounts_spec (rows : List (List A)) (required : List (CountRule A))
-    (prefs : List (CountCost A)) (accept : List A → Bool) :
-    let fits := fun xs => Valid compatible rows xs ∧ (∀ r ∈ required, r.accepts xs) ∧ accept xs
-    match balanceCounts compatible rows required prefs accept with
-    | none => ∀ xs, ¬ fits xs
-    | some (xs,total) =>
-      fits xs ∧ total = countCost prefs xs ∧ ∀ ys, fits ys → total ≤ countCost prefs ys := by
-  exact minimizeWith_spec compatible rows required (.counts prefs) accept
 
 end Gamelib.Assignment

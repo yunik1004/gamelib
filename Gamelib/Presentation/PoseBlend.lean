@@ -115,9 +115,7 @@ structure TwoBone where
 
 namespace TwoBone
 
-private def scale (v : Vector3) (t : Rat) : Vector3 := ⟨v.x*t,v.y*t,v.z*t⟩
-
-def dot (a b : Vector3) := a.x*b.x + a.y*b.y + a.z*b.z
+open Vector3 (dot scale)
 
 /-- Exact world-space joint position, center + direction times the principal
 square root of radicand. Keep this form until a numeric sample is needed. -/

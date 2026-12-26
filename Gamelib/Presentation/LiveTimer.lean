@@ -1,6 +1,9 @@
-import Gamelib.Time.Spacetime.Delivery
+import Gamelib.Time.Order.Delivery
 import Gamelib.Time.Spacetime.Order
 import Gamelib.Presentation.TimerCue
+
+/-! Advance a countdown frame by frame. The caller splits a frame at each pause change. The
+events equal those of the offline schedule, also after a restore. -/
 
 namespace Gamelib.TimerFormat
 
@@ -20,14 +23,14 @@ private def queue := (cues.map (fmt.localCue duration)).mergeSort Timed.noLater
 
 /-- Return the live state and events already due at the start timestamp. -/
 def beginLive : Live E × Timeline Nat E :=
-  let (due,pending) := Timed.drain (fmt.queue duration cues) 0
+  let (due,pending) := TimeOrder.drain Timed.atTime (fmt.queue duration cues) 0
   (⟨start,0,pending⟩,due.map fun x => ⟨start,x.event⟩)
 
 /-- Advance an interval of constant pause status. Split a frame at each toggle. -/
 def Live.advance (live : Live E) (delta : Nat) (paused : Bool) : Live E × Timeline Nat E :=
   if paused then ({ live with wall := live.wall + delta },[])
   else
-    let (due,pending) := Timed.drain live.pending (live.active+delta)
+    let (due,pending) := TimeOrder.drain Timed.atTime live.pending (live.active+delta)
     (⟨live.wall+delta,live.active+delta,pending⟩,
       due.map fun x => ⟨live.wall + x.atTime - live.active,x.event⟩)
 
@@ -37,7 +40,7 @@ variable {plan : PausePlan} (idx : PausePlan.Index plan)
 Earlier timestamps return the state just after initialization. -/
 def liveAt (wall : Nat) : Live E :=
   let active := idx.elapsed wall - idx.elapsed start
-  ⟨max start wall,active,(Timed.drain (fmt.queue duration cues) active).2⟩
+  ⟨max start wall,active,(TimeOrder.drain Timed.atTime (fmt.queue duration cues) active).2⟩
 
 theorem beginLive_spec :
     fmt.beginLive start duration cues =
@@ -45,7 +48,7 @@ theorem beginLive_spec :
         (fmt.scheduleCues idx start duration cues).filter (·.atTime == start)) := by
   have order : (fmt.queue duration cues).Pairwise (fun a b => a.atTime ≤ b.atTime) :=
     Timed.sort_ordered _
-  simp only [beginLive,liveAt,Nat.max_self,Nat.sub_self,Timed.drain_spec _ order]
+  simp only [beginLive,liveAt,Nat.max_self,Nat.sub_self,TimeOrder.drain_spec Timed.atTime _ order]
   congr 1
   unfold queue scheduleCues
   rw [Timed.sort_at_tick,Timed.filter_sort,List.filter_map,List.filter_map]
@@ -87,9 +90,9 @@ private theorem due_iff (threshold t : Nat) (le : start ≤ t) :
 private theorem running (wall delta : Nat) (started : start ≤ wall)
     (ticks : ∀ k, k ≤ delta → idx.elapsed (wall+k) = idx.elapsed wall + k) :
     let active := idx.elapsed wall - idx.elapsed start
-    ((Timed.between (fmt.queue duration cues) active (active+delta)).map fun x =>
+    ((TimeOrder.between Timed.atTime (fmt.queue duration cues) active (active+delta)).map fun x =>
       Timed.mk (wall+x.atTime-active) x.event) =
-      Timed.between (fmt.scheduleCues idx start duration cues) wall (wall+delta) := by
+      TimeOrder.between Timed.atTime (fmt.scheduleCues idx start duration cues) wall (wall+delta) := by
   let a := idx.elapsed wall - idx.elapsed start
   have le := elapsed_le idx started
   have due (c : Cue E) (k : Nat) (bound : k ≤ delta) :
@@ -143,7 +146,7 @@ theorem advance_spec (wall delta : Nat) (paused : Bool) (started : start ≤ wal
     (status : ∀ t, wall ≤ t → t < wall+delta → plan.paused t = paused) :
     (fmt.liveAt start duration cues idx wall).advance delta paused =
       (fmt.liveAt start duration cues idx (wall+delta),
-        Timed.between (fmt.scheduleCues idx start duration cues) wall (wall+delta)) := by
+        TimeOrder.between Timed.atTime (fmt.scheduleCues idx start duration cues) wall (wall+delta)) := by
   have later : start ≤ wall + delta := by omega
   cases paused with
   | true =>
@@ -180,7 +183,7 @@ theorem advance_spec (wall delta : Nat) (paused : Bool) (started : start ≤ wal
     have frame := fmt.running start duration cues idx wall delta started ticks
     simp only [liveAt,Live.advance,elapsed,Nat.max_eq_right started,Nat.max_eq_right later,
       Bool.false_eq_true,ite_false,
-      Timed.drain_next _ order _ _ (Nat.le_add_right _ delta)]
+      TimeOrder.drain_next Timed.atTime _ order _ _ (Nat.le_add_right _ delta)]
     exact congrArg (fun ys => (_,ys)) frame
 
 end Gamelib.TimerFormat

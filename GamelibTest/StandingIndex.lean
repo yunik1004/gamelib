@@ -54,8 +54,7 @@ private def expectedIssue (rows : List (Nat × Entry Nat)) : Option (Index.LoadI
         options[code / options.length ^ i % options.length]?
       let result := Index.load? rules rows
       let checked := Index.loadChecked rules rows
-      (Index.loadIndexed? rules rows).map Index.save == result.map Index.save &&
-        result.isSome == decide (Index.Accepts rules rows) &&
+      result.isSome == decide (Index.Accepts rules rows) &&
         (result.all fun s => s.save.length == n && rows.all fun (k,e) => s.table[k]? == some e) &&
         match checked, expectedIssue rows with
         | .ok s, none => result.map Index.save == some s.save
@@ -68,11 +67,12 @@ private def expectedIssue (rows : List (Nat × Entry Nat)) : Option (Index.LoadI
   [8,9,32].all fun n =>
     let ids := List.range n
     let rows : List (Nat × Entry Nat) := [(1,⟨1,ids⟩),(2,⟨0,ids.reverse⟩)]
-    let restored := Index.loadIndexed? rules rows
+    let loaded := fun rows => (Index.loadChecked rules rows).toOption
+    let restored := loaded rows
     (restored.any fun s => (s.read 1).seen == ids && (s.read 2).seen == ids.reverse) &&
-      (Index.loadIndexed? rules [(1,⟨0,0 :: ids.tail ++ [0]⟩)]).isNone &&
-      (Index.loadIndexed? rules [(2,⟨0,ids ++ [n-1]⟩)]).isNone &&
-      (Index.loadIndexed? rules (rows ++ [(1,⟨2,[]⟩)])).isNone
+      (loaded [(1,⟨0,0 :: ids.tail ++ [0]⟩)]).isNone &&
+      (loaded [(2,⟨0,ids ++ [n-1]⟩)]).isNone &&
+      (loaded (rows ++ [(1,⟨2,[]⟩)])).isNone
 
 private def fast := Index.system rules
 private def slow := Standing.system rules

@@ -34,26 +34,14 @@ set_option verso.code.warnLineLength 110
 tag := "maps"
 %%%
 
-Build maps from rooms, solids and land in meters. Then test them. Complete briefs show the full process:
+Build maps from rooms, solids and land in meters. Then test them.
 
-* [Bolster Bash](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BolsterBash.lean) has five arenas for eight players who throw each other out, a team round and a match with points.
-* [Cloud Isles](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/CloudIsles.lean) has a world map and five side-view courses with clouds, enemies, a spring, water, a ferry and a lift.
-* [The Night Conservatory](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightConservatory.lean) has 23 rooms on one plan, health, a chase, hiding places and three endings.
-* [The Cold Kiln](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/ColdKiln.lean) has eight rooms, twelve clues, lies, hints and three endings.
-* [Echo Locks](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EchoLocks.lean) has three puzzle rooms with portals, a crate and a check of every placement.
-* [Lantern Raft](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/LanternRaft.lean) has five kitchens for one to four cooks with orders, stars, a belt and a moving gate.
-* [Night Shelf](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/NightShelf.lean) has five side-view levels in which two to four toys need each other.
-* [Drowned Clock](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/DrownedClock.lean) has five rooms for two divers with different powers and a flood.
-* [Paper Gallery](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/PaperGallery.lean) has three rooms in meters with a hunter and a closet.
-* [Salt Quay](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SaltQuay.lean) has a harbor for two teams with guns, eight plans, smokes, a searched defense and money.
-* [Timber Rush](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has turning logs, seesaws and loose logs with real sizes and weights.
-* [Timber Cup](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/Timber.lean) has rising slime, false doors, a ball round, a
-  team round and a raft whose plates disappear.
-* [Bell Diver](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/BellDiver.lean) has eight rooms with waves of enemies, 28 upgrades and a shop between repeated runs.
-* [Ember Ridge](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/EmberRidge.lean) needs a thrown shell, an animal and a flight.
-* [Sleeper Mill](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SleeperMill.lean) has five puzzle rooms for a soft body with two hands.
-* [Slope Hollow](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/SlopeHollow.lean) is a side-view course with round hills, stomps and an icy slide.
-* [Windrest Isle](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Maps/WindrestIsle.lean) has smooth hills, a village, three bells, a storm, a cliff and a floating shrine.
+* Start with {ref "maps-rooms"}[rooms on a plan], {ref "maps-blockout"}[solid bodies] or {ref "maps-trek"}[open land].
+* Prove that nobody gets past an obstacle with {ref "maps-limits"}[limits for all inputs]. A search or a bot only samples runs.
+* Add {ref "maps-clash"}[chases and fights], {ref "maps-crew"}[several players] or another section for your kind of game.
+
+The {ref "brief-kind"}[table of kinds of games] links a complete example with a map for each kind. For the limits of
+each model, see [maps and levels](https://github.com/yunik1004/gamelib/blob/main/docs/Modules.md#maps-and-levels) in the module guide.
 
 # Plan rooms and find a dead end
 %%%
@@ -164,7 +152,7 @@ end MapExamples.Shed
 ```
 
 {name Gamelib.Plan.paces}`Plan.paces` measures the ways on foot between rooms. {name Gamelib.Plan.views}`Plan.views` finds rooms that see each other.
-{name Gamelib.Blockout.clueFaults}`Blockout.clueFaults` finds things that are hidden, out of reach or too small on the screen.
+{name Gamelib.Blockout.clueIssues}`Blockout.clueIssues` finds things that are hidden, out of reach or too small on the screen.
 
 Import `Gamelib.Space.Blockout.Scout`.
 
@@ -184,7 +172,7 @@ def level (held : List String) : Blockout :=
 #guard house.views (level []) == [(0,1),(1,0)]
 
 -- The ring on the table is easy to see. The ring in the locked room is not.
-def ring (at_ : Vec) := clueFaults (level []) ⟨4,3,0⟩ [⟨"ring",at_,0.3⟩]
+def ring (at_ : Vec) := clueIssues (level []) ⟨4,3,0⟩ [⟨"ring",at_,0.3⟩]
 #guard ring ⟨3,1.5,0.85⟩ == []
 #guard ring ⟨4,9,1⟩ == [.unseen "ring"]
 end MapExamples.Scout
@@ -323,7 +311,7 @@ namespace MapExamples.Barrier
 open Gamelib Blockout
 
 def ground (name : String) (x0 x1 : Float) : Solid :=
-  { name, shape := .box ⟨x1-x0,4,3⟩, at_ := ⟨(x0+x1)/2,0,-1.5⟩ }
+  .slab name x0 x1 (-2) 2 (-3) 0
 def ferry : Solid :=
   { name := "ferry", shape := .box ⟨3,4,0.4⟩, at_ := ⟨7.5,0,-0.2⟩
     drive := .path #[{},⟨7,0,0⟩] 8 }
@@ -448,7 +436,7 @@ namespace MapExamples.Together
 open Gamelib Blockout Blockout.Crew
 
 def block (name : String) (x0 x1 z0 z1 : Float) : Solid :=
-  .box name ⟨(x0+x1)/2,0,(z0+z1)/2⟩ ⟨x1-x0,3,z1-z0⟩
+  .slab name x0 x1 (-1.5) 1.5 z0 z1
 /-- The door is open while somebody stands on the plate. The key behind it opens it for good. -/
 def level : Blockout := { solids := #[
   block "west" (-4) 5 (-1) 0,block "plate" 5 7 (-1) 0,block "east" 7 18 (-1) 0,
@@ -688,7 +676,7 @@ namespace MapExamples.Brawls
 open Gamelib Blockout
 
 def slab (name : String) (x0 x1 : Float) : Solid :=
-  .box name ⟨(x0+x1)/2,4,-0.5⟩ ⟨x1-x0,8,1⟩
+  .slab name x0 x1 0 8
 /-- Two shelves with a gap of three meters. -/
 def shelves : Blockout := { solids := #[slab "west" 0 8,slab "east" 11 16] }
 
@@ -890,7 +878,7 @@ def mission : Mission where
 def site : Site := mission.on ground
 def first : Battle Soldier := mission.opening [guard,archer] (.ofSeed 1)
 
-#guard site.rules.faults mission.task first == []
+#guard site.rules.issues mission.task first == []
 -- The crate protects from the front. Whoever goes around it meets no cover.
 #guard ground.sight.cover? (board.at_ 9 4) (board.at_ 2 4) == some 20
 #guard ground.sight.cover? (board.at_ 2 0) (board.at_ 2 4) == some 0
@@ -908,7 +896,7 @@ def rate (captain : Captain) : Rat :=
 end MapExamples.Tactics
 ```
 
-1. Call {name Gamelib.BoardBattle.Rules.faults}`Rules.faults` before you play.
+1. Call {name Gamelib.BoardBattle.Rules.issues}`Rules.issues` before you play.
 2. Read {name Gamelib.BoardBattle.Site.chokepoints}`Site.chokepoints`, {name Gamelib.BoardBattle.Site.exposed}`Site.exposed` and {name Gamelib.BoardBattle.Site.ambushes}`Site.ambushes` for weak points of the map.
 3. Show {name Gamelib.BoardBattle.Site.threat}`Site.threat` to the player. Use {name Gamelib.BoardBattle.Rules.kept}`Rules.kept` to count the shown answers that stay true.
 4. Compare captains with other weights. Give {name Gamelib.BoardBattle.Site.games}`Site.games` several plans to get a captain who tries each plan in the head.
@@ -1008,209 +996,3 @@ A lower number is a better result. {name Gamelib.Knockout.cut_fair}`Knockout.cut
 with a better result than a player who advances. Choose the rule for equal results in advance.
 {name Gamelib.Knockout.Ties.keep}`keep` can exceed the planned number and {name Gamelib.Knockout.Ties.drop}`drop`
 can remove everybody.
-
-# Reject a brief without a map
-%%%
-tag := "maps-topics"
-%%%
-
-A brief can pass all its samples and still omit the map.
-Use {name Gamelib.DesignDoc.guardBriefMap}`guardBriefMap` with a topic list for the kind of game.
-Each topic needs a row and a sample. Some topics also need a link to a map declaration.
-
-Import `Gamelib.Tactic.Brief.Maps`.
-
-```lean
-namespace MapExamples.Topics
-open Gamelib Gamelib.DesignDoc
-
-def plan : Plan String String := {rooms := [⟨"hall",{},⟨8,6,3⟩⟩], doors := []}
-def size : Nat := 3
-def topics : List Brief.MapTopic := [⟨"Room plan",[``Plan]⟩]
-def rows : List (Brief Nat) := [
-  ⟨1,"Room plan",[``plan],[.sample "one room" (plan.issues == [])]⟩,
-  ⟨2,"Room size",[``size],[.sample "three doors" (size == 3)]⟩]
-run_cmd guardBriefMap rows topics [("Room plan",[1])]
-
-/-- error: map topic 'Room plan' links no Gamelib.Plan -/
-#guard_msgs in run_cmd guardBriefMap rows topics [("Room plan",[2])]
-end MapExamples.Topics
-```
-
-Start with {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`,
-{name Gamelib.DesignDoc.Brief.MapTopic.rooms}`MapTopic.rooms`,
-{name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition`,
-{name Gamelib.DesignDoc.Brief.MapTopic.chambers}`MapTopic.chambers`,
-{name Gamelib.DesignDoc.Brief.MapTopic.together}`MapTopic.together`,
-{name Gamelib.DesignDoc.Brief.MapTopic.delve}`MapTopic.delve`,
-{name Gamelib.DesignDoc.Brief.MapTopic.rivalry}`MapTopic.rivalry`,
-{name Gamelib.DesignDoc.Brief.MapTopic.brawlParty}`MapTopic.brawlParty` or
-{name Gamelib.DesignDoc.Brief.MapTopic.arenas}`MapTopic.arenas`.
-Append {name Gamelib.DesignDoc.Brief.MapTopic.courses}`courses`,
-{name Gamelib.DesignDoc.Brief.MapTopic.danger}`danger` or
-{name Gamelib.DesignDoc.Brief.MapTopic.openWorld}`openWorld` if the game has those features. Always append
-{name Gamelib.DesignDoc.Brief.MapTopic.direction}`direction`, which asks for the flow of play.
-The check cannot tell whether a sample tests its topic. Read the samples during review.
-
-# Find gaps in the flow of play
-%%%
-tag := "maps-flow"
-%%%
-
-Write what most players do, in order. Give each {name Gamelib.DesignDoc.Flow.Beat}`Beat` a time, a role, a strain
-from zero to ten, a reward, a piece of story and a list of pictures and sounds.
-{name Gamelib.DesignDoc.Flow.issues}`Flow.issues` finds what is missing.
-
-Import `Gamelib.Tactic.Brief.Flow`.
-
-```lean
-namespace MapExamples.Play
-open Gamelib.DesignDoc
-
-def flow : Flow := {beats := [
-  {name := "Meadow", seconds := 30, role := .teach, skill := "climb", strain := 1, art := ["grass"]},
-  {name := "Cliff", seconds := 45, role := .test, skill := "climb", strain := 6, art := ["cliff"]}]}
-#guard flow.issues == [.steep "Cliff" 1 6,.unrewarded "Cliff" 75,.noStory]
-
-def aims (gaps : List String) : List (Brief.Aim Nat) := [⟨1,"Feels the height.",[],gaps⟩]
-run_cmd guardBriefFlow (aims flow.gaps) 1 flow
-/--
-error: row '1' hides a gap: The strain jumps from 1 to 6 at 'Cliff'.
-row '1' hides a gap: The player gets no reward for 75 seconds up to 'Cliff'.
-row '1' hides a gap: No beat tells the player about the world.
--/
-#guard_msgs in run_cmd guardBriefFlow (aims []) 1 flow
-end MapExamples.Play
-```
-
-{name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` accepts a flow with problems only if the aim of its row
-lists them. Change the limits `quiet`, `push` and `rise` for your game. The times and the strain are
-estimates until a person plays. The check cannot tell whether a reward is worth its effort.
-
-# Compare the flow with a simulation
-%%%
-tag := "maps-measure"
-%%%
-
-Measure each part of a course. {name Gamelib.DesignDoc.Flow.clashes}`Flow.clashes` finds times that nobody can reach
-and an easy beat that causes more trouble than a hard one.
-
-Import `Gamelib.Tactic.Brief.Measure`.
-
-```lean
-namespace MapExamples.Measure
-open Gamelib Blockout Gamelib.DesignDoc
-
-def ground (name : String) (x0 x1 : Float) : Solid :=
-  { name, shape := .box ⟨x1-x0,6,1⟩, at_ := ⟨(x0+x1)/2,0,-0.5⟩ }
-def course : Trail :=
-  { level := { solids := #[ground "west" (-4) 30,ground "east" 33 50] }, start := {}
-    marks := [⟨24,0,0⟩], near := 1, finish := ⟨⟨45,0,1⟩,⟨4,6,3⟩⟩ }
-def measures : List Flow.Measure :=
-  [(course.between 0 1).measure "Meadow" {} [50,90] 10,(course.between 1 2).measure "Gap" {} [50,90] 10]
-
-def flow (seconds : Nat) : Flow := { beats := [
-  {name := "Meadow", seconds, role := .teach, skill := "run", strain := 1},
-  {name := "Gap", seconds := 10, role := .test, skill := "run", strain := 3}] }
-#guard (flow 8).clashes measures == []
-#guard (flow 2).clashes measures == [.short "Meadow"]
-end MapExamples.Measure
-```
-
-{name Gamelib.Blockout.Trail.between}`Trail.between` counts the start as zero, then the marks and the finish. Give
-the measures to {name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` too. Computer players do not read, explore or
-learn. A flow without a clash still needs a test with people.
-
-# State the aim behind each row
-%%%
-tag := "maps-aims"
-%%%
-
-A sample shows that the design meets a limit. It does not show why the limit is right or what the player gains.
-Add a {name Gamelib.DesignDoc.Brief.Aim}`Brief.Aim` to each row. Give each sample a
-{name Gamelib.DesignDoc.Brief.Basis}`Brief.Basis`, and give each review a list of play tests.
-
-Import `Gamelib.Tactic.Brief.Aims`.
-
-```lean
-namespace MapExamples.Aims
-open Gamelib.DesignDoc
-
-def climb : Nat := 20
-def cliff : Nat := 24
-def rows : List (Brief Nat) := [⟨1,"Cliff",[``cliff],[
-  .sample "One climb is too short" (climb < cliff), .review "Watch a new player at the cliff."]⟩]
-def version : String := Brief.version (climb,cliff)
-def aims (results : List Brief.Play) : List (Brief.Aim Nat) := [⟨1,"The player learns to rest.",[
-  .limit "One climb is too short" (.derived [``climb,``cliff] "The cliff is higher than one climb."),
-  .play "Watch a new player at the cliff." results],[]⟩]
-
-/-- error: row '1' is not confirmed -/
-#guard_msgs in run_cmd guardBriefAims rows (aims []) version
-run_cmd guardBriefAims rows (aims []) version (admitted := [1])
-
-def test : Brief.Play := ⟨version,"2026-12-23","tester 1",true,"The player rested on the ledge."⟩
-run_cmd guardBriefAims rows (aims [test]) version
-#guard Brief.unconfirmed rows (aims [{ test with version := "old" }]) version ==
-  [(1,[.outdated "Watch a new player at the cliff."])]
-
--- An AI evaluator found the limit good. The row is still not confirmed.
-def answer : Brief.Opinion := ⟨"evaluator 1","2026-12-24","text 1","fits","The player sees why to rest."⟩
-def heard : List (Brief.Aim Nat) := (aims []).map fun a =>
-  { a with evidence := a.evidence ++ [Brief.Evidence.opinion "One climb is too short" [answer]] }
-run_cmd guardBriefAims rows heard version (admitted := [1])
-run_cmd do
-  let now := Brief.standing (← Lean.getEnv) rows heard version [(1,"One climb is too short","text 1")]
-  unless now.all fun s => s.calculated == ["One climb is too short"] && s.opinions.length == 1 &&
-    s.played == [] && s.unsupported == ["Watch a new player at the cliff."] do throwError "wrong kinds"
-end MapExamples.Aims
-```
-
-Admit each row that nobody has confirmed. The check fails if the list hides a row. Mark a limit as `fitted` if you
-set it after you saw the result. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
-old play tests become outdated. The check cannot tell whether an aim is good or a reason is true.
-
-Store the answers of AI evaluators as {name Gamelib.DesignDoc.Brief.Opinion}`Brief.Opinion`. They confirm nothing.
-{name Gamelib.DesignDoc.Brief.standing}`Brief.standing` lists proofs, passed samples, play tests and opinions
-separately. An opinion about an older text goes into `outdated`. If you change a limit because of an opinion, give it
-the basis `advised`.
-
-# Reject samples that test nothing
-%%%
-tag := "maps-probe"
-%%%
-
-A sample such as `gap == gap` passes whatever the design says. {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples`
-changes the design in many small ways and runs each sample again. It reports a sample that never fails.
-A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a
-constant. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
-not decided.
-
-Import `Gamelib.Tactic.Brief.Probe`.
-
-```lean
-namespace MapExamples.Probe
-open Gamelib.DesignDoc
-
-def jump : Nat := 4
-def gap : Nat := 3
-def doors : List String := ["hall","cellar"]
-def good : List (Brief Nat) := [⟨1,"Gap",[``gap],[
-  .sample "A jump crosses the gap" (gap < jump),
-  .sample "The cellar has a door" (doors.contains "cellar")]⟩]
-run_cmd guardBriefSamples good ``good
-
-def empty : List (Brief Nat) := [⟨1,"Gap",[``gap],[.sample "The gap is right" (gap == gap)]⟩]
-/-- error: sample 'The gap is right' passed after 2 changes of the design -/
-#guard_msgs in run_cmd guardBriefSamples empty ``empty
-end MapExamples.Probe
-```
-
-1. Write all samples in the definition of the brief.
-2. List definitions with settings of the test, such as the number of runs, in `tools`. A test with zero runs fails for no
-   useful reason.
-3. If a sample needs a special change, such as a lock that disappears, write its statement about a broken version in
-   `broken`. The check fails if the broken version passes too.
-4. If nothing can break a sample, remove it. Name it in `fixed` only for a good reason.
-
-A sample that fails once can still be weak. The check does not judge whether a limit is the right one.

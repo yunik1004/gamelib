@@ -2,6 +2,10 @@ import Gamelib.Core.Foundation.Types
 import Gamelib.Interaction.Consumption
 import Gamelib.Interaction.Rhythm.Tempo
 
+/-! Convert press and rest prompts from beats to ticks. A chart compiles only if each hit window
+lies inside its observation window and contains a tick. Otherwise the result lists all invalid
+rows. -/
+
 namespace Gamelib
 
 namespace TempoMap

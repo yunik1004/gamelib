@@ -486,13 +486,6 @@ private def checkResult1 : Bool :=
 
 #guard (Standing.Index.load? rules [(3,⟨2,[6,6]⟩)]).isNone
 
-#guard (Standing.Index.loadIndexed? rules [(3,⟨2,List.range 9⟩),(4,⟨3,[6]⟩)]).isSome
-#guard (Standing.Index.loadIndexed? rules [(3,⟨2,List.range 9 ++ [6]⟩),(4,⟨3,[6]⟩)]).isNone
-
-example (rows : List (Nat × Standing.Entry Nat)) :
-    Standing.Index.loadIndexed? rules rows = Standing.Index.load? rules rows :=
-  Standing.Index.loadIndexed?_eq rules rows
-
 def checkSecond (key : Nat) (level : Int) : Option (Standing.Index.LoadIssue Nat Nat) :=
   let rows : List (Nat × Standing.Entry Nat) := [(3,⟨2,[6,7]⟩),(key,⟨level,[6,7,6,7]⟩)]
   match Standing.Index.loadChecked rules rows with
@@ -520,17 +513,9 @@ The compiled `load?` uses a hash table to detect duplicate keys and keeps
 that table as the restored index on success. It scans each row's history
 for repeated causes. Only the row keys require a `Hashable` instance.
 
-For long histories with hashable cause IDs, use
-{name Gamelib.Standing.Index.loadIndexed?}`Standing.Index.loadIndexed?`.
-For each row with more than eight causes it calls
-{name Gamelib.nodupIndexed}`nodupIndexed` with a fresh hash set.
-Shorter histories use the list check.
-Keys 3 and 4 can both record cause 6. Recording it twice under key 3
-invalidates the save. {name Gamelib.Standing.Index.loadIndexed?_eq}`loadIndexed?_eq`
-proves that both loaders return the same result for any list of rows.
-
 Use {name Gamelib.Standing.Index.loadChecked}`Standing.Index.loadChecked`
-with hashable cause IDs to locate the first bad row. Within each row the loader checks the key
+with hashable cause IDs for long histories and to locate the first bad row. It checks
+each history with a fresh hash set, so keys 3 and 4 can both record cause 6. Within each row the loader checks the key
 for duplicates, the level against its bounds and the history for repeated
 causes, in that order. It returns the first failure as a
 {name Gamelib.Standing.Index.LoadIssue}`LoadIssue`.

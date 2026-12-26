@@ -50,14 +50,16 @@ private def secret : Knowledge Unit Unit Bool Unit :=
   ⟨fun _ _ _ => false,fun _ k => [((),k)]⟩
 
 -- The last visible action leads to a conflict only if its duplicate is hidden.
-#guard (wide 10000 false).auditKnowledgeIndexed secret 1 == .found [.choose 10000]
-#guard (wide 10000 true).auditKnowledgeIndexed secret 1 == .unreachable
+#guard (wide 10000 false).auditKnowledge secret 1 == .found [.choose 10000]
+#guard (wide 10000 true).auditKnowledge secret 1 == .unreachable
 #guard (List.range 16).all fun n => [true,false].all fun duplicate => [0,1,2].all fun limit =>
   let d := wide n duplicate
-  d.auditKnowledgeIndexed secret limit == d.auditKnowledge secret limit
-#guard story.auditKnowledgeIndexed memory 1 == .found [.choose false]
-#guard (wide 10000 false).auditKnowledgeIndexed secret 0 == .cutoff
-#guard (saga 5).auditKnowledgeIndexed secret 5 == .found (List.replicate 5 (.choose true))
+  d.auditKnowledge secret limit ==
+    if duplicate && (n == 0 || limit != 0) then .unreachable
+    else if limit == 0 then .cutoff else .found [.choose n]
+#guard story.auditKnowledge memory 1 == .found [.choose false]
+#guard (wide 10000 false).auditKnowledge secret 0 == .cutoff
+#guard (saga 5).auditKnowledge secret 5 == .found (List.replicate 5 (.choose true))
 
 /-- The player tells Bram a secret or hides it. With `fault` Bram speaks of it in both cases. The state is true after the player told him. -/
 private def bread (fault : Bool) : Script (Bool × Bool) Unit Bool String String Unit Empty :=

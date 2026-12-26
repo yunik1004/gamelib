@@ -195,6 +195,49 @@ theorem joint_no_reentry {hits : List Impact} {out : Rat × Rat}
        inside (h.separation.2 + t * (out.2 - h.obstacle.2)) h.extent.2) := by
   exact allows_no_reentry e incoming (((joint_iff ..).mp solved).1 h mem) t later
 
+/-- World velocity after an impact with one obstacle. An existing penetration needs position correction. -/
+def outgoing? (hit : Impact) : Option (Rat × Rat) :=
+  joint? e (hit.obstacle.1+hit.relative.1,hit.obstacle.2+hit.relative.2) [hit]
+
+theorem outgoing_none (hit : Impact) : hit.outgoing? e = none ↔ hit.penetrating := by
+  have solves (d wall v : Rat) (extent : Nat) : ∃ out, Limit.closest? [face e d extent wall v] v = some out := by
+    unfold Limit.closest? face
+    split
+    · simp [Limit.clip,Limit.accepts]; grind
+    · split <;> simp [Limit.clip,Limit.accepts]; grind
+  obtain ⟨x,hx⟩ := solves hit.separation.1 hit.obstacle.1 (hit.obstacle.1+hit.relative.1) hit.extent.1
+  obtain ⟨y,hy⟩ := solves hit.separation.2 hit.obstacle.2 (hit.obstacle.2+hit.relative.2) hit.extent.2
+  cases h : hit.penetrating <;> simp [outgoing?,joint?,horizontal,vertical,hx,hy,h,guard]
+
+/-- An impact never adds speed relative to the obstacle, on either axis. -/
+theorem outgoing_bound {hit : Impact} {out : Rat × Rat} (solved : hit.outgoing? e = some out) :
+    Limit.between hit.relative.1 (out.1-hit.obstacle.1) (-hit.relative.1) ∧
+      Limit.between hit.relative.2 (out.2-hit.obstacle.2) (-hit.relative.2) := by
+  have bound (d wall v out : Rat) (extent : Nat) (h : Limit.closest? [face e d extent wall (wall+v)] (wall+v) = some out) :
+      Limit.between v (out-wall) (-v) := by
+    have nonneg (x : Rat) : 0 ≤ e.value * max 0 x := Rat.mul_nonneg e.valid.1 (by grind)
+    have small (x : Rat) : e.value * max 0 x ≤ max 0 x := by
+      have := Rat.mul_le_mul_of_nonneg_right (c := max 0 x) e.valid.2 (by grind)
+      grind
+    have := nonneg v; have := nonneg (-v); have := small v; have := small (-v)
+    have up : wall+v-wall = v := by grind
+    have down : wall-(wall+v) = -v := by grind
+    unfold Limit.closest? face at h
+    rw [up,down] at h
+    unfold Limit.between
+    split at h
+    · simp [Limit.clip,Limit.accepts] at h; grind
+    · split at h <;> simp [Limit.clip,Limit.accepts] at h <;> grind
+  simp only [outgoing?,joint?,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at solved
+  obtain ⟨_,_,x,hx,y,hy,rfl⟩ := solved
+  exact ⟨bound _ _ _ _ _ hx,bound _ _ _ _ _ hy⟩
+
+/-- While both boxes keep their post-impact velocities, their interiors stay disjoint. -/
+theorem no_reentry {hit : Impact} {out : Rat × Rat} (solved : hit.outgoing? e = some out) (t : Rat) (later : 0 ≤ t) :
+    ¬ (inside (hit.separation.1 + t * (out.1 - hit.obstacle.1)) hit.extent.1 ∧
+       inside (hit.separation.2 + t * (out.2 - hit.obstacle.2)) hit.extent.2) :=
+  joint_no_reentry e _ solved (List.mem_singleton.mpr rfl) t later
+
 /-- The box touches only at a corner, so neither axis alone shows which face it hits. -/
 def atCorner (h : Impact) : Bool :=
   !inside h.separation.1 h.extent.1 && !inside h.separation.2 h.extent.2

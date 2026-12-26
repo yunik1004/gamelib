@@ -4,6 +4,9 @@ import Gamelib.Presentation.Wrapping
 import Gamelib.Core.Threshold.Basic
 import Gamelib.Time.Capacity.Overload
 
+/-! Fit simultaneous captions into a panel with a line limit. The caller supplies the width
+metric, the legal line breaks and the reading time of each text. -/
+
 namespace Gamelib.Caption
 
 /-- A panel stacks simultaneous captions. The caller supplies the layout metric,

@@ -34,7 +34,7 @@ def clashes (moment : List A) : List (A × A) :=
   go moment
 
 /-- The moments that these controls do not allow, with the actions that disturb each other. -/
-def faults (moments : List (List A)) : List (List A × List (A × A)) := moments.filterMap fun m => match g.clashes m with | [] => none | l => some (m,l)
+def issues (moments : List (List A)) : List (List A × List (A × A)) := moments.filterMap fun m => match g.clashes m with | [] => none | l => some (m,l)
 /-- The different fingers. Use it for controls for one hand. -/
 def fingers : List String := (g.keys.map (·.finger)).eraseDups
 

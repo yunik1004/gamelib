@@ -212,7 +212,8 @@ def contact? : Option (Float × Vec × Vec) := Id.run do
   let reach (l : List Soldier) : Array (Float × (Int × Int)) :=
     let all := l.foldl (init := (∅ : Std.HashMap (Int × Int) Float)) fun all s =>
       (g.nav.meters (g.nav.key s.start)).fold (fun all k d => if (all[k]?).all (d < ·) then all.insert k d else all) all
-    (all.toArray.filterMap fun (k,d) => if k.1 % 2 = 0 && k.2 % 2 = 0 then some (d/speed,k) else none).qsort fun a b => a.1 < b.1 || (a.1 == b.1 && (a.2.1 < b.2.1 || (a.2.1 == b.2.1 && a.2.2 < b.2.2)))
+    (all.toArray.filterMap fun (k,d) => if k.1 % 2 = 0 && k.2 % 2 = 0 then some (d/speed,k) else none).qsort fun a b =>
+      a.1 < b.1 || (a.1 == b.1 && (a.2.1 < b.2.1 || (a.2.1 == b.2.1 && a.2.2 < b.2.2)))
   let (a,b) := (reach m.attack,reach m.defend)
   let mut best : Option (Float × Vec × Vec) := none
   -- Take the places of both teams in the order of their times. A new place meets all earlier ones of the other team.
@@ -245,145 +246,237 @@ private structure Actor where
   settled : Bool := false
   deriving Inhabited
 
-/-- Play one round. The result also holds the lines of sight for the next round. -/
-def play (g : Ground) (dice : Lab.Dice) : Bout × Ground := Id.run do
-  let dt : Float := 0.1
-  let speed := m.level.runner.speed
-  let join (s : Soldier) : Actor := {man := s,health := s.health,at_ := s.start,cell := g.nav.key s.start,stops := s.stops}
-  let count := m.attack.length
-  let mut g := g
+/-! ## One round in steps
+
+`Ground` is no part of the state, so nothing holds a second reference to its tables while a step adds to them. -/
+
+/-- The seconds of one tick. -/
+private def dt : Float := 0.1
+
+/-- One tick: the time, the number of all attackers and the players who are alive when it begins. The first players of a round are the attackers. -/
+private structure Now where
+  t : Float
+  count : Nat
+  attackers : List Nat
+  defenders : List Nat
+
+private def Now.team (k : Now) (i : Nat) : List Nat := if i < k.count then k.attackers else k.defenders
+private def Now.rivals (k : Now) (i : Nat) : List Nat := if i < k.count then k.defenders else k.attackers
+
+/-- The state of a round. -/
+private structure Round where
+  all : Array Actor
+  dice : Lab.Dice
+  out : Bout
+  deaths : Array (Float × Vec × Bool) := #[]
+  /-- The carrier of the bomb. Without a carrier the bomb lies at `bomb`. -/
+  carrier : Option Nat
+  bomb : Vec := {}
+  /-- The seconds of work on the bomb, and whether somebody works in this tick. -/
+  work : Float := 0
+  works : Bool := false
+  defused : Bool := false
+  /-- The site to which the defenders go, and the time at which they begin. -/
+  alarm : Option (Nat × Float) := none
+  /-- Players who stand still to shoot in this tick. -/
+  busy : List Nat := []
+
+private def Round.actor (x : Round) (i : Nat) : Actor := x.all.getD i default
+private def Round.put (x : Round) (i : Nat) (a : Actor) : Round := {x with all := x.all.set! i a}
+/-- The result of a round that ends now. -/
+private def Round.finish (x : Round) (attack : Bool) (t : Float) : Bout := {x.out with attack,time := t,deaths := x.deaths.toList}
+
+/-- The site that holds a player at `p`. -/
+private def site? (p : Vec) : Option Nat := m.sites.findIdx? (·.holds (p + ⟨0,0,0.5⟩))
+
+/-- All players at their starts. Each stop moves by some random steps. -/
+private def enter (g : Ground) (dice : Lab.Dice) : Array Actor × Lab.Dice := Id.run do
   let mut dice := dice
-  let mut all := (m.attack ++ m.defend).toArray.map join
-  if 0 < m.scatter then
-    for i in [0:all.size] do
-      let (stops,d) := (all.getD i default).stops.foldl (init := (([] : List (Vec × Float)),dice)) fun (out,d) (p,rest) =>
+  let mut all := #[]
+  for s in m.attack ++ m.defend do
+    let mut stops := s.stops
+    if 0 < m.scatter then
+      let (moved,d) := s.stops.foldl (init := (([] : List (Vec × Float)),dice)) fun (out,d) (p,rest) =>
         let (p,d) := stray g m.scatter p d
         ((p,rest) :: out,d)
       dice := d
-      all := all.modify i fun a => {a with stops := stops.reverse}
-  let mut out : Bout := {attack := false,time := m.time}
-  let mut deaths := #[]
-  -- The carrier, or the place of a bomb on the ground.
-  let mut carrier : Option Nat := if count = 0 then none else some 0
-  let mut bomb : Vec := {}
-  let mut work : Float := 0
-  let mut alarm : Option (Nat × Float) := none
-  let site (p : Vec) : Option Nat := m.sites.findIdx? (·.holds (p + ⟨0,0,0.5⟩))
-  let most := parts ((m.time + m.fuse + 1)/dt)
-  for n in [0:most] do
-    let t := n.toFloat*dt
-    let alive (i : Nat) : Bool := (all[i]?).any (0 < ·.health)
-    let attackers := (List.range count).filter alive
-    let defenders := (List.range' count (all.size-count)).filter alive
-    -- The end of the round.
-    if let some (_,at_) := out.plant then
-      if at_ + m.fuse ≤ t || defenders.isEmpty then return ({out with attack := true,time := t,deaths := deaths.toList},g)
-    else if attackers.isEmpty || m.time ≤ t then return ({out with time := t,deaths := deaths.toList},g)
-    else if defenders.isEmpty then return ({out with attack := true,time := t,deaths := deaths.toList},g)
-    if out.plant.isNone && carrier.isNone then
-      -- Somebody picks up the bomb.
-      carrier := attackers.find? fun i => ((all.getD i default).at_ - bomb).flat.length < 1.5
-    if alarm.isNone then
-      alarm := attackers.findSome? fun i => (site (all.getD i default).at_).map (·,t + m.call)
-    -- Look for enemies.
-    let mut shots : Array (Nat × Nat × Float) := #[]
-    let mut busy : List Nat := []
-    for i in attackers ++ defenders do
-      let a := all.getD i default
-      let mut target : Option (Nat × Float) := none
-      let mut seen : List Vec := []
-      for j in if i < count then defenders else attackers do
-        let b := all.getD j default
-        let d := (b.at_ - a.at_).length
-        let near := target.all (d < ·.2) && d < a.man.gun.far
-        let spots := count ≤ i && alarm.isNone
-        if (near || spots) && !m.veiled t (a.at_ + ⟨0,0,1.5⟩) (b.at_ + ⟨0,0,1.1⟩) then
-          let (s,g') := m.look g a.cell b.cell
-          g := g'
-          if s && near then target := some (j,d)
-          if s && spots then seen := b.at_ :: seen
-      if m.crowd ≤ seen.length && 0 < m.crowd then
-        alarm := (m.sites.findIdx? fun z => m.crowd ≤ seen.countP fun p => (p - z.at_).flat.length < m.warn).map (·,t + m.call)
-      if let some (j,d) := target then
-        if m.stand ≤ a.man.gun.chance d false then busy := i :: busy
-        if out.contact.isNone then out := {out with contact := some t}
-        let a := if t - a.saw < 1 then a else {a with ready := max a.ready (t + if 1 ≤ t - a.moved then a.man.still else a.man.react)}
-        let a := {a with saw := t}
-        if a.ready ≤ t then
-          shots := shots.push (i,j,a.man.gun.chance d (t - a.moved < 0.3))
-          all := all.set! i {a with ready := t + a.man.gun.every}
-        else all := all.set! i a
-    -- Shots of one moment count together, so both can die.
-    for (i,j,chance) in shots do
-      let (roll,d) := dice.roll 1000000
-      dice := d
-      if roll.toFloat < chance*1000000 then
-        let a := all.getD i default
-        all := all.modify j fun b => {b with health := b.health - a.man.gun.damage*(1-b.man.armor)}
-    for i in attackers ++ defenders do
-      let a := all.getD i default
-      if a.health ≤ 0 then
-        deaths := deaths.push (t,a.at_,decide (i < count))
-        if carrier == some i then
-          carrier := none
-          bomb := a.at_
-          work := 0
-    -- Move, plant and defuse.
-    let mut works := false
-    for i in attackers ++ defenders do
-      let a := all.getD i default
-      if a.health ≤ 0 then continue
-      let here := site a.at_
-      if out.plant.isNone && carrier == some i && here.isSome && !busy.contains i then
-        works := true
-        work := work + dt
-        if m.plant ≤ work then
-          out := {out with plant := some (here.getD 0,t)}
-          alarm := some (here.getD 0,t + m.call)
-          bomb := a.at_
-          work := 0
-          works := false
-        continue
-      let near := (a.at_ - bomb).flat.length < 1.5
-      if out.plant.isSome && count ≤ i && near && !works && !busy.contains i then
-        works := true
-        work := work + dt
-        if m.defuse ≤ work then return ({out with time := t,deaths := deaths.toList},g)
-        continue
-      if busy.contains i then continue
-      -- The goal: the bomb, an attacked site or the next stop.
-      let fetch := i < count && out.plant.isNone && carrier.isNone &&
-        attackers.all fun j => j == i || let d (k : Nat) := ((all.getD k default).at_ - bomb).length; d i < d j || (d i == d j && i < j)
-      let called := count ≤ i && alarm.any fun (k,at_) => at_ ≤ t &&
-        (out.plant.isSome || (m.sites[k]?).any fun z => m.post < (z.at_ - a.at_).flat.length)
-      let goal : Option Vec :=
-        if fetch then some bomb
-        else if called then if out.plant.isSome then some bomb else alarm.bind fun (k,_) => (m.sites[k]?).map (·.at_)
-        else if carrier == some i && a.stops.isEmpty && out.plant.isNone then
-          (m.sites.toList.map (·.at_)).foldl (fun (best : Option Vec) p => if best.all fun q => (p - a.at_).length < (q - a.at_).length then some p else best) none
-        else (a.stops.head?).map (·.1)
-      let friend : Option (Vec × Float) := if !a.settled || fetch || called then none else
-        (if i < count then attackers else defenders).foldl (init := none) fun best j =>
-          let b := all.getD j default
-          let d := (b.at_ - a.at_).length
-          if j != i && busy.contains j && 0 < b.health && d < m.help && best.all (d < ·.2) then some (g.nav.place b.cell,d) else best
-      let some goal := (friend.map (·.1)) <|> goal | continue
-      let to := g.nav.key goal
-      if a.cell == to then
-        if !fetch && !called && friend.isNone then
-          let (_,rest) := (a.stops.head?).getD (goal,0)
-          let a := {a with settled := a.settled || a.stops.length ≤ 1}
-          all := all.set! i (if rest ≤ a.wait then {a with stops := a.stops.drop 1,wait := 0} else {a with wait := a.wait + dt})
-        continue
-      let (next,g') := m.turn g to a.cell friend.isSome
+      stops := moved.reverse
+    all := all.push {man := s,health := s.health,at_ := s.start,cell := g.nav.key s.start,stops}
+  return (all,dice)
+
+/-- The result, if the round ends at the begin of this tick. A team without players loses, but a planted bomb must still be defused. -/
+private def over? (k : Now) (x : Round) : Option Bout :=
+  if let some (_,at_) := x.out.plant then if at_ + m.fuse ≤ k.t || k.defenders.isEmpty then some (x.finish true k.t) else none
+  else if k.attackers.isEmpty || m.time ≤ k.t then some (x.finish false k.t)
+  else if k.defenders.isEmpty then some (x.finish true k.t) else none
+
+/-- An attacker next to the bomb on the ground picks it up. An attacker in a site gives the alarm. -/
+private def begin_ (k : Now) (x : Round) : Round :=
+  let carrier := if x.out.plant.isNone && x.carrier.isNone then k.attackers.find? fun i => ((x.actor i).at_ - x.bomb).flat.length < 1.5 else x.carrier
+  let alarm := if x.alarm.isNone then k.attackers.findSome? fun i => (m.site? (x.actor i).at_).map (·,k.t + m.call) else x.alarm
+  {x with carrier,alarm}
+
+/-! ### Shots -/
+
+/-- The nearest enemy within the reach of the gun whom the player `i` sees, with the distance. With `counts` the answer also holds the places of all enemies in sight. -/
+private def spot (k : Now) (all : Array Actor) (counts : Bool) (i : Nat) (g : Ground) : Option (Nat × Float) × List Vec × Ground := Id.run do
+  let a := all.getD i default
+  let mut g := g
+  let mut target : Option (Nat × Float) := none
+  let mut seen : List Vec := []
+  for j in k.rivals i do
+    let b := all.getD j default
+    let d := (b.at_ - a.at_).length
+    let near := target.all (d < ·.2) && d < a.man.gun.far
+    if (near || counts) && !m.veiled k.t (a.at_ + ⟨0,0,1.5⟩) (b.at_ + ⟨0,0,1.1⟩) then
+      let (s,g') := m.look g a.cell b.cell
       g := g'
-      if next == a.cell then continue
-      let aim := g.nav.place next
-      let d := aim - a.at_
-      let at_ := if d.length ≤ speed*dt then aim else a.at_ + d.unit.scale (speed*dt)
-      all := all.set! i {a with at_ := at_,cell := if d.length ≤ speed*dt then next else a.cell,moved := t}
-    if !works then work := 0
-  return ({out with deaths := deaths.toList},g)
+      if s && near then target := some (j,d)
+      if s && counts then seen := b.at_ :: seen
+  return (target,seen,g)
+
+/-- A defender who sees a crowd of attackers next to a site gives the alarm. -/
+private def warned (t : Float) (seen : List Vec) (x : Round) : Round :=
+  if !(m.crowd ≤ seen.length && 0 < m.crowd) then x else
+  {x with alarm := (m.sites.findIdx? fun z => m.crowd ≤ seen.countP fun p => (p - z.at_).flat.length < m.warn).map (·,t + m.call)}
+
+/-- The player `i` aims at an enemy `d` meters away. After the time to react the answer is a shot with its chance. -/
+private def aim (t : Float) (i : Nat) (d : Float) (x : Round) : Round × Option Float :=
+  let a := x.actor i
+  let gun := a.man.gun
+  let x := {x with
+    busy := if m.stand ≤ gun.chance d false then i :: x.busy else x.busy
+    out := if x.out.contact.isNone then {x.out with contact := some t} else x.out}
+  let ready := if t - a.saw < 1 then a.ready else max a.ready (t + if 1 ≤ t - a.moved then a.man.still else a.man.react)
+  if ready ≤ t then (x.put i {a with saw := t,ready := t + gun.every},some (gun.chance d (t - a.moved < 0.3)))
+  else (x.put i {a with saw := t,ready},none)
+
+/-- Everybody looks for enemies. The answer holds the shots: the shooter, the target and the chance. -/
+private def watch (k : Now) (g : Ground) (x : Round) : Array (Nat × Nat × Float) × Ground × Round := Id.run do
+  let mut g := g
+  let mut x := {x with busy := []}
+  let mut shots := #[]
+  for i in k.attackers ++ k.defenders do
+    let (target,seen,g') := m.spot k x.all (k.count ≤ i && x.alarm.isNone) i g
+    g := g'
+    x := m.warned k.t seen x
+    if let some (j,d) := target then
+      let (x',shot) := m.aim k.t i d x
+      x := x'
+      if let some chance := shot then shots := shots.push (i,j,chance)
+  return (shots,g,x)
+
+/-- Shots of one moment count together, so both can die. -/
+private def fire (shots : Array (Nat × Nat × Float)) (x : Round) : Round :=
+  shots.foldl (init := x) fun x (i,j,chance) =>
+    let (roll,dice) := x.dice.roll 1000000
+    let x := {x with dice}
+    if roll.toFloat < chance*1000000 then
+      let damage := (x.actor i).man.gun.damage
+      {x with all := x.all.modify j fun b => {b with health := b.health - damage*(1-b.man.armor)}}
+    else x
+
+/-- Count the deaths of this tick. A dead carrier drops the bomb. -/
+private def bury (k : Now) (x : Round) : Round :=
+  (k.attackers ++ k.defenders).foldl (init := x) fun x i =>
+    let a := x.actor i
+    if 0 < a.health then x else
+    let x := {x with deaths := x.deaths.push (k.t,a.at_,decide (i < k.count))}
+    if x.carrier == some i then {x with carrier := none,bomb := a.at_,work := 0} else x
+
+/-! ### Movement -/
+
+/-- The carrier works on the plant in the site `here`. -/
+private def plants (t : Float) (here : Nat) (at_ : Vec) (x : Round) : Round :=
+  let work := x.work + dt
+  if m.plant ≤ work then {x with out := {x.out with plant := some (here,t)},alarm := some (here,t + m.call),bomb := at_,work := 0,works := false}
+  else {x with work,works := true}
+
+/-- A defender works on the planted bomb. -/
+private def defuses (x : Round) : Round :=
+  let work := x.work + dt
+  {x with work,works := true,defused := m.defuse ≤ work}
+
+/-- The player `i` is the attacker nearest to the bomb on the ground. -/
+private def fetches (k : Now) (i : Nat) (x : Round) : Bool := i < k.count && x.out.plant.isNone && x.carrier.isNone &&
+  let d (j : Nat) := ((x.actor j).at_ - x.bomb).length
+  k.attackers.all fun j => j == i || d i < d j || (d i == d j && i < j)
+
+/-- The alarm calls the defender `i`. Before the plant a defender near the site keeps the own place. -/
+private def called (k : Now) (i : Nat) (x : Round) : Bool := k.count ≤ i && x.alarm.any fun (site,at_) => at_ ≤ k.t &&
+  (x.out.plant.isSome || (m.sites[site]?).any fun z => m.post < (z.at_ - (x.actor i).at_).flat.length)
+
+/-- The nearest teammate who fights within `help` meters. -/
+private def friend? (k : Now) (g : Ground) (i : Nat) (x : Round) : Option Vec :=
+  let a := x.actor i
+  ((k.team i).foldl (init := (none : Option (Vec × Float))) fun best j =>
+    let b := x.actor j
+    let d := (b.at_ - a.at_).length
+    if j != i && x.busy.contains j && 0 < b.health && d < m.help && best.all (d < ·.2) then some (g.nav.place b.cell,d) else best).map (·.1)
+
+/-- The goal of a player without a fight nearby: the bomb, an attacked site or the next stop. The carrier goes to the nearest site after the last stop. -/
+private def goal? (i : Nat) (fetch called : Bool) (x : Round) : Option Vec :=
+  let a := x.actor i
+  if fetch then some x.bomb
+  else if called then if x.out.plant.isSome then some x.bomb else x.alarm.bind fun (site,_) => (m.sites[site]?).map (·.at_)
+  else if x.carrier == some i && a.stops.isEmpty && x.out.plant.isNone then
+    (m.sites.toList.map (·.at_)).foldl (fun (best : Option Vec) p => if best.all fun q => (p - a.at_).length < (q - a.at_).length then some p else best) none
+  else (a.stops.head?).map (·.1)
+
+/-- Wait at a stop, then choose the next one. -/
+private def rest (i : Nat) (x : Round) : Round :=
+  let a := x.actor i
+  let time : Float := ((a.stops.head?).map (·.2)).getD 0
+  let a := {a with settled := a.settled || a.stops.length ≤ 1}
+  x.put i (if time ≤ a.wait then {a with stops := a.stops.drop 1,wait := 0} else {a with wait := a.wait + dt})
+
+/-- Walk to the next place on the shortest way to the cell `to`. With `close` the way stays near a teammate. -/
+private def walk (t : Float) (i : Nat) (to : Int × Int) (close : Bool) (g : Ground) (x : Round) : Ground × Round :=
+  let a := x.actor i
+  let (next,g) := m.turn g to a.cell close
+  if next == a.cell then (g,x) else
+  let aim := g.nav.place next
+  let d := aim - a.at_
+  let long := m.level.runner.speed*dt
+  let there := d.length ≤ long
+  (g,x.put i {a with at_ := if there then aim else a.at_ + d.unit.scale long,cell := if there then next else a.cell,moved := t})
+
+/-- One player works on the bomb, rests or walks. A player who stands still to shoot does nothing else. -/
+private def act (k : Now) (i : Nat) (g : Ground) (x : Round) : Ground × Round :=
+  let a := x.actor i
+  if a.health ≤ 0 || x.busy.contains i then (g,x) else
+  let here := if x.out.plant.isNone && x.carrier == some i then m.site? a.at_ else none
+  if let some here := here then (g,m.plants k.t here a.at_ x)
+  else if x.out.plant.isSome && k.count ≤ i && (a.at_ - x.bomb).flat.length < 1.5 && !x.works then (g,m.defuses x)
+  else
+    let fetch := fetches k i x
+    let called := m.called k i x
+    let friend := if !a.settled || fetch || called then none else m.friend? k g i x
+    match friend <|> m.goal? i fetch called x with
+    | none => (g,x)
+    | some goal =>
+      let to := g.nav.key goal
+      if a.cell == to then (g,if !fetch && !called && friend.isNone then rest i x else x)
+      else m.walk k.t i to friend.isSome g x
+
+/-- Play one round. The result also holds the lines of sight for the next round. -/
+def play (g : Ground) (dice : Lab.Dice) : Bout × Ground := Id.run do
+  let count := m.attack.length
+  let (all,dice) := m.enter g dice
+  let mut g := g
+  let mut x : Round := {all,dice,out := {attack := false,time := m.time},carrier := if count = 0 then none else some 0}
+  for n in [0:parts ((m.time + m.fuse + 1)/dt)] do
+    let alive (l : List Nat) := l.filter fun i => 0 < (x.actor i).health
+    let k : Now := {t := n.toFloat*dt,count,attackers := alive (List.range count),defenders := alive (List.range' count (x.all.size-count))}
+    if let some out := m.over? k x then return (out,g)
+    let (shots,g',x') := m.watch k g (m.begin_ k x)
+    g := g'
+    x := {bury k (fire shots x') with works := false}
+    for i in k.attackers ++ k.defenders do
+      (g,x) := m.act k i g x
+      if x.defused then return (x.finish false k.t,g)
+    if !x.works then x := {x with work := 0}
+  return ({x.out with deaths := x.deaths.toList},g)
 
 /-- Play many rounds with the seeds from `first` on. The result also holds the ways and lines of sight that the rounds found. Another
 plan on the same level, with the same start of the first attacker and the same `radius`, can use them again. -/

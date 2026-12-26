@@ -12,8 +12,8 @@ example {I T : Type} [DecidableEq I] [DecidableEq T] (bus : I)
 
 example {I T : Type} [DecidableEq I] [DecidableEq T] (bus : I)
     (bookings : List (Booking I T)) (rule : Stealing T) :
-    traceIssue bus bookings (rule.frames (prepare bus bookings)) = none :=
-  (traceIssue_eq_none_iff ..).mpr (rule.follows_frames bus bookings)
+    traceIssue bus bookings (rule.rule.frames (prepare bus bookings)) = none :=
+  (traceIssue_eq_none_iff ..).mpr (rule.rule.follows_frames bus bookings)
 
 -- Matching allocation decisions preserve content, order and display windows.
 example {I T C : Type} [DecidableEq I] [DecidableEq T] (bus : I)
@@ -33,7 +33,7 @@ private def clips : List (Booking Bool Nat) := [
 
 private def policy : Stealing Nat :=
   ⟨1,fun _ old => if old.task == 2 then none else some 0⟩
-private def trace := policy.frames (prepare true clips)
+private def trace := policy.rule.frames (prepare true clips)
 private def text (v : Voice Nat) := if v.task == 1 then some v.index else none
 private def fade (v : Voice Nat) : Fade := if v.index == 1 then ⟨4,4⟩ else {}
 private def level (_ : Voice Nat) : Rat := 1/2

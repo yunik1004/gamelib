@@ -1,5 +1,8 @@
 import Gamelib.Interaction.FocusScroll.Basic
 
+/-! Scroll under a limit of pixels per tick that both axes share. Compute the earliest arrival
+and the least speed for a deadline. -/
+
 namespace Gamelib
 
 /-- A scroll between two content offsets. Each tick shares a pixel budget

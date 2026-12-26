@@ -1,6 +1,8 @@
 import Gamelib.Presentation.Representation.Basic
 import Gamelib.Time.Spacetime.Basic
 
+/-! Check key order, frame count and duration and count transitions into visible poses. -/
+
 namespace Gamelib.Animation
 variable {P : Type}
 

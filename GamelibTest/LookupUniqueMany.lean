@@ -1,6 +1,6 @@
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Words
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 
 namespace GamelibTest.LookupUniqueMany
 open Gamelib

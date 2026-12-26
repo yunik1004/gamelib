@@ -1,5 +1,5 @@
 import Gamelib.Core.Probability.Bind
-import Gamelib.Core.Probability.Indexed
+import Gamelib.Core.Probability.Compact
 import Gamelib.Core.FirstHit.Budget
 import Gamelib.Core.Threshold.Basic
 
@@ -50,14 +50,6 @@ theorem minimumCost_spec (target : Rat) :
 /-- Combine independent costs. Failure in either stage prevents completion. -/
 def plusCost (other : Distribution (Option Nat)) : Distribution (Option Nat) :=
   (d.productWith other fun a b => do return (← a) + (← b)).compact
-
-private def plusCostIndexed (other : Distribution (Option Nat)) : Distribution (Option Nat) :=
-  let costs := d.productWith other fun a b => do return (← a) + (← b)
-  Internal.compactAuto costs
-
-@[csimp] private theorem plusCost_eq : plusCost = plusCostIndexed := by
-  funext first second
-  simp [plusCost, plusCostIndexed, Internal.compactAuto_eq]
 
 theorem chanceWithin_plusCost (other : Distribution (Option Nat)) (budget : Nat) :
     (d.plusCost other).chanceWithin budget = d.expectation fun cost =>

@@ -1,6 +1,9 @@
 import Gamelib.Simulation.Dynamics.Basic
 import Gamelib.Interaction.Interface
 
+/-! Track one drag from press to release. Only the owning pointer can commit a drop, and only
+when both the panel and the game accept it at the release point. -/
+
 namespace Gamelib.DragDrop
 
 inductive Phase where

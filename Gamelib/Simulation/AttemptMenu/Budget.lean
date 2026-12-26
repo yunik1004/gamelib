@@ -4,10 +4,9 @@ import Gamelib.Simulation.AttemptMenu.Cache
 
 namespace Gamelib.AttemptMenu
 variable {S A : Type} (menu : AttemptMenu S A)
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
-omit [DecidableEq S] in
-/-- Search the inclusive budget range using optimal decisions at each balance. -/
+/-- Search the inclusive budget range using optimal decisions at each balance. Each budget tested by the binary search gets a fresh cache. -/
 def minimumBudget (start : S) (limit cap : Nat) (target : Rat) : Option Nat :=
   Threshold.find? (fun b => menu.reaches start b limit target) cap
 
@@ -25,16 +24,6 @@ theorem minimumBudget_spec (start : S) (limit cap : Nat) (target : Rat) :
   · rw [menu.policy_successChance]
     exact ⟨spec.2.1,spec.1,fun k p legal ok =>
       spec.2.2 k (Rat.le_trans ok (menu.best_optimal legal start k limit))⟩
-
-variable [Hashable S]
-
-/-- Use a fresh cache at each budget tested by binary search. -/
-def minimumBudgetCached (start : S) (limit cap : Nat) (target : Rat) :=
-  Threshold.find? (fun b => menu.reachesCached start b limit target) cap
-
-theorem minimumBudgetCached_eq (start : S) (limit cap : Nat) (target : Rat) :
-    menu.minimumBudgetCached start limit cap target = menu.minimumBudget start limit cap target := by
-  simp only [minimumBudgetCached,minimumBudget,reachesCached_eq]
 
 /-- The best success probability at zero funds and at each budget where it
 strictly increases. The cap is inclusive. -/
@@ -70,9 +59,8 @@ theorem budgetCurve_spec (start : S) (limit cap : Nat) :
 /-- Each row gives the least budget that attains its reported probability. -/
 theorem budgetCurve_minimum {start : S} {limit cap b : Nat} {chance : Rat}
     (row : (b,chance) ∈ menu.budgetCurve start limit cap) :
-    menu.minimumBudgetCached start limit cap chance = some b := by
+    menu.minimumBudget start limit cap chance = some b := by
   obtain ⟨ub,rfl,improved⟩ := ((menu.budgetCurve_spec start limit cap).2 b chance).mp row
-  rw [minimumBudgetCached_eq]
   have spec := menu.minimumBudget_spec start limit cap (menu.best start b limit).value
   have hit : (menu.best start b limit).value ≤ menu.policy.successChance start b limit := by
     rw [policy_successChance]
@@ -93,7 +81,7 @@ theorem budgetCurve_minimum {start : S} {limit cap b : Nat} {chance : Rat}
 /-- Find the least attempt limit that reaches the target at this budget.
 Probe short horizons before evaluating the inclusive cap. -/
 def minimumAttempts (start : S) (budget cap : Nat) (target : Rat) :=
-  Threshold.findGrowing? (fun n => menu.reachesCached start budget n target) cap
+  Threshold.findGrowing? (fun n => menu.reaches start budget n target) cap
 
 theorem minimumAttempts_spec (start : S) (budget cap : Nat) (target : Rat) :
     match menu.minimumAttempts start budget cap target with
@@ -101,9 +89,9 @@ theorem minimumAttempts_spec (start : S) (budget cap : Nat) (target : Rat) :
     | some n => n ≤ cap ∧ target ≤ menu.policy.successChance start budget n ∧
         ∀ k p, menu.Allows p → target ≤ p.successChance start budget k → n ≤ k := by
   have spec := Threshold.findGrowing_spec
-    (fun n => menu.reachesCached start budget n target)
+    (fun n => menu.reaches start budget n target)
     (fun n => target ≤ (menu.best start budget n).value)
-    (fun n => by simp [reachesCached_eq,reaches_eq])
+    (fun n => by simp [reaches_eq])
     (fun hit le => Rat.le_trans hit (menu.best_mono_resources start (Nat.le_refl _) le)) cap
   unfold minimumAttempts
   split at spec <;> rename_i h <;> rw [h]

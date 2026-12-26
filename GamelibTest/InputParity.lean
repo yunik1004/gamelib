@@ -112,11 +112,10 @@ private def checkFailure (p : Panel Nat Bool Unit Bool) (f : FocusPlan Nat Bool 
   letI : Hashable Nat := ⟨fun _ => 0⟩
   letI : Hashable String := ⟨fun _ => 0⟩
   let inputs := accepted ++ [input,.key "unknown"]
-  let results := [p.replayMixed toggle f (false,0) inputs,
-    p.replayMixedIndexed toggle f (false,0) inputs]
+  let result := p.replayMixed toggle f (false,0) inputs
   match p.mixedStepChecked toggle f state input with
   | .ok _ => false
-  | .error why => why == issue && results.all fun result =>
+  | .error why => why == issue &&
     match result with
     | .ok _ => false
     | .error e => e.index == accepted.length && e.input == input && e.issue == issue &&
@@ -144,14 +143,14 @@ private def cyclePlan : FocusPlan Nat Bool String Bool :=
   letI : Hashable String := ⟨fun _ => 0⟩
   let inputs := [openBox,.key "stay",.key "close",openBox,.click (atX 5)]
   [dialog.replayMixed quiet cyclePlan (false,2) inputs,
-   dialog.replayMixedIndexed quiet cyclePlan (false,2) inputs].all fun result =>
+   dialog.replayMixed quiet cyclePlan (false,2) inputs].all fun result =>
     match result with
     | .ok out => out.state == (false,1) && out.signals == [3,3]
     | .error _ => false
 
 #guard
   let inputs := openBox :: List.replicate 100000 (.key "stay") ++ [.key "close",.click (atX 6)]
-  match dialog.replayMixedIndexed toggle cyclePlan (false,0) inputs with
+  match dialog.replayMixed toggle cyclePlan (false,0) inputs with
   | .error e => e.index == 100002 && e.input == .click (atX 6) && e.issue == .miss &&
       e.before.state == (false,1) && e.before.signals == [1,2,3]
   | .ok _ => false

@@ -1,9 +1,8 @@
-import Gamelib.Core.Probability.Indexed
+import Gamelib.Core.Probability.Compact
 import Gamelib.Core.FirstHit.Schedule
 import Gamelib.Core.FirstHit.Reach
 import Gamelib.Core.Probability.Expectation
 import Gamelib.Core.Probability.Bind
-import Gamelib.Core.Probability.Compact
 import Gamelib.Core.Probability.Evolution
 import Gamelib.Core.Tickets.Count
 import Gamelib.Core.Threshold.Basic
@@ -62,15 +61,14 @@ theorem lookupFor_eq {α : Type} (xs : List α) (misses draws : Nat) :
 
 private def advanceCached (s : Streak) (draws : Nat) :=
   let cache := cacheFor tables s.misses draws
-  Distribution.Internal.evolveWith Distribution.Internal.compactAuto
-    Distribution.Internal.compactAuto_eq (Distribution.certain s) (fun t =>
+  (Distribution.certain s).evolve (fun t =>
     match lookupFor tables cache t.misses with
     | none => .certain ⟨t.hits+1,0⟩
     | some d => d.map fun a => t.next (hit a)) draws
 
 @[csimp] private theorem advance_fast : @advance = @advanceCached := by
   funext A hit tables s draws
-  simp only [advanceCached, lookupFor_eq, Distribution.Internal.evolveWith_eq]
+  simp only [advanceCached, lookupFor_eq]
   rfl
 
 /-- Start counting new rewards with the supplied number of preceding misses.

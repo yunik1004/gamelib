@@ -1,3 +1,4 @@
+import Gamelib.Simulation.Exchange.Sequence
 import Gamelib.Simulation.SlotCraft.Basic
 
 /-! Spend and repack ingredients in a selected set of slots. -/

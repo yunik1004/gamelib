@@ -9,7 +9,7 @@ variable {A X : Type} (compatible : A → A → Bool)
 
 section Adjustments
 
-variable (cap : X → Limit A) (price : X → Nat) (charge : X → Charge) (flexible : List X)
+variable (cap : X → Limit A) (charge : X → Charge) (flexible : List X)
 
 /-- Report positive increases in label order, including free increases. -/
 def increases (xs : List A) : List (X × Nat) :=
@@ -63,29 +63,15 @@ theorem overagesWith_le (xs : List A) (extra : X → Nat)
     exact Nat.add_le_add ((charge x).mono (((cap x).excess_le_iff xs _).mpr fits.1))
       (ih fits.2)
 
-/-- Price each unit above a flexible cap. Repeated labels contribute separately. -/
-def Objective.overages : Objective A :=
-  .overagesWith cap (fun x => .linear (price x)) flexible
-
-theorem overages_eq (xs : List A) :
-    (Objective.overages cap price flexible).score xs =
-      ((increases cap flexible xs).map fun e => e.2 * price e.1).sum := by
-  exact overagesWith_eq cap (fun x => .linear (price x)) flexible xs
-
-theorem overages_le (xs : List A) (extra : X → Nat)
-    (fits : ∀ x ∈ flexible, (cap x).measure.score xs ≤ (cap x).maximum + extra x) :
-    (Objective.overages cap price flexible).score xs ≤
-      (flexible.map fun x => extra x * price x).sum := by
-  exact overagesWith_le cap (fun x => .linear (price x)) flexible xs extra fits
-
 end Adjustments
 
 section LimitRepair
 
 variable (rows : List (List A)) (counts : List (CountRule A))
-  (cap : X → Limit A) (price : X → Nat) (charge : X → Charge) (fixed flexible : List X)
+  (cap : X → Limit A) (charge : X → Charge) (fixed flexible : List X)
 
-/-- Keep fixed limits and minimize the total price of raising flexible ones. -/
+/-- Keep fixed limits and minimize the total price of raising flexible ones. For a price
+per unit, pass `fun x => .linear (price x)` as the charge. -/
 def repairLimitsWith (accept : List A → Bool := fun _ => true) :
     Option (List A × List (X × Nat) × Nat) :=
   (minimizeWithin compatible rows counts (fixed.map cap) (.overagesWith cap charge flexible) accept).map
@@ -114,25 +100,6 @@ theorem repairLimitsWith_spec (accept : List A → Bool) :
     refine ⟨by simpa using ok,rfl,eq.trans (overagesWith_eq ..),?_⟩
     intro ys valid extra fits
     exact Nat.le_trans (best ys (by simpa using valid)) (overagesWith_le _ _ _ _ _ fits)
-
-/-- Keep fixed limits and minimize the total price of raising flexible ones. -/
-def repairLimits (accept : List A → Bool := fun _ => true) :
-    Option (List A × List (X × Nat) × Nat) :=
-  repairLimitsWith compatible rows counts cap (fun x => .linear (price x)) fixed flexible accept
-
-theorem repairLimits_spec (accept : List A → Bool) :
-    let fits := fun xs => Valid compatible rows xs ∧ (∀ r ∈ counts, r.accepts xs) ∧
-      (∀ x ∈ fixed, (cap x).measure.score xs ≤ (cap x).maximum) ∧ accept xs
-    match repairLimits compatible rows counts cap price fixed flexible accept with
-    | none => ∀ xs, ¬ fits xs
-    | some (xs,changes,total) =>
-      fits xs ∧ changes = increases cap flexible xs ∧
-      total = (changes.map fun e => e.2 * price e.1).sum ∧
-      ∀ ys, fits ys → ∀ extra : X → Nat,
-        (∀ x ∈ flexible, (cap x).measure.score ys ≤ (cap x).maximum + extra x) →
-        total ≤ (flexible.map fun x => extra x * price x).sum := by
-  exact repairLimitsWith_spec compatible rows counts cap (fun x => .linear (price x))
-    fixed flexible accept
 
 end LimitRepair
 

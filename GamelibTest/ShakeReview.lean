@@ -15,7 +15,7 @@ private def shift := play 0 10 [(2,(0,1))]
 #guard (test shift 3).passed
 #guard !(test shift 2).passed
 #guard (test shift 2).baseObstructions.isEmpty
-#guard (test shift 2).crossings.map Crossing.witness == [11]
+#guard (test shift 2).crossings.map (·.witness) == [11]
 #guard !(test shift 1).passed
 #guard (test shift 1).baseObstructions.length == 1
 #guard (test shift 1).crossings.isEmpty
@@ -56,7 +56,7 @@ private def muted := withSettings shift true [⟨10,false⟩,⟨11,true⟩]
 #guard offset 0 muted 10 == (0,0)
 #guard offset 0 muted 11 == (0,1)
 #guard offset 0 muted 12 == (0,0)
-#guard (test muted 2).crossings.map Crossing.witness == [89/8]
+#guard (test muted 2).crossings.map (·.witness) == [89/8]
 #guard (test (withSettings shift true [⟨10,false⟩,⟨12,true⟩]) 2).passed
 
 private def resumed := withSettings (play 0 4 [(2,(0,2)),(4,(1,0))]) true

@@ -2,6 +2,9 @@ import Gamelib.Core.Grouping.Memo
 import Gamelib.Presentation.CaptionLocale.Translation
 import Gamelib.Presentation.CaptionRepair
 
+/-! Choose one affordable set of captions that suits every requested locale, panel and width at
+once. -/
+
 namespace Gamelib.Caption
 open VoicePool
 

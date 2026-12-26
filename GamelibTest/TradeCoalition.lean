@@ -16,7 +16,7 @@ private def covered (_ : Nat) (pair : Nat × Nat) (gate : Nat) :=
   gate == pair.1 || gate == pair.2
 private def scouts : Belief Nat := ⟨[0,1]⟩
 private def dispatch (report : Belief Nat) :=
-  (scouts.shareIndexed report).secure? attacks covered plans
+  (scouts.share report).secure? attacks covered plans
 
 #guard dispatch ⟨[1,2]⟩ == some (1,2)
 #guard dispatch ⟨[0,1]⟩ == none

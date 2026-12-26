@@ -45,18 +45,29 @@ theorem mountOffset_slide {d e : Vector3}
   obtain ⟨v,right,hv⟩ := a.placeAt_slide root slides r r' t c.rightPoint
   simp only [mountOffset,left,right,hu,hv,Vector3.lerp_sub]
 
+/-- Offsets between the mounted points at the start and at the end of a slide.
+Report the first placement failure. -/
+def slideOffsets : Except (ContactIssue I S) (Vector3 × Vector3) :=
+  (a.mountOffset root c (slideFrames slides 0)).bind fun d =>
+    (a.mountOffset root c (slideFrames slides 1)).map fun e => (d,e)
+
+/-- The two end offsets determine the offset at each fraction of the slide. -/
+theorem slideOffsets_spec {ends : Vector3 × Vector3}
+    (ok : a.slideOffsets root c slides = .ok ends) (t : Rat) :
+    a.mountOffset root c (slideFrames slides t) = .ok (ends.1.lerp ends.2 t) := by
+  unfold slideOffsets at ok
+  cases first : a.mountOffset root c (slideFrames slides 0) <;> rw [first] at ok
+  · contradiction
+  cases last : a.mountOffset root c (slideFrames slides 1) <;> rw [last] at ok <;> cases ok
+  exact a.mountOffset_slide root c slides first last t
+
 /-- Measure the smallest gap during a linear slide, irrespective of the
 contact limit. Report a placement failure before computing any distance.
 A constant relative offset gives fraction zero. -/
 def closestSlide : Except (ContactIssue I S) ClosestApproach :=
-  match a.mountOffset root c (slideFrames slides 0) with
-  | .error e => .error e
-  | .ok d =>
-    match a.mountOffset root c (slideFrames slides 1) with
-    | .error err => .error err
-    | .ok e =>
-      let u := d.closestFraction e
-      .ok ⟨u,(d.lerp e u).normSq⟩
+  (a.slideOffsets root c slides).map fun (d,e) =>
+    let u := d.closestFraction e
+    ⟨u,(d.lerp e u).normSq⟩
 
 /-- The reported minimum is attained and bounds every gap on the segment. -/
 theorem closestSlide_spec {m : ClosestApproach} (ok : a.closestSlide root c slides = .ok m) :
@@ -65,13 +76,14 @@ theorem closestSlide_spec {m : ClosestApproach} (ok : a.closestSlide root c slid
       a.mountOffset root c (slideFrames slides t) = .ok d ∧
       m.gapSq ≤ d.normSq ∧ (t = m.fraction → m.gapSq = d.normSq) := by
   unfold closestSlide at ok
-  split at ok <;> try contradiction
-  rename_i d first
-  split at ok <;> try contradiction
-  rename_i e last
-  cases ok
+  cases ends : a.slideOffsets root c slides <;> rw [ends] at ok
+  · contradiction
+  rename_i pair
+  obtain ⟨d,e⟩ := pair
+  simp only [Except.map,Except.ok.injEq] at ok
+  subst ok
   obtain ⟨lo,hi,best⟩ := d.closestFraction_spec e
-  exact ⟨lo,hi,fun t l h => ⟨_,a.mountOffset_slide root c slides first last t,
+  exact ⟨lo,hi,fun t l h => ⟨_,a.slideOffsets_spec root c slides ends t,
     best t l h,fun eq => by rw [eq]⟩⟩
 
 /-- Compare the measured gap with the limit to decide whether contact

@@ -1,4 +1,4 @@
-/-! Accumulate exact totals without building a list of intermediate values. -/
+/-! Accumulate exact totals without building a list of intermediate values, and compare totals of natural numbers over one list. -/
 
 namespace Gamelib
 
@@ -24,5 +24,19 @@ def sumBy [Std.Associative (α := B) (· + ·)]
   funext A B zero add assoc unit value xs
   rw [sumBy,List.sum_eq_foldl,List.foldl_map]
   rfl
+
+theorem sum_map_zero (xs : List A) : (xs.map fun _ => (0 : Nat)).sum = 0 := by induction xs <;> simp_all
+
+theorem sum_map_add (xs : List A) (f g : A → Nat) : (xs.map fun x => f x + g x).sum = (xs.map f).sum + (xs.map g).sum := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons,List.sum_cons,ih]; omega
+
+theorem sum_map_le (xs : List A) {f g : A → Nat} (le : ∀ x ∈ xs, f x ≤ g x) : (xs.map f).sum ≤ (xs.map g).sum := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x xs ih =>
+    simp only [List.map_cons,List.sum_cons]
+    exact Nat.add_le_add (le x List.mem_cons_self) (ih fun y h => le y (List.mem_cons_of_mem _ h))
 
 end Gamelib

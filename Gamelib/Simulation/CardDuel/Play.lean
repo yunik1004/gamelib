@@ -136,7 +136,7 @@ def meet (r : Rules) (d : CardDuel) (x : Strike) : CardDuel :=
   match d.body? x.attacker with
   | none => d
   | some (s,b) =>
-    let gain (d : CardDuel) (s : Bool) (b : Body) (n : Nat) : CardDuel := if b.traits.drain then d.edit s fun p => {p with life := if r.clash then p.life+n else min (max r.life p.life) (p.life+n)} else d
+    let gain (d : CardDuel) (s : Bool) (b : Body) (n : Nat) : CardDuel := if b.traits.drain then d.heal r s n else d
     match x.target with
     | none => gain (d.hit (!s) b.attack) s b b.attack
     | some id =>
@@ -145,13 +145,19 @@ def meet (r : Rules) (d : CardDuel) (x : Strike) : CardDuel :=
       | some (_,c) =>
         if r.clash then
           let d := if b.attack < c.attack then d.hit s (c.attack-b.attack) else d.hit (!s) (b.attack-c.attack)
-          let d := if c.attack ≤ b.attack || b.traits.venom then d.touch c.id (wound r c.attack true) else d
-          if b.attack ≤ c.attack || c.traits.venom then d.touch b.id (wound r b.attack true) else d
+          -- Only two units without attack stay as they are.
+          let force := max b.attack c.attack
+          let d := if c.attack ≤ b.attack || b.traits.venom then d.touch c.id (wound r force true) else d
+          if b.attack ≤ c.attack || c.traits.venom then d.touch b.id (wound r force true) else d
         else
           let d := (d.touch c.id (wound r b.attack b.traits.venom)).touch b.id (wound r c.attack c.traits.venom)
           gain (gain d s b b.attack) (!s) c c.attack
 
 def Strike.ask (x : Strike) : Strike := {x with asked := true}
+
+/-- Nobody answers any more: the chain resolves, or the last event happens. -/
+def close (d : CardDuel) : CardDuel :=
+  if !d.chain.isEmpty then {d with resolving := true,came := []} else {d with came := [],strike := d.strike.map Strike.ask}
 
 /-- Work until a player must decide. First units without health leave. A chain that resolves goes on to its end. Then waiting effects join the chain, or resolve at once without a
 chain. Then the other player can answer the last event. Then an attack happens. `fuel` limits the steps, and a duel that needs more is `endless` and has no winner. -/
@@ -187,10 +193,9 @@ def run (r : Rules) : Nat → CardDuel → CardDuel
         | [] => match d.came with
           | (s,_) :: _ => some !s
           | [] => match d.strike with | some x => if x.asked then none else some !d.active | none => none
-      let close (d : CardDuel) : CardDuel := if !d.chain.isEmpty then {d with resolving := true,came := []} else {d with came := [],strike := d.strike.map Strike.ask}
       match open_ with
       | some s =>
-        if d.dream.any (· != s) || (uses r d s (· matches .answer _)).isEmpty then run r fuel (close d)
+        if d.dream.any (· != s) || (uses r d s (· matches .answer _)).isEmpty then run r fuel d.close
         else {d with window := some s,chances := if s = d.active then d.chances else d.chances+1}
       | none =>
         match d.strike with
@@ -252,11 +257,7 @@ private def playCard (r : Rules) (d : CardDuel) (n : Nat) (t : Target) : CardDue
         let id := d.fresh
         let d := d.edit s fun p => {p with summons := p.summons-1}
         -- The own text comes before the texts of other units.
-        speak {d with fresh := id+1} id |> fun d =>
-          let body : Body := {id,card := n,attack := c.attack,health := c.health,most := c.health,traits := c.traits,ready := c.traits.swift}
-          let d := {d with came := (s,id) :: d.came}.edit s fun p => {p with field := p.field ++ [body]}
-          let d := (c.at .enter).foldl (fun d k => d.later {owner := s,card := n,ability := k,source := id}) d
-          d.listen r s .ally id
+        (speak {d with fresh := id+1} id).enter r s c id n
       | _ =>
         let d := d.edit s fun p => {p with grave := if 0 < c.copies then n :: p.grave else p.grave}
         -- A spell acts before the units that listen to it.
@@ -285,9 +286,7 @@ private def advance (r : Rules) (d : CardDuel) (m : Move) : CardDuel :=
           let mine := s == d.active
           let d := {d with news := d.news+1,answers := (d.answers + if mine then 0 else 1),came := [],strike := d.strike.map Strike.ask}
           run r fuel {d with chain := {owner := s,card,ability := k,source := if zone == .field then id else 0,target := some t} :: d.chain}
-    | _ =>
-      -- No answer: the chain resolves, or the event happens.
-      run r fuel (if !d.chain.isEmpty then {d with resolving := true,came := []} else {d with came := [],strike := d.strike.map Strike.ask})
+    | _ => run r fuel d.close
   | none =>
     if d.choosing then
       let d := {d with choosing := false}
@@ -322,6 +321,8 @@ private def advance (r : Rules) (d : CardDuel) (m : Move) : CardDuel :=
 
 /-- Play one move of the player who must decide. Give only moves of `legal`. Another move can change the state in a way that the rules do not allow. -/
 def step (r : Rules) (d : CardDuel) (m : Move) : CardDuel := if d.over then d else settle r (advance r d m)
+/-- Play these moves one after the other. -/
+def steps (r : Rules) (d : CardDuel) (moves : List Move) : CardDuel := moves.foldl (step r) d
 
 /-! ## Start -/
 

@@ -4,6 +4,8 @@ import Gamelib.Simulation.Dynamics.Audit
 import Gamelib.Simulation.Dynamics.Signals
 import Gamelib.Time.Spacetime.Basic
 
+/-! Coordinate sustained channels, order commands around game events and compare recordings. -/
+
 namespace Gamelib
 
 /-- Commands for one sustained sound, visual effect or haptic channel. -/

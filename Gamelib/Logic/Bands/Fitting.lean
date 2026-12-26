@@ -1,3 +1,7 @@
+import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Hashed
+import Gamelib.Core.Grouping.Memo
+import Gamelib.Core.Memo
 import Gamelib.Logic.Bands.Basic
 
 /-! Fit independent settings to labeled restrictions in input order. -/
@@ -67,8 +71,22 @@ end Internal
 
 /-- Intersect the rows for each key in first occurrence order. Each result has
 an empty label and unit output. On failure, return the same conflict as `fit`. -/
-def feasibleRanges :=
+def feasibleRanges [Hashable K] :=
   Internal.collectRanges (limits.map Prod.fst).eraseDups (atKey limits)
+
+private def groupLimits [Hashable K] : Std.HashMap K (List (Band O)) :=
+  groupValuesByKey Prod.fst Prod.snd limits
+
+private theorem groupLimits_eq [Hashable K] (k : K) : (groupLimits limits).getD k [] = atKey limits k :=
+  groupValuesByKey_snd limits k
+
+private def rangesFast {O K : Type} [DecidableEq K] (limits : List (K × Band O)) [Hashable K] :=
+  let groups := groupLimits limits
+  Internal.collectRanges (distinctFirst (limits.map Prod.fst)) (fun k => groups.getD k [])
+
+@[csimp] private theorem feasibleRanges_fast : @feasibleRanges = @rangesFast := by
+  funext O K _ limits _
+  simp only [rangesFast,feasibleRanges,distinctFirst_eq,groupLimits_eq]
 
 private def setting (k : K) :=
   let range := (atKey limits k).foldl intersect (⟨"",0,none,()⟩ : Band Unit)
@@ -106,7 +124,7 @@ private theorem cache_eq (k : K) :
 
 /-- Fit independent natural-number settings to labeled ranges. A conflict names
 the key and two incompatible rows. Unmentioned keys keep their target values. -/
-def fit : Except (K × Band O × Band O) (K → Nat) :=
+def fit [Hashable K] : Except (K × Band O × Band O) (K → Nat) :=
   let keys := (limits.map Prod.fst).eraseDups
   match keys.findSome? (fun k => (conflict (atKey limits k)).map (k,·)) with
   | some bad => .error bad
@@ -114,7 +132,7 @@ def fit : Except (K × Band O × Band O) (K → Nat) :=
     -- Bind the table before constructing the function so lookups share it.
     .ok (readCache target (cache limits target keys))
 
-theorem fit_spec :
+theorem fit_spec [Hashable K] :
     match fit limits target with
     | .error (k,r,s) => (k,r) ∈ limits ∧ (k,s) ∈ limits ∧
         ∀ n, ¬ (r.accepts n ∧ s.accepts n)
@@ -163,7 +181,7 @@ theorem fit_spec :
     exact ⟨fun k => (best k).1,fun k => (best k).2⟩
 
 /-- Describe the result without referring to the lookup cache. -/
-theorem fit_eq :
+theorem fit_eq [Hashable K] :
     fit limits target =
       match (limits.map Prod.fst).eraseDups.findSome? (fun k =>
           (conflict (atKey limits k)).map (k,·)) with
@@ -182,19 +200,13 @@ def Internal.fittedValue (current : K → Nat) (entry : K × Band Unit) :=
   let n := current entry.1
   (entry.2.closest? n).getD n
 
--- Reuse the intersection from the conflict check without evaluating the
--- caller's target for any key if a later key fails.
-private def fitFast : Except (K × Band O × Band O) (K → Nat) := do
-  let ranges ← feasibleRanges limits
-  let entries := ranges.map fun row => (row.1,Internal.fittedValue target row)
-  return readCache target entries
-
-@[csimp] private theorem fit_fast : @fit = @fitFast := by
-  funext O K inst limits target
-  simp only [fit,fitFast,feasibleRanges,Internal.collectRanges_eq]
+private theorem fit_rows [Hashable K] : fit limits target =
+    (feasibleRanges limits).map fun ranges =>
+      readCache target (ranges.map fun row => (row.1,Internal.fittedValue target row)) := by
+  simp only [fit,feasibleRanges,Internal.collectRanges_eq]
   split
   · rfl
-  · simp only [bind,Except.bind,pure,Except.pure,List.map_map,Function.comp_def,cache,setting,Internal.fittedValue]
+  · simp only [Except.map,List.map_map,Function.comp_def,cache,setting,Internal.fittedValue]
 
 theorem Internal.lookup_fitted (ranges : List (K × Band Unit)) (k : K) :
     ((ranges.map fun row => (row.1,Internal.fittedValue target row)).lookup k).getD (target k) =
@@ -211,24 +223,77 @@ theorem Internal.lookup_fitted (ranges : List (K × Band Unit)) (k : K) :
 
 /-- Fitting and looking up the nearest legal value in each prepared range agree.
 An absent key keeps its target. -/
-theorem fit_ranges_eq :
+theorem fit_ranges_eq [Hashable K] :
     fit limits target = (feasibleRanges limits).map fun ranges k =>
       ((ranges.lookup k).bind (fun r => r.closest? (target k))).getD (target k) := by
-  rw [fit_fast]
-  unfold fitFast
+  rw [fit_rows]
   cases feasibleRanges limits with
   | error => rfl
   | ok ranges =>
-    simp only [bind,Except.bind,pure,Except.pure,Except.map]
+    simp only [Except.map]
     apply congrArg Except.ok
     funext k
     rw [← Internal.lookup_fitted]
     unfold readCache
     split <;> rename_i h <;> rw [h] <;> rfl
 
+/-- Cache one fitted value per legal range. Use the target directly for
+keys absent from the result of `feasibleRanges`. -/
+@[noinline] def Internal.fitRanges [Hashable K] (ranges : List (K × Band Unit)) : Memoized K Nat :=
+  let table := firstByKey Prod.fst (Internal.fittedValue target) ranges
+  ⟨fun k => match table[k]? with
+    | some value => value
+    | none => target k⟩
+
+/-- Fit each requested key against an existing range table. Unlisted keys
+keep their target values. -/
+@[noinline] def Internal.projectRanges [Hashable K] (table : Std.HashMap K (Band Unit)) : Memoized K Nat :=
+  ⟨fun k => match table[k]? with
+    | some row => Internal.fittedValue target (k,row)
+    | none => target k⟩
+
+theorem Internal.projectRanges_eq [Hashable K] (ranges : List (K × Band Unit)) :
+    Internal.projectRanges target (firstByKey Prod.fst Prod.snd ranges) =
+      Internal.fitRanges target ranges := by
+  apply congrArg Memoized.mk
+  funext k
+  simp only [firstByKey_eq]
+  cases hit : ranges.find? (fun p => p.1 == k) with
+  | none => rfl
+  | some p =>
+    have pass := List.find?_some hit
+    have eq : p.1 = k := eq_of_beq pass
+    subst k
+    rfl
+
+/-- Fitting looks up the values cached for the prepared ranges. -/
+theorem Internal.fit_eq_cached [Hashable K] :
+    fit limits target = (feasibleRanges limits).map fun ranges => (fitRanges target ranges).run := by
+  rw [fit_ranges_eq]
+  cases feasibleRanges limits with
+  | error => rfl
+  | ok ranges =>
+    simp only [Except.map,fitRanges,firstByKey_lookup]
+    apply congrArg Except.ok
+    funext k
+    rw [← lookup_fitted]
+    split <;> rename_i h <;> rw [h] <;> rfl
+
+-- Reuse the intersections. Do not evaluate the caller's target if a key fails.
+-- The table must exist before the lookup function, so bind it in this block.
+private def fitFast {O K : Type} [DecidableEq K] (limits : List (K × Band O)) (target : K → Nat)
+    [Hashable K] : Except (K × Band O × Band O) (K → Nat) := do
+  let ranges ← feasibleRanges limits
+  return (Internal.fitRanges target ranges).run
+
+@[csimp] private theorem fit_fast : @fit = @fitFast := by
+  funext O K _ limits target _
+  rw [Internal.fit_eq_cached,fitFast]
+  cases feasibleRanges limits <;> rfl
+
 /-- Successful ranges accept exactly the legal values for each key. Every
 range contains its first value. A failure agrees with fitting any target. -/
-theorem feasibleRanges_spec :
+theorem feasibleRanges_spec [Hashable K] :
     match feasibleRanges limits with
     | .error bad => ∀ current : K → Nat, fit limits current = .error bad
     | .ok ranges =>

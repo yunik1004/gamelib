@@ -66,30 +66,29 @@ private def agrees (mask bits : Nat) : Bool :=
     | .cutoff => limit < 4 && lengths.all (limit < ·)
     | .invalidCertificate => false
   (List.range 5).all fun limit =>
-    correct limit (save.findCollision g allStates [0,1,2] limit) &&
-    correct limit (save.findCollisionIndexed g allStates [0,1,2] limit)
+    correct limit (save.findCollision g allStates [0,1,2] limit)
 
 example : ((List.range 512).all fun g => (List.range 8).all (agrees g)) = true := by
   native_decide
 
 -- The individual graph is closed at depth three, but the shortest pair needs four inputs.
-#guard lossy.findCollisionIndexed game checkpoint [1] 3 == .cutoff
-#guard match lossy.findCollisionIndexed game checkpoint [1] 4 with
+#guard lossy.findCollision game checkpoint [1] 3 == .cutoff
+#guard match lossy.findCollision game checkpoint [1] 4 with
   | .found xs ys => xs.length + ys.length == 4
   | _ => false
-#guard exactSave.findCollisionIndexed game allStates [1] 3 == .unreachable
-#guard exactSave.findCollisionIndexed game allStates [1] 2 == .cutoff
-#guard lossy.findCollisionIndexed game allStates [] 0 == .unreachable
+#guard exactSave.findCollision game allStates [1] 3 == .unreachable
+#guard exactSave.findCollision game allStates [1] 2 == .cutoff
+#guard lossy.findCollision game allStates [] 0 == .unreachable
 
 private def chain : Gamelib.System Nat Unit Unit :=
   ⟨0,fun s _ => if s < 10000 then some ⟨s+1,[]⟩ else none⟩
 private def wrapAround : SaveCodec Nat Nat := ⟨(· % 10000),some⟩
 
-example : exactSave.findCollisionIndexed chain allStates [()] 10000 = .unreachable := by
+example : exactSave.findCollision chain allStates [()] 10000 = .unreachable := by
   native_decide
 
 private def distantCollision : Bool :=
-  match wrapAround.findCollisionIndexed chain allStates [()] 10000 with
+  match wrapAround.findCollision chain allStates [()] 10000 with
   | .found xs ys => xs.length + ys.length == 10000 && (xs.isEmpty || ys.isEmpty)
   | _ => false
 

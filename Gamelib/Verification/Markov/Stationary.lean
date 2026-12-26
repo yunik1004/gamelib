@@ -7,7 +7,7 @@ namespace Gamelib
 
 namespace Chain
 
-variable {S : Type} (c : Chain S) [DecidableEq S]
+variable {S : Type} (c : Chain S) [DecidableEq S] [Hashable S]
 
 private def candidate : Option (List (S × Rat)) := do
   guard (c.support.valid && !c.states.isEmpty)

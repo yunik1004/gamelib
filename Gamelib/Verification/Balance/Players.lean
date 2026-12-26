@@ -1,7 +1,7 @@
 import Gamelib.Verification.Balance.Match
 
-/-! Computer players for any game that goes on in steps. Describe your game once with `Game`: who acts, what each side sees, one step and the end. Then use players that move by chance, take the best next move,
-follow one simple idea, look ahead, make mistakes or react late. A player gets a view and never the state, so it cannot use a number that the view does not hold.
+/-! Computer players for any game that goes on in steps. Describe your game once with `Game`: who acts, what each side sees, one step and the end. Then use players that move by chance, take the best
+next move, follow one simple idea, look ahead, make mistakes or react late. A player gets a view and never the state, so it cannot use a number that the view does not hold.
 
 A game can have turns, two sides that act at the same time, or one player only. All rates hold for these simple players. They compare versions of a design and do not predict people. -/
 
@@ -67,7 +67,8 @@ def best? (l : Array M) (value : M → Int) (least : Option Int := none) : Optio
 
 /-- The answer is an entry of the array, and it has at least the value `least`. -/
 theorem best?_sound {l : Array M} {value : M → Int} {least : Option Int} {x : M} (h : best? l value least = some x) : x ∈ l ∧ ∀ n ∈ least, n ≤ value x := by
-  obtain ⟨p,hp,rfl⟩ : ∃ p, l.foldl (init := (none : Option (M × Int))) (fun best x => let v := value x; if best.all (·.2 < v) && least.all (· ≤ v) then some (x,v) else best) = some p ∧ p.1 = x := by
+  obtain ⟨p,hp,rfl⟩ : ∃ p, l.foldl (init := (none : Option (M × Int)))
+      (fun best x => let v := value x; if best.all (·.2 < v) && least.all (· ≤ v) then some (x,v) else best) = some p ∧ p.1 = x := by
     simpa [best?] using h
   refine Array.foldl_induction (motive := fun _ (b : Option (M × Int)) => ∀ p, b = some p → p.1 ∈ l ∧ ∀ n ∈ least, n ≤ value p.1) ?_ ?_ p hp
   · simp
@@ -152,7 +153,8 @@ private def glance (g : Game S M V) (late : Nat) (me : Bool) (s : S) (t : Nat) (
     let old := ring.getD (if t < late then 0 else (t+1)%size) now
     (g.mix old now,ring)
 
-/-- Play from a state until the end, until `stop` or for at most `limit` steps. `every` is the distance of two entries of the course in steps, and zero keeps no course. A late player stores `late+1` views. -/
+/-- Play from a state until the end, until `stop` or for at most `limit` steps. `every` is the distance of two entries of the course in steps, and zero keeps no course. A late player stores `late+1`
+views. -/
 def Game.run (g : Game S M V) (a b : Player V M) (limit : Nat) (s : S) (dice : Dice) (one two : Mind) (every : Nat := 0) (stop : S → Bool := fun _ => false) : Run S := Id.run do
   let mut s := s
   let mut dice := dice
@@ -197,8 +199,9 @@ def minds (dice : Dice) : Mind × Mind := ({dice := ⟨scramble (dice.state + 0x
 
 /-! ## Look ahead -/
 
-/-- What a player needs to think about later steps. `imagine` makes a whole state from a view. It fills the hidden parts and all dice of the state by chance, because the player must not know them. `value first s` rates a state for a
-side. A won game counts `win`, and a lost game counts the same below zero. The default is far above usual values, so the player takes each chance to win now, also a small one. If a plan can end the game early with a small chance, set `win` on the scale of `value`. -/
+/-- What a player needs to think about later steps. `imagine` makes a whole state from a view. It fills the hidden parts and all dice of the state by chance, because the player must not know them.
+`value first s` rates a state for a side. A won game counts `win`, and a lost game counts the same below zero. The default is far above usual values, so the player takes each chance to win now, also
+a small one. If a plan can end the game early with a small chance, set `win` on the scale of `value`. -/
 structure Model (S M V : Type) where
   game : Game S M V
   imagine : V → Dice → S × Dice
@@ -223,7 +226,8 @@ def worlds (v : V) (samples : Nat) (mind : Mind) : Array (S × Dice) × Mind := 
     out := out.push (m.imagine v dice)
   return (out,mind)
 
-/-- The state after at most `depth` steps from an imagined one. `opening` is the first move of the side that thinks, and then it plays on as `mine`. The game stops early if `stop start now` holds. Each delay starts again. -/
+/-- The state after at most `depth` steps from an imagined one. `opening` is the first move of the side that thinks, and then it plays on as `mine`. The game stops early if `stop start now` holds.
+Each delay starts again. -/
 def after (me : Bool) (mine foe : Player V M) (depth : Nat) (stop : S → S → Bool) (world : S × Dice) (opening : Option M := none) : S :=
   let (s,dice) := world
   let (one,two) := minds dice
@@ -240,16 +244,20 @@ def after (me : Bool) (mine foe : Player V M) (depth : Nat) (stop : S → S → 
     let (t,dice) := if me then m.game.step s (some x) y dice else m.game.step s y (some x) dice
     (m.game.run a b (depth-1) t dice one two 0 (stop s)).state
 
-/-- Look ahead: try each move in `samples` imagined states, play on with `mine` and `foe`, and take the move with the greatest sum of values. The cost is moves times `samples` times `depth` steps. With `depth` one, the player looks only at the state after the move. -/
-def ahead (moves : V → Array M) (mine foe : Player V M) (depth : Nat := 1) (samples : Nat := 1) (stop : S → S → Bool := fun _ _ => false) (name : String := "ahead") : Player V M := {name,choose := fun v mind =>
+/-- Look ahead: try each move in `samples` imagined states, play on with `mine` and `foe`, and take the move with the greatest sum of values. The cost is moves times `samples` times `depth` steps.
+With `depth` one, the player looks only at the state after the move. -/
+def ahead (moves : V → Array M) (mine foe : Player V M) (depth : Nat := 1) (samples : Nat := 1) (stop : S → S → Bool := fun _ _ => false) (name : String := "ahead") :
+    Player V M := {name,choose := fun v mind =>
   let l := moves v
   -- One move needs no thought.
   if l.size ≤ 1 then (l[0]?,mind) else
   let (worlds,mind) := m.worlds v (max 1 samples) mind
   (best? l fun x => worlds.foldl (init := 0) fun n w => n + m.rate mind.first (m.after mind.first mine foe depth stop w (some x)),mind)}
 
-/-- Choose a plan: play each player of `plans` against `foe` in the same imagined states, and act as the best one. Without `key` the player thinks again at each choice. With `key` it keeps its plan until the key of the view changes, for example the number of the turn. The first plan wins a tie. -/
-def plans (plans : Array (Player V M)) (foe : Player V M) (depth : Nat) (samples : Nat := 1) (stop : S → S → Bool := fun _ _ => false) (key : Option (V → Int) := none) (name : String := "plans") : Player V M := {name,choose := fun v mind =>
+/-- Choose a plan: play each player of `plans` against `foe` in the same imagined states, and act as the best one. Without `key` the player thinks again at each choice. With `key` it keeps its plan
+until the key of the view changes, for example the number of the turn. The first plan wins a tie. -/
+def plans (plans : Array (Player V M)) (foe : Player V M) (depth : Nat) (samples : Nat := 1) (stop : S → S → Bool := fun _ _ => false) (key : Option (V → Int) := none)
+    (name : String := "plans") : Player V M := {name,choose := fun v mind =>
   -- The end of the notes holds the key and the number of the plan. The rest belongs to the plan.
   let now := key.map (· v)
   let kept := if now.isSome && mind.note[mind.note.size-2]? == now then mind.note.back? else none
@@ -332,15 +340,17 @@ def play (a b : Player V M) (seed : Dice) : Run S :=
 def seat (a b : Player V M) (seed : Nat) (swap : Bool := false) : Run Unit :=
   if swap then ((g.play b a (.ofSeed seed)).map fun _ => ()).mirror else (g.play a b (.ofSeed seed)).map fun _ => ()
 
-/-! The functions below pass their arguments on as expressions, and each game evaluates them again (`macro_inline`). This matters for a game or a player that is defined in a test file. Workers that share one object wait for each other,
-and the interpreter starts again at each call from compiled code. So name a definition or write the player in the call. A local variable gives the same results, but the workers share it and are slower. -/
+/-! The functions below pass their arguments on as expressions, and each game evaluates them again (`macro_inline`). This matters for a game or a player that is defined in a test file. Workers that
+share one object wait for each other, and the interpreter starts again at each call from compiled code. So name a definition or write the player in the call. A local variable gives the same results,
+but the workers share it and are slower. -/
 
 /-- Games of `a` in the first seat against `b`, for the seeds from `first` on, without their states. -/
 @[macro_inline] def many (g : Arena S M V) (a b : Player V M) (runs : Nat) (first : Nat := 0) (tasks : Nat := 8) : List (Run Unit) := sweep runs (fun k => g.seat a b (first+k)) tasks
 /-- Games of `a` against `b` with a change of seats after each game. The records name `a` first in both seats. -/
 @[macro_inline] def versus (g : Arena S M V) (a b : Player V M) (runs : Nat) (first : Nat := 0) (tasks : Nat := 8) : List (Run Unit) := sweep runs (fun k => g.seat a b (first+k) (k%2 = 1)) tasks
 /-- Games for one player. -/
-@[macro_inline] def solo (g : Arena S M V) (a : Player V M) (runs : Nat) (first : Nat := 0) (tasks : Nat := 8) : List (Run Unit) := sweep runs (fun k => g.seat a (.rule "nobody" fun _ => none) (first+k)) tasks
+@[macro_inline] def solo (g : Arena S M V) (a : Player V M) (runs : Nat) (first : Nat := 0) (tasks : Nat := 8) : List (Run Unit) :=
+  sweep runs (fun k => g.seat a (.rule "nobody" fun _ => none) (first+k)) tasks
 /-- Everybody against everybody, with a change of seats. `Pairs.rate` counts a stopped game as one half, so look at `Pairs.stops`. -/
 @[macro_inline] def table (g : Arena S M V) (l : Array (Player V M)) (runs : Nat) (first : Nat := 0) (tasks : Nat := 8) : Pairs (Run Unit) :=
   .of l.size runs (fun i j start => sweep runs (fun k => g.seat (l.getD i (.rule "nobody" fun _ => none)) (l.getD j (.rule "nobody" fun _ => none)) (start+k) (k%2 = 1)) tasks) first
@@ -352,7 +362,8 @@ end Arena
 /-- The pairs with more than `most` percent of stopped games. -/
 def Pairs.stops (t : Pairs (Run S)) (most : Nat := 0) : List (Nat × Nat) := t.rows.filterMap fun (p,l) => let x := Tally.of l; if most*x.games < 100*x.stopped then some p else none
 
-/-- The simple ideas that win more than `limit` against the sensible player, or whose games give no rate because the limit stopped too many. An empty answer for enough games means that no idea of the list beats the player. Other ideas can still beat it. -/
+/-- The simple ideas that win more than `limit` against the sensible player, or whose games give no rate because the limit stopped too many. An empty answer for enough games means that no idea of the
+list beats the player. Other ideas can still beat it. -/
 def beaters (l : List (String × Tally)) (limit : Rat := 1/2) (most : Nat := 0) : List (String × Option Rat) :=
   l.filterMap fun (name,t) => let r := t.rate? most; if r.all (limit < ·) then some (name,r) else none
 

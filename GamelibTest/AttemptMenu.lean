@@ -244,7 +244,7 @@ private def verify (code : Nat) :=
         solved.policy.successChance 0 b 2 == v && menu.policy.successChance 0 b 2 == v) &&
     [0,1/4,1/2,3/4,1].all fun t =>
       let expected := values.findIdx? (fun v => t ≤ v)
-      menu.minimumBudget 0 2 3 t == expected && menu.minimumBudgetCached 0 2 3 t == expected
+      menu.minimumBudget 0 2 3 t == expected
 
 example : (List.range 81).all verify = true := by native_decide
 
@@ -268,19 +268,19 @@ private def batch := [(false,3,3),(false,2,2),(true,1,1),(false,3,3)]
 
 -- No finite horizon can exceed probability one, even with free retries.
 #guard free.reaches false 0 (10^12) 0
-#guard !free.reachesCached false 0 (10^12) (3/2)
+#guard !free.reaches false 0 (10^12) (3/2)
 #guard free.minimumBudget false (10^12) (10^12) (3/2) == none
-#guard free.minimumBudgetCached false (10^12) (10^12) (-1/3) == some 0
+#guard free.minimumBudget false (10^12) (10^12) (-1/3) == some 0
 #guard free.minimumAttempts false 0 (10^12) (3/2) == none
 #guard free.resourceFrontier false (10^12) (10^12) (3/2) == []
 #guard repeatDraw.reaches false 3 3 (7/8)
-#guard !repeatDraw.reachesCached false 3 3 (8/9)
-#guard repeatDraw.reachesCached true 0 0 1
+#guard !repeatDraw.reaches false 3 3 (8/9)
+#guard repeatDraw.reaches true 0 0 1
 
 private def long := repeatDraw.solve false 256 256
 #guard long.count == 513
 #guard long.first == ⟨some false,((2^256-1 : Nat) : Rat) / 2^256⟩
-#guard repeatDraw.minimumBudgetCached false 64 64 (15/16) == some 4
+#guard repeatDraw.minimumBudget false 64 64 (15/16) == some 4
 #guard (repeatDraw.solve false 0 256).count == 1
 #guard (repeatDraw.solve true 256 256).count == 1
 #guard (repeatDraw.solve false 1 0).count == 1

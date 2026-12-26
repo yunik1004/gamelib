@@ -33,17 +33,16 @@ def runs (chances : List Nat) (seeds first : Nat) (same : Bool := true) : Dial :
 #guard [Dial.paired [(0,[0,0]),(1,[1,1])],.paired [(0,[0,1,0]),(1,[1,1])] 2,.paired [(0,[0]),(1,[1])] 1,.paired [] 0].all fun d => d.verdict 0 == .unsure
 /-- The positions of these answers. -/
 def count (tries : Nat) (dial : Nat → Dial) (margin : Rat) (ok : Pull → Bool) : Nat := (List.range tries).countP fun k => ok ((dial (700000000+100000*k)).verdict margin)
-def isInside : Pull → Bool | .inside _ => true | _ => false
 -- A real best amount inside the range is found on 20 of 20 seed sets, also without common luck.
 #guard count 20 (runs [40,50,58,50,40] 600) 0 (· matches .inside 2 | .inside 1 | .inside 3) == 20
-#guard 18 ≤ count 20 (runs [40,50,58,50,40] 900 · false) 0 isInside
+#guard 18 ≤ count 20 (runs [40,50,58,50,40] 900 · false) 0 Pull.isInside
 -- Rising chances and equal chances are told apart from it.
 #guard count 20 (runs [40,45,50,55,60] 600) (2/100) (· == .most) == 20 && count 20 (runs [60,55,50,45,40] 600) (2/100) (· == .least) == 20
 #guard 18 ≤ count 20 (runs [50,50,50,50,50] 6000 · false) (5/100) (· == .flat)
 -- Too few runs decide nothing.
 #guard 18 ≤ count 20 (runs [48,50,52,50,48] 60 · false) 0 (· == .unsure)
 -- Without a best amount inside the range, a false `inside` is rare: at most 1 in 30 for equal chances and for a plateau at the upper end.
-#guard count 300 (runs [50,50,50,50,50] 200 · false) 0 isInside ≤ 10 && count 300 (runs [30,50,50,50,50] 200 · false) 0 isInside ≤ 10
+#guard count 300 (runs [50,50,50,50,50] 200 · false) 0 Pull.isInside ≤ 10 && count 300 (runs [30,50,50,50,50] 200 · false) 0 Pull.isInside ≤ 10
 
 /-! Won and played games, and a mean over opponents. -/
 #guard (Dial.counted [(0,40,100),(1,60,100)]).means == #[2/5,3/5] && (Dial.counted [(0,0,50),(1,50,50)]).verdict (1/10) == .most && (Dial.counted [(0,0,0),(1,5,9)]).verdict 0 == .unsure

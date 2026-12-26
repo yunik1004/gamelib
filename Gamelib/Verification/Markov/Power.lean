@@ -18,7 +18,7 @@ theorem expectedAfter_add (score : S → Rat) (a b : Nat) :
   | zero => simp [expectedAfter]
   | succ n ih => rw [Nat.succ_add,expectedAfter,ih,expectedAfter]
 
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 -- Isolate tabulation so specializing a lookup cannot rebuild the previous
 -- binary level for every state in the current level.

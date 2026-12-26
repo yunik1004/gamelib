@@ -61,7 +61,7 @@ private theorem noFair (xs : Nat → Node S)
     cases hw
     simp [yes] at no
 
-theorem verifies_sound [DecidableEq S] {m : Model S} {start : S} {p : LTL S}
+theorem verifies_sound [DecidableEq S] [Hashable S] {m : Model S} {start : S} {p : LTL S}
     (valid : m.valid = true) (mem : start ∈ m.states)
     (checked : c.verifies (compile p) m start = true)
     (run : Nat → S) (hr : m.Run start run) : p.Holds run 0 := by

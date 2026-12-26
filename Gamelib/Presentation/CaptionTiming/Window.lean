@@ -1,5 +1,7 @@
 import Gamelib.Time.Schedule.Window
 
+/-! Extend a mandatory interval within lead and linger limits to minimize the reading deficit. -/
+
 namespace Gamelib.Caption
 
 /-- Extend the end first, then move the start earlier. Never cross tick zero.

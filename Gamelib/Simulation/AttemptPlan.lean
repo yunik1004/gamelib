@@ -15,14 +15,14 @@ structure Record (S : Type) where
   state : S
   spent : Nat := 0
   attempts : Nat := 0
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Hashable, Repr
 
 inductive Stop where
   | success
   | limit
   | exhausted
   | insufficient (required : Nat)
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Hashable, Repr
 
 variable {S : Type} (plan : AttemptPlan S)
 
@@ -46,7 +46,7 @@ private def reasonWith (budget limit : Nat) (r : Record S) : Option Stop :=
     | some step =>
       if r.spent + step.cost ≤ budget then none else some (.insufficient step.cost)
 
-private theorem run_spec [DecidableEq S] (start : S) (budget limit : Nat) :
+private theorem run_spec [DecidableEq S] [Hashable S] (start : S) (budget limit : Nat) :
     ∀ r ∈ ((Distribution.certain {state := start}).evolve (advanceWith goal choose (some budget))
       limit).entries.map Prod.fst,
       r.spent ≤ budget ∧ r.attempts ≤ limit ∧ (reasonWith goal choose budget limit r).isSome := by
@@ -86,7 +86,7 @@ of the next attempt. Return none while another attempt can be made. -/
 def stopReason (budget limit : Nat) (r : Record S) : Option Stop :=
   reasonWith plan.goal (fun x => plan.next x.state) budget limit r
 
-variable [DecidableEq S] (start : S)
+variable [DecidableEq S] [Hashable S] (start : S)
 
 /-- Final state, amount actually paid and number of draws, including failed runs. -/
 def outcomes (budget limit : Nat) : Distribution (Record S) :=
@@ -109,7 +109,7 @@ private def value (funds cap : Option Nat) (limit : Nat) :=
   Nat.repeat (fun (v : Record S → Rat) r => (plan.advance funds r).expectation v)
     limit (plan.score cap)
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 private theorem too_expensive (budget limit : Nat) (r : Record S) (over : budget < r.spent) :
     plan.value none (some budget) limit r = 0 := by
   induction limit generalizing r with
@@ -126,7 +126,7 @@ private theorem too_expensive (budget limit : Nat) (r : Record S) (over : budget
       exact (congrArg (Distribution.expectation _) (funext fun _ => ih _ (by dsimp; omega))).trans
         (Distribution.expectation_zero _)
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 private theorem funding (budget limit : Nat) (r : Record S) (paid : r.spent ≤ budget) :
     plan.value (some budget) none limit r = plan.value none (some budget) limit r := by
   induction limit generalizing r with
@@ -263,7 +263,7 @@ theorem transition_stopped {budget limit : Nat} {r : Record S} {stop : Stop}
     · simp [hit,choice,paid,Nat.not_le.mpr left] at done
     · simp [hit,paid,Option.all]
 
-variable [DecidableEq S] (start : S)
+variable [DecidableEq S] [Hashable S] (start : S)
 
 /-- Reconsider the next draw after every result. -/
 def outcomes (budget limit : Nat) : Distribution (Record S) :=
@@ -283,7 +283,7 @@ private def backward (score : Record S → Rat) (budget limit : Nat) (n : Nat) :
     (advanceWith policy.goal (policy.select budget limit) (some budget) r).expectation v)
     n score
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 private theorem stopped (score : Record S → Rat) (budget limit n : Nat) (r : Record S)
     (fixed : advanceWith policy.goal (policy.select budget limit) (some budget) r =
       Distribution.certain r) :
@@ -305,7 +305,7 @@ private def evaluate (s : S) (funds : Nat) : Nat → Rat
           step.table.expectation fun t => evaluate t (funds-step.cost) n
         else 0
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 private theorem backward_eq (budget limit n : Nat) (r : Record S)
     (paid : r.spent ≤ budget) (left : limit = r.attempts+n) :
     policy.backward (fun x => if policy.goal x.state then 1 else 0) budget limit n r =
@@ -374,7 +374,7 @@ private def spendValue (s : S) (funds : Nat) : Nat → Rat
           step.cost + step.table.expectation fun t => spendValue t (funds-step.cost) n
         else 0
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Hashable S] in
 private theorem backward_spend (budget limit n : Nat) (r : Record S)
     (paid : r.spent ≤ budget) (left : limit = r.attempts+n) :
     policy.backward (fun x => (x.spent : Rat)) budget limit n r =
@@ -469,10 +469,10 @@ variable {S : Type} (plan : AttemptPlan S)
 /-- Evaluate a state-only plan through the policy interface. -/
 def toPolicy : AttemptPolicy S := ⟨plan.goal,fun s _ _ => plan.next s⟩
 
-theorem toPolicy_outcomes [DecidableEq S] (start : S) (budget limit : Nat) :
+theorem toPolicy_outcomes [DecidableEq S] [Hashable S] (start : S) (budget limit : Nat) :
     plan.toPolicy.outcomes start budget limit = plan.outcomes start budget limit := rfl
 
-theorem toPolicy_successChance [DecidableEq S] (start : S) (budget limit : Nat) :
+theorem toPolicy_successChance [DecidableEq S] [Hashable S] (start : S) (budget limit : Nat) :
     plan.toPolicy.successChance start budget limit =
       (plan.completionCosts start limit).chanceWithin budget :=
   (plan.completionCosts_probability start budget limit).symm

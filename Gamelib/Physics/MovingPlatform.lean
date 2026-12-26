@@ -90,52 +90,9 @@ private theorem mem_contacts (n : Nat) (p : MovingPlatform Id) (time : Rat) :
     (p,time) ∈ f.contacts platforms n ↔ p ∈ platforms ∧ p.contact? f n = some time := by
   simp [contacts,List.mem_filterMap]
 
-private def search (n : Nat) : Nat → List (MovingPlatform Id × Rat)
-  | 0 => []
-  | count+1 =>
-    let hits := f.contacts platforms n
-    if hits.isEmpty then search (n+1) count else Trajectory.earliest hits
-
-private theorem mem_search (start count : Nat) (p : MovingPlatform Id) (time : Rat) :
-    (p,time) ∈ f.search platforms start count ↔
-      ∃ n, start ≤ n ∧ n < start+count ∧ (p,time) ∈ f.contacts platforms n ∧
-        (∀ k, start ≤ k → k < n → f.contacts platforms k = []) ∧
-        ∀ h ∈ f.contacts platforms n, time ≤ h.2 := by
-  induction count generalizing start with
-  | zero => simp [search]; grind
-  | succ count ih =>
-    rw [search]
-    split
-    · rename_i e
-      have empty := List.isEmpty_iff.mp e
-      rw [ih]
-      constructor
-      · rintro ⟨n,lo,hi,hit,prev,least⟩
-        refine ⟨n,by omega,by omega,hit,?_,least⟩
-        intro k hk lt
-        by_cases eq : k = start
-        · rwa [eq]
-        · exact prev k (by omega) lt
-      · rintro ⟨n,lo,hi,hit,prev,least⟩
-        have ne : n ≠ start := by
-          rintro rfl
-          simp [empty] at hit
-        exact ⟨n,by omega,by omega,hit,fun k hk => prev k (by omega),least⟩
-    · rename_i e
-      rw [Trajectory.mem_earliest]
-      constructor
-      · rintro ⟨hit,least⟩
-        exact ⟨start,by omega,by omega,hit,by intro k hk lt; omega,least⟩
-      · rintro ⟨n,lo,hi,hit,prev,least⟩
-        have eq : n = start := by
-          apply Nat.le_antisymm _ lo
-          exact Nat.le_of_not_gt fun lt => e (List.isEmpty_iff.mpr (prev start (Nat.le_refl _) lt))
-        subst n
-        exact ⟨hit,least⟩
-
 /-- First touchdown on translating one-way platforms, including ties. -/
 def movingLandings (deadline : Nat) :=
-  if platforms.isEmpty then [] else f.search platforms 0 deadline
+  if platforms.isEmpty then [] else Trajectory.earliest (Trajectory.firstStep (f.contacts platforms) 0 deadline)
 
 theorem mem_movingLandings (deadline : Nat) (p : MovingPlatform Id) (time : Rat) :
     (p,time) ∈ f.movingLandings platforms deadline ↔
@@ -143,74 +100,24 @@ theorem mem_movingLandings (deadline : Nat) (p : MovingPlatform Id) (time : Rat)
       ∀ q ∈ platforms, ∀ k < deadline, ∀ t, q.contact? f k = some t → time ≤ t := by
   by_cases empty : platforms = []
   · simp [empty,movingLandings]
-  rw [movingLandings,ite_eq_right (by simp [empty]),mem_search]
-  simp only [Nat.zero_add]
-  constructor
-  · rintro ⟨n,_,hi,hit,prev,least⟩
-    obtain ⟨hp,h⟩ := (f.mem_contacts ..).mp hit
-    refine ⟨hp,⟨n,hi,h⟩,?_⟩
-    intro q hq k _ t ht
-    have m := (f.mem_contacts ..).mpr ⟨hq,ht⟩
-    by_cases eq : k = n
-    · subst k
-      exact least _ m
-    by_cases lt : k < n
-    · simp [prev k (by omega) lt] at m
-    have := Rat.natCast_le_natCast.mpr (show n+1 ≤ k by omega)
-    have := (p.contact_bounds f h).2
-    have := (q.contact_bounds f ht).1
+  have order {k n : Nat} {a b : MovingPlatform Id × Rat} (ha : a ∈ f.contacts platforms k)
+      (hb : b ∈ f.contacts platforms n) (lt : k < n) : a.2 < b.2 := by
+    have := (a.1.contact_bounds f ((f.mem_contacts ..).mp ha).2).2
+    have := (b.1.contact_bounds f ((f.mem_contacts ..).mp hb).2).1
+    have := Rat.natCast_le_natCast.mpr (show k+1 ≤ n by omega)
     grind
-  · rintro ⟨hp,⟨n,hi,h⟩,least⟩
-    refine ⟨n,by omega,hi,(f.mem_contacts ..).mpr ⟨hp,h⟩,?_,?_⟩
-    · intro k _ lt
-      apply List.eq_nil_iff_forall_not_mem.mpr
-      rintro ⟨q,t⟩ m
-      obtain ⟨hq,ht⟩ := (f.mem_contacts ..).mp m
-      have := least q hq k (by omega) t ht
-      have := Rat.natCast_le_natCast.mpr (show k+1 ≤ n by omega)
-      have := (p.contact_bounds f h).1
-      have := (q.contact_bounds f ht).2
-      grind
-    · rintro ⟨q,t⟩ m
-      obtain ⟨hq,ht⟩ := (f.mem_contacts ..).mp m
-      exact least q hq n hi t ht
+  rw [movingLandings,ite_eq_right (by simp [empty]),Trajectory.mem_earliest_firstStep _ order]
+  simp only [Nat.zero_le,true_and,Nat.zero_add,mem_contacts,Prod.forall]
+  grind
 
 theorem movingLandings_empty_iff (deadline : Nat) :
     f.movingLandings platforms deadline = [] ↔
       ∀ p ∈ platforms, ∀ n < deadline, p.contact? f n = none := by
-  constructor
-  · intro empty p hp n lt
-    cases hit : p.contact? f n with
-    | none => rfl
-    | some time =>
-      have witness (count start : Nat) (lo : start ≤ n) (hi : n < start + count) :
-          f.search platforms start count ≠ [] := by
-        induction count generalizing start with
-        | zero => omega
-        | succ count ih =>
-          rw [search]
-          split
-          · rename_i e
-            have ne : start ≠ n := by
-              intro eq
-              subst start
-              have := (f.mem_contacts ..).mpr ⟨hp,hit⟩
-              simp [List.isEmpty_iff.mp e] at this
-            exact ih _ (by omega) (by omega)
-          · rename_i e
-            obtain ⟨h,m⟩ := List.exists_mem_of_ne_nil (f.contacts platforms start)
-              (fun eq => e (by simp [eq]))
-            obtain ⟨a,ha,_⟩ := (Trajectory.earliest_before _ (h.2+1)).mpr ⟨h,m,by grind⟩
-            intro eq
-            simp [eq] at ha
-      have ne : platforms ≠ [] := by intro eq; simp [eq] at hp
-      rw [movingLandings,ite_eq_right (by simp [ne])] at empty
-      exact (witness deadline 0 (by omega) (by omega) empty).elim
-  · intro miss
-    apply List.eq_nil_iff_forall_not_mem.mpr
-    rintro ⟨p,time⟩ m
-    obtain ⟨hp,⟨n,lt,hit⟩,_⟩ := (f.mem_movingLandings ..).mp m
-    simp [miss p hp n lt] at hit
+  by_cases empty : platforms = []
+  · simp [empty,movingLandings]
+  rw [movingLandings,ite_eq_right (by simp [empty]),Trajectory.earliest_firstStep_eq_nil]
+  simp only [contacts,List.filterMap_eq_nil_iff,Option.map_eq_none_iff,Nat.zero_le,true_implies,Nat.zero_add]
+  exact ⟨fun h p hp n lt => h n lt p hp,fun h n lt p hp => h p hp n lt⟩
 
 /-- Discard touchdowns preceded by positive-area overlap with a solid.
 Only scan the approach through the enclosing tick of the first contact. -/

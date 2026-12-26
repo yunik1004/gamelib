@@ -3,6 +3,9 @@ import Gamelib.Core.Threshold.Witness
 import Gamelib.Presentation.Attribution.Adjustment
 import Gamelib.Presentation.Attribution.Search
 
+/-! Find the least allowance in ticks, common to all offsets, that makes an assignment possible.
+Response windows and counts stay fixed. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)
@@ -293,7 +296,7 @@ private theorem explain_extend {R : Type} {through : Nat}
 
 private def findCauseSlack (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (expand : Nat → List Offset) (limit : Nat) :=
-  Threshold.findWith? (fun n => plan.explainWith? through trace (expand n)) limit
+  Threshold.findWith? (fun n => plan.explain? through trace (expand n)) limit
 
 private theorem findCauseSlack_spec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (expand : Nat → List Offset) (limit : Nat)
@@ -303,9 +306,9 @@ private theorem findCauseSlack_spec (through : Nat) (trace : Timeline Nat (Cue (
     | none => ¬ ∃ xs, plan.ExplainsWith through trace (expand limit) xs
     | some (n,xs) => plan.ExplainsWith through trace (expand n) xs ∧
       ∀ k, (∃ ys, plan.ExplainsWith through trace (expand k) ys) ↔ n ≤ k := by
-  let run := fun n => plan.explainWith? through trace (expand n)
+  let run := fun n => plan.explain? through trace (expand n)
   have spec := Threshold.findWith_spec _ run
-    (fun n => plan.explainWith_iff through trace (expand n)) mono limit
+    (fun n => plan.explain_iff through trace (expand n)) mono limit
   unfold findCauseSlack
   cases h : Threshold.findWith? run limit with
   | none =>
@@ -314,7 +317,7 @@ private theorem findCauseSlack_spec (through : Nat) (trace : Timeline Nat (Cue (
   | some pair =>
     obtain ⟨n,xs⟩ := pair
     rw [h] at spec
-    have ok := plan.explainWith_spec through trace (expand n)
+    have ok := plan.explain_spec through trace (expand n)
     unfold run at spec
     rw [spec.1] at ok
     exact ⟨ok,fun k => ⟨spec.2.2.2 k,mono spec.2.1⟩⟩

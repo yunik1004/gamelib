@@ -1,6 +1,8 @@
 import Gamelib.Presentation.Assembly.Audit
 import Gamelib.Presentation.ContentRepair.Rules
 
+/-! Choose the first permitted payload that passes every rule for a shared ID. -/
+
 namespace Gamelib.Assembly
 variable {I S D R : Type} [DecidableEq I] [DecidableEq S]
   (parts : Assembly I S D) (test : R → Asset I D → Bool)

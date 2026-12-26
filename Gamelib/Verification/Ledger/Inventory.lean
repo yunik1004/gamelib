@@ -1,4 +1,6 @@
-import Gamelib.Simulation.Exchange.Basic
+import Gamelib.Simulation.Exchange.Sequence
+
+/-! Compare observed inventories with ordered exchanges. Count the items with a hash map. -/
 
 namespace Gamelib
 
@@ -14,7 +16,7 @@ def inventory (items : List K) : Stock K := fun k => items.count k
 
 /-- Compare the declared stock changes with all observed item counts.
 The first unpaid exchange has a zero-based index. -/
-def discrepancy? (before after : List K) (es : List (Exchange K)) : Option (LedgerIssue K) :=
+def discrepancy? [Hashable K] (before after : List K) (es : List (Exchange K)) : Option (LedgerIssue K) :=
   match runChecked (inventory before) es with
   | .error index => some (.unfunded index)
   | .ok stock =>
@@ -41,6 +43,8 @@ private theorem find_eraseDups (xs : List K) (p : K → Bool) :
         have skip := List.find?_eq_none.mp found x known
         simp [skip]
 
+variable [Hashable K]
+
 /-- Inspect the opening items, closing items, then the costs and outputs of
 each exchange in order. A repeated kind cannot change the first mismatch. -/
 theorem discrepancy_eq_find (before after : List K) (es : List (Exchange K)) :
@@ -54,44 +58,89 @@ theorem discrepancy_eq_find (before after : List K) (es : List (Exchange K)) :
   · rfl
   · simp only [kinds,find_eraseDups,List.find?_append]
 
--- Compare each kind once and reuse both counts in the first mismatch.
-private def findFresh (expected actual : Stock K) (seen : List K) : List K → Option (LedgerIssue K)
-  | [] => none
-  | k :: rest =>
-    if k ∈ seen then findFresh expected actual seen rest
-    else
-      let n := expected k
-      let m := actual k
-      if n != m then some (.count k n m)
-      else findFresh expected actual (k :: seen) rest
+private def countItems (counts : Balances K) : List K → Balances K
+  | [] => counts
+  | k :: rest => countItems (counts.insert k (counts[k]?.getD 0 + 1)) rest
 
-private theorem findFresh_eq (expected actual : Stock K) (seen keys : List K)
-    (agree : ∀ k ∈ seen, expected k = actual k) :
-    findFresh expected actual seen keys =
-      (keys.find? fun k => expected k != actual k).map fun k => .count k (expected k) (actual k) := by
-  induction keys generalizing seen with
-  | nil => rfl
-  | cons k rest ih =>
-    by_cases known : k ∈ seen
-    · simp [findFresh,known,agree k known,ih seen agree]
-    · by_cases h : expected k = actual k
-      · have next : ∀ j ∈ k :: seen, expected j = actual j := List.forall_mem_cons.mpr ⟨h,agree⟩
-        simp [findFresh,known,h,ih _ next]
-      · simp [findFresh,known,h]
+/-- Store the multiplicity of each item in a reusable balance map. -/
+def inventoryCounts (items : List K) : Balances K :=
+  countItems ∅ items
 
-private def discrepancyScan (before after : List K) (es : List (Exchange K)) : Option (LedgerIssue K) :=
-  match runChecked (inventory before) es with
+theorem inventoryCounts_eq (items : List K) :
+    readStock (fun _ => 0) (inventoryCounts items) = inventory items := by
+  funext k
+  have loop (xs : List K) (counts : Balances K) :
+      (countItems counts xs)[k]?.getD 0 = counts[k]?.getD 0 + xs.count k := by
+    induction xs generalizing counts with
+    | nil => simp [countItems]
+    | cons j xs ih =>
+      rw [countItems, ih, Std.HashMap.getElem?_insert, List.count_cons]
+      by_cases h : j = k <;> simp [h] <;> omega
+  have count := loop items ∅
+  simp at count
+  unfold inventoryCounts readStock inventory
+  cases h : (countItems (∅ : Balances K) items)[k]? <;> simp [h] at count ⊢ <;> assumption
+
+
+/-- Count one unit per list entry. Return the first kind in requirement order
+whose total exceeds the available count, with the number of units missing.
+Extra items are allowed. An empty requirement list always returns `none`. -/
+def firstMissingItem? (required available : List K) : Option (K × Nat) :=
+  let need := readStock (fun _ => 0) (inventoryCounts required)
+  let haveItems := readStock (fun _ => 0) (inventoryCounts available)
+  (required.find? fun k => haveItems k < need k).map fun k => (k, need k - haveItems k)
+
+/-- A clear result means every required copy is available, in any order. -/
+theorem firstMissingItem_eq_none_iff (required available : List K) :
+    firstMissingItem? required available = none ↔ ∀ k, required.count k ≤ available.count k := by
+  simp only [firstMissingItem?, inventoryCounts_eq, inventory, Option.map_eq_none_iff,
+    List.find?_eq_none, decide_eq_true_eq, Nat.not_lt]
+  constructor
+  · intro h k
+    by_cases hk : k ∈ required
+    · exact h k hk
+    · simp [List.count_eq_zero_of_not_mem hk]
+  · exact fun h k _ => h k
+
+/-- A reported amount is positive and fills the entire deficit of its kind. -/
+theorem firstMissingItem_spec {required available : List K} {k : K} {n : Nat}
+    (h : firstMissingItem? required available = some (k,n)) :
+    0 < n ∧ available.count k + n = required.count k := by
+  simp only [firstMissingItem?, inventoryCounts_eq, inventory, Option.map_eq_some_iff,
+    Prod.mk.injEq] at h
+  obtain ⟨j, found, rfl, rfl⟩ := h
+  have lt := List.find?_some found
+  simp only [decide_eq_true_eq] at lt
+  omega
+
+-- Follow the supplied order without flattening the exchange rows or enumerating map keys.
+omit [Hashable K] [DecidableEq K] in
+private def firstMismatch (before after : List K) (es : List (Exchange K)) (p : K → Bool) :=
+  (before.find? p <|> after.find? p) <|> es.findSome? fun e =>
+    (e.costs.find? (p ∘ Prod.fst) <|> e.outputs.find? (p ∘ Prod.fst)).map Prod.fst
+
+omit [Hashable K] [DecidableEq K] in
+private theorem firstMismatch_eq (before after : List K) (es : List (Exchange K)) (p : K → Bool) :
+    firstMismatch before after es p =
+      (before ++ after ++ es.flatMap (fun e => (e.costs ++ e.outputs).map Prod.fst)).find? p := by
+  simp only [firstMismatch, List.find?_append, List.find?_flatMap, List.find?_map,
+    Option.orElse_eq_orElse, Option.orElse_eq_or]
+
+private def discrepancyCounted (before after : List K) (es : List (Exchange K)) : Option (LedgerIssue K) :=
+  let opening := inventoryCounts before
+  match runChecked (readStock (fun _ => 0) opening) es with
   | .error index => some (.unfunded index)
   | .ok stock =>
-    findFresh stock (inventory after) []
-      (before ++ after ++ es.flatMap (fun e => (e.costs ++ e.outputs).map Prod.fst))
+    let closing := inventoryCounts after
+    let observed := readStock (fun _ => 0) closing
+    (firstMismatch before after es fun k => stock k != observed k).map fun k =>
+      .count k (stock k) (observed k)
 
-@[csimp] private theorem discrepancy_scan_eq : @discrepancy? = @discrepancyScan := by
-  funext K inst before after es
-  rw [discrepancy_eq_find, discrepancyScan]
-  split
-  · rfl
-  · exact (findFresh_eq _ (inventory after) [] _ (by simp)).symm
+@[csimp] private theorem discrepancy_eq_counted : @discrepancy? = @discrepancyCounted := by
+  funext K _ _ before after es
+  rw [discrepancy_eq_find]
+  simp only [discrepancyCounted, inventoryCounts_eq, firstMismatch_eq]
+  rfl
 
 theorem discrepancy_none (before after : List K) (es : List (Exchange K)) :
     discrepancy? before after es = none ↔ run (inventory before) es = some (inventory after) := by

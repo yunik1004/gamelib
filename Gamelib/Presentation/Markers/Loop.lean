@@ -6,6 +6,9 @@ import Gamelib.Time.Schedule.Loop
 import Gamelib.Time.Spacetime.Basic
 import Gamelib.Presentation.Markers.Order
 
+/-! List or count markers of an intro followed by a repeating window. Intro markers fire once.
+Adjacent ranges neither lose nor repeat an event. -/
+
 namespace Gamelib.Window
 variable {E : Type} (w : Window)
 
@@ -116,24 +119,14 @@ theorem loopEvents_at (markers : Timeline Nat E) (a b t : Nat) :
 
 theorem loopEvents_inside (markers : Timeline Nat E) (start stop : Nat)
     (x : Timed Nat E) (m : x ∈ w.loopEvents markers start stop) :
-    start ≤ x.atTime ∧ x.atTime < stop := by
-  have atX : x ∈ (w.loopEvents markers start stop).filter (·.atTime == x.atTime) := by simp [m]
-  rw [loopEvents_at] at atX
-  split at atX
-  · assumption
-  · contradiction
+    start ≤ x.atTime ∧ x.atTime < stop :=
+  Timed.inside_of_at (w.loopEvents_at markers start stop) m
 
 /-- Adjacent playback updates neither lose nor repeat boundary markers. -/
 theorem loopEvents_append (markers : Timeline Nat E) (a b c : Nat)
     (ab : a ≤ b) (bc : b ≤ c) :
-    w.loopEvents markers a b ++ w.loopEvents markers b c = w.loopEvents markers a c := by
-  refine Timed.ordered_ext _ _ (List.pairwise_append.mpr ⟨w.loopEvents_ordered ..,
-    w.loopEvents_ordered ..,?_⟩) (w.loopEvents_ordered ..) ?_
-  · intro x mx y my
-    exact Nat.le_trans (Nat.le_of_lt (w.loopEvents_inside _ _ _ _ mx).2) (w.loopEvents_inside _ _ _ _ my).1
-  · intro t
-    rw [List.filter_append,loopEvents_at,loopEvents_at,loopEvents_at]
-    split <;> split <;> split <;> simp <;> omega
+    w.loopEvents markers a b ++ w.loopEvents markers b c = w.loopEvents markers a c :=
+  Timed.read_append (w.loopEvents markers) _ (w.loopEvents_at markers) (w.loopEvents_ordered markers) ab bc
 
 /-- An additive measurement can visit each marker separately, without merging repeats. -/
 theorem loopEvents_sum (markers : Timeline Nat E) (a b : Nat) (f : Nat → E → Nat) :

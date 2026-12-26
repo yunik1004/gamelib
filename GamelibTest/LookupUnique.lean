@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 
 namespace GamelibTest.LookupUnique
 open Gamelib

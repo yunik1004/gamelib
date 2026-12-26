@@ -1,3 +1,4 @@
+import Gamelib.Core.Angle
 import Gamelib.Interaction.SRGB
 
 /-! Check that the picture of a skill tells the truth: where it hits, when it hits and how much it matters.
@@ -7,6 +8,7 @@ true area, warns before it hits, fades soon after the hit and is not louder than
 The checks read the plan of an effect and not a rendered picture. -/
 
 namespace Gamelib.SpellEffect
+open Angle (radians)
 
 /-- A place on the ground around the caster, who looks along the first axis. -/
 inductive Area where
@@ -18,7 +20,6 @@ inductive Area where
   deriving Repr, BEq, Inhabited
 
 namespace Area
-private def radians (d : Float) : Float := d*3.141592653589793/180
 
 /-- Meters from a point to the area. The number is negative inside. -/
 def gap : Area → Float × Float → Float
@@ -217,11 +218,11 @@ structure Cast where
 
 /-- A point of the ground as the caster sees it. -/
 def Cast.local_ (c : Cast) (p : Float × Float) : Float × Float :=
-  let a := c.turn*3.141592653589793/180
+  let a := radians c.turn
   let (x,y) := (p.1-c.x,p.2-c.y)
   (x*a.cos + y*a.sin,y*a.cos - x*a.sin)
 def Cast.global (c : Cast) (p : Float × Float) : Float × Float :=
-  let a := c.turn*3.141592653589793/180
+  let a := radians c.turn
   (c.x + p.1*a.cos - p.2*a.sin,c.y + p.1*a.sin + p.2*a.cos)
 
 /-- Warnings that other skills cover. The list runs from the lowest picture to the highest. A result names the hidden skill, the skill

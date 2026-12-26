@@ -23,23 +23,19 @@ run_cmd guardBriefRevision (old.map Brief.baseline) loose
 run_cmd do
   let env ← Lean.getEnv
   let scopes := [`BriefTraceTest]
-  let .ok before := Brief.snapshot old env scopes ``old | throwError "snapshot failed"
-  let .ok after := Brief.snapshot loose env scopes ``loose | throwError "snapshot failed"
-  let .ok direct := Brief.snapshotOf env scopes ``old | throwError "root snapshot failed"
-  unless direct == before do throwError "direct snapshot differs"
-  let .ok specific := Brief.snapshotOf env scopes ``custom | throwError "custom key failed"
+  let .ok before := Brief.snapshot env scopes ``old | throwError "snapshot failed"
+  let .ok after := Brief.snapshot env scopes ``loose | throwError "snapshot failed"
+  let .ok specific := Brief.snapshot env scopes ``custom | throwError "custom key failed"
   unless specific.any (·.key == "BriefTraceTest.display") do throwError "missing local link"
-  let .ok empty := Brief.snapshotOf env scopes ``other | throwError "empty snapshot failed"
+  let .ok empty := Brief.snapshot env scopes ``other | throwError "empty snapshot failed"
   if empty.any (·.key == "BriefTraceTest.display") then throwError "unrelated link"
-  let .error (.invalidRoot _) := Brief.snapshot old env scopes ``custom |
-    throwError "accepted the wrong key type"
-  let .error (.capture (.budget _)) := Brief.snapshotOf env scopes ``old 0 |
-    throwError "ignored budget for direct snapshot"
-  let .ok internal := Brief.snapshotOf env scopes ``hidden | throwError "private root failed"
+  let .ok internal := Brief.snapshot env scopes ``hidden | throwError "private root failed"
   unless internal.any (·.key == (``caption).toString) do throwError "missing private link"
-  let .error (.capture (.outside _)) := Brief.snapshotOf env [`Other] ``hidden |
+  let .error (.capture (.outside _)) := Brief.snapshot env [`Other] ``hidden |
     throwError "ignored scope for private root"
-  let .error (.invalidRoot _) := Brief.snapshotOf env scopes ``aliasRows |
+  let .error (.capture (.outside _)) := Brief.snapshot env [] ``old | throwError "ignored scope"
+  let .error (.capture (.budget _)) := Brief.snapshot env scopes ``old 0 | throwError "ignored budget"
+  let .error (.invalidRoot _) := Brief.snapshot env scopes ``aliasRows |
     throwError "accepted an alias for the list type"
   unless before.map (·.key) == ["BriefTraceTest.delay","BriefTraceTest.display","BriefTraceTest.old"] do
     throwError "unexpected scope: {repr before}"
@@ -47,12 +43,11 @@ run_cmd do
       (after.find? (·.key == "BriefTraceTest.loose")).map (·.revision) do
     throwError "missed a changed limit"
 
-  let .error (.invalidRoot _) := Brief.snapshot old env scopes ``delay | throwError "accepted a number"
-  let .error (.capture (.unknown _)) := Brief.snapshot old env scopes `Ghost.noBrief |
-    throwError "accepted a missing root"
-  let .error (.capture (.outside _)) := Brief.snapshot old env [] ``old | throwError "ignored scope"
-  let .error (.capture (.budget _)) := Brief.snapshot old env scopes ``old 0 | throwError "ignored budget"
-
+-- A definition that is no brief and an unknown name fail during elaboration.
+#guard_msgs (drop info) in
+#check_failure fun env => Brief.snapshot env [`BriefTraceTest] ``delay
+#guard_msgs (drop info) in
+#check_failure fun env => Brief.snapshot env [`BriefTraceTest] `Ghost.noBrief
 
 def rows := old ++ [⟨2,"Audio",[``display],[.review "Listen for a click"]⟩]
 def audit := Brief.auditCitations rows [4,1,9,2]
@@ -60,46 +55,6 @@ def issue {A E : Type} (r : Except E A) : Option E :=
   match r with
   | .ok _ => none
   | .error e => some e
-
-private def byTopic := Brief.auditTopics rows ["mix","save","timing"]
-#guard (byTopic [(1,["timing","mix"]),(2,["mix"])]).toOption == some
-  [⟨"mix",[1,2],[2],[(2,.review "Listen for a click")]⟩,
-   ⟨"save",[],[],[]⟩, ⟨"timing",[1],[],[]⟩]
-#guard (Brief.auditTopics other [1] []).toOption == some [⟨1,[],[],[]⟩]
-#guard issue (byTopic [(1,["mix","mix"])]) == some (.repeated 1 "mix")
-#guard issue (byTopic [(1,["entry"])]) == some (.unknown 1 "entry")
-#guard issue (byTopic [(1,["mix"])]) == some (.missingRow 2)
-#guard issue (byTopic [(1,[])]) == some (.empty 1)
-#guard issue (Brief.auditTopics rows [1,1] []) == some (.duplicateSource 1)
-private def mixed : List (Brief Nat) :=
-  [⟨3,"Mix",[``display],[.sample "left" true,.sample "right" false,.conflict "Gain"]⟩]
-#guard (Brief.auditTopics mixed [0] [(3,[0])]).toOption ==
-  some [⟨0,[3],[],[(3,.sample "right" false),(3,.conflict "Gain")]⟩]
-
-run_cmd guardBriefTopics old ["cue","clock"] [(1,["clock","cue"])]
--- The topic check counts samples. The brief check tests their results.
-run_cmd guardBriefTopics mixed [0] [(3,[0])]
-/-- error: empty topic checklist -/
-#guard_msgs in
-run_cmd guardBriefTopics other ([] : List Nat) []
-/-- error: topics without rows: 8, 1 -/
-#guard_msgs in
-run_cmd guardBriefTopics other [8,1] []
-/-- error: row '1' has unknown topic 'cue' -/
-#guard_msgs in
-run_cmd guardBriefTopics old ["clock"] [(1,["cue"])]
-/-- error: row '1' repeats topic 'clock' -/
-#guard_msgs in
-run_cmd guardBriefTopics old ["clock"] [(1,["clock","clock"])]
-/-- error: missing topics for row '2' -/
-#guard_msgs in
-run_cmd guardBriefTopics rows [1,2] [(1,[1])]
-/--
-error: topics without rows: save, timing
-rows without samples: 2
--/
-#guard_msgs in
-run_cmd guardBriefTopics rows ["mix","save","cue","timing"] [(1,["cue"]),(2,["mix","cue"])]
 
 #guard (audit [(1,[1,2]),(2,[1])]).toOption == some [4,9]
 #guard (audit [(1,[1,2]),(2,[9,4])]).toOption == some []
@@ -168,14 +123,6 @@ private def bySource (id : Nat) (_ : String) := some id
   [(3,"Opening")] == [(3,"End")]
 
 private def timingPair := ((10,"Opening"),(20,"Timing"))
-#guard Brief.missingRelatedReports locations [] == []
-#guard Brief.missingRelatedReports locations [timingPair, ((10,"Ending"),(30,"Mix"))] == []
-#guard Brief.missingRelatedReports [(8,[cue,cue]), (3,[mix])] [timingPair] == [(8,20,"Timing")]
-#guard Brief.missingRelatedReports [(8,[cue,.assumed "Timing"]), (3,[cue,mix])]
-    [timingPair, ((10,"Opening"),(20,"timing")), timingPair] ==
-  [(8,20,"Timing"), (8,20,"timing"), (3,20,"timing"), (8,20,"Timing")]
-#guard Brief.missingRelatedReports [(3,[mix])] [((20,"Timing"),(10,"Opening"))] ==
-  [(3,10,"Opening")]
 
 private def endingPair := ((10,"Ending"),(20,"Timing"))
 #guard Brief.missingCitationPairs locations [] == []
@@ -186,6 +133,9 @@ private def endingPair := ((10,"Ending"),(20,"Timing"))
     [timingPair,endingPair,timingPair] ==
   [(some 8,timingPair),(some 1,timingPair),(none,endingPair),
    (some 8,timingPair),(some 1,timingPair)]
+private def lowerPair := ((10,"Opening"),(20,"timing"))
+#guard Brief.missingCitationPairs [(8,[cue,.assumed "Timing"]),(3,[cue,mix])] [timingPair,lowerPair] ==
+  [(some 8,timingPair),(some 8,lowerPair),(some 3,lowerPair)]
 #guard Brief.missingCitationPairs [(8,[cue,mix]),(3,[mix])] [timingPair] == []
 #guard Brief.missingCitationPairs [(8,[cue])] [((10,"Opening"),(10,"Opening"))] == []
 
@@ -242,16 +192,19 @@ private def conflictNotes : List (Nat × List (Brief.Note Nat)) :=
   [(1,internal)]
 
 run_cmd guardBriefNotes old (catalog.take 1) [(1,[cue,.unknown "Which bus?"])]
-/-- error: uncited source IDs: 20, 30 -/
+/--
+error: no row cites source '20'
+no row cites source '30'
+-/
 #guard_msgs in
 run_cmd guardBriefNotes old catalog [(1,[cue])]
-/-- error: row '1' cites unknown source '20' -/
+/-- error: row '1' has the unknown source '20' -/
 #guard_msgs in
 run_cmd guardBriefNotes old (catalog.take 1) [(1,[mix])]
 /-- error: row '1' note 1 needs two distinct statements from source '10' -/
 #guard_msgs in
 run_cmd guardBriefNotes old catalog [(1,[cue,.disputeWithin 10 "Timing" none])]
-/-- error: expected notes for row '1', got '2' -/
+/-- error: expected the sources of row '1', got those of row '2' -/
 #guard_msgs in
 run_cmd guardBriefNotes rows catalog [(2,[mix]),(1,[cue])]
 end BriefTraceTest

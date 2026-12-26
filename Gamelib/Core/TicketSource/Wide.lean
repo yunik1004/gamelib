@@ -162,9 +162,11 @@ theorem sampleWide_spec (bound : Nat) (seed : S) (fuel : Nat) :
   · obtain ⟨k,lt,used,rest⟩ := ok
     exact ⟨k,lt,congrArg _ used,rest⟩
 
-/-- Choose a block width independently for each table. The budget counts
-attempts per draw and the trace counts original words. -/
-def runWide (fuel : Nat) (seed : S) : List (Distribution A) → Trace S A
+/-- Run one draw per table with a fresh attempt budget for each. A failed
+draw stops the run and leaves all preceding rows available for inspection.
+Each draw reads the shortest block that covers its table, so a table that fits one
+word reads one word per attempt. The trace counts original words. -/
+def run (fuel : Nat) (seed : S) : List (Distribution A) → Trace S A
   | [] => ⟨[],seed,.complete⟩
   | d :: ds =>
     let total := (d.entries.map Prod.snd).sum
@@ -173,23 +175,23 @@ def runWide (fuel : Nat) (seed : S) : List (Distribution A) → Trace S A
       match r.ticket with
       | none => ⟨[],r.state,.exhausted r.used⟩
       | some t =>
-        let rest := runWide fuel r.state ds
+        let rest := run fuel r.state ds
         {rest with rows := ⟨d.draw t,t.val,r.used⟩ :: rest.rows}
 
-private def runWideTR (fuel : Nat) (seed : S) (tables : List (Distribution A)) :=
+private def runTR (fuel : Nat) (seed : S) (tables : List (Distribution A)) :=
   Internal.collect (fun n => size ≤ 1 ∧ size < n) (fun n s => src.sampleWide n s fuel) id
     seed [] tables
 
-@[csimp] private theorem runWide_eq_runWideTR : @runWide = @runWideTR := by
+@[csimp] private theorem run_eq_runTR : @run = @runTR := by
   funext S A size src fuel seed tables
   exact (Internal.collect_eq (fun n => size ≤ 1 ∧ size < n) (fun n s => src.sampleWide n s fuel)
-    id (src.runWide fuel) (fun _ => rfl) (fun _ _ _ => rfl) seed [] tables).symm
+    id (src.run fuel) (fun _ => rfl) (fun _ _ _ => rfl) seed [] tables).symm
 
 /-- Equal ticket mappings preserve the rejection sequence and final source
 state, even when the two tables use different row boundaries. -/
-theorem runWide_single_congr [DecidableEq A] (fuel : Nat) (seed : S)
+theorem run_single_congr [DecidableEq A] (fuel : Nat) (seed : S)
     {x y : Distribution A} (same : ∀ t, x.draw? t = y.draw? t) :
-    src.runWide fuel seed [x] = src.runWide fuel seed [y] := by
+    src.run fuel seed [x] = src.run fuel seed [y] := by
   let make (n : Nat) (draw : Nat → Option A) : Trace S A :=
     if size ≤ 1 ∧ size < n then ⟨[],seed,.tooLarge n⟩ else
       let r := src.sampleWide n seed fuel
@@ -197,8 +199,8 @@ theorem runWide_single_congr [DecidableEq A] (fuel : Nat) (seed : S)
       | none => ⟨[],r.state,.exhausted r.used⟩
       | some t => ⟨((draw t.val).map fun a => Row.mk a t.val r.used).toList,r.state,.complete⟩
   have one (d : Distribution A) :
-      src.runWide fuel seed [d] = make (d.entries.map Prod.snd).sum d.draw? := by
-    simp only [runWide,make]
+      src.run fuel seed [d] = make (d.entries.map Prod.snd).sum d.draw? := by
+    simp only [run,make]
     split
     · rfl
     split
@@ -209,51 +211,34 @@ theorem runWide_single_congr [DecidableEq A] (fuel : Nat) (seed : S)
   have eq := x.total_eq_of_no_change y ((x.firstTicketChange_eq_none y).mpr same)
   rw [one,one,eq,funext same]
 
-theorem runWide_state (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
-    (src.runWide fuel seed tables).state =
-      src.advance seed (src.runWide fuel seed tables).consumed := by
+/-- Replaying the logged consumption from the initial seed recovers the final state. -/
+theorem run_state (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
+    (src.run fuel seed tables).state =
+      src.advance seed (src.run fuel seed tables).consumed := by
   induction tables generalizing seed with
   | nil => rfl
   | cons d ds ih =>
-    simp only [runWide]
+    simp only [run]
     split
     · rfl
     have state := (src.sampleWide_spec (d.entries.map Prod.snd).sum seed fuel).1
     split
     · simpa [Trace.consumed] using state
     · let r := src.sampleWide (d.entries.map Prod.snd).sum seed fuel
-      change (src.runWide fuel r.state ds).state =
+      change (src.run fuel r.state ds).state =
         src.advance seed ((r.used + _) + _)
       rw [Nat.add_assoc,advance_add,← state]
       exact ih _
 
-/-- Switching to automatic widths preserves every field of an existing
-single-word replay when all tables fit. -/
-theorem runWide_eq_run (fuel : Nat) (seed : S) (tables : List (Distribution A))
-    (fits : ∀ d ∈ tables, (d.entries.map Prod.snd).sum ≤ size) :
-    src.runWide fuel seed tables = src.run fuel seed tables := by
-  induction tables generalizing seed with
-  | nil => rfl
-  | cons d ds ih =>
-    rw [List.forall_mem_cons] at fits
-    have small := Nat.not_lt.mpr fits.1
-    simp only [runWide,run,small,and_false,ite_false,sampleWide,widthFor_one fits.1,ite_true]
-    split
-    · rename_i miss
-      have h := (src.sample_spec (d.entries.map Prod.snd).sum seed fuel).2
-      rw [miss] at h
-      rw [h.1,miss]
-    · rename_i ok
-      rw [ok,ih _ fits.2]
-
-theorem runWide_row (fuel : Nat) (seed : S) (tables : List (Distribution A)) (i : Nat)
-    (row : Row A) (hit : (src.runWide fuel seed tables).rows[i]? = some row) :
+/-- Each emitted row agrees with the corresponding table and uses whole blocks within the attempt budget. -/
+theorem run_row (fuel : Nat) (seed : S) (tables : List (Distribution A)) (i : Nat)
+    (row : Row A) (hit : (src.run fuel seed tables).rows[i]? = some row) :
     ∃ d, tables[i]? = some d ∧ d.draw? row.ticket = some row.outcome ∧
       ∃ k < fuel, row.used = widthFor size (d.entries.map Prod.snd).sum * (k+1) := by
   induction tables generalizing seed i with
-  | nil => simp [runWide] at hit
+  | nil => simp [run] at hit
   | cons d ds ih =>
-    simp only [runWide] at hit
+    simp only [run] at hit
     split at hit
     · simp at hit
     split at hit
@@ -271,8 +256,9 @@ theorem runWide_row (fuel : Nat) (seed : S) (tables : List (Distribution A)) (i 
     | succ i =>
       simpa only [List.getElem?_cons_succ] using ih _ i (by simpa only [List.getElem?_cons_succ] using hit)
 
-theorem runWide_status (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
-    let trace := src.runWide fuel seed tables
+/-- The first missing row identifies the stopped draw. -/
+theorem run_status (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
+    let trace := src.run fuel seed tables
     match trace.status with
     | .complete => trace.rows.length = tables.length
     | .exhausted used => ∃ d, tables[trace.rows.length]? = some d ∧
@@ -282,7 +268,7 @@ theorem runWide_status (fuel : Nat) (seed : S) (tables : List (Distribution A)) 
   induction tables generalizing seed with
   | nil => rfl
   | cons d ds ih =>
-    simp only [runWide]
+    simp only [run]
     by_cases big : size ≤ 1 ∧ size < (d.entries.map Prod.snd).sum
     · rw [ite_eq_left big]
       exact ⟨big.1,big.2,d,rfl,rfl⟩
@@ -297,6 +283,25 @@ theorem runWide_status (fuel : Nat) (seed : S) (tables : List (Distribution A)) 
       dsimp only at ih ⊢
       split at ih <;> simp [ih]
 
+/-- With a shared source and initial state, matching records also certify
+that the next draw starts in the same state. -/
+theorem run_eq_iff [DecidableEq A] (seed : S) (n m : Nat) (xs ys : List (Distribution A)) :
+    (src.run n seed xs).firstDifference (src.run m seed ys) = none ↔
+      src.run n seed xs = src.run m seed ys := by
+  rw [Trace.firstDifference_eq_none]
+  constructor
+  · rintro ⟨rows,status⟩
+    have eq : (src.run n seed xs).state = (src.run m seed ys).state := by
+      rw [run_state,run_state]
+      simp only [Trace.consumed,rows,status]
+    generalize src.run n seed xs = left, src.run m seed ys = right at *
+    cases left
+    cases right
+    simp_all
+  · intro eq
+    rw [eq]
+    exact ⟨rfl,rfl⟩
+
 theorem sampleWide_add (bound : Nat) (seed : S) (n m : Nat) :
     src.sampleWide bound seed (n+m) =
       let r := src.sampleWide bound seed n
@@ -310,18 +315,18 @@ theorem sampleWide_add (bound : Nat) (seed : S) (n m : Nat) :
 
 /-- Continue a single interrupted draw from its saved state. Include the
 words rejected before the interruption in the final row or exhaustion count. -/
-def retryWide (extra : Nat) (seed : S) (used : Nat) (table : Distribution A) : Trace S A :=
-  match src.runWide extra seed [table] with
+def retry (extra : Nat) (seed : S) (used : Nat) (table : Distribution A) : Trace S A :=
+  match src.run extra seed [table] with
   | ⟨[],state,.exhausted n⟩ => ⟨[],state,.exhausted (used+n)⟩
   | ⟨row::rows,state,status⟩ => ⟨{row with used := used+row.used}::rows,state,status⟩
   | t => t
 
-theorem runWide_single_add (fuel extra : Nat) (seed : S) (table : Distribution A) :
-    src.runWide (fuel+extra) seed [table] =
-      match src.runWide fuel seed [table] with
-      | ⟨[],state,.exhausted used⟩ => src.retryWide extra state used table
+theorem run_single_add (fuel extra : Nat) (seed : S) (table : Distribution A) :
+    src.run (fuel+extra) seed [table] =
+      match src.run fuel seed [table] with
+      | ⟨[],state,.exhausted used⟩ => src.retry extra state used table
       | t => t := by
-  simp only [retryWide,runWide]
+  simp only [retry,run]
   split
   · rfl
   rw [sampleWide_add]
@@ -332,108 +337,108 @@ theorem runWide_single_add (fuel extra : Nat) (seed : S) (table : Distribution A
     dsimp only
     split <;> rfl
 
-private theorem runWide_cons (fuel : Nat) (seed : S) (d : Distribution A)
+private theorem run_cons (fuel : Nat) (seed : S) (d : Distribution A)
     (ds : List (Distribution A)) :
-    src.runWide fuel seed (d::ds) =
-      match src.runWide fuel seed [d] with
+    src.run fuel seed (d::ds) =
+      match src.run fuel seed [d] with
       | ⟨[],state,status⟩ => ⟨[],state,status⟩
       | ⟨row::_,state,_⟩ =>
-        let tail := src.runWide fuel state ds
+        let tail := src.run fuel state ds
         {tail with rows := row :: tail.rows} := by
-  simp only [runWide]
+  simp only [run]
   split
   · rfl
   split <;> rfl
 
 /-- Recover the original attempt budget from the word count of an exhausted draw. -/
 theorem exhausted_attempts {fuel : Nat} {seed state : S} {used : Nat} {d : Distribution A}
-    (hit : src.runWide fuel seed [d] = ⟨[],state,.exhausted used⟩) :
+    (hit : src.run fuel seed [d] = ⟨[],state,.exhausted used⟩) :
     used / widthFor size (d.entries.map Prod.snd).sum = fuel := by
-  have h := src.runWide_status fuel seed [d]
+  have h := src.run_status fuel seed [d]
   simp [hit] at h
   rw [h,Nat.mul_div_cancel_left _ (widthFor_pos _ _)]
 
-/-- Increase the per-draw attempt budget of a previous `runWide` on the same
+/-- Increase the per-draw attempt budget of a previous `run` on the same
 tables. The interrupted draw receives only the added attempts. -/
-def resumeWide (extra : Nat) (tables : List (Distribution A)) (saved : Trace S A) :
+def resume (extra : Nat) (tables : List (Distribution A)) (saved : Trace S A) :
     Trace S A :=
   match saved.status with
   | .exhausted used =>
     match tables.drop saved.rows.length with
     | [] => saved
     | d::ds =>
-      match src.retryWide extra saved.state used d with
+      match src.retry extra saved.state used d with
       | ⟨[],state,status⟩ => ⟨saved.rows,state,status⟩
       | ⟨row::_,state,_⟩ =>
         let fuel := used / widthFor size (Distribution.totalWeight d.entries)
-        let tail := src.runWide (fuel+extra) state ds
+        let tail := src.run (fuel+extra) state ds
         {tail with rows := saved.rows ++ row :: tail.rows}
   | _ => saved
 
-private theorem resumeWide_cons (extra : Nat) (d : Distribution A) (ds : List (Distribution A))
+private theorem resume_cons (extra : Nat) (d : Distribution A) (ds : List (Distribution A))
     (row : Row A) (saved : Trace S A) :
-    src.resumeWide extra (d::ds) {saved with rows := row :: saved.rows} =
-      let out := src.resumeWide extra ds saved
+    src.resume extra (d::ds) {saved with rows := row :: saved.rows} =
+      let out := src.resume extra ds saved
       {out with rows := row :: out.rows} := by
-  simp only [resumeWide,List.length_cons,List.drop_succ_cons]
+  simp only [resume,List.length_cons,List.drop_succ_cons]
   split
   · split
     · rfl
     split <;> rfl
   · rfl
 
-theorem resumeWide_runWide (fuel extra : Nat) (seed : S) (tables : List (Distribution A)) :
-    src.resumeWide extra tables (src.runWide fuel seed tables) =
-      src.runWide (fuel+extra) seed tables := by
+theorem resume_run (fuel extra : Nat) (seed : S) (tables : List (Distribution A)) :
+    src.resume extra tables (src.run fuel seed tables) =
+      src.run (fuel+extra) seed tables := by
   induction tables generalizing seed with
   | nil => rfl
   | cons d ds ih =>
-    rw [src.runWide_cons fuel seed d ds,src.runWide_cons (fuel+extra) seed d ds,
-      src.runWide_single_add]
-    cases hit : src.runWide fuel seed [d] with
+    rw [src.run_cons fuel seed d ds,src.run_cons (fuel+extra) seed d ds,
+      src.run_single_add]
+    cases hit : src.run fuel seed [d] with
     | mk rows state status =>
       cases rows with
       | nil =>
         cases status with
         | complete | tooLarge => rfl
         | exhausted used =>
-          simp only [resumeWide,Distribution.totalWeight,List.length_nil,List.drop_zero,src.exhausted_attempts hit]
+          simp only [resume,Distribution.totalWeight,List.length_nil,List.drop_zero,src.exhausted_attempts hit]
           split <;> rfl
       | cons row rows =>
         dsimp only
-        rw [resumeWide_cons]
+        rw [resume_cons]
         simp only [ih]
 
 variable [DecidableEq S] [DecidableEq A]
 
 /-- Reproduce the saved trace from the original seed and attempt budget.
 Continue only if every field agrees, including the final generator state. -/
-def checkedResumeWide (fuel extra : Nat) (seed : S) (tables : List (Distribution A))
+def checkedResume (fuel extra : Nat) (seed : S) (tables : List (Distribution A))
     (saved : Trace S A) : Except (Trace.Issue S A) (Trace S A) :=
-  match (src.runWide fuel seed tables).issue saved with
+  match (src.run fuel seed tables).issue saved with
   | some bad => .error bad
-  | none => .ok (src.resumeWide extra tables saved)
+  | none => .ok (src.resume extra tables saved)
 
-theorem checkedResumeWide_ok_iff (fuel extra : Nat) (seed : S) (tables : List (Distribution A))
+theorem checkedResume_ok_iff (fuel extra : Nat) (seed : S) (tables : List (Distribution A))
     (saved out : Trace S A) :
-    src.checkedResumeWide fuel extra seed tables saved = .ok out ↔
-      saved = src.runWide fuel seed tables ∧ out = src.runWide (fuel+extra) seed tables := by
-  unfold checkedResumeWide
-  cases h : (src.runWide fuel seed tables).issue saved with
+    src.checkedResume fuel extra seed tables saved = .ok out ↔
+      saved = src.run fuel seed tables ∧ out = src.run (fuel+extra) seed tables := by
+  unfold checkedResume
+  cases h : (src.run fuel seed tables).issue saved with
   | none =>
     have eq := (Trace.issue_eq_none _ _).mp h
     subst saved
-    simp [resumeWide_runWide,eq_comm]
+    simp [resume_run,eq_comm]
   | some bad =>
-    have ne : saved ≠ src.runWide fuel seed tables := fun eq =>
+    have ne : saved ≠ src.run fuel seed tables := fun eq =>
       by rw [(Trace.issue_eq_none _ _).mpr eq.symm] at h; contradiction
     simp [ne]
 
-theorem checkedResumeWide_error {fuel extra : Nat} {seed : S} {tables : List (Distribution A)}
+theorem checkedResume_error {fuel extra : Nat} {seed : S} {tables : List (Distribution A)}
     {saved : Trace S A} {bad : Trace.Issue S A}
-    (hit : src.checkedResumeWide fuel extra seed tables saved = .error bad) :
-    (src.runWide fuel seed tables).Evidence saved bad := by
-  unfold checkedResumeWide at hit
+    (hit : src.checkedResume fuel extra seed tables saved = .error bad) :
+    (src.run fuel seed tables).Evidence saved bad := by
+  unfold checkedResume at hit
   split at hit
   · cases hit
     exact Trace.issue_evidence _ _ (by assumption)

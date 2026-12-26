@@ -29,7 +29,7 @@ private def replayFrom (index : Nat) (x : S × I) (rev : List E) :
 /-- Replay from any state and widget. An empty recording returns the start.
 A click may restore focus from an unavailable starting widget. To validate
 the initial layout and focus first, use `mixedController`. -/
-def replayMixed (start : S × I) (inputs : List (PanelInput K P)) :=
+def replayMixed [Hashable I] [Hashable K] (start : S × I) (inputs : List (PanelInput K P)) :=
   p.replayFrom game plan 0 start [] inputs
 
 section Indexed
@@ -184,10 +184,11 @@ index. Starting a recording does not validate the layout or focus. -/
 def beginMixed (start : S × I) : MixedCursor I S K P A E :=
   ⟨p.cachedStep game plan,0,start,[],none⟩
 
-/-- Reuse key bindings across movement keys. Every successful click or key
-activation invalidates the index, including actions that emit no signals.
-Clicks always use the panel's current hit test. -/
-def replayMixedIndexed (start : S × I) (inputs : List (PanelInput K P)) :=
+-- Reuse key bindings across movement keys. Every successful click or key
+-- activation invalidates the index, including actions that emit no signals.
+private def replayMixedFast {I S P K A E : Type} [DecidableEq I] [DecidableEq K]
+    (p : Panel I S P A) (game : System S A E) (plan : FocusPlan I S K A) [Hashable I] [Hashable K]
+    (start : S × I) (inputs : List (PanelInput K P)) :=
   ((p.beginMixed game plan start).feed inputs).map MixedCursor.finish
 
 private theorem cachedStep_spec (cache : Option (FocusIndex I S K A E)) (x : S × I)
@@ -235,24 +236,22 @@ private theorem indexedFrom_eq (index : Nat) (x : S × I) (rev : List E)
       rw [spec.1]
       exact ih _ _ _ _ spec.2
 
-/-- Both implementations agree on the full result, including the first
-rejected input, its cause and all earlier signals. -/
-@[simp] theorem replayMixedIndexed_eq (start : S × I) (inputs : List (PanelInput K P)) :
-    p.replayMixedIndexed game plan start inputs = p.replayMixed game plan start inputs :=
-  p.indexedFrom_eq game plan 0 start [] none inputs (.inl rfl)
+@[csimp] private theorem replayMixed_fast : @replayMixed = @replayMixedFast := by
+  funext I S P K A E _ _ p game plan _ _ start inputs
+  exact (p.indexedFrom_eq game plan 0 start [] none inputs (.inl rfl)).symm
 
 /-- Feeding and finishing a recording gives exactly the ordinary mixed replay,
 including the accumulated signals and any failure details. -/
 theorem beginMixed_feed (start : S × I) (inputs : List (PanelInput K P)) :
     ((p.beginMixed game plan start).feed inputs).map MixedCursor.finish =
       p.replayMixed game plan start inputs :=
-  p.replayMixedIndexed_eq game plan start inputs
+  p.indexedFrom_eq game plan 0 start [] none inputs (.inl rfl)
 
 end Indexed
 
 /-- Discarding the failure report agrees with replay on the validated mixed
 controller. A successful result preserves the entire ordered signal list. -/
-theorem replayMixed_controller {start : I} {ui : System (S × I) (PanelInput K P) E}
+theorem replayMixed_controller [Hashable I] [Hashable K] {start : I} {ui : System (S × I) (PanelInput K P) E}
     (built : p.mixedController game plan start = .ok ui) (inputs : List (PanelInput K P)) :
     (p.replayMixed game plan (game.initial,start) inputs).toOption = ui.replay inputs := by
   unfold mixedController at built
@@ -277,7 +276,7 @@ theorem replayMixed_controller {start : I} {ui : System (S × I) (PanelInput K P
 
 /-- Replaying a keyboard recording as mixed input changes only the tags on
 the rejected key and its cause. -/
-theorem replayMixed_keys (start : S × I) (keys : List K) :
+theorem replayMixed_keys [Hashable K] [Hashable I] (start : S × I) (keys : List K) :
     p.replayMixed game plan start (keys.map PanelInput.key) =
       (p.replayFocus game plan start keys).mapError fun f =>
         ⟨f.index,.key f.key,f.before,.key f.issue⟩ := by
@@ -337,7 +336,7 @@ private theorem replayFrom_error (index : Nat) (x : S × I) (rev : List E)
 
 /-- The index selects the rejected input. Replaying exactly the events before
 that index yields the state and signals recorded in the diagnostic. -/
-theorem replayMixed_error_iff (start : S × I) (inputs : List (PanelInput K P))
+theorem replayMixed_error_iff [Hashable K] [Hashable I] (start : S × I) (inputs : List (PanelInput K P))
     (failure : MixedFailure I S K P E) :
     p.replayMixed game plan start inputs = .error failure ↔
       inputs[failure.index]? = some failure.input ∧

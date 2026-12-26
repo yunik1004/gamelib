@@ -300,10 +300,9 @@ def luck (secret : Bool) : Option Rat := (finale secret).luck? (· != shame)
 
 /-! ## Screens of the notebook -/
 
-def tok {A : Type} (name : String) (value : A) (means : String) : Menu.Token A := ⟨name,value,means⟩
 def style : Menu.Style where
-  colors := [tok "ink" ⟨24,20,28⟩ "text",tok "paper" ⟨244,236,214⟩ "the page",tok "violet" ⟨88,40,150⟩ "a statement",tok "rust" ⟨150,62,20⟩ "a thing",tok "night" ⟨20,26,44⟩ "the ground"]
-  faces := [tok "body" {size := 40, narrow := 14/25} "speech",tok "note" {size := 32, narrow := 14/25} "names"]
+  colors := [⟨"ink",⟨24,20,28⟩,"text"⟩,⟨"paper",⟨244,236,214⟩,"the page"⟩,⟨"violet",⟨88,40,150⟩,"a statement"⟩,⟨"rust",⟨150,62,20⟩,"a thing"⟩,⟨"night",⟨20,26,44⟩,"the ground"⟩]
+  faces := [⟨"body",{size := 40, narrow := 14/25},"speech"⟩,⟨"note",{size := 32, narrow := 14/25},"names"⟩]
 def look : Menu.Look := style.look
 def talkScreen (l : Lang) (who key : String) : Menu.Screen where
   name := key
@@ -347,7 +346,7 @@ def stage (held : List Fact) : Blockout := {solids := (house.solidsWith windows 
 def spots : List (Clue Fact) := [⟨key,⟨11.8,6.6,0.85⟩,0.1⟩,⟨soot,⟨4,12,0.4⟩,0.5⟩,⟨cup,⟨2.2,13.4,0.95⟩,0.12⟩,⟨chain,⟨10.2,14.2,1.8⟩,0.4⟩,⟨stain,⟨10.2,14.2,1.4⟩,0.08⟩,⟨ledger,⟨1.4,5.8,0.85⟩,0.35⟩,
   ⟨log,⟨15.6,9.2,1.4⟩,0.4⟩,⟨lampOil,⟨26,14,0.5⟩,0.3⟩,⟨rope,⟨21.6,19.1,1.25⟩,0.5⟩,⟨crumbs,⟨21.8,2.4,0.05⟩,0.3⟩,⟨letter,⟨10,6.6,0.85⟩,0.25⟩,⟨ash,⟨12,12.9,0.3⟩,0.4⟩]
 /-- Things that a player on foot cannot see or sees too small. The player starts in the hall. -/
-def hidden (g : Blockout) : List (ClueFault Fact) := clueFaults g (((house.rooms.find? (·.place == hall)).map Plan.Room.middle).getD {}) spots
+def hidden (g : Blockout) : List (ClueIssue Fact) := clueIssues g (((house.rooms.find? (·.place == hall)).map Plan.Room.middle).getD {}) spots
 
 def cast : List (Person × Vec) := [(ines,⟨11,1.6,1.55⟩),(odile,⟨11,4.6,1.6⟩),(bram,⟨8.6,4.4,1.7⟩),(rhea,⟨13.2,4.8,1.6⟩),(tomas,⟨9.6,5.4,1.5⟩)]
 def face (p : Person) : Vec := (cast.lookup p).getD {}
@@ -361,8 +360,8 @@ def filming (shot : String → Viewpoint) : Dialogue.Stage (Node × Mind) Unit P
   shot := fun s => shot ((finale true).line s.1).2
   head := fun _ => face
 /-- Lines whose speaker is not in the picture, and cuts that swap Ines and Odile, for both choices about the bread. -/
-def badLines (shot : String → Viewpoint) : List (List (String × List Viewpoint.Fault)) :=
-  [true,false].map fun k => ((filming shot).faults? (finale k) choices 20 reprStr).getD [("",[])]
+def badLines (shot : String → Viewpoint) : List (List (String × List Viewpoint.Issue)) :=
+  [true,false].map fun k => ((filming shot).issues? (finale k) choices 20 reprStr).getD [("",[])]
 def badCuts (shot : String → Viewpoint) : List (List (String × String)) :=
   [true,false].map fun k => ((filming shot).jumps? (finale k) choices 20 ines odile).getD [("","")]
 
@@ -485,10 +484,10 @@ def brief : List (Brief Nat) := [
     .sample "A second play can bring two fifths new words after each first play" ((Dialogue.Play.secondPlay? (weight .en) scenes).any fun x => 2/5 ≤ x.1),
     .review "Let a native speaker read all lines aloud. Record lines that sound like another person."]⟩,
   ⟨13,"Notebook",[``book,``style],[
-    .sample "The book has no trap and no silent button" (book.faults == []),
+    .sample "The book has no trap and no silent button" (book.issues == []),
     .sample "The farthest pair of statement and thing needs at most ten presses" ((farthest book).any (· ≤ 10)),
     .sample "Without statements on the page of things one contradiction is out of reach" (farthest (book false) == none),
-    .sample "The text pages have no faults in both languages" ([Lang.en,.de].all fun l => table.all fun r => ((talkScreen l "Odile Vell" r.1).faults look).isEmpty),
+    .sample "The text pages have no faults in both languages" ([Lang.en,.de].all fun l => table.all fun r => ((talkScreen l "Odile Vell" r.1).issues look).isEmpty),
     .sample "Things and statements also differ without color" ((style.confused [("violet","rust")] 8).isEmpty)]⟩,
   ⟨14,"Staging",[``wide,``onOdile,``onInes,``cast],[
     .sample "Each speaker is in the frame of the own line" (badLines shotOf == [[],[]]),
@@ -511,32 +510,30 @@ def brief : List (Brief Nat) := [
 
 def version : String := Brief.version (night.night,statements,flow,table)
 def aim (key : Nat) (player : String) (limits : List (String × Brief.Basis)) (gaps : List String := []) : Brief.Aim Nat := ⟨key,player,limits.map fun (l,b) => .limit l b,gaps⟩
-def fit : Brief.Basis := .fitted "The limit repeats a result of the check."
-def taste : Brief.Basis := .assumed "The designer chose the number."
 def aims : List (Brief.Aim Nat) := [
-  aim 1 "Finds each thing by looking and not by clicking on every wall." [("The player can stand near each thing and see it in a useful size",taste)],
+  aim 1 "Finds each thing by looking and not by clicking on every wall." [("The player can stand near each thing and see it in a useful size",.chosen)],
   aim 2 "Can draw the night as a table and finds no hole." [("Only the culprit has means, motive and four minutes at the damper",.derived [``night] "The damper must be shut long enough.")],
-  aim 3 "Is sure of the culprit and can say why." [("All clues together leave the true solution alone",.derived [``solutions] "A fair case has one solution."),("No proof needs more than seven clues, and no three clues suffice",fit)] ["The game asks for the chain and the ledger, but no smallest proof needs them. A player can be sure before the game agrees."],
+  aim 3 "Is sure of the culprit and can say why." [("All clues together leave the true solution alone",.derived [``solutions] "A fair case has one solution."),("No proof needs more than seven clues, and no three clues suffice",.seen)] ["The game asks for the chain and the ledger, but no smallest proof needs them. A player can be sure before the game agrees."],
   aim 4 "Understands why an innocent person lies." [],
   aim 5 "Feels clever when a lie breaks." [("The game accepts each real contradiction and no other pair",.derived [``night] "A right thought must never count as wrong.")],
   aim 6 "Goes where the curiosity leads." [],
   aim 7 "Works for the proof." [],
   aim 8 "Plays without fear of a lost case." [("A player who blames nobody wrongly can always reach the truth",.derived [``inquiry] "Missing one thing must not end the case.")],
   aim 9 "Gets help without the answer." [],
-  aim 10 "Reads the ending as an answer to the own choice." [("Random replies in the last scene reach the truth in one of three plays",fit)] ["A guess still reaches the truth in one of three plays of the last scene."],
-  aim 11 "Notices that people remember." [("The choice about the bread changes at least thirty words",taste)],
-  aim 12 "Reads on because the lines are short." [("The last scene takes one to three minutes",taste),("One play shows a quarter to two thirds of the words of the scene, and three plays show all",fit)] ["The table holds the last scene and the clues only, not the whole script."],
-  aim 13 "Thinks about the case and not about the book." [("The farthest pair of statement and thing needs at most ten presses",taste),("Things and statements also differ without color",fit)],
-  aim 14 "Always knows who speaks and who listens." [("A face fills at least a seventh of a close picture",taste)] ["Nobody walks in this scene, so the check covers no entrance."],
-  aim 15 "Feels the moment in which the lie breaks." [("The sound comes within a quarter second and the next line after less than a second",taste)],
+  aim 10 "Reads the ending as an answer to the own choice." [("Random replies in the last scene reach the truth in one of three plays",.seen)] ["A guess still reaches the truth in one of three plays of the last scene."],
+  aim 11 "Notices that people remember." [("The choice about the bread changes at least thirty words",.chosen)],
+  aim 12 "Reads on because the lines are short." [("The last scene takes one to three minutes",.chosen),("One play shows a quarter to two thirds of the words of the scene, and three plays show all",.seen)] ["The table holds the last scene and the clues only, not the whole script."],
+  aim 13 "Thinks about the case and not about the book." [("The farthest pair of statement and thing needs at most ten presses",.chosen),("Things and statements also differ without color",.seen)],
+  aim 14 "Always knows who speaks and who listens." [("A face fills at least a seventh of a close picture",.chosen)] ["Nobody walks in this scene, so the check covers no entrance."],
+  aim 15 "Feels the moment in which the lie breaks." [("The sound comes within a quarter second and the next line after less than a second",.chosen)],
   aim 16 "Stops at any line and goes on later." [],
-  aim 17 "Wants to know one more thing at each moment." [("The first thing comes in four minutes and the first broken lie in thirteen",taste)] flow.gaps]
+  aim 17 "Wants to know one more thing at each moment." [("The first thing comes in four minutes and the first broken lie in thirteen",.chosen)] flow.gaps]
 
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 17) rows
   guardBriefSamples rows ``brief (broken := broken) (tools := [``noTrap,``trap,``never,``finishes,``pairFaults,``hidden])
-  guardBriefMap rows (Brief.MapTopic.rooms ++ Brief.MapTopic.direction ++ Brief.InterfaceTopic.talk ++ Brief.MysteryTopic.inquiry ++ Brief.MysteryTopic.branches ++ Brief.MysteryTopic.places) [("Room plan",[1]),("Links and locks",[6]),("Complete route",[7]),("Dead ends",[8]),
+  guardBriefTopics rows (Brief.MapTopic.rooms ++ Brief.MapTopic.direction ++ Brief.InterfaceTopic.talk ++ Brief.MysteryTopic.inquiry ++ Brief.MysteryTopic.branches ++ Brief.MysteryTopic.places) [("Room plan",[1]),("Links and locks",[6]),("Complete route",[7]),("Dead ends",[8]),
     ("Clues before puzzles",[7]),("Endings",[10]),("Flow of play",[17]),("Dialogue and text speed",[12]),
     ("Timetable of the truth",[2]),("Opportunity",[2]),("Statements",[4]),("Accepted contradictions",[5]),("One solution",[3]),("Smallest proofs",[3]),("Hints",[9]),("Guessing",[10]),
     ("Every ending",[10]),("Choices that count",[11]),("Knowledge of the speakers",[11]),("Reading time",[12]),("Second play",[12]),("Save in a talk",[16]),

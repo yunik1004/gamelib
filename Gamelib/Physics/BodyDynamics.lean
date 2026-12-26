@@ -17,11 +17,7 @@ structure DynamicBody where
   deriving Repr, DecidableEq
 
 namespace DynamicBody
-
-private def scale (v : Vector3) (r : Rat) : Vector3 := ⟨v.x*r,v.y*r,v.z*r⟩
-
-private def cross (a b : Vector3) : Vector3 :=
-  ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
+open Vector3 (cross scale)
 
 /-- Apply an impulse at a world-space point. An impulse through the center
 of mass changes no angular momentum. -/

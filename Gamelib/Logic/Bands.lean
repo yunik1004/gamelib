@@ -2,7 +2,7 @@ import Gamelib.Logic.Bands.Basic
 import Gamelib.Logic.Bands.Coverage
 import Gamelib.Logic.Bands.Diff
 import Gamelib.Logic.Bands.Fitting
-import Gamelib.Logic.Bands.Indexed
+import Gamelib.Logic.Bands.Conflict
 import Gamelib.Logic.Bands.Optimal
 import Gamelib.Logic.Bands.Priority
 import Gamelib.Logic.Bands.Repair

@@ -1,3 +1,4 @@
+import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.ControlMode
 import Gamelib.Interaction.Menu
 import Gamelib.Presentation.Puppet.Track
@@ -191,7 +192,7 @@ def marsh : Deposit.Land Nat where
 def wild : Deposit.Land Nat := {marsh with rules := [1,2,3,4,14].map fun k => ({kind := k,count := 6,far := 300,width := 16,height := 16,amount := fun _ => patch} : Deposit.Rule Nat)}
 def fresh : Nat := 730000
 /-- Marshes out of 200 with the starter ores and the amber at the places that the marsh promises. -/
-def goodMaps (m : Deposit.Land Nat) (runs : Nat := 200) : Nat := (List.range runs).countP fun k => (m.make? (fresh+k)).any fun l => ({marsh with gap := 0,clear := 0,rules := marsh.rules.take 5} : Deposit.Land Nat).faults l == []
+def goodMaps (m : Deposit.Land Nat) (runs : Nat := 200) : Nat := (List.range runs).countP fun k => (m.make? (fresh+k)).any fun l => ({marsh with gap := 0,clear := 0,rules := marsh.rules.take 5} : Deposit.Land Nat).issues l == []
 /-- Sectors open with a tech. A causeway joins them. -/
 def map : AreaMap String String where
   places := ["home","east mud","north reeds","amber shoal","rock"]
@@ -259,7 +260,7 @@ def knock (start ticks : Nat) : Window := ⟨start,start+max 1 ticks,by omega⟩
 /-- Task 0 is a warning. Each other task is a machine that knocks once in each cycle. -/
 def knocks (machines : Nat) : List (Booking Unit Nat) := (List.range' 1 machines).flatMap (fun m => (List.range 8).map fun c => ⟨(),m,knock ((m*7)%20+c*40) 10⟩) ++ [⟨(),0,knock 95 30⟩,⟨(),0,knock 210 30⟩]
 def mixer (guarded : Bool) : VoicePool.Stealing Nat := {limit := 12,score := fun new old => if guarded && old.task == 0 then none else if new.task == 0 || !guarded then some 1 else none}
-def warned (guarded : Bool) (machines : Nat := 60) : Bool := (mixer guarded).shortfalls () (knocks machines) (fun v => if v.task == 0 then 30 else 0) == []
+def warned (guarded : Bool) (machines : Nat := 60) : Bool := (mixer guarded).rule.shortfalls () (knocks machines) (fun v => if v.task == 0 then 30 else 0) == []
 
 /-- Machines and moving items of a factory with this many beacons a minute, if an item travels 60 cells on a belt. -/
 def load (perMinute : Nat) : Option (Nat × Nat) := do
@@ -271,7 +272,6 @@ def shapes : List (Nat × String) := [(1,"lump"),(2,"stalks"),(3,"drop"),(4,"sla
 def style : Menu.Style := {
   colors := [⟨"clay",⟨176,98,62⟩,"clay"⟩,⟨"reed",⟨120,160,70⟩,"reed"⟩,⟨"brine",⟨90,170,200⟩,"brine"⟩,⟨"peat",⟨70,52,44⟩,"peat"⟩,⟨"brick",⟨200,80,60⟩,"brick"⟩,⟨"cord",⟨214,190,130⟩,"cord"⟩,⟨"salt",⟨240,240,245⟩,"salt"⟩,⟨"bittern",⟨190,200,80⟩,"bittern"⟩],
   faces := [⟨"panel",{size := 24},"text of a panel"⟩,⟨"count",{size := 32},"numbers"⟩]}
-def pairsOf (l : List String) : List (String × String) := l.zipIdx.flatMap fun (a,i) => (l.drop (i+1)).map (a,·)
 def alike (shape : List (Nat × String)) : List (String × String) :=
   let of (n : String) := shape.lookup (itemNames.idxOf n)
   ((style.confused (pairsOf (style.colors.map (·.name))) 25).map fun (a,b,_) => (a,b)).eraseDups.filter fun (a,b) => of a == of b
@@ -335,7 +335,7 @@ def brief : List (Brief Nat) := [
   ⟨9,"Bottleneck",[``pagesNaive],[
     .sample "In the first try for pages only the bench holds the factory back" (pagesNaive.net.bottlenecks 12 == [11])]⟩,
   ⟨10,"Placement",[``Site.rules,``Site],[
-    .sample "No layout has an overlap, an open end or a digger beside its ore" ([bricks,pagesWide,pagesTight,pagesNaive,pagesMixed,surveys].all fun s => s.rules.faults s.pieces == [] && s.net.unsent == [])]⟩,
+    .sample "No layout has an overlap, an open end or a digger beside its ore" ([bricks,pagesWide,pagesTight,pagesNaive,pagesMixed,surveys].all fun s => s.rules.issues s.pieces == [] && s.net.unsent == [])]⟩,
   ⟨11,"Power",[``plant,``surge],[
     .sample "Three burners carry the usual load" (lastPower plant (fun _ => usualLoad) == 1000),
     .sample "After two minutes with a load of 500 the power comes back" (lastPower plant surge == 1000)]⟩,
@@ -369,7 +369,7 @@ def brief : List (Brief Nat) := [
     .sample "For 600 items a minute a rail pays from 50 to 80 cells on" ((even_ 600).any fun d => 50 ≤ d && d ≤ 80)]⟩,
   ⟨22,"Orders",[``orders,``Site],[
     .sample "Each order needs only recipes that are open then" ((orders.zip [[],[],["Salt pans","Glazing"]]).all fun ((s,_,_),t) => s.net.recipes.all fun r => atStart.contains r || techs.any fun x => t.contains x.name && x.opens.contains r),
-    .sample "Each order fits into its room" (orders.all fun (s,_,_) => (s.rules.faults s.pieces).all (!· matches .outside ..))]⟩,
+    .sample "Each order fits into its room" (orders.all fun (s,_,_) => (s.rules.issues s.pieces).all (!· matches .outside ..))]⟩,
   ⟨23,"More than one answer",[``pagesTight,``pagesNaive,``spotSets],[
     .sample "Two different layouts fill the order for pages, and the first try fills half" ([pagesWide,pagesTight,pagesNaive].map (·.rate? 12) == [some (1/2),some (1/2),some (1/4)]),
     .sample "The tight layout needs at least a tenth fewer belts" (10*pagesTight.size ["belt","splitter"] ≤ 9*pagesWide.size ["belt","splitter"]),
@@ -393,12 +393,12 @@ def brief : List (Brief Nat) := [
     .sample "The page block fits on a screen of 1920 to 1080 at the near zoom" (let (w,h) := boxOf nearZoom pagesWide.room.1 pagesWide.room.2; w ≤ 1920 && h ≤ 1080),
     .sample "An item keeps ten pixels at the far zoom" (10 ≤ (boxOf farZoom 1 1).1)]⟩,
   ⟨30,"Panels",[``nav,``haltsOf],[
-    .sample "No panel is a trap, is silent or loses anything" (nav.faults == []),
+    .sample "No panel is a trap, is silent or loses anything" (nav.issues == []),
     .sample "A blocked factory names the missing and the waiting items" (let h := haltsOf surveysBlocked; h.contains (.full 8) && h.contains (.starved 7) && !h.contains .runs),
     .sample "In the page block each machine runs" ((haltsOf pagesWide).all (· == .runs))]⟩,
   ⟨31,"Animation",[``clips,``scrolls],[
     .sample "Each clip is as long as its recipe" (clips.all fun (r,c) => c.length == 6*(recipes.recipe r).ticks),
-    .sample "No clip jumps at its seam" (clips.all fun (_,c) => (c.faults (fun _ => 0.01) (fun _ => 0.1)).isEmpty),
+    .sample "No clip jumps at its seam" (clips.all fun (_,c) => (c.issues (fun _ => 0.01) (fun _ => 0.1)).isEmpty),
     .sample "The picture of a belt moves as fast as the items" (scrolls.all fun (p,v) => v*p == 640),
     .review "Look at a row of kilns. They should not all move at the same moment."]⟩,
   ⟨32,"Sound",[``mixer,``knocks],[
@@ -419,44 +419,43 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (recipes,techs,blocks,orders.map (·.2),belts)
-def wish : Brief.Basis := .assumed "The designer wants this. No player has confirmed it."
 def rule (names : List Lean.Name) (reason : String) : Brief.Basis := .derived names reason
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Never finds a thing without a use.",[.limit "Only moss needs a first plant, and each item has a use" (rule [``recipes] "A made item without a use fills the belts."),.limit "Digging and one moss plant lead to every item" (rule [``recipes] "The lighthouse needs them all.")],[]⟩,
-  ⟨2,"Finds a small block in which each machine works all the time.",[.limit "Half a page a second needs whole machines apart from one half twister" wish,.limit "Lanterns use all bittern of their tiles" wish],[]⟩,
+  ⟨2,"Finds a small block in which each machine works all the time.",[.limit "Half a page a second needs whole machines apart from one half twister" .chosen,.limit "Lanterns use all bittern of their tiles" .chosen],[]⟩,
   ⟨3,"Is proud of a loop that feeds itself.",[.limit "One round of moss gives one moss more and uses one bittern" (rule [``recipes] "The loop must grow and must cost something."),.limit "Moss cannot start without a plant" (rule [``recipes] "The first plant is a find on the marsh."),.limit "The pan and the trough make a bounded store from 30 brine" (rule [``recipes] "A loop without an input would be free goods.")],[]⟩,
-  ⟨4,"Knows how much a belt carries.",[.limit "The slow belt moves 2 and the fast one 5 items a second" (rule [``packed] "The ticks of a cell give the rate."),.limit "No order needs more than a slow belt for one item" wish],[]⟩,
+  ⟨4,"Knows how much a belt carries.",[.limit "The slow belt moves 2 and the fast one 5 items a second" (rule [``packed] "The ticks of a cell give the rate."),.limit "No order needs more than a slow belt for one item" .chosen],[]⟩,
   ⟨5,"Can trust a calculation.",[.limit "Each order runs without an end at exactly its rate" (rule [``Site.rate?] "The state comes back, so the rate holds for ever.")],[]⟩,
-  ⟨6,"Sees at a glance where items go.",[.limit "A splitter divides evenly up to one item" wish,.limit "If one way is shut, the other one gets everything apart from the items on belts" wish],[]⟩,
+  ⟨6,"Sees at a glance where items go.",[.limit "A splitter divides evenly up to one item" .chosen,.limit "If one way is shut, the other one gets everything apart from the items on belts" .chosen],[]⟩,
   ⟨7,"Understands why a belt stands still.",[.limit "The search for a deadlock finds none in the reference layouts" (rule [``Site.rate?] "A round with a delivery repeats for ever."),.limit "The mixed belt and the pan without a drain stop for ever" (rule [``Site.rate?] "The state comes back without a delivery.")],[]⟩,
   ⟨8,"Never misses an item.",[.limit "Each order opens its books for all 17 items" (rule [``kept] "The proof covers the items of the books.")],[]⟩,
   ⟨9,"Knows what to build next.",[.limit "In the first try for pages only the bench holds the factory back" (rule [``pagesNaive] "One bench does half of the order.")],[]⟩,
   ⟨10,"Places each part where they mean it.",[.limit "No layout has an overlap, an open end or a digger beside its ore" (rule [``Site.rules] "The game refuses such a layout.")],[]⟩,
   ⟨11,"Gets out of each shortage.",[.limit "Three burners carry the usual load" (rule [``plant] "Three burners give 180."),.limit "After two minutes with a load of 500 the power comes back" (rule [``plant] "The peat digger needs no power.")],["A draft with a peat digger that needs power never recovered."]⟩,
-  ⟨12,"Sees which machine has no power.",[.limit "Two poles reach each machine of the page layout" wish],[]⟩,
+  ⟨12,"Sees which machine has no power.",[.limit "Two poles reach each machine of the page layout" .chosen],[]⟩,
   ⟨13,"Always has a next tech.",[.limit "Each tech, recipe and item of the tree can be reached" (rule [``techs] "A tech without a way is lost work.")],[]⟩,
-  ⟨14,"Gets something new again and again.",[.limit "The reference player waits at most seven minutes for a block or a tech" (.fitted "First wish: 5 minutes. Now: 7 minutes. Beacons cost less now."),.limit "The reference player ends the game in 30 to 60 minutes" wish],[]⟩,
-  ⟨15,"Feels that a good plan pays.",[.limit "A player who saves needs at least twice as long" wish,.limit "Two different plans end within a tenth of the same time" wish,.limit "A short search finds a plan that is faster, but not by half" (.fitted "First and present limit: a half. The search saves about a quarter of the time.")],[]⟩,
+  ⟨14,"Gets something new again and again.",[.limit "The reference player waits at most seven minutes for a block or a tech" (.fitted "First wish: 5 minutes. Now: 7 minutes. Beacons cost less now."),.limit "The reference player ends the game in 30 to 60 minutes" .chosen],[]⟩,
+  ⟨15,"Feels that a good plan pays.",[.limit "A player who saves needs at least twice as long" .chosen,.limit "Two different plans end within a tenth of the same time" .chosen,.limit "A short search finds a plan that is faster, but not by half" (.fitted "First and present limit: a half. The search saves about a quarter of the time.")],[]⟩,
   ⟨16,"Can never lose the factory.",[.limit "Without any item the player can make a digger by hand" (rule [``handBook] "More items never hurt, so this holds for each stock.")],[]⟩,
-  ⟨17,"Has a reason for each choice.",[.limit "Each way to a brick is the best one in some case, and none in each case" wish,.limit "Each belt is the best one for some flow, and none for each flow" wish],[]⟩,
-  ⟨18,"Moves on before the ore ends.",[.limit "Each home patch lasts 20 minutes longer than the way to the next one is shut" wish],[]⟩,
+  ⟨17,"Has a reason for each choice.",[.limit "Each way to a brick is the best one in some case, and none in each case" .chosen,.limit "Each belt is the best one for some flow, and none for each flow" .chosen],[]⟩,
+  ⟨18,"Moves on before the ore ends.",[.limit "Each home patch lasts 20 minutes longer than the way to the next one is shut" .chosen],[]⟩,
   ⟨19,"Gets a fair marsh each time.",[.limit "In 200 of 200 marshes all starter ores are near and amber is in a next sector" (rule [``marsh] "The generator puts them there."),.limit "A far patch has at least twice the ore" (rule [``marsh] "The generator counts the amount from the distance.")],[]⟩,
-  ⟨20,"Looks forward to the next sector.",[.limit "A way leads to the light" (rule [``map] "The game must have an end."),.limit "No order of steps leaves the player stuck" (rule [``map] "Techs stay."),.limit "Each sector pays back in at most 15 minutes" wish],[]⟩,
-  ⟨21,"Knows when a rail pays.",[.limit "Each way is the best one for some trip" wish,.limit "For 600 items a minute a rail pays from 50 to 80 cells on" wish],[]⟩,
+  ⟨20,"Looks forward to the next sector.",[.limit "A way leads to the light" (rule [``map] "The game must have an end."),.limit "No order of steps leaves the player stuck" (rule [``map] "Techs stay."),.limit "Each sector pays back in at most 15 minutes" .chosen],[]⟩,
+  ⟨21,"Knows when a rail pays.",[.limit "Each way is the best one for some trip" .chosen,.limit "For 600 items a minute a rail pays from 50 to 80 cells on" .chosen],[]⟩,
   ⟨22,"Can finish each order with the parts at hand.",[.limit "Each order needs only recipes that are open then" (rule [``techs] "An order with a closed recipe is impossible."),.limit "Each order fits into its room" (rule [``Site.rules] "The room is the rule of the order.")],[]⟩,
-  ⟨23,"Finds an own answer.",[.limit "Two different layouts fill the order for pages, and the first try fills half" wish,.limit "The tight layout needs at least a tenth fewer belts" wish,.limit "A search finds two more layouts for bricks at the full rate" wish],["The search for more layouts covers the bricks only. It places no splitter and no bridge, and the surveys have one layout."]⟩,
-  ⟨24,"Grows with the orders.",[.limit "Each order needs more machines, but at most two and a half times as many" wish],["The lantern order has a number of machines and no layout."]⟩,
-  ⟨25,"Understands one new thing at a time.",[.limit "Each beat has a time, a role and a strain" (rule [``flow] "The other checks need them."),.limit "The first block stands after three minutes, and the first tech is done after six" wish],flow.gaps ++ (flow.clashes (measuresOf (play steady))).map (·.describe)⟩,
+  ⟨23,"Finds an own answer.",[.limit "Two different layouts fill the order for pages, and the first try fills half" .chosen,.limit "The tight layout needs at least a tenth fewer belts" .chosen,.limit "A search finds two more layouts for bricks at the full rate" .chosen],["The search for more layouts covers the bricks only. It places no splitter and no bridge, and the surveys have one layout."]⟩,
+  ⟨24,"Grows with the orders.",[.limit "Each order needs more machines, but at most two and a half times as many" .chosen],["The lantern order has a number of machines and no layout."]⟩,
+  ⟨25,"Understands one new thing at a time.",[.limit "Each beat has a time, a role and a strain" (rule [``flow] "The other checks need them."),.limit "The first block stands after three minutes, and the first tech is done after six" .chosen],flow.gaps ++ (flow.clashes (measuresOf (play steady))).map (·.describe)⟩,
   ⟨26,"Builds without a look at the keys.",[.limit "Each command of each page has its own key on both devices" (rule [``nav] "Two commands on one key hide one of them.")],[]⟩,
-  ⟨27,"Thinks more than they click.",[.limit "The page block takes at most 60 inputs by hand" (.fitted "First limit: 60 inputs, set after the count. Now: 60 inputs."),.limit "A blueprint saves nine of ten inputs" wish],[]⟩,
+  ⟨27,"Thinks more than they click.",[.limit "The page block takes at most 60 inputs by hand" (.fitted "First limit: 60 inputs, set after the count. Now: 60 inputs."),.limit "A blueprint saves nine of ten inputs" .chosen],[]⟩,
   ⟨28,"Tries things without fear.",[.limit "Building and removing gives no brick" (rule [``refund] "The refund is the price."),.limit "Undo goes back over the whole page block" (rule [``undone] "The history is longer than the block.")],[]⟩,
-  ⟨29,"Sees the block and the whole marsh.",[.limit "The page block fits on a screen of 1920 to 1080 at the near zoom" wish,.limit "An item keeps ten pixels at the far zoom" wish],[]⟩,
-  ⟨30,"Reads the reason from the machine.",[.limit "No panel is a trap, is silent or loses anything" (rule [``nav] "Each panel must let the player out."),.limit "A blocked factory names the missing and the waiting items" wish,.limit "In the page block each machine runs" wish],[]⟩,
-  ⟨31,"Sees the work of a machine.",[.limit "Each clip is as long as its recipe" (rule [``recipes] "A clip with another length slides against the work."),.limit "No clip jumps at its seam" wish,.limit "The picture of a belt moves as fast as the items" (rule [``scrolls] "A cell has 64 pixels and ten ticks are a second.")],[]⟩,
-  ⟨32,"Hears a warning over the machines.",[.limit "Among 60 machines each warning plays to its end with 12 voices" wish],[]⟩,
+  ⟨29,"Sees the block and the whole marsh.",[.limit "The page block fits on a screen of 1920 to 1080 at the near zoom" .chosen,.limit "An item keeps ten pixels at the far zoom" .chosen],[]⟩,
+  ⟨30,"Reads the reason from the machine.",[.limit "No panel is a trap, is silent or loses anything" (rule [``nav] "Each panel must let the player out."),.limit "A blocked factory names the missing and the waiting items" .chosen,.limit "In the page block each machine runs" .chosen],[]⟩,
+  ⟨31,"Sees the work of a machine.",[.limit "Each clip is as long as its recipe" (rule [``recipes] "A clip with another length slides against the work."),.limit "No clip jumps at its seam" .chosen,.limit "The picture of a belt moves as fast as the items" (rule [``scrolls] "A cell has 64 pixels and ten ticks are a second.")],[]⟩,
+  ⟨32,"Hears a warning over the machines.",[.limit "Among 60 machines each warning plays to its end with 12 voices" .chosen],[]⟩,
   ⟨33,"Never waits for the computer.",[.limit "A factory with 60 beacons a minute has at most 150 machines and 9000 moving items" (.fitted "First limit: 100 machines and 5000 items. Now: 150 and 9000.")],["The numbers are counts and not times."]⟩,
-  ⟨34,"Tells all items apart.",[.limit "Items that look alike for some eyes have different outlines" wish,.limit "The text is large enough on a monitor" wish,.limit "The tool stays in hand after a click if the player wants it" (rule [``ControlMode.toggle_click] "A click turns a toggle on.")],["Eight of the 16 items have a color. The outlines are names, and nobody has drawn them."]⟩,
-  ⟨35,"Likes to watch the factory.",[.limit "Each of 1000 further orders takes 10 to 30 minutes and is larger than the one before" wish,.limit "No order passes the largest exact number of a script" (rule [``ask] "Larger numbers lose items.")],["No simulation can answer if watching is a joy."]⟩]
+  ⟨34,"Tells all items apart.",[.limit "Items that look alike for some eyes have different outlines" .chosen,.limit "The text is large enough on a monitor" .chosen,.limit "The tool stays in hand after a click if the player wants it" (rule [``ControlMode.toggle_click] "A click turns a toggle on.")],["Eight of the 16 items have a color. The outlines are names, and nobody has drawn them."]⟩,
+  ⟨35,"Likes to watch the factory.",[.limit "Each of 1000 further orders takes 10 to 30 minutes and is larger than the one before" .chosen,.limit "No order passes the largest exact number of a script" (rule [``ask] "Larger numbers lose items.")],["No simulation can answer if watching is a joy."]⟩]
 
 /-! ## Checks. The drafts with a fault must fail. -/
 
@@ -474,9 +473,9 @@ run_cmd do
     Brief.fails "Among 60 machines each warning plays to its end with 12 voices" (warned false),
     Brief.fails "Building and removing gives no brick" (safe 41),
     Brief.fails "Undo goes back over the whole page block" (undone 5),
-    Brief.fails "No panel is a trap, is silent or loses anything" ((nav false).faults == []),
+    Brief.fails "No panel is a trap, is silent or loses anything" ((nav false).issues == []),
     Brief.fails "Without any item the player can make a digger by hand" (rescue handBook.tail)])
-  guardBriefMap rows (Brief.MapTopic.factories ++ Brief.MapTopic.electricity ++ Brief.MapTopic.growing ++ Brief.MapTopic.randomLand ++ Brief.MapTopic.direction) [("Recipes",[1]),("Machines for a goal",[2]),("Loops and by-products",[3]),("Belts and splitters",[4,6]),
+  guardBriefTopics rows (Brief.MapTopic.factories ++ Brief.MapTopic.electricity ++ Brief.MapTopic.growing ++ Brief.MapTopic.randomLand ++ Brief.MapTopic.direction) [("Recipes",[1]),("Machines for a goal",[2]),("Loops and by-products",[3]),("Belts and splitters",[4,6]),
     ("Calculated and real rate",[5]),("Deadlock",[7]),("Bottleneck",[9]),("Placement",[10]),("More than one layout",[23]),("Reason of a halt",[30]),("Clicks for a layout",[27]),("Power and shortage",[11]),("Offers and prices",[13]),("Plans of players",[15]),
     ("Longest wait",[14]),("Offers that nobody can reach",[13]),("Way back from nothing",[16]),("After the end",[35]),("Fair random maps",[19]),("Flow of play",[25])]
   guardBriefFlow aims 25 flow (measuresOf (play steady))

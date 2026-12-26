@@ -1,6 +1,8 @@
 import Gamelib.Interaction.Focus.Basic
 import Gamelib.Interaction.Probe
 
+/-! Key outcomes, projected changes and the first mismatch on one screen. -/
+
 namespace Gamelib
 
 /-- Observable effect of one controller key. Both successful outcomes include

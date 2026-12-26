@@ -1,6 +1,8 @@
 import Gamelib.Core.Threshold.Witness
 import Gamelib.Presentation.CaptionSchedule.Retime
 
+/-! Find the least width and return the adjusted rows for one panel or a synchronized group. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C T : Type} (p : Panel C T) (lead linger : Nat)
@@ -55,18 +57,6 @@ theorem minimumWhere_spec (rows : List (Caption C)) (screen : Nat) :
 
 end Joint
 
-/-- Find the least width allowing both timing adjustments and line breaks. -/
-def minimumRetimedWidth (rows : List (Caption C)) (screen : Nat) :=
-  Threshold.find? (fun w => (p.retime lead linger w rows).isSome) screen
-
-theorem minimumRetimedWidth_spec (rows : List (Caption C)) (screen : Nat) :
-    match p.minimumRetimedWidth lead linger rows screen with
-    | none => ∀ w, w ≤ screen → ¬ p.CanRetime lead linger rows w
-    | some w => p.CanRetime lead linger rows w ∧ w ≤ screen ∧
-        ∀ k, p.CanRetime lead linger rows k → w ≤ k :=
-  Threshold.find_spec _ _ (fun w => p.retime_iff lead linger w rows)
-    (fun ok le => ok.mono le) screen
-
 /-- Return the minimum width and the schedule found at that width, without
 running the timing search again. The screen limit is inclusive. -/
 def minimumRetimed (rows : List (Caption C)) (screen : Nat) :=
@@ -79,23 +69,5 @@ theorem minimumRetimed_spec (rows : List (Caption C)) (screen : Nat) :
         w ≤ screen ∧ ∀ k, p.CanRetime lead linger rows k → w ≤ k := by
   simpa [minimumRetimed,CanSynchronize,CanRetime] using
     minimumTogether_spec lead linger [p] rows screen
-
-theorem minimumRetimed_eq (rows : List (Caption C)) (screen : Nat) :
-    p.minimumRetimed lead linger rows screen =
-      (p.minimumRetimedWidth lead linger rows screen).bind fun w =>
-        (p.retime lead linger w rows).map (Prod.mk w) :=
-  Threshold.findWith_eq (fun w => p.retime lead linger w rows) screen
-
-theorem minimumRetimed_width (rows : List (Caption C)) (screen : Nat) :
-    (p.minimumRetimed lead linger rows screen).map Prod.fst =
-      p.minimumRetimedWidth lead linger rows screen := by
-  rw [minimumRetimed_eq]
-  have spec := p.minimumRetimedWidth_spec lead linger rows screen
-  cases h : p.minimumRetimedWidth lead linger rows screen with
-  | none => rfl
-  | some w =>
-    rw [h] at spec
-    obtain ⟨out,found⟩ := Option.isSome_iff_exists.mp ((p.retime_iff lead linger w rows).mpr spec.1)
-    simp [found]
 
 end Gamelib.Caption.Panel

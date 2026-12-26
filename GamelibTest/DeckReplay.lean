@@ -1,4 +1,4 @@
-import Gamelib.Core.Deck.Replay
+import Gamelib.Core.Deck.Encoding
 import Gamelib.Core.Words
 
 namespace GamelibTest.DeckReplay

@@ -99,7 +99,7 @@ theorem regressions_clear_after {actions path : List A} {limit : Nat}
 end ReplayAudit
 end Gamelib
 namespace Gamelib.ReplayAudit
-variable {S A E D K : Type} [DecidableEq K] (key : D → K) (issues : S → List D)
+variable {S A E D K : Type} [DecidableEq K] [Hashable K] (key : D → K) (issues : S → List D)
   (game : System S A E)
 
 /-- Compare consecutive snapshots by key and report the original unmatched
@@ -147,11 +147,11 @@ theorem regressionsBy_valid :
   simp [regressionsBy,regressions]
 
 /-- Identity keys preserve full diagnostic records, including duplicates. -/
-theorem changesBy_id [DecidableEq D] :
+theorem changesBy_id [DecidableEq D] [Hashable D] :
     changesBy (A := A) (E := E) id issues = changes issues := by
   simp [changesBy,changes,IssueDelta.report,IssueDelta.betweenBy_id]
 
-theorem regressionsBy_id [DecidableEq D] :
+theorem regressionsBy_id [DecidableEq D] [Hashable D] :
     regressionsBy (A := A) (E := E) id issues = regressions issues := by
   simp [regressionsBy,regressions,IssueDelta.addedBy_eq,IssueDelta.betweenBy_id]
 
@@ -166,26 +166,5 @@ theorem regressionsBy_findIssue (actions : List A) (limit : Nat) :
     (regressionsBy key issues).findIssue game actions limit =
       (regressions (fun s => (issues s).map key)).findIssue game actions limit :=
   findIssue_congr game _ _ (iff_of_true rfl rfl) (fun s a out _ => regressionsBy_pass key issues s a out) actions limit
-
-end Gamelib.ReplayAudit
-
-namespace Gamelib.ReplayAudit
-variable {S A E D K : Type} [DecidableEq K] [Hashable K] (key : D → K) (issues : S → List D)
-
-/-- Compare large snapshots using a count index for each side. -/
-def indexedChangesBy : ReplayAudit S A E (IssueDelta D) where
-  step s _ out := (IssueDelta.indexedBy key (issues s) (issues out.state)).toOption
-
-/-- Index only the source snapshot when searching for increases. -/
-def indexedRegressionsBy : ReplayAudit S A E (List D) where
-  step s _ out := batch (IssueDelta.indexedAddedBy key (issues s) (issues out.state))
-
-theorem indexedChangesBy_eq :
-    indexedChangesBy (A := A) (E := E) key issues = changesBy key issues := by
-  simp [indexedChangesBy,changesBy,IssueDelta.indexedBy_eq]
-
-theorem indexedRegressionsBy_eq :
-    indexedRegressionsBy (A := A) (E := E) key issues = regressionsBy key issues := by
-  simp [indexedRegressionsBy,regressionsBy,IssueDelta.indexedAddedBy_eq]
 
 end Gamelib.ReplayAudit

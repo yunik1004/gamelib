@@ -1,6 +1,8 @@
 import Gamelib.Core.FirstDifference
 import Gamelib.Time.Schedule.Booking
 
+/-! Compare booking indices and display windows, map content and report reading deficits. -/
+
 namespace Gamelib
 
 /-- The booking index identifies one occurrence in the original audio schedule. -/

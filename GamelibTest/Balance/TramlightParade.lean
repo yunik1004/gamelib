@@ -421,10 +421,9 @@ def longestWait (l : List Prize) : Nat := let t := l.map fun c => (reader.need? 
 
 /-- The version for one finger. Each chart has one. -/
 def alone (c : Chart) : Chart := c.single 1 2
-def token (name : String) (value : RGB) (means : String) : Menu.Token RGB := ⟨name,value,means⟩
 /-- Each kind of note has a color and a shape of its own: a bar, an arrow, a bar with a tail and a bar with a bent tail. -/
-def paint : Menu.Style := {colors := [token "stage" ⟨18,16,30⟩ "the ground under the notes",token "tap" ⟨40,95,215⟩ "a tap",token "flick" ⟨255,115,150⟩ "a flick",token "tail" ⟨255,240,150⟩ "a hold or a slide",
-  token "glow" ⟨70,66,110⟩ "a lane after a hit"],faces := [],turns := []}
+def paint : Menu.Style := {colors := [⟨"stage",⟨18,16,30⟩,"the ground under the notes"⟩,⟨"tap",⟨40,95,215⟩,"a tap"⟩,⟨"flick",⟨255,115,150⟩,"a flick"⟩,⟨"tail",⟨255,240,150⟩,"a hold or a slide"⟩,
+  ⟨"glow",⟨70,66,110⟩,"a lane after a hit"⟩],faces := [],turns := []}
 def kinds : List (String × String) := [("tap","flick"),("tap","tail"),("flick","tail"),("stage","tap"),("stage","flick"),("stage","tail")]
 /-- The light of one lane after each hit, at 60 ticks a second. The lane shows at most one light in `gap` ticks. -/
 def lights (c : Chart) (lane : Nat) (bright : RGB) (gap : Nat) : List (Nat × RGB) :=
@@ -481,10 +480,10 @@ def now (st : List Stage) (first : Nat := fresh) : List (String × Rat) := [("ne
 
 /-! ## Combined checks. Each one takes the design as an argument, so a draft can run through the same check. -/
 
-def clean (l : List Chart) : Bool := l.all fun c => c.faults 7 [4,3] == []
+def clean (l : List Chart) : Bool := l.all fun c => c.issues 7 [4,3] == []
 def onBeat (l : List Chart) : Bool := l.all fun c => 95/100 ≤ c.onAccent
 def follows (l : List Chart) : Bool := l.all fun c => c.against (2/3) == []
-def loops (l : List Song) : Bool := l.all fun s => s.previewFaults 10000 25000 == []
+def loops (l : List Song) : Bool := l.all fun s => s.previewIssues 10000 25000 == []
 def climbs (st : List Stage) : Bool := let l := entries st; inverted l == [] && gaps l (7/5) == []
 /-- All players between a newcomer and a master, in steps of two. -/
 def alwaysNext (st : List Stage) : Bool := (List.range 14).all fun k => hasGoal st (trainee (2*k))
@@ -599,7 +598,7 @@ def brief : List (Brief Nat) := [
     .sample "No chapter waits for more than an hour of play" (longestWait chapters ≤ 60)]⟩,
   ⟨19,"Note speed and other settings",[``paint,``alone,``muted],[
     .sample "All charts also work with swapped hands" (charts.all fun c => (plan? phone.2 phone.1 (c.mirror 7).hits).isSome),
-    .sample "One finger can play the simple version of each chart" (charts.all fun c => (alone c).faults 7 [4,3] == [] && (plan? (oneHand 1600) large (alone c).hits).isSome),
+    .sample "One finger can play the simple version of each chart" (charts.all fun c => (alone c).issues 7 [4,3] == [] && (plan? (oneHand 1600) large (alone c).hits).isSome),
     .sample "The kinds of notes differ in five kinds of color vision" (readable paint),
     .sample "Without sound the picture alone leaves at least 20 milliseconds of the best window" (20 ≤ muted.calibrate.left 40),
     .review "Test the game with players who play with one hand, without sound or with a color vision deficiency."]⟩,
@@ -625,52 +624,50 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (charts,(rules,edition.cards,edition.own),people,(prizes,banner))
-def fit : Brief.Basis := .fitted "The limit was set after the calculation showed the value."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def must (n : Lean.Name) (why : String) : Brief.Basis := .derived [n] why
 def aims : List (Brief.Aim Nat) := [
-  ⟨1,"Trusts that each missed note is an own mistake.",[.limit "The check of the data finds no fault in the 16 charts" (must ``Chart.faults "Such a note cannot be played or drawn.")],["No song has a recording yet."]⟩,
-  ⟨2,"Feels that the fingers play the music.",[.limit "At least 95 percent of the notes in the two easier rows lie on an accent" wish,
-    .limit "No section with more strain has less than two thirds of the notes of a calmer one" fit,.limit "Each chart has a rest of four seconds with a third of its greatest load" fit],
+  ⟨1,"Trusts that each missed note is an own mistake.",[.limit "The check of the data finds no fault in the 16 charts" (must ``Chart.issues "Such a note cannot be played or drawn.")],["No song has a recording yet."]⟩,
+  ⟨2,"Feels that the fingers play the music.",[.limit "At least 95 percent of the notes in the two easier rows lie on an accent" .chosen,
+    .limit "No section with more strain has less than two thirds of the notes of a calmer one" .seen,.limit "Each chart has a rest of four seconds with a third of its greatest load" .seen],
     ["The accents and the strain are statements of the designer. No check hears the song."]⟩,
-  ⟨3,"Hears the best part of a song in the menu without a gap.",[.limit "Each preview is a whole number of bars and samples and takes 10 to 25 seconds" wish],["No check hears a tail of reverb at the seam."]⟩,
+  ⟨3,"Hears the best part of a song in the menu without a gap.",[.limit "Each preview is a whole number of bars and samples and takes 10 to 25 seconds" .chosen],["No check hears a tail of reverb at the seam."]⟩,
   ⟨4,"Can play each chart with the own hands.",[.limit "Two thumbs can play all charts on both phones, and two index fingers on the tablet" (must ``plan?_least "A plan names a finger for each note."),
-    .limit "This check finds the slide from side to side on the large phone and the sixteenth after two notes" fit,
-    .limit "Thumbs reach no chart on the tablet, so the game proposes index fingers there" fit],["The reach and the speed of the fingers are assumptions, and hands differ."]⟩,
-  ⟨5,"Remembers the chorus as the hardest place.",[.limit "The hardest second of each chart lies in a section with a strain of at least six" wish,.limit "No second has more than ten notes" fit],[]⟩,
-  ⟨6,"Sees each note in time.",[.limit "On all three devices each note stays visible for three quarters of its way at each note speed" wish,.limit "This check finds notes under thumbs that come from the upper half" fit],
+    .limit "This check finds the slide from side to side on the large phone and the sixteenth after two notes" .seen,
+    .limit "Thumbs reach no chart on the tablet, so the game proposes index fingers there" .seen],["The reach and the speed of the fingers are assumptions, and hands differ."]⟩,
+  ⟨5,"Remembers the chorus as the hardest place.",[.limit "The hardest second of each chart lies in a section with a strain of at least six" .chosen,.limit "No second has more than ten notes" .seen],[]⟩,
+  ⟨6,"Sees each note in time.",[.limit "On all three devices each note stays visible for three quarters of its way at each note speed" .chosen,.limit "This check finds notes under thumbs that come from the upper half" .seen],
     ["The model knows no palm, and the lanes have no perspective."]⟩,
-  ⟨7,"Finds a chart of the right strength by its number.",[.limit "Each shown level lies at most one level away from the model" fit,.limit "A chart with a higher level is never easier, and no step is larger than two fifths" fit,
-    .limit "This check finds six wrong orders in the first guess of the levels" fit],["No real clear rate supports the difficulty model."]⟩,
-  ⟨8,"Meets one new thing at a time.",[.limit "Each new pattern appears at least four beats away from any other new one" wish],["The order assumes that players climb by level. A player can open any chart."]⟩,
-  ⟨9,"Always sees a next goal within reach.",[.limit "Each of 14 players from newcomer to master has a chart with an open result with gift cards or healing cards" wish,.limit "A newcomer clears each Stroll chart in at least 97 of 100 shows" fit,
-    .limit "A player after a week does not clear the three hardest charts" fit],
+  ⟨7,"Finds a chart of the right strength by its number.",[.limit "Each shown level lies at most one level away from the model" .seen,.limit "A chart with a higher level is never easier, and no step is larger than two fifths" .seen,
+    .limit "This check finds six wrong orders in the first guess of the levels" .seen],["No real clear rate supports the difficulty model."]⟩,
+  ⟨8,"Meets one new thing at a time.",[.limit "Each new pattern appears at least four beats away from any other new one" .chosen],["The order assumes that players climb by level. A player can open any chart."]⟩,
+  ⟨9,"Always sees a next goal within reach.",[.limit "Each of 14 players from newcomer to master has a chart with an open result with gift cards or healing cards" .chosen,.limit "A newcomer clears each Stroll chart in at least 97 of 100 shows" .seen,
+    .limit "A player after a week does not clear the three hardest charts" .seen],
     ["The simulated players clear a chart almost always or almost never. Real results spread wider.","Held notes are easier in the simulation than in play, because it ignores their end. Charts with many of them have too high a clear rate.","With gift cards alone, a player with a strength of about 90 clears level 11 almost always and level 13 almost never. The healing cards close this step, but the gift holds only one of them.","Above a strength of 220 only a full combo is an open goal, so a master needs harder charts."]⟩,
-  ⟨10,"Gets the same judgment on each device.",[.limit "After calibration each device leaves at least 20 of the 40 milliseconds of the best window" wish,.limit "Wireless headphones without calibration leave nothing" fit,
-    .limit "No two notes claim the same touch" (must ``contested_nil "Then a touch belongs to one note."),.limit "Windows of 110 milliseconds make notes claim the same touch" fit,
-    .limit "A player who is 15 milliseconds late gets a hint in at least 180 of 200 shows, and a player without a lean in at most 20" wish],["The delays of the devices are assumptions.","A few players without a lean get a hint too.","The simulation does not judge the end of a held note, so held notes are easier in the simulation than in play."]⟩,
-  ⟨11,"Fears a bad stretch and forgets a single mistake.",[.limit "One missed note ends no show" wish,.limit "A player who misses each second note falls with all healing cards in each order" wish],[]⟩,
-  ⟨12,"Builds another team for another band.",[.limit "No card belongs to the best team in every song" fit,.limit "This check finds five forced cards without the bonus for the own band" fit,
-    .limit "The order of the skills moves a perfect score by at most five percent" wish],["The search covers one chart of each song and perfect play."]⟩,
-  ⟨13,"Knows that practice beats payment.",[.limit "No listed team moves a player past somebody more than one step higher" wish,.limit "This check finds players who pass somebody two steps higher with the first version of the cards" fit,
-    .limit "For each player the best listed team gives at least a twentieth more than the worst one" wish,.limit "The player explains at least nine tenths of the spread between the records" wish],
+  ⟨10,"Gets the same judgment on each device.",[.limit "After calibration each device leaves at least 20 of the 40 milliseconds of the best window" .chosen,.limit "Wireless headphones without calibration leave nothing" .seen,
+    .limit "No two notes claim the same touch" (must ``contested_nil "Then a touch belongs to one note."),.limit "Windows of 110 milliseconds make notes claim the same touch" .seen,
+    .limit "A player who is 15 milliseconds late gets a hint in at least 180 of 200 shows, and a player without a lean in at most 20" .chosen],["The delays of the devices are assumptions.","A few players without a lean get a hint too.","The simulation does not judge the end of a held note, so held notes are easier in the simulation than in play."]⟩,
+  ⟨11,"Fears a bad stretch and forgets a single mistake.",[.limit "One missed note ends no show" .chosen,.limit "A player who misses each second note falls with all healing cards in each order" .chosen],[]⟩,
+  ⟨12,"Builds another team for another band.",[.limit "No card belongs to the best team in every song" .seen,.limit "This check finds five forced cards without the bonus for the own band" .seen,
+    .limit "The order of the skills moves a perfect score by at most five percent" .chosen],["The search covers one chart of each song and perfect play."]⟩,
+  ⟨13,"Knows that practice beats payment.",[.limit "No listed team moves a player past somebody more than one step higher" .chosen,.limit "This check finds players who pass somebody two steps higher with the first version of the cards" .seen,
+    .limit "For each player the best listed team gives at least a twentieth more than the worst one" .chosen,.limit "The player explains at least nine tenths of the spread between the records" .chosen],
     ["The promise allows one step. A skilled player with bought cards passes a master with gift cards.","The table covers five players and four kinds of teams, not every team. The best team is the best one for perfect play.",
      "The share of the player depends on the listed players. Players of nearly equal skill differ more by their cards."]⟩,
-  ⟨14,"Reaches a good rank on the first evening.",[.limit "A newcomer reaches rank A in each Stroll chart with gift cards" fit,.limit "Bought cards do not change the rank of a regular player in the two easier rows" wish],["The border of rank A moved from 85 to 80 percent, because a newcomer on the hardest Stroll chart reaches about 86 percent."]⟩,
-  ⟨15,"Is glad about each stranger in a show.",[.limit "One player with half of the goal costs a group at most two rewards" fit,.limit "A player who leaves costs the others nothing" wish],["A player who stays and does not play still costs rewards."]⟩,
-  ⟨16,"Plans an event without a payment.",[.limit "A listed player without payment reaches each event reward in ten days" wish,.limit "Half an hour a day brings the event card" wish],["Only the player with ninety minutes a day reaches the last two rewards."]⟩,
+  ⟨14,"Reaches a good rank on the first evening.",[.limit "A newcomer reaches rank A in each Stroll chart with gift cards" .seen,.limit "Bought cards do not change the rank of a regular player in the two easier rows" .chosen],["The border of rank A moved from 85 to 80 percent, because a newcomer on the hardest Stroll chart reaches about 86 percent."]⟩,
+  ⟨15,"Is glad about each stranger in a show.",[.limit "One player with half of the goal costs a group at most two rewards" .seen,.limit "A player who leaves costs the others nothing" .chosen],["A player who stays and does not play still costs rewards."]⟩,
+  ⟨16,"Plans an event without a payment.",[.limit "A listed player without payment reaches each event reward in ten days" .chosen,.limit "Half an hour a day brings the event card" .chosen],["Only the player with ninety minutes a day reaches the last two rewards."]⟩,
   ⟨17,"Knows the price of a wanted card before the first draw.",[.limit "The chance table is sound, and the worst price is 20000 gems" (must ``Banner.worst_sure "The card is certain at this price."),
-    .limit "One hour a day for two months pays the worst price" wish,.limit "The gift and one event give a chance of at least 15 percent" fit],["The law on paid draws differs between countries. No check covers it."]⟩,
-  ⟨18,"Reads a new chapter after most evenings.",[.limit "Half an hour a day opens all chapters in a week" wish,.limit "No chapter waits for more than an hour of play" wish],[]⟩,
-  ⟨19,"Plays with the own eyes, ears and hands.",[.limit "All charts also work with swapped hands" wish,.limit "One finger can play the simple version of each chart" wish,
-    .limit "The kinds of notes differ in five kinds of color vision" wish,.limit "Without sound the picture alone leaves at least 20 milliseconds of the best window" wish],["The version for one finger is made by a rule. Nobody checked its music."]⟩,
-  ⟨20,"Plays without a health risk from light.",[.limit "No lane flashes more than three times in a second" (must ``lit "The limit is the general flash threshold of WCAG 2.1."),.limit "This check finds a draft with a white flash for each note" fit],
+    .limit "One hour a day for two months pays the worst price" .chosen,.limit "The gift and one event give a chance of at least 15 percent" .seen],["The law on paid draws differs between countries. No check covers it."]⟩,
+  ⟨18,"Reads a new chapter after most evenings.",[.limit "Half an hour a day opens all chapters in a week" .chosen,.limit "No chapter waits for more than an hour of play" .chosen],[]⟩,
+  ⟨19,"Plays with the own eyes, ears and hands.",[.limit "All charts also work with swapped hands" .chosen,.limit "One finger can play the simple version of each chart" .chosen,
+    .limit "The kinds of notes differ in five kinds of color vision" .chosen,.limit "Without sound the picture alone leaves at least 20 milliseconds of the best window" .chosen],["The version for one finger is made by a rule. Nobody checked its music."]⟩,
+  ⟨20,"Plays without a health risk from light.",[.limit "No lane flashes more than three times in a second" (must ``lit "The limit is the general flash threshold of WCAG 2.1."),.limit "This check finds a draft with a white flash for each note" .seen],
     ["The check adds no flashes of several lanes together."]⟩,
-  ⟨21,"Stops before the hands hurt.",[.limit "A thumb touches the screen at most 4000 times until the break" fit,.limit "The skilled visitor needs at most 90 minutes a day for the whole event" fit],["No medical source supports the limit for touches."]⟩,
+  ⟨21,"Stops before the hands hurt.",[.limit "A thumb touches the screen at most 4000 times until the break" .seen,.limit "The skilled visitor needs at most 90 minutes a day for the whole event" .seen],["No medical source supports the limit for touches."]⟩,
   ⟨22,"Ends the first evening with a show and a wish for another one.",[.limit "Each beat of the evening has a time, a role and a strain" (must ``evening "The flow needs these entries."),
-    .limit "The simulation contradicts no song of the evening" wish],evening.gaps ++ (evening.clashes (eveningMeasures onPhone)).map (·.describe)⟩,
+    .limit "The simulation contradicts no song of the evening" .chosen],evening.gaps ++ (evening.clashes (eveningMeasures onPhone)).map (·.describe)⟩,
   ⟨23,"Has learned three skills after a week and wants to stay.",[.limit "Each day has a time, a role and a strain" (must ``week "The flow needs these entries.")],"No simulation covers a day of play." :: week.gaps⟩,
-  ⟨24,"Finds the game as it was after a repair.",[.limit "No saved result moved since the last review" fit],[]⟩]
+  ⟨24,"Finds the game as it was after a repair.",[.limit "No saved result moved since the last review" .seen],[]⟩]
 
 /-- A stage with all loads made three times as large. -/
 def heavy (s : Stage) : Stage := {s with loads := s.loads.map fun (t,x) => (t,3*x)}
@@ -739,7 +736,7 @@ run_cmd do
       ("The simulation contradicts no song of the evening",(evening.clashes (eveningMeasures (onPhone.map heavy))).filter (· != .unmeasured "Tap on the beat") == []),
       ("No saved result moved since the last review",moved marks (now (onPhone.map heavy)) == [])] : List (String × Bool)) : List (String × Bool)))
     (tools := [``fresh])
-  guardBriefMap rows (Brief.RhythmTopic.lanes ++ Brief.RhythmTopic.cards ++ Brief.RhythmTopic.groups ++ Brief.MapTopic.direction) [("Charts",[1]),("Notes and music",[2]),("Song preview",[3]),
+  guardBriefTopics rows (Brief.RhythmTopic.lanes ++ Brief.RhythmTopic.cards ++ Brief.RhythmTopic.groups ++ Brief.MapTopic.direction) [("Charts",[1]),("Notes and music",[2]),("Song preview",[3]),
     ("Fingers on the screen",[4]),("Hardest second",[5]),("Notes under a hand",[6]),("Levels",[7]),("Lessons in order",[8]),("Learning curve",[9]),("Judgment and devices",[10]),("Life bar",[11]),
     ("Note speed and other settings",[19]),("Flashes",[20]),("Teams and skills",[12]),("Skill of the player against cards",[13]),("Score ranks",[14]),("Card draw",[17]),("Event rewards",[16]),
     ("Shows with others",[15]),("Flow of play",[22,23])]

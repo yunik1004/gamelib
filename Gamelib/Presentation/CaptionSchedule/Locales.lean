@@ -1,6 +1,8 @@
 import Gamelib.Core.Threshold.Witness
 import Gamelib.Presentation.CaptionSchedule.Retime
 
+/-! Find a common panel width with independent timing per locale. -/
+
 namespace Gamelib.Caption.Panel
 
 variable {C T : Type} (p : Panel C T) (lead linger : Nat)

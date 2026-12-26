@@ -335,30 +335,30 @@ def prices : List (Assignment.CountCost (String × Asset String Look)) :=
   [⟨oneBlueLamp,5,1⟩, ⟨countRule .twoBags,3,0⟩]
 
 private def checkResult5 : Bool :=
-  (gear.balanceCounts body hands [] prices).any fun (parts,total) =>
+  (gear.minimizeWithin body hands [] [] (.counts prices)).any fun (parts,total) =>
     ready parts && total == 3
 #guard checkResult5
-#guard (gear.balanceCounts body hands [countRule .twoBags] prices).map Prod.snd == some 5
+#guard (gear.minimizeWithin body hands [countRule .twoBags] [] (.counts prices)).map Prod.snd == some 5
 
 def mounting : Assignment.Objective (String × Asset String Look) :=
   .additive fun (hand,item) => if hand == "right" && item.id == "lamp" then 4 else 0
 
 private def checkResult6 : Bool :=
-  (gear.minimizeWith body hands [oneBlueLamp]
+  (gear.minimizeWithin body hands [oneBlueLamp] []
       (mounting.add (.counts prices))).any fun (parts,total) =>
     total == 3 && (parts.resolve body.id ["left"]).any (·.id == "lamp")
 #guard checkResult6
 
 #guard (gear.assemble body hands).any (fun parts => !ready parts)
-#guard (gear.assembleWhere body hands ready).any fun parts =>
+#guard (gear.assembleCounted body hands [] ready).any fun parts =>
   (parts.resolve body.id ["left"]).any (·.id == "bag") &&
   (parts.resolve body.id ["right"]).any (·.id == "lamp")
 end AssetsExamples.SelectAssetsUnderASharedQuota
 ```
 
-`assembleWhere` reserves the root ID and fills each requested slot with a direct attachment. It tries slots in the supplied order and candidates in catalog order. It checks eligibility and both directions of each pairwise relation before applying the final predicate to a complete assembly. A failed predicate sends the search back to the remaining choices. The number of complete combinations can grow exponentially. Put single-slot checks in `eligible` and pairwise checks in `relates` to prune candidates early.
+With an empty count list, `assembleCounted` uses only the final check. It reserves the root ID and fills each requested slot with a direct attachment. It tries slots in the supplied order and candidates in catalog order. It checks eligibility and both directions of each pairwise relation before applying the final predicate to a complete assembly. A failed predicate sends the search back to the remaining choices. The number of complete combinations can grow exponentially. Put single-slot checks in `eligible` and pairwise checks in `relates` to prune candidates early.
 
-`assembleWhere_spec` proves that a returned assembly has valid links, resolves every selected asset and passes the final check. By `assembleWhere_iff`, failure means duplicate catalog IDs, duplicate slots or no satisfying assignment. `AssetPlan.joined` builds the assembly from given bindings without checking them. For other kinds of assignments, use `Assignment.solveWhere` with a predicate on the selected list.
+`assembleCounted_spec` proves that a returned assembly has valid links, resolves every selected asset and passes the final check. By `assembleCounted_iff`, failure means duplicate catalog IDs, duplicate slots or no satisfying assignment. `AssetPlan.joined` builds the assembly from given bindings without checking them. For other kinds of assignments, use `Assignment.solveWhere` with a predicate on the selected list.
 
 Use `assembleCounted` when the rule counts slots. Each `Assignment.CountRule` tests a slot and its proposed asset. A shared asset counts once per matching slot. Include the slot in the test to restrict the count to selected locations. To count distinct IDs, pass a final predicate using `MountQuota` with `unit := .asset`.
 
@@ -384,7 +384,7 @@ The result contains the assembly, missed labels in input order and the total pen
 
 `AssetPlan.repairCounts_spec` proves the assembly passes the final check, meets all required counts and has minimum penalty across all eligible combinations. For arbitrary rows of choices, `Assignment.repairCounts` gives the same guarantee under the supplied compatibility and final checks.
 
-Use `balanceCounts` when the size of a shortage matters. Each `Assignment.CountCost` specifies a preferred count interval, a cost per missing unit and a cost per excess unit. Counts inside the interval cost zero. The example charges 5 for a missing lamp, 1 for each extra lamp and 3 for each missing bag.
+Use `minimizeWithin` with a `.counts` objective when the size of a shortage matters. Each `Assignment.CountCost` specifies a preferred count interval, a cost per missing unit and a cost per excess unit. Counts inside the interval cost zero. The example charges 5 for a missing lamp, 1 for each extra lamp and 3 for each missing bag.
 
 :::table +header
 *
@@ -433,7 +433,7 @@ end AssetsExamples.CheckLampCounts
 
 {name Gamelib.Assignment.CountRule.accepts_iff}`CountRule.accepts_iff` requires both shortage and excess to be zero. With positive prices on both sides, {name Gamelib.Assignment.CountCost.penalty_eq_zero_iff}`CountCost.penalty_eq_zero_iff` proves that zero penalty implies acceptance and conversely. For a budget, {name Gamelib.Assignment.Limit.accepts_iff}`Limit.accepts_iff` requires only zero excess.
 
-`Assignment.balanceCounts_spec` and `AssetPlan.balanceCounts_spec` prove that the total is minimal among all assignments passing the required counts and final check. The search keeps the first solution in input order on ties. It bounds each count using the remaining slots that must or could contribute. Then it skips branches whose minimum possible cost cannot improve the best result so far. In the worst case it visits every combination.
+`Assignment.minimizeWith_spec` and `AssetPlan.minimizeWithin_spec` prove that the total is minimal among all assignments passing the required counts and final check. The search keeps the first solution in input order on ties. It bounds each count using the remaining slots that must or could contribute. Then it skips branches whose minimum possible cost cannot improve the best result so far. In the worst case it visits every combination.
 
 ## Combine mounting costs and quotas
 %%%
@@ -442,7 +442,7 @@ tag := "assets-combine-mounting-costs-and-quotas"
 
 The example requires one blue lamp. Mounting it on the right costs four extra units. The left hand has no mounting charge, so the cheapest assembly places the lamp there and pays three units for the missing second bag.
 
-`AssetPlan.minimizeWith` checks the same slot, catalog, count and final assembly requirements as `balanceCounts`. `Assignment.minimizeWith` works on arbitrary candidate rows. Both return the first minimum in search order. Their `minimizeWith_spec` theorems prove that the reported score is minimal.
+`AssetPlan.minimizeWithin` checks the same slot, catalog, count and final assembly requirements for every objective. The example has no limits. `Assignment.minimizeWith` works on arbitrary candidate rows. Pass either one `.counts prices` to balance counts. Both return the first minimum in search order. `AssetPlan.minimizeWithin_spec` and `Assignment.minimizeWith_spec` prove that the reported score is minimal.
 
 - `Objective.additive` charges each selected occurrence. Its lower bound includes the cheapest remaining choice in each unfilled row.
 - `Objective.counts` charges for missing and excess units.
@@ -565,14 +565,14 @@ def unitPrice : Budget → Nat
   | _ => 0
 
 private def checkResult4 : Bool :=
-  Assignment.repairLimits (fun _ _ => true) [variants] [] cap unitPrice
+  Assignment.repairLimitsWith (fun _ _ => true) [variants] [] cap (.linear <| unitPrice ·)
     [.voices,.storage] [.memory,.delay] matches some ([⟨8,1,0⟩],[(.memory,2)],2)
 #guard checkResult4
 private def checkResult5 : Bool :=
-  Assignment.repairLimits (fun _ _ => true) [variants] [] cap unitPrice
+  Assignment.repairLimitsWith (fun _ _ => true) [variants] [] cap (.linear <| unitPrice ·)
     [.memory,.voices,.storage] [.delay] matches some ([⟨4,1,3⟩],[(.delay,1)],3)
 #guard checkResult5
-#guard (Assignment.repairLimits (fun _ _ => true) [variants] [] cap unitPrice
+#guard (Assignment.repairLimitsWith (fun _ _ => true) [variants] [] cap (.linear <| unitPrice ·)
   [.memory,.voices,.delay] []).isNone
 
 def charge : Budget → Charge
@@ -594,7 +594,7 @@ Each `Assignment.Limit` pairs a measure with an inclusive maximum. Only the fina
 
 The solver checks each limit's lower bound before exploring a branch and its exact score at the end. It keeps the best feasible selection and its cost together. When that cost reaches the lower bound for a partial selection, the solver skips all remaining alternatives for the next slot. The first minimum in candidate order wins ties.
 
-`Assignment.minimizeWithin_spec` proves feasibility and minimum cost, or that no assignment fits. `AssetPlan.minimizeWithin` applies these checks to direct attachments. A duplicate catalog ID or slot also yields `none` there. Pass an empty list of limits to recover `minimizeWith`.
+`Assignment.minimizeWithin_spec` proves feasibility and minimum cost, or that no assignment fits. `AssetPlan.minimizeWithin` applies these checks to direct attachments. A duplicate catalog ID or slot also yields `none` there. Pass an empty list of limits to use costs only.
 
 ## Compare the cost of slot alternatives
 %%%
@@ -699,11 +699,11 @@ See the example in {ref "assets-keep-several-budgets-while-minimizing-delay"}[Ke
 tag := "assets-price-the-smallest-budget-increases"
 %%%
 
-Keep the voice and storage limits fixed. Raising the memory limit from six to eight costs two units. Allowing a third tick of delay costs three. The first call to `repairLimits` selects the faster variant and reports a memory increase of two. Fixing memory as well leaves only the delay increase.
+Keep the voice and storage limits fixed. Raising the memory limit from six to eight costs two units. Allowing a third tick of delay costs three. The first call selects the faster variant and reports a memory increase of two. Fixing memory as well leaves only the delay increase.
 
-Pass the fixed labels first, followed by the flexible labels. `Assignment.repairLimits` returns the selection, the positive increases in flexible label order and their total price. `AssetPlan.repairLimits` returns the assembled parts with the same report. An increase is the amount to add to a cap. A free increase still appears in the report. Repeated flexible labels incur repeated charges.
+Pass the fixed labels first, followed by the flexible labels. `Assignment.repairLimitsWith` returns the selection, the positive increases in flexible label order and their total price. `AssetPlan.repairLimitsWith` returns the assembled parts with the same report. For a unit price, pass `fun label => .linear (price label)`. An increase is the amount to add to a cap. A free increase still appears in the report. Repeated flexible labels incur repeated charges.
 
-`Limit.excess_le_iff` proves that each increase is the smallest one that admits the selected combination. Both `repairLimits_spec` theorems prove that no other eligible selection and sufficient increases cost less. The result minimizes total price. Depending on the prices, several small increases can cost less than changing a single cap. For a combined objective, add `Objective.overages` to another cost with `Objective.add`.
+`Limit.excess_le_iff` proves that each increase is the smallest one that admits the selected combination. `Assignment.repairLimitsWith_spec` and `AssetPlan.repairLimitsWith_spec` prove that no other eligible selection and sufficient increases cost less. The result minimizes total price. Depending on the prices, several small increases can cost less than changing a single cap. For a combined objective, add `Objective.overagesWith` to another cost with `Objective.add`.
 
 See the example in {ref "assets-keep-several-budgets-while-minimizing-delay"}[Keep several budgets while minimizing delay].
 

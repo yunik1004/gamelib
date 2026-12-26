@@ -1,4 +1,4 @@
-import Gamelib.Simulation.CardDuel.Basic
+import Gamelib.Simulation.CardDuel.Cards
 
 /-! Write the text of each card from its data, so the words on a card always say what the engine does. Find different cards with the same words, count words and lines, and list the words that a
 new player must learn. -/
@@ -16,7 +16,6 @@ structure Words where
 
 private def join (l : List String) (sep : String) : String := sep.intercalate (l.filter (· != ""))
 private def many_ (n : Nat) (one more : String) : String := if n = 1 then s!"1 {one}" else s!"{n} {more}"
-private def nameOf (r : Rules) (n : Nat) : String := (r.cards[n]?).elim "?" (·.name)
 
 def Traits.list (t : Traits) : List String :=
   (if t.guard then ["guard"] else []) ++ (if t.swift then ["swift"] else []) ++ (if t.shield then ["shield"] else []) ++ (if t.drain then ["drain"] else []) ++
@@ -25,9 +24,9 @@ def Traits.list (t : Traits) : List String :=
 def Filter.text (f : Filter) (r : Rules) (w : Words) (n : Nat := 1) : String :=
   let end_ := if n = 1 then "" else "s"
   match f.only with
-  | some c => nameOf r c
+  | some c => r.nameOf c
   | none =>
-    if !f.either.isEmpty then join (f.either.map (nameOf r)) " or " else
+    if !f.either.isEmpty then join (f.either.map r.nameOf) " or " else
     let clan := if f.clan = 0 then "" else (w.clans.lookup f.clan).getD ""
     let kind := match f.kind with | none => "card" | some .unit => "unit" | some .spell => "spell" | some .trap => "trap"
     join [clan,kind ++ end_,(f.most.elim "" fun k => s!"of level {k} or less"),(f.weak.elim "" fun k => s!"with attack {k} or less")] " "
@@ -41,7 +40,8 @@ def Moment.text (m : Moment) (kind : Kind) (z : Zone) (w : Words) : String := ma
   | .enter => "Arrives:" | .leave => "Falls:" | .dawn => "Start of your turn:" | .dusk => "End of your turn:"
   | .ally => "Another unit of yours arrives:" | .fall => "Another unit of yours falls:" | .cast => "You play a spell:"
   | .act => if z == .field then "Your turn:" else s!"Your turn, from the {z.text w}:"
-  | .answer l => "Answer to " ++ join (l.map fun | .arrival => "an arrival" | .strike => "an attack" | .link => "an effect") " or " ++ (if z == .set || z == .field then ":" else s!", from the {z.text w}:")
+  | .answer l =>
+    "Answer to " ++ join (l.map fun | .arrival => "an arrival" | .strike => "an attack" | .link => "an effect") " or " ++ (if z == .set || z == .field then ":" else s!", from the {z.text w}:")
 
 def Pay.text (p : Pay) (r : Rules) (w : Words) : String := match p with
   | .mana n => s!"{n} {w.mana}" | .life n => s!"{n} life" | .self => "this card"
@@ -83,7 +83,7 @@ def Effect.text (e : Effect) (aim : Aim) (r : Rules) (w : Words) : String :=
   | .growAll a h => "Your units get " ++ join [(if a = 0 then "" else s!"{if 0 < a then "+" else ""}{a} attack"),(if h = 0 then "" else s!"+{h} health")] ", " ++ "."
   | .call => s!"Put {t} on the field." | .take => s!"Take {t}." | .bury => s!"Send {t} to the {w.grave}."
   | .arrive => "Put this card on the field."
-  | .make c n => s!"Make {many_ n (nameOf r c) (nameOf r c)}." | .give c n => s!"Get {many_ n (nameOf r c) (nameOf r c)} in your hand."
+  | .make c n => s!"Make {many_ n (r.nameOf c) (r.nameOf c)}." | .give c n => s!"Get {many_ n (r.nameOf c) (r.nameOf c)} in your hand."
   | .mana n => s!"Get {n} {w.mana} this turn." | .summons n => s!"Play {many_ n "more unit" "more units"} this turn."
   | .deny => s!"{if aim == .event then "It" else t} does nothing, and a unit that used it is destroyed."
 

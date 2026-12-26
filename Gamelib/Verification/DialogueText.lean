@@ -156,7 +156,7 @@ def labelIssue? (s : N × S) : Option (LabelIssue A L K V) :=
   match d.textIssue? actions plan s with
   | some issue => some (.text issue)
   | none => plan.locales.findSome? fun l =>
-    (keyConflictIndexed? (fun row => normalize l row.text) ReplyLabel.action
+    (keyConflict? (fun row => normalize l row.text) ReplyLabel.action
       (d.replyLabels plan s l)).map fun (x,y) => .conflict l x y
 
 theorem labelIssue_none (s : N × S) :
@@ -165,7 +165,7 @@ theorem labelIssue_none (s : N × S) :
       ∀ l ∈ plan.locales, ∀ x ∈ d.replyLabels plan s l, ∀ y ∈ d.replyLabels plan s l,
         normalize l x.text = normalize l y.text → x.action = y.action := by
   cases h : d.textIssue? actions plan s <;>
-    simp [labelIssue?,h,List.findSome?_eq_none_iff,keyConflictIndexed_none]
+    simp [labelIssue?,h,List.findSome?_eq_none_iff,keyConflict_none]
 
 /-- A conflict requires a successful text check. The first locale with an
 ambiguous reply wins, then the first disagreement in menu order. -/
@@ -181,8 +181,8 @@ theorem labelIssue_conflict_iff (s : N × S) (l : L) (x y : ReplyLabel A K) :
   cases text : d.textIssue? actions plan s with
   | some => simp
   | none =>
-    simp only [List.findSome?_eq_some_iff,Option.map_eq_none_iff,keyConflictIndexed_none,
-      true_and,← keyConflictIndexed?_eq_some_iff]
+    simp only [List.findSome?_eq_some_iff,Option.map_eq_none_iff,keyConflict_none,
+      true_and,← keyConflict?_eq_some_iff]
     constructor
     · rintro ⟨before,k,after,ls,bad,prior⟩
       obtain ⟨⟨a,b⟩,same,eq⟩ := Option.map_eq_some_iff.mp bad
@@ -197,8 +197,8 @@ theorem labelIssue_conflict {s : N × S} {l : L} {x y : ReplyLabel A K}
       normalize l x.text = normalize l y.text ∧ x.action ≠ y.action := by
   obtain ⟨_,⟨before,after,ls,_⟩,first⟩ :=
     (d.labelIssue_conflict_iff actions plan normalize s l x y).mp hit
-  exact ⟨by simp [ls],keyConflictIndexed_some _ _
-    ((keyConflictIndexed?_eq_some_iff _ _ _ _ _).mpr first)⟩
+  exact ⟨by simp [ls],keyConflict_some _ _
+    ((keyConflict?_eq_some_iff _ _ _ _ _).mpr first)⟩
 
 variable [BEq N] [Hashable N] [BEq S] [Hashable S]
 

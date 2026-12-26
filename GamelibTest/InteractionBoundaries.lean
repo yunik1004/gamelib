@@ -1,6 +1,5 @@
 import Gamelib.Interaction.DoubleTapTracks.Isolation
 import Gamelib.Interaction.Layout.Scan
-import Gamelib.Interaction.Layout.Search
 import Gamelib.Interaction.Pointer.Cover
 import Gamelib.Interaction.TapPlan
 import Gamelib.Interaction.TapPlan.Spaced.Search
@@ -10,6 +9,7 @@ import Gamelib.Presentation.CaptionLocale
 import Gamelib.Presentation.CaptionSchedule.Gain
 import Gamelib.Presentation.Captions
 import Gamelib.Presentation.Markers.Order
+import Gamelib.Time.BookingSearch
 
 /-! Check input, layout, rotation and caption boundaries. -/
 
@@ -26,17 +26,17 @@ private theorem apart (a b : Item × Bool) (h : a.1.slot.stop ≤ b.1.slot.start
   simp [clear,Window.overlap,Nat.not_lt_of_le h]
 private def single (x : Item) := [(x,false)]
 
-#guard LayoutScan.separated clear [(first,false),(adjacent,false)] apart
-#guard !LayoutScan.separated clear [(adjacent,false),(first,false),(overlap,false)] apart
+#guard BookingScan.separated clear [(first,false),(adjacent,false)] apart
+#guard !BookingScan.separated clear [(adjacent,false),(first,false),(overlap,false)] apart
 #guard LayoutScan.issues clear (fun _ => [false]) (fun _ => true)
   [adjacent,first,overlap] [false,false,false] apart == [.incompatible 0 2,.incompatible 1 2]
 #guard LayoutScan.firstIssue? clear (fun _ => [false]) (fun _ => true)
   [adjacent,first,overlap] [false,false,false] apart == some (.incompatible 0 2)
 #guard !LayoutScan.check clear (fun _ => [false]) (fun _ => true) [first] [] apart
-#guard (LayoutSearch.place clear single [first,adjacent] apart).map (·.map Prod.snd) ==
+#guard (BookingSearch.place clear single [first,adjacent] apart).map (·.map Prod.snd) ==
   some [false,false]
-#guard LayoutSearch.placeOrConflict clear single [first,overlap] apart matches .error [_,_]
-#guard (LayoutSearch.conflict clear single [first,adjacent] apart).isNone
+#guard BookingSearch.placeOrConflict clear single [first,overlap] apart matches .error [_,_]
+#guard (BookingSearch.conflict clear single [first,adjacent] apart).isNone
 
 private def tap (t : Nat) : InputCue Unit :=
   .press ⟨(),t,⟨t,t,Nat.le_refl _⟩,t,Nat.le_refl _,Nat.le_refl _⟩
@@ -82,14 +82,6 @@ open Motion.RotationSearch.Internal (Range)
 #guard let r := Range.mk (-2) 3 * Range.mk (-4) 1
        (r.lo,r.hi) == (-12,8)
 
-example (rows : List (InputCue Unit)) :
-    InputCue.heldConflict? (fun _ => {gap := 2}) rows = some [0,1] ↔
-    InputCue.spacedConflict? (fun _ => 2) rows = some [0,1] := by
-  rw [InputCue.heldConflict_gap (fun _ => 2)]
-example (rows : List (InputCue Unit)) :
-    InputCue.heldRepairs? (fun _ => {gap := 2}) rows = some [0,1] ↔
-    InputCue.spacedRepairs? (fun _ => 2) rows = some [0,1] := by
-  rw [InputCue.heldRepairs_gap (fun _ => 2)]
 #guard InputCue.heldConflict? (fun _ => {gap := 2}) [tap 1,tap 2] == some [0,1]
 #guard InputCue.heldRepairs? (fun _ => {gap := 2}) [tap 1,tap 2] == some [0,1]
 

@@ -1,3 +1,5 @@
+
+/-! Births, lifetimes and cancellation for a single emitter. -/
 namespace Gamelib.Particle
 
 /-- Emit a burst at the start, then accumulate a fixed fraction per tick

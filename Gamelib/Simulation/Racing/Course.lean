@@ -77,9 +77,10 @@ def detour (w : Way) (v : Vehicle) (g : World) (dr : Driver) (boost : Float := 0
 /-- How different a course feels, as parts between zero and about one: long straights, wide corners, tight corners, height and length. Compare two courses with `unlike`. -/
 def traits (wide : Float := 28) (tight : Float := 20) (long : Float := 50) : List Float :=
   let l := c.main.road.pieces
-  let part (test : Piece → Float → Bool) := (l.filter fun q => test q (if q.turn == 0 then 1e9 else q.length/(Blockout.radians q.turn).abs)).foldl (fun n q => n+q.length) 0/max 1 c.main.length
+  let part (test : Piece → Float → Bool) := (l.filter fun q => test q (if q.turn == 0 then 1e9 else q.length/(Angle.radians q.turn).abs)).foldl (fun n q => n+q.length) 0/max 1 c.main.length
   let heights := (c.main.marks 5).map fun s => (c.main.at_ s).at_.z
-  [part fun q _ => q.turn == 0 && long ≤ q.length,part fun q r => q.turn != 0 && wide ≤ r,part fun q r => q.turn != 0 && r < tight,(heights.foldl max (-1e9)-heights.foldl min 1e9)/8,c.main.length/900,c.ways.size.toFloat/2]
+  [part fun q _ => q.turn == 0 && long ≤ q.length,part fun q r => q.turn != 0 && wide ≤ r,part fun q r => q.turn != 0 && r < tight,
+    (heights.foldl max (-1e9)-heights.foldl min 1e9)/8,c.main.length/900,c.ways.size.toFloat/2]
 /-- The sum of all differences of the traits. -/
 def unlike (a b : Course) : Float := ((a.traits.zip b.traits).map fun (x,y) => (x-y).abs).sum
 end Course

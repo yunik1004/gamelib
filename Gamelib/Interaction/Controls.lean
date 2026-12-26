@@ -1,3 +1,5 @@
+
+/-! Actor inputs, contextual bindings and direct action mapping. -/
 namespace Gamelib
 
 structure Input (Agent Control Value : Type) where

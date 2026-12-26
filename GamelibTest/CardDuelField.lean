@@ -1,5 +1,4 @@
-import Gamelib.Simulation.CardDuel.Audit
-import Gamelib.Simulation.CardDuel.Design
+import Gamelib.Simulation.CardDuel.Review
 
 /-! Tables of duels, short facts about one duel, the worth of cards, the search for a deck, wins in one turn, texts, lessons, broken tables and turns without an end. -/
 namespace GamelibTest.CardDuelField
@@ -67,7 +66,7 @@ def g : Design := .of r [fair,weak] [weak,weak] #[cards[4]!,cards[5]!] (seed := 
 #guard g.reports == t.reports && g.rates == t.rates && g.who == [0,1] && g.others 0 == [weak] && g.n 500 == 60
 -- A change plays the duels again, and the same seeds give the same duels.
 #guard (g.change ({· with decks := [fair,fair]})).reports != g.reports && (g.again 100 60).reports == g.reports && (g.again 7 10).reports.length == 10
-#guard g.unused == [4,6] && g.everywhere == [0,1,3] && Design.pool r 0 == List.range 7 && Design.clan r fair == 0
+#guard g.unused == [4,6] && g.everywhere == [0,1,3] && Design.pool r 0 == List.range 7
 -- The first new card is a Titan and the second one is dust. Equal decks leave room for both answers.
 #guard let l := (g.change ({· with decks := [fair,fair]})).creep 2 2; 2/5 < l.getD 0 0 && l.getD 1 1 < -1/5
 #guard g.ladders.get.all (·.complete) && g.poor == g.ladders.get.map fun x => (x.results.getD 1 []).getD 0 0
@@ -90,6 +89,23 @@ def clumsy (e : Entry) (n : Int) : Entry := {e with style := {e.style with slip 
 -- The mean of all decks in the table is one half without noise. A habit that costs duels falls below it.
 #guard (g.who.map g.duels.get.mean).sum/2 == 1/2 && (let d := g.dialField 0 [0,2,4] clumsy; d.mean 0 == 1/2 && d.spread 0 0 == 0 && d.beats 0 2 0 2)
 #guard g.gainOf r 1 weak 60 == 0 && 1/5 < g.gainOf r 1 (titans weak 4) 60 && g.gainOf r 0 weak 60 < -1/20
+
+/-! The review of a whole game: each check passes for a good game or a wide limit, and fails for a fault or a narrow limit -/
+def clans : Rules := {r with cards := #[{cards[0]! with clan := 1},{cards[1]! with clan := 2},cards[2]!]}
+def list (cards : List Nat) (vault : List Nat := []) : Deck := {name := "x",cards,vault}
+#guard (list [2,0,0]).clans clans == [1] && (list [2]).clans clans == [] && (list [0] [1]).clans clans == [1,2] && (list [0,99]).clans clans == [1]
+#guard (list [0,2]).legal clans 2 && !(list [0,2]).legal clans 3 && !(list [0,1]).legal clans 2 && !(list [0,2] [2]).legal clans 2
+#guard g.legal 12 && !g.legal 11 && !(g.change ({· with starters := [⟨list [0],{}⟩]})).legal 12
+#guard g.limited && !(g.change ({· with rules := {r with cards := cards.push {name := "Well",kind := .spell,abilities := [{text [.draw 1] with source := .hand}]}}})).limited
+#guard g.clear && !(g.change ({· with rules := {r with cards := #[{name := "a",kind := .spell,abilities := [text [.take] (.card .deck {clan := 1})]},{name := "b",kind := .spell,abilities := [text [.take] (.card .deck {clan := 2})]}]}})).clear
+#guard g.gentle [[0],[1]] 0 && g.gentle [[3]] 1 && !g.gentle [[3]] 0
+#guard g.calm 99 && !g.calm 0 && g.seconds.length == g.reports.length && (g.seconds.zip g.waits).all fun (all,wait) => wait ≤ all
+#guard g.fairStart ⟨0,1⟩ && !g.fairStart ⟨0,1/10⟩ && !(g.again 100 1).fairStart ⟨45/100,55/100⟩
+#guard g.fairPairs ⟨0,1⟩ && !g.fairPairs ⟨49/100,51/100⟩ && g.fairDecks ⟨0,1⟩ && !g.fairDecks ⟨49/100,51/100⟩
+#guard g.skillFirst 0 && !g.skillFirst 2 && (g.firstDuels 10).length == (table r (g.starters.map g.careless) 10 100).reports.length
+#guard g.results == [("first",openers g.reports),("fair",g.duels.get.mean 0),("weak",g.duels.get.mean 1)]
+-- The faulty design plays with the seeds and the number of duels of its row.
+#guard Design.fails [⟨"a",(fun d => d.seed == 5 && d.runs == 3),g,3⟩,⟨"b",(·.legal 11),g,1⟩] 5 == [("a",true),("b",false)]
 
 /-! Texts -/
 #guard cards[3]!.text r {mana := "coal"} == ["3 damage to an enemy unit or the enemy."]

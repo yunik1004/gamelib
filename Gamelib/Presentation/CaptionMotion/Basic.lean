@@ -4,6 +4,8 @@ import Gamelib.Time.Settings.Basic
 import Gamelib.Time.Settings.Windows
 import Gamelib.Time.Coverage
 
+/-! Check timestamped mask changes without constructing pixel paths. -/
+
 namespace Gamelib.Caption
 
 /-- Each update replaces the entire mask and scene at its tick. Reading

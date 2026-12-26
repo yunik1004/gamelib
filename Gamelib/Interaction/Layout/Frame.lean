@@ -1,5 +1,7 @@
 import Gamelib.Interaction.Interface
 
+/-! Safe insets, aligned frames, minimum dimensions and visible widgets outside the safe area. -/
+
 namespace Gamelib
 
 /-- Edge distances in the same units as the viewport. -/

@@ -1,5 +1,9 @@
 import Gamelib.Presentation.Assembly.Audit
 
+/-! Merge two edits of one assembly against their common base. Changes combine by part and
+field. A field that both sides changed differently is a conflict unless the resolver decides it.
+-/
+
 namespace Gamelib
 
 /-- A part conflict means different additions under one ID or deletion against an edit. -/

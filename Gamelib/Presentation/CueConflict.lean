@@ -3,6 +3,8 @@ import Gamelib.Verification.Assignment.Isolation
 import Gamelib.Presentation.CueCompletion.Search
 import Gamelib.Presentation.Attribution.Eligibility
 
+/-! Diagnose failed completions and produce shortest witnesses after dropping individual rules. -/
+
 namespace Gamelib.CuePlan
 
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]

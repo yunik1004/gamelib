@@ -8,7 +8,7 @@ variable {K : Type} [DecidableEq K] (bag : StackBag K)
 
 private abbrev Result (K : Type) := Except (Fault K) (List (K × Nat) × List Pickup)
 
-private def runOffers (items : List (K × Nat)) (reports : List Pickup) :
+private def runOffers [Hashable K] (items : List (K × Nat)) (reports : List Pickup) :
     List (K × Nat) → Result K
   | [] => .ok (items,reports.reverse)
   | (k,n) :: rest =>
@@ -19,14 +19,14 @@ private def runOffers (items : List (K × Nat)) (reports : List Pickup) :
 /-- Process each offer against the previous result. A nonempty batch validates
 the opening bag even if the first offer is zero. An empty batch leaves the
 input untouched, including duplicates and any invalid rows. -/
-def applyPickups (items offers : List (K × Nat)) :
+def applyPickups [Hashable K] (items offers : List (K × Nat)) :
     Except (Fault K) (List (K × Nat) × List Pickup) :=
   bag.runOffers items [] offers
 
-@[simp] theorem applyPickups_nil (items : List (K × Nat)) :
+@[simp] theorem applyPickups_nil [Hashable K] (items : List (K × Nat)) :
     bag.applyPickups items [] = .ok (items,[]) := rfl
 
-private theorem reports_eq (items : List (K × Nat)) (reports : List Pickup)
+private theorem reports_eq [Hashable K] (items : List (K × Nat)) (reports : List Pickup)
     (offers : List (K × Nat)) :
     bag.runOffers items reports offers =
       (bag.applyPickups items offers).map fun (out,ps) => (out,reports.reverse ++ ps) := by
@@ -44,7 +44,7 @@ private theorem reports_eq (items : List (K × Nat)) (reports : List Pickup)
       cases bag.applyPickups out rest <;> simp [Except.map]
 
 /-- Split off one offer. Reports follow the same order as their offers. -/
-theorem applyPickups_cons (items : List (K × Nat)) (k : K) (n : Nat)
+theorem applyPickups_cons [Hashable K] (items : List (K × Nat)) (k : K) (n : Nat)
     (rest : List (K × Nat)) :
     bag.applyPickups items ((k,n) :: rest) =
       match bag.applyPickup items k n with
@@ -59,7 +59,7 @@ theorem applyPickups_cons (items : List (K × Nat)) (k : K) (n : Nat)
 
 /-- Splitting an offer stream at any boundary preserves the final inventory
 and error. Concatenate the reports in processing order. -/
-theorem applyPickups_append (items first second : List (K × Nat)) :
+theorem applyPickups_append [Hashable K] (items first second : List (K × Nat)) :
     bag.applyPickups items (first ++ second) =
       (bag.applyPickups items first).bind fun (out,ps) =>
         (bag.applyPickups out second).map fun (ys,qs) => (ys,ps ++ qs) := by
@@ -81,7 +81,7 @@ theorem applyPickups_append (items first second : List (K × Nat)) :
         cases bag.applyPickups ys second <;> rfl
 
 /-- Each report accounts for the entire offer at the same position. -/
-theorem applyPickups_conserves {items offers out : List (K × Nat)} {ps : List Pickup}
+theorem applyPickups_conserves [Hashable K] {items offers out : List (K × Nat)} {ps : List Pickup}
     (ok : bag.applyPickups items offers = .ok (out,ps)) :
     ps.map (fun p => p.accepted + p.leftover) = offers.map Prod.snd := by
   induction offers generalizing items ps with
@@ -119,7 +119,7 @@ private def splitOffer (held cap used n : Nat) : Pickup :=
 
 private def collect (initial added : List (K × Nat)) (reports : List Pickup)
     (stock : Exchange.Balances K) (used : Nat) : List (K × Nat) → List (K × Nat) × List Pickup
-  | [] => (packIndexed (initial ++ added.reverse),reports.reverse)
+  | [] => (pack (initial ++ added.reverse),reports.reverse)
   | (k,n) :: rest =>
     let held := balance stock k
     let cap := bag.limit k
@@ -129,15 +129,16 @@ private def collect (initial added : List (K × Nat)) (reports : List Pickup)
     collect initial (record added k p.accepted) (p :: reports) (stock.insert k total)
       (used - old + stacks cap total) rest
 
-/-- Keep an indexed balance and occupied slot count between offers. The first
-offer fixes the positions of any opening zero rows. Pack the later additions
-once at the end, preserving order and all zero-acceptance reports. -/
-def applyPickupsIndexed (items : List (K × Nat)) :
+-- Keep an indexed balance and occupied slot count between offers. The first
+-- offer fixes the positions of any opening zero rows. Pack the later additions
+-- once at the end, preserving order and all zero-acceptance reports.
+private def applyPickupsFast {K : Type} [DecidableEq K] (bag : StackBag K) [Hashable K]
+    (items : List (K × Nat)) :
     List (K × Nat) → Except (Fault K) (List (K × Nat) × List Pickup)
   | [] => .ok (items,[])
   | (k,n) :: rest => do
-    let (out,p) ← bag.applyPickupIndexed items k n
-    let used ← bag.occupancyIndexed out
+    let (out,p) ← bag.applyPickup items k n
+    let used ← bag.occupancy out
     return bag.collect out [] [p] (Exchange.indexAmounts out) used rest
 
 private theorem collect_eq (initial added : List (K × Nat)) (reports : List Pickup)
@@ -148,7 +149,7 @@ private theorem collect_eq (initial added : List (K × Nat)) (reports : List Pic
     bag.runOffers (pack (initial ++ added.reverse)) reports offers =
       .ok (bag.collect initial added reports stock used offers) := by
   induction offers generalizing added reports stock used with
-  | nil => simp [runOffers,collect,packIndexed_eq]
+  | nil => simp [runOffers,collect]
   | cons offer rest ih =>
     obtain ⟨k,n⟩ := offer
     let xs := initial ++ added.reverse
@@ -194,15 +195,14 @@ private theorem collect_eq (initial added : List (K × Nat)) (reports : List Pic
     rw [runOffers,collect,applied]
     exact ih more (p :: reports) _ _ clean' hit hnext
 
-/-- The indexed batch agrees exactly with applying each offer in order,
-including opening faults, final row order and every accepted and leftover count. -/
-@[simp] theorem applyPickupsIndexed_eq (items offers : List (K × Nat)) :
-    bag.applyPickupsIndexed items offers = bag.applyPickups items offers := by
+@[csimp] private theorem applyPickups_fast : @applyPickups = @applyPickupsFast := by
+  funext K _ bag _ items offers
+  symm
   cases offers with
   | nil => rfl
   | cons offer rest =>
     obtain ⟨k,n⟩ := offer
-    rw [applyPickupsIndexed,applyPickupIndexed_eq,applyPickups,runOffers]
+    rw [applyPickupsFast,applyPickups,runOffers]
     cases h : bag.applyPickup items k n with
     | error => rfl
     | ok result =>
@@ -211,7 +211,7 @@ including opening faults, final row order and every accepted and leftover count.
       have packed := ((bag.applyPickup_spec items k).mp h).2
       have clean : ∀ row ∈ out, 0 < row.2 := packed.symm ▸ pack_positive _
       have fixed : pack out = out := by rw [packed,pack_idempotent]
-      simp only [Bind.bind,Except.bind,pure,Except.pure,occupancyIndexed_eq,valid]
+      simp only [Bind.bind,Except.bind,pure,Except.pure,valid]
       have eq := bag.collect_eq out [] [p] (Exchange.indexAmounts out) used rest
         (by simpa using clean)
         (by simp [balance,Exchange.readStock_indexAmounts,pack_count])

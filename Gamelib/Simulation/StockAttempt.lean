@@ -1,7 +1,7 @@
 import Gamelib.Core.Probability.Bind
 import Gamelib.Core.Probability.Compact
 import Gamelib.Core.FirstHit.Schedule
-import Gamelib.Simulation.Exchange.Basic
+import Gamelib.Simulation.Exchange.Sequence
 
 namespace Gamelib.FirstHit
 
@@ -117,7 +117,7 @@ inductive StockStatus (A : Type) where
   | hit (reward : A)
   | shortfall
   | missed
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Hashable, Repr
 
 structure StockResult (K A : Type) where
   status : StockStatus A
@@ -161,7 +161,7 @@ private def resources (steps : List (PayoutAttempt K A)) :=
 
 /-- Stop on a hit or an unpaid cost. Merge equal statuses, attempt counts and
 balances after each draw. Resources outside the schedule retain their initial amounts. -/
-def stockOutcomes [DecidableEq A] (steps : List (PayoutAttempt K A)) (initial : Stock K) :
+def stockOutcomes [DecidableEq A] [Hashable K] [Hashable A] (steps : List (PayoutAttempt K A)) (initial : Stock K) :
     Distribution (StockResult K A) :=
   let keys := resources steps
   let encode (r : StockResult K A) := (r.status,r.attempts,keys.map fun k => (k,r.remaining k))
@@ -199,8 +199,8 @@ private def replayFrom (s : Stock K) (n : Nat) (rev : List (A × List (K × Nat)
         let bound := Distribution.totalWeight step.table.entries
         if h : t < bound then
           let draw := step.table.draw ⟨t,h⟩
-          match he : (Exchange.mk step.costs draw.2).settleCached s with
-          | none => by simp [Exchange.settleCached_eq,Exchange.settle,← Exchange.canPay_eq,paid] at he
+          match he : (Exchange.mk step.costs draw.2).settle s with
+          | none => by simp [Exchange.settle,← Exchange.canPay_eq,paid] at he
           | some next =>
             if hit draw.1 then finish next (.hit draw.1) (n+1) (draw::rev) ts
             else replayFrom next (n+1) (draw::rev) ts rest
@@ -292,10 +292,9 @@ private theorem replayFrom_spec (steps : List (PayoutAttempt K A)) (s : Stock K)
           let draw := step.table.draw ⟨t,valid⟩
           split at ok
           · rename_i he
-            simp [Exchange.settleCached_eq,Exchange.settle,← Exchange.canPay_eq,paid] at he
+            simp [Exchange.settle,← Exchange.canPay_eq,paid] at he
           rename_i next he
-          have settled : (ledger step draw).settle s = some next :=
-            (Exchange.settleCached_eq _ _).symm.trans he
+          have settled : (ledger step draw).settle s = some next := he
           split at ok
           · cases ts <;> simp [finish] at ok
             subst r

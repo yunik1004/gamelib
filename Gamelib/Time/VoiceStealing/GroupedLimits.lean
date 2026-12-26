@@ -12,18 +12,17 @@ variable {T G I : Type} (p : Grouped T G) [DecidableEq G] [DecidableEq I] (bus :
 /-- At peak demand, further increases to the bus cannot change playback or
 loss order. Group limits can still interrupt or reject requests. -/
 theorem frames_stable {k : Nat} (large : required bus bookings ≤ k) :
-    (p.withCapacity (required bus bookings)).frames (prepare bus bookings) =
-      (p.withCapacity k).frames (prepare bus bookings) := by
+    (p.withCapacity (required bus bookings)).rule.frames (prepare bus bookings) =
+      (p.withCapacity k).rule.frames (prepare bus bookings) := by
   let peak := p.withCapacity (required bus bookings)
-  exact Admission.frames_congr peak.admit (p.withCapacity k).admit (prepare bus bookings)
-    (required bus bookings) peak.admit_perm
-    (fun _ mem => (peak.follows_frames bus bookings).frame_le_required bus bookings mem)
+  exact peak.rule.frames_congr (p.withCapacity k).rule (prepare bus bookings) (required bus bookings)
+    (fun _ mem => (peak.rule.follows_frames bus bookings).frame_le_required bus bookings mem)
     (fun active v small => p.admit_withCapacity_eq _ _ active v small (Nat.lt_of_lt_of_le small large))
 
 theorem durations_stable {k : Nat} (large : required bus bookings ≤ k) :
-    (p.withCapacity (required bus bookings)).durations bus bookings =
-      (p.withCapacity k).durations bus bookings := by
-  unfold durations
+    (p.withCapacity (required bus bookings)).rule.durations bus bookings =
+      (p.withCapacity k).rule.durations bus bookings := by
+  unfold Admission.durations
   rw [p.frames_stable bus bookings large]
 
 /-- Check complete playback traces at every size below peak demand and
@@ -31,12 +30,12 @@ once at peak. The check can inspect survivors, interruptions and loss order. -/
 def frameLimits (check : List (Frame T) → Bool) : Limits :=
   let schedule := prepare bus bookings
   let peak := required bus bookings
-  let passes := fun k => check ((p.withCapacity k).frames schedule)
+  let passes := fun k => check ((p.withCapacity k).rule.frames schedule)
   ⟨((List.range peak).map passes).toArray,passes peak⟩
 
 theorem frameLimits_passes (check : List (Frame T) → Bool) (k : Nat) :
     (p.frameLimits bus bookings check).passes k =
-      check ((p.withCapacity k).frames (prepare bus bookings)) := by
+      check ((p.withCapacity k).rule.frames (prepare bus bookings)) := by
   by_cases small : k < required bus bookings
   · simp [frameLimits,Limits.passes,List.getElem?_range small]
   have large := Nat.le_of_not_gt small
@@ -52,7 +51,7 @@ def limits : Limits :=
 
 theorem limits_passes (k : Nat) :
     (p.limits bus bookings test).passes k =
-      test ((p.withCapacity k).durations bus bookings) :=
+      test ((p.withCapacity k).rule.durations bus bookings) :=
   p.frameLimits_passes bus bookings (fun trace => test (traceDurations bus bookings trace)) k
 
 /-- Try capacities from zero through peak demand, stopping at the first
@@ -60,11 +59,11 @@ success. The check sees playback ticks in booking order, including zeros. -/
 def leastForDurations : Option Nat :=
   let schedule := prepare bus bookings
   NatRange.find? (fun k =>
-    test (traceDurations bus bookings ((p.withCapacity k).frames schedule)))
+    test (traceDurations bus bookings ((p.withCapacity k).rule.frames schedule)))
     0 (required bus bookings + 1)
 
 theorem leastForDurations_spec :
-    let passes := fun k => test ((p.withCapacity k).durations bus bookings)
+    let passes := fun k => test ((p.withCapacity k).rule.durations bus bookings)
     match p.leastForDurations bus bookings test with
     | none => ∀ k, ¬ passes k
     | some n => passes n ∧ ∀ k, passes k → n ≤ k := by
@@ -79,7 +78,7 @@ theorem leastForDurations_eq_minimum :
   rw [show (p.limits bus bookings test).below.size = required bus bookings by
     simp [limits,frameLimits]]
   rw [show (p.limits bus bookings test).passes =
-      fun k => test ((p.withCapacity k).durations bus bookings) from
+      fun k => test ((p.withCapacity k).rule.durations bus bookings) from
     funext (p.limits_passes bus bookings test)]
   rfl
 
@@ -93,14 +92,14 @@ def minimumFor : Option Nat :=
 
 theorem minimumFor_spec :
     match p.minimumFor bus bookings need with
-    | none => ∀ k, ¬ (p.withCapacity k).Meets bus bookings need
-    | some n => (p.withCapacity n).Meets bus bookings need ∧
-        ∀ k, (p.withCapacity k).Meets bus bookings need → n ≤ k := by
+    | none => ∀ k, ¬ (p.withCapacity k).rule.Meets bus bookings need
+    | some n => (p.withCapacity n).rule.Meets bus bookings need ∧
+        ∀ k, (p.withCapacity k).rule.Meets bus bookings need → n ≤ k := by
   let passes := fun rows : List (Voice T × Nat) =>
     (rows.filter fun (v,n) => n < need v).isEmpty
-  have iff (k : Nat) : passes ((p.withCapacity k).durations bus bookings) ↔
-      (p.withCapacity k).Meets bus bookings need := by
-    rw [← shortfalls_empty_iff]
+  have iff (k : Nat) : passes ((p.withCapacity k).rule.durations bus bookings) ↔
+      (p.withCapacity k).rule.Meets bus bookings need := by
+    rw [← Admission.shortfalls_empty_iff]
     exact List.isEmpty_iff
   have spec := p.leastForDurations_spec bus bookings passes
   unfold minimumFor

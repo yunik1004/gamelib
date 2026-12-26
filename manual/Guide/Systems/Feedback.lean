@@ -12,7 +12,7 @@ import Gamelib.Presentation.Feedback.Rules
 import Gamelib.Presentation.Lifecycle
 import Gamelib.Time.Schedule.Quota
 import Gamelib.Verification.Branch.Issues
-import Gamelib.Verification.FlowRoute.Search
+import Gamelib.Verification.Flow
 
 open Verso.Genre Manual InlineLean
 

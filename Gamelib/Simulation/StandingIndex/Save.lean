@@ -166,38 +166,25 @@ theorem restore_eq (rows : List (K × Entry C)) :
 
 end Loading
 
-section Unreported
-variable (valid : ∀ (r : Standing C) (e : Entry C), Decidable (WellFormed r e))
-
-private def checkRow (rules : K → Standing C) (_ : Nat) (k : K) (e : Entry C) : Option Unit :=
-  letI := valid (rules k) e
-  if WellFormed (rules k) e then none else some ()
-
-omit [DecidableEq C] [DecidableEq K] [Hashable K] in
-private theorem checkRow_iff (rules : K → Standing C) (i : Nat) (k : K) (e : Entry C) :
-    checkRow valid rules i k e = none ↔ WellFormed (rules k) e := by
-  unfold checkRow
-  split <;> simp_all
-
-/-- Restore an index without retaining the failure reason. -/
-@[inline] def loadFast (rules : K → Standing C) (rows : List (K × Entry C)) :=
-  (restore (fun _ _ => ()) (checkRow valid rules) rules (checkRow_iff valid rules) rows).toOption
-
-theorem loadFast_eq (rules : K → Standing C) (rows : List (K × Entry C)) :
-    load? rules rows = loadFast valid rules rows :=
-  (restore_eq _ _ _ _ _).symm
-
-end Unreported
 end Internal
 
 open Internal
 
-private def loadDefault (rules : K → Standing C) (rows : List (K × Entry C)) :=
-  loadFast (fun _ _ => inferInstance) rules rows
+private def checkRow (rules : K → Standing C) (_ : Nat) (k : K) (e : Entry C) : Option Unit :=
+  if WellFormed (rules k) e then none else some ()
 
-@[csimp] private theorem load_eq : @load? = @loadDefault := by
+omit [DecidableEq K] [Hashable K] in
+private theorem checkRow_iff (rules : K → Standing C) (i : Nat) (k : K) (e : Entry C) :
+    checkRow rules i k e = none ↔ WellFormed (rules k) e := by
+  unfold checkRow
+  split <;> simp_all
+
+private def loadFast (rules : K → Standing C) (rows : List (K × Entry C)) :=
+  (restore (fun _ _ => ()) (checkRow rules) rules (checkRow_iff rules) rows).toOption
+
+@[csimp] private theorem load_eq : @load? = @loadFast := by
   funext K C dec hash eq rules rows
-  exact loadFast_eq _ rules rows
+  exact (restore_eq _ _ _ _ _).symm
 
 theorem load_iff (rules : K → Standing C) (rows : List (K × Entry C)) :
     (load? rules rows).isSome ↔ Accepts rules rows := by

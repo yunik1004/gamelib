@@ -30,8 +30,7 @@ def agrees (slots a b u v : Nat) : Bool :=
   let feasible := (List.range (slots+1)).filterMap fun n =>
     if (List.range (n+1)).any (fun i => u ≤ i*a && v ≤ (n-i)*b) then some n else none
   (rule.occupancy items).toOption == feasible.head? &&
-    (rule.occupancyIndexed items).toOption == feasible.head? &&
-    StackBag.packIndexed items == StackBag.pack items
+    StackBag.pack items == [(true,u),(false,v)].filter (0 < ·.2)
 
 #guard (List.range 5).all fun slots =>
   (List.range 4).all fun a => (List.range 4).all fun b =>
@@ -54,27 +53,27 @@ private def trade : Exchange Kind :=
 
 #guard Exchange.readStock (fun _ => 0) (Exchange.indexAmounts opening) .fruit == 5
 #guard Exchange.readStock (fun _ => 0) (Exchange.indexAmounts opening) .stone == 0
-#guard StackBag.packIndexed opening == [(.fruit,5),(.leaf,1)]
-#guard StackBag.packIndexed (opening ++ [(.seed,2)]) == [(.seed,2),(.fruit,5),(.leaf,1)]
-#guard pouch.occupancyIndexed opening matches .ok 3
-#guard (pouch.settleIndexed opening trade).toOption ==
+#guard StackBag.pack opening == [(.fruit,5),(.leaf,1)]
+#guard StackBag.pack (opening ++ [(.seed,2)]) == [(.seed,2),(.fruit,5),(.leaf,1)]
+#guard pouch.occupancy opening matches .ok 3
+#guard (pouch.settle opening trade).toOption ==
   some [(.seed,2),(.fruit,1),(.leaf,1),(.wax,3)]
-#guard pouch.occupancyIndexed [(.wax,20),(.dust,0),(.stone,1),(.dust,2)] matches
+#guard pouch.occupancy [(.wax,20),(.dust,0),(.stone,1),(.dust,2)] matches
   .error (.excluded .dust)
-#guard pouch.settleIndexed opening ⟨[(.leaf,2)],[(.stone,1),(.leaf,1)]⟩ matches
+#guard pouch.settle opening ⟨[(.leaf,2)],[(.stone,1),(.leaf,1)]⟩ matches
   .error .unfunded
-#guard pouch.settleIndexed opening ⟨[],[(.wax,20),(.stone,1),(.dust,1)]⟩ matches
+#guard pouch.settle opening ⟨[],[(.wax,20),(.stone,1),(.dust,1)]⟩ matches
   .error (.excluded .stone)
-#guard pouch.settleIndexed opening ⟨[],[(.wax,5)]⟩ matches .error (.full 5 4)
-#guard pouch.settleIndexed [(.stone,2),(.fruit,20)] ⟨[(.stone,2),(.fruit,4)],[]⟩ matches
+#guard pouch.settle opening ⟨[],[(.wax,5)]⟩ matches .error (.full 5 4)
+#guard pouch.settle [(.stone,2),(.fruit,20)] ⟨[(.stone,2),(.fruit,4)],[]⟩ matches
   .ok [(.fruit,16)]
 
 private def warehouse : StackBag Nat := ⟨100000,fun _ => 3⟩
 private def stock := (List.range 100000).map fun k => (k,2)
 
-#guard StackBag.packIndexed stock == stock
-#guard warehouse.occupancyIndexed stock matches .ok 100000
-#guard (warehouse.settleIndexed stock ⟨stock,stock.reverse⟩).toOption == some stock
-#guard warehouse.settleIndexed stock ⟨stock ++ [(99999,1)],stock⟩ matches .error .unfunded
+#guard StackBag.pack stock == stock
+#guard warehouse.occupancy stock matches .ok 100000
+#guard (warehouse.settle stock ⟨stock,stock.reverse⟩).toOption == some stock
+#guard warehouse.settle stock ⟨stock ++ [(99999,1)],stock⟩ matches .error .unfunded
 
 end StackBagTest

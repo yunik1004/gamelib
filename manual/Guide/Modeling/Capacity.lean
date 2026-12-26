@@ -1,7 +1,6 @@
 import VersoManual
 import Gamelib.Time.Channels
 import Gamelib.Time.Routing.Audit
-import Gamelib.Time.Routing.Indexed
 import Gamelib.Time.Routing.Minimum
 import Gamelib.Time.Routing.Pool
 import Gamelib.Time.Routing.Search
@@ -138,9 +137,9 @@ The two Map bookings can use different slots under `auditRouting`. `auditStable`
 tag := "modeling-audit-indexed-channels"
 %%%
 
-Use `Booking.auditStableIndexed` when the key supports hashing. Only the key needs a hash function. A channel change affects every earlier occurrence of the same key on a different channel. Here the last Map prompt conflicts with the first and third prompts.
+`Booking.auditStable` groups the prompts by key. Only the key needs a hash function. A channel change affects every earlier occurrence of the same key on a different channel. Here the last Map prompt conflicts with the first and third prompts.
 
-Import `Gamelib.Time.Routing.Indexed`.
+Import `Gamelib.Time.Routing.Audit`.
 
 ```lean
 namespace ModelingExamples.IndexedChannels
@@ -152,28 +151,24 @@ def prompts : List (Booking Unit String) :=
 
 def allowed (_ : Booking Unit String) := ["left","right"]
 
-def review := Booking.auditStableIndexed allowed Booking.task prompts
-def passes := Booking.checkStableIndexed allowed Booking.task prompts
+def review := Booking.auditStable allowed Booking.task prompts
+def passes := Booking.checkStable allowed Booking.task prompts
 
 #guard !passes ["left","left","left","right"]
 #guard passes ["left","right","left","left"]
 
 example (slots : List String) : passes slots = (review slots).ok :=
-  Booking.checkStableIndexed_eq allowed Booking.task prompts slots
+  Booking.checkStable_eq allowed Booking.task prompts slots
 
 #guard (review ["left","left","left","right"]).moved == [(0,3),(2,3)]
 #guard (review ["left","right","left","left"]).ok
 
-example (slots : List String) :
-    review slots = Booking.auditStable allowed Booking.task prompts slots :=
-  Booking.auditStableIndexed_eq allowed Booking.task prompts slots
-
 end ModelingExamples.IndexedChannels
 ```
 
-Use `checkStableIndexed` to avoid storing pairs of failures. After ordinary routing passes, the check keeps the first channel per key and stops at the first change. With expected constant-time hash operations and equality, this extra check takes expected linear time and stores one entry per distinct key. The overlap check can still take quadratic time.
+Use `checkStable` to avoid storing pairs of failures. After ordinary routing passes, the check keeps the first channel per key and stops at the first change. With expected constant-time hash operations and equality, this extra check takes expected linear time and stores one entry per distinct key. The overlap check can still take quadratic time.
 
-Use `auditStableIndexed` for the full report. The index groups consecutive equal channels within each key. For N paired entries and M reported moves, collecting moves takes O(N + M) expected work with constant-time equality and expected constant-time hash table operations. Hash collisions can slow the lookup. The report itself can contain quadratically many moves. Eligibility and overlap checks have the same cost as in {ref "modeling-check-a-proposed-slot-assignment"}[`auditRouting`].
+Use `auditStable` for the full report. The index groups consecutive equal channels within each key. For N paired entries and M reported moves, collecting moves takes O(N + M) expected work with constant-time equality and expected constant-time hash table operations. Hash collisions can slow the lookup. The report itself can contain quadratically many moves. Eligibility and overlap checks have the same cost as in {ref "modeling-check-a-proposed-slot-assignment"}[`auditRouting`].
 
 For other data, `consistentBy` checks whether each key maps to one value. Use `conflictingPairsBy` to list all disagreements. The output lists zero-based positions in order of the first index and then the second.
 

@@ -1,5 +1,8 @@
 import Gamelib.Core.Threshold.Basic
 
+/-! Break tokens into the least number of accepted lines. The lines contain every token in
+order. The first line is the longest one that keeps this minimum. -/
+
 namespace Gamelib.LineWrap
 variable {T : Type} (accept : List T → Bool)
 

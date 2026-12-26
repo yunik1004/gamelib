@@ -167,8 +167,10 @@ private theorem excessBy_sublist (xs ys : List D) : (excessBy key xs ys).Sublist
 
 /-- Cancel the earliest matching occurrence by key. Preserve the original
 records so reports can include locations and other fields outside the key. -/
-def betweenBy (before after : List D) : IssueDelta D :=
+def betweenBy [Hashable K] (before after : List D) : IssueDelta D :=
   ⟨excessBy key after before,excessBy key before after⟩
+
+variable [Hashable K]
 
 theorem betweenBy_order (before after : List D) :
     (betweenBy key before after).added.Sublist after ∧
@@ -183,6 +185,7 @@ theorem betweenBy_map (before after : List D) :
       between (before.map key) (after.map key) := by
   simp [betweenBy,between,excessBy_map]
 
+omit [Hashable K] in
 private theorem eraseKey (xs : List D) (y : D) (k : K) :
     (xs.eraseP (fun x => key y == key x)).filter (fun x => key x == k) =
       (xs.filter (fun x => key x == k)).drop (if key y == k then 1 else 0) := by
@@ -192,6 +195,7 @@ private theorem eraseKey (xs : List D) (y : D) (k : K) :
     by_cases eq : key y = key x <;> by_cases hit : key x = k <;>
       simp [List.eraseP_cons,eq,hit,ih] <;> grind
 
+omit [Hashable K] in
 private theorem excessBy_filter (xs ys : List D) (k : K) :
     (excessBy key xs ys).filter (fun x => key x == k) =
       (xs.filter (fun x => key x == k)).drop ((ys.map key).count k) := by
@@ -224,12 +228,12 @@ theorem betweenBy_removed_nil (before after : List D) :
   betweenBy_added_nil key after before
 
 /-- Return additions in destination order without computing removals. -/
-def addedBy (before after : List D) := excessBy key after before
+def addedBy [Hashable K] (before after : List D) := excessBy key after before
 
 theorem addedBy_eq (before after : List D) :
     addedBy key before after = (betweenBy key before after).added := rfl
 
-theorem betweenBy_id [DecidableEq D] (before after : List D) :
+theorem betweenBy_id [DecidableEq D] [Hashable D] (before after : List D) :
     betweenBy id before after = between before after := by
   simpa using betweenBy_map id before after
 
@@ -285,28 +289,23 @@ private theorem scan_eq (table : Std.HashMap K Nat) (acc xs ys : List D)
     · rw [ih table (x::acc) ys counts]
       simp
 
-private def indexedExcess (xs ys : List D) := scan key (countByKey key ys) [] xs
+private def countedExcess (xs ys : List D) := scan key (countByKey key ys) [] xs
 
-private theorem indexedExcess_eq (xs ys : List D) :
-    indexedExcess key xs ys = excessBy key xs ys := by
-  simpa [indexedExcess] using scan_eq key _ [] xs ys (countByKey_lookup key ys)
+private theorem countedExcess_eq (xs ys : List D) :
+    countedExcess key xs ys = excessBy key xs ys := by
+  simpa [countedExcess] using scan_eq key _ [] xs ys (countByKey_lookup key ys)
 
-/-- Count occurrences in a hash table, then scan each snapshot in order.
-Only the key needs equality and hashing. Use `id` to compare full records. -/
-def indexedBy (before after : List D) : IssueDelta D :=
-  ⟨indexedExcess key after before,indexedExcess key before after⟩
+private def countedBetween (before after : List D) : IssueDelta D :=
+  ⟨countedExcess key after before,countedExcess key before after⟩
 
-/-- The index preserves every original record and its order, including
-unmatched duplicates and keys that share a hash. -/
-theorem indexedBy_eq (before after : List D) :
-    indexedBy key before after = betweenBy key before after := by
-  simp [indexedBy,betweenBy,indexedExcess_eq]
+@[csimp] private theorem betweenBy_eq_counted : @betweenBy = @countedBetween := by
+  funext D K _ key _ before after
+  simp [countedBetween,betweenBy,countedExcess_eq]
 
-/-- Index only the source snapshot and retain unmatched destination records in order. -/
-def indexedAddedBy (before after : List D) := indexedExcess key after before
+private def countedAdded (before after : List D) := countedExcess key after before
 
-theorem indexedAddedBy_eq (before after : List D) :
-    indexedAddedBy key before after = addedBy key before after :=
-  indexedExcess_eq key after before
+@[csimp] private theorem addedBy_eq_counted : @addedBy = @countedAdded := by
+  funext D K _ key _ before after
+  exact (countedExcess_eq key after before).symm
 
 end Gamelib.IssueDelta

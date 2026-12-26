@@ -90,8 +90,8 @@ theorem parallel_eq {A B : Type} (l : List A) (f : A → B) (tasks : Nat) : para
   | nil => rfl
   | cons a l ih => simpa [List.range_succ_eq_map,List.filterMap_map,Function.comp_def] using ih
 
-/-- Play the seeds from `first` on. At most `tasks` workers share the runs, eight without another number, and `trial_wins` proves that they give the same results as one thread. Compare two versions on the same
-seeds. After a search, test the result on seeds that the search did not use. -/
+/-- Play the seeds from `first` on. At most `tasks` workers share the runs, eight without another number, and `trial_wins` proves that they give the same results as one thread. Compare two versions
+on the same seeds. After a search, test the result on seeds that the search did not use. -/
 def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) (tasks : Nat := 8) : Trial := ⟨(sweep runs (fun k => play (.ofSeed (first+k))) tasks).toArray⟩
 
 theorem trial_wins (runs : Nat) (play : Dice → Bool) (first tasks : Nat) :

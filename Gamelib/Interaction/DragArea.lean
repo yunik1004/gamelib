@@ -1,6 +1,8 @@
 import Gamelib.Interaction.DragDrop
 import Gamelib.Space.Clearance.Region
 
+/-! Press and release rectangles for a game action, with pixel and region searches. -/
+
 namespace Gamelib.DragDrop
 
 variable {I S K B A E : Type}

@@ -3,6 +3,8 @@ import Gamelib.Presentation.ParticlePeak
 import Gamelib.Presentation.ParticleReport.CopyLimit
 import Gamelib.Presentation.ParticleReport.Contributions
 
+/-! Combine independently timed layers and align their peaks. -/
+
 namespace Gamelib.Particle
 
 variable {E I : Type}

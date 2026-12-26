@@ -130,7 +130,7 @@ def r : Racer := {}
 #guard (r.hit rules).hits == 1 && ((r.hit rules).hit rules).hits == 1 && ({r with sure := 1}.hit rules).hits == 0
 #guard let h := {r with item := some ⟨"wall",.shield,[]⟩}.hit rules; h.hits == 0 && h.blocked == 1 && h.item.isNone
 def runs : List Record := races rules #[loop] (seats [.ace,.novice,.regular,.casual]) 24
-#guard part runs (·.heat.complete) == 1 && (races rules #[] #[] 9).isEmpty
+#guard Lab.share runs (·.heat.complete) == 1 && (races rules #[] #[] 9).isEmpty
 #guard Lab.outlast (table runs (·.driver.name)) "ace" "novice" > 9/10
 #guard (Lab.firsts (table runs (·.driver.name)) "novice").1 ≤ 3
 -- The start order changes, and nobody gets lost.

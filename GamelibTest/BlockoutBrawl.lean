@@ -4,6 +4,7 @@ import Gamelib.Space.Blockout.Brawl
 
 namespace GamelibTest.BlockoutBrawl
 open Gamelib Blockout Brawl
+open Solid (slab)
 
 private def near (a b : Float) (e : Float := 0.01) : Bool := (a-b).abs ≤ e
 
@@ -22,8 +23,6 @@ private def hits (a : Area) (p : Vec) : Bool := a.covers {} ⟨5,0,0⟩ p 0.5
 
 /-! ## Ground: two islands with a pit of three meters, and a post on the first one -/
 
-private def slab (name : String) (x0 x1 y0 y1 : Float) (z0 : Float := -1) (z1 : Float := 0) : Solid :=
-  .box name ⟨(x0+x1)/2,(y0+y1)/2,(z0+z1)/2⟩ ⟨x1-x0,y1-y0,z1-z0⟩
 private def yard (gap : Float := 3) : Blockout := {solids := #[slab "west" 0 8 0 8,slab "east" (8+gap) 16 0 8,slab "post" 3 5 3 5 0 3,
   slab "wall w" (-1) 0 (-1) 9 (-1) 4,slab "wall e" 16 17 (-1) 9 (-1) 4,slab "wall s" 0 16 (-1) 0 (-1) 4,slab "wall n" 0 16 8 9 (-1) 4]}
 private def ground (gap : Float := 3) : Ground := survey (yard gap) [⟨2,1,0⟩,⟨13,4,0⟩]
@@ -113,6 +112,8 @@ private def two (after : Nat) : Brawl := room [{foes := [(dog,⟨6,1,0⟩),(dog,
 -- An enemy behind the pit: a hero with a long dash reaches it, and a hero without a dash or a missile never does.
 #guard (play (one {dog with speed := 1} ⟨12,1,0⟩) {hero with dash := {length := 6}}).won
 #guard !(play {one {dog with speed := 1} ⟨12,1,0⟩ with time := 20} {hero with dash := {charges := 0}}).won
+-- The strike of a dash also hits when the dash crosses a pit.
+#guard 0 < total (play {one {dog with speed := 0.1} ⟨12,1,0⟩ with time := 4} {hero with strikes := [],dash := {length := 6,strike := some {cut with area := .line 12 1}}} {notice := 0}).dealt
 private def bolt : Strike := {name := "bolt",area := .shot 14 12,damage := 20,windup := 0.2,recover := 0.3}
 #guard (play (one {dog with speed := 1} ⟨12,1,0⟩) {hero with strikes := [bolt],dash := {charges := 0}}).won
 

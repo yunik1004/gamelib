@@ -1,3 +1,4 @@
+import Gamelib.Core.Grouping.Conflicts
 import Gamelib.Core.IndexedSearch
 import Gamelib.Time.BookingScan
 
@@ -162,9 +163,21 @@ section
 variable (items : List (Booking I T)) (slots : List C)
 
 /-- Also report each pair of occurrences that changes slots for the same key. -/
-def auditStable : RoutingReport :=
+def auditStable [Hashable K] : RoutingReport :=
   { auditRouting allowed items slots with
     moved := pairIssues (items.zipWith Prod.mk slots) fun a b => key a.1 == key b.1 && a.2 != b.2 }
+
+variable [Hashable K]
+
+-- Group the paired prefix by key and skip runs on the same channel.
+private def auditGrouped : RoutingReport :=
+  { auditRouting allowed items slots with
+    moved := conflictingPairsBy (fun p => key p.1) Prod.snd (items.zipWith Prod.mk slots) }
+
+@[csimp] private theorem auditStable_eq_grouped : @auditStable = @auditGrouped := by
+  funext I T C _ allowed K _ key items slots _
+  rw [auditGrouped,conflictingPairsBy_eq]
+  rfl
 
 theorem auditStable_moved (i j : Nat) :
     let ps := items.zip slots
@@ -179,16 +192,16 @@ theorem auditStable_iff :
   rw [StableRouting,← and_assoc,← auditRouting_iff]
   simp [← List.zip_eq_zipWith,RoutingReport.ok,auditStable,auditRouting,overlapPairs,pairIssues_empty]
 
-/-- Check a stable proposal using equality alone, without collecting errors.
-For hashable keys, `checkStableIndexed` checks key consistency in one pass. -/
+/-- Check a stable proposal without an error report. After the check of ordinary routing, keep the first
+channel of each key and stop at the first change. -/
 def checkStable :=
   checkRouting allowed items slots &&
-    decide ((items.zipWith Prod.mk slots).Pairwise (fun a b => key a.1 = key b.1 → a.2 = b.2))
+    consistentBy (fun p => key p.1) Prod.snd (items.zipWith Prod.mk slots)
 
 theorem checkStable_iff :
     checkStable allowed key items slots ↔
       items.length = slots.length ∧ StableRouting allowed key items (items.zip slots) := by
-  simp only [← List.zip_eq_zipWith,checkStable,Bool.and_eq_true,checkRouting_iff,decide_eq_true_eq,
+  simp only [← List.zip_eq_zipWith,checkStable,Bool.and_eq_true,checkRouting_iff,consistentBy_iff,
     StableRouting,and_assoc]
 
 theorem checkStable_eq :
@@ -197,7 +210,7 @@ theorem checkStable_eq :
 
 end
 
-theorem StableRouting.audit {items : List (Booking I T)} {pairs : List (Booking I T × C)}
+theorem StableRouting.audit [Hashable K] {items : List (Booking I T)} {pairs : List (Booking I T × C)}
     (h : StableRouting allowed key items pairs) :
     (auditStable allowed key items (pairs.map Prod.snd)).ok := by
   apply (auditStable_iff ..).mpr

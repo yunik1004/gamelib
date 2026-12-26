@@ -1,5 +1,4 @@
-import Gamelib.Interaction.Layout.Timed.Geometry
-import Gamelib.Interaction.Layout.Moving.Geometry
+import Gamelib.Interaction.Layout.Notice.Geometry
 
 namespace GamelibTest.LayoutGeometry
 open Gamelib
@@ -13,12 +12,10 @@ private def item : Booking Unit Unit := ⟨(),(),Window.mk 3 6⟩
 private def next := {item with slot := Window.mk 6 7}
 
 -- Geometry accepts a safe frame even when no options are listed.
-private def fixed : TimedLayout Unit Unit Nat where
-  safe := ⟨0,0,2,2⟩
-  options _ := []
-  frame _ x := ⟨x,0,1,1⟩
+private def fixed : NoticeLayout Unit Unit Nat :=
+  .fixed ⟨0,0,2,2⟩ (fun _ => []) fun _ x => ⟨x,0,1,1⟩
 
-private def path : MovingLayout Unit Unit Nat where
+private def path : NoticeLayout Unit Unit Nat where
   safe := fixed.safe
   options := fixed.options
   path _ x := {first := ⟨0,(x,0)⟩, rest := []}

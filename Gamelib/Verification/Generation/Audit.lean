@@ -14,7 +14,7 @@ structure GeneratorAudit (A : Type) where
   diversity : Rat
   deriving Repr, DecidableEq
 
-variable {A K : Type} [DecidableEq K]
+variable {A K : Type} [DecidableEq K] [Hashable K]
 
 namespace Distribution
 
@@ -22,6 +22,7 @@ private def different (groups : Distribution K) :=
   let squares := groups.entries.foldl (fun n p => n + p.2 * p.2) 0
   1 - ((squares : Nat) : Rat) / ((totalWeight groups.entries : Rat)^2)
 
+omit [Hashable K] in
 private theorem same_eq (groups : Distribution K)
     (unique : (groups.entries.map Prod.fst).Nodup) :
     (groups.productWith groups Prod.mk).probability (fun p => p.2 == p.1) =
@@ -81,7 +82,7 @@ variable (d : Distribution A) (rules : List (Check A)) (signature : A → K)
 
 /-- Report failed checks, passing probability, distinct signatures and the probability
 that two independent passing draws have different signatures. -/
-def audit {A K : Type} (d : Distribution A) [DecidableEq K] (rules : List (Check A))
+def audit {A K : Type} (d : Distribution A) [DecidableEq K] [Hashable K] (rules : List (Check A))
     (signature : A → K) : GeneratorAudit A :=
   (d.screen rules).audit signature
 

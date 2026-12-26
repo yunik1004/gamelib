@@ -6,7 +6,7 @@ open Gamelib
 #guard_msgs (drop info) in
 #check_failure Gamelib.Assignment.solve
 #guard_msgs (drop info) in
-#check_failure Gamelib.TimedLayout
+#check_failure Gamelib.NoticeLayout
 
 private def cards : List (Booking Unit Nat) :=
   [⟨(),0,Window.mk 0 2⟩,⟨(),1,Window.mk 2 4⟩,⟨(),2,Window.mk 1 3⟩]

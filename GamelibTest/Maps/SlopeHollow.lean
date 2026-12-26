@@ -22,7 +22,7 @@ def side : Vec := ⟨0,1,0⟩
 
 /-- One smooth hill between `a` and `b`. -/
 def wave (x a b height : Float) : Float :=
-  if x < a || b < x then 0 else height*(1 - (radians (360*(x-a)/(b-a))).cos)/2
+  if x < a || b < x then 0 else height*(1 - (Angle.radians (360*(x-a)/(b-a))).cos)/2
 def profile (x : Float) : Float := wave x 10 26 4 + wave x 30 54 6
 def hills : Solid := {name := "hills", shape := .ground 1 60 4 fun x _ => profile x, at_ := ⟨0,-2,0⟩}
 /-- A contact from the side hurts. A stomp throws the player up. -/
@@ -69,7 +69,7 @@ def hunt : Hunt := {width := 24, hold := 6, angles := [0,180], decisions := 300}
 def best (t : Trail) : Option Float := t.best? hunt
 /-- The steepest slope of the hills in degrees, tested ten times per meter. -/
 def steepest : Float := (List.range 600).foldl (init := 0) fun m k =>
-  max m ((((profile ((k.toFloat+1)/10) - profile (k.toFloat/10))*10).abs).atan * 180/3.141592653589793)
+  max m (Angle.degrees ((profile ((k.toFloat+1)/10) - profile (k.toFloat/10))*10).abs.atan)
 
 /-- Bots that look ahead in 50 to 86 of 100 decisions. -/
 def novices (seed : Nat := 1) : Race := (trail).race ((List.range 10).map fun i =>
@@ -206,8 +206,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (trail,back,dive)
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Enjoys the speed on the hills.",[
     .limit "The player can walk over both hills" (.derived [``hills,``runner] "A slope that slides back stops the course.")],[]⟩,
@@ -223,11 +221,11 @@ def aims : List (Brief.Aim Nat) := [
   ⟨5,"Gets a fair second try.",[
     .limit "The start and the top of the cliff are safe" (.derived [``trail] "A hit at the return is not the fault of the player.")],[]⟩,
   ⟨6,"Falls a few times and still finishes.",[
-    .limit "At least half of the bots in eight races finish within a minute" fit],[]⟩,
+    .limit "At least half of the bots in eight races finish within a minute" .seen],[]⟩,
   ⟨7,"Feels clever about a secret place.",[
     .limit "Nobody passes the shut gate" (.derived [``cellar] "The switch must be needed."),
     .limit "The leaf saves time at the thorns" (.derived [``dive] "A reward must help."),
-    .limit "A player takes all coins and leaves in ten seconds" fit],[]⟩,
+    .limit "A player takes all coins and leaves in ten seconds" .seen],[]⟩,
   ⟨8,"Always knows a next wish and gets a rest after each peak.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -235,7 +233,7 @@ run_cmd do
   guardBrief (List.range' 1 8) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``hunt,``best,``novices,``steepest,``measures])
-  guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Solids",[1,7]),("Moving solids",[2]),("Player body",[3]),
+  guardBriefTopics rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[8]),("Solids",[1,7]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   guardBriefFlow aims 8 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 8)

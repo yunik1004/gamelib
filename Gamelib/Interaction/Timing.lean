@@ -1,3 +1,5 @@
+
+/-! Minimum hold duration, recovery and press spacing in ticks. -/
 namespace Gamelib.InputCue
 
 /-- Same-key timing in ticks. Recovery starts at release, gap at key-down. -/

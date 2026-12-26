@@ -1,4 +1,4 @@
-import Gamelib.Core.Grouping.Distinct
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Simulation.Dynamics.Basic
 
 /-! Apply the first matching row. Check coverage, priority and agreement across inputs. -/

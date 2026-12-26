@@ -15,8 +15,7 @@ open Gamelib Blockout Gamelib.DesignDoc
 
 /-! ## Parts of a course. The camera shows the first and the third axis. -/
 
-def box (name : String) (x0 x1 z0 z1 : Float) : Solid :=
-  {name, shape := .box ⟨x1-x0,4,z1-z0⟩, at_ := ⟨(x0+x1)/2,0,(z0+z1)/2⟩}
+def box (name : String) (x0 x1 z0 z1 : Float) : Solid := .slab name x0 x1 (-2) 2 z0 z1
 /-- Ground whose top lies at `z`. -/
 def ground (name : String) (x0 x1 : Float) (z : Float := 0) : Solid := box name x0 x1 (z-3) z
 /-- The top of a cloud lies at `z`. -/
@@ -258,25 +257,22 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (stepsRun,towerRun,gardenRun,hollowRun,gateRun)
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
-def guess : Brief.Basis := .assumed "A round number of the designer. No measurement or reference supports it."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Feels a chain of small goals and picks the next island.",[
     .limit "The search finds a run to every exit" (.derived [``world,``exits] "The map promises each exit to the player."),
     .limit "The lighthouse stays reachable after every choice" (.derived [``world] "No choice may end the game.")],[]⟩,
   ⟨2,"Reads each course from its silhouette.",[
     .limit "The solids are valid" (.derived [``cloudSteps] "Each solid needs a positive size and a valid movement.")],[]⟩,
-  ⟨3,"Trusts the jump after a few tries.",[.limit "A jump rises more than two meters" guess],[]⟩,
+  ⟨3,"Trusts the jump after a few tries.",[.limit "A jump rises more than two meters" .chosen],[]⟩,
   ⟨4,"Sees a cloud as a way up and not as decoration.",[
-    .limit "Cloud Steps takes less than twenty seconds without a hit" fit,
+    .limit "Cloud Steps takes less than twenty seconds without a hit" .seen,
     .limit "Nobody crosses the first gap without the clouds" (.derived [``cloudSteps] "Clouds are the subject of the game."),
     .limit "Without the upper clouds nobody gets out of the tower" (.derived [``bellTower] "Clouds are the subject of the game.")],[]⟩,
   ⟨5,"Gets a fair second try.",[
     .limit "A player can wait at the marks on the ground" (.derived [``stepsRun] "A hit at the return is not the fault of the player."),
     .limit "All spikes lie below the height of a fall" (.derived [``pit] "A pit must not hold a player.")],[]⟩,
   ⟨6,"Fails because of a jump and never because of the map.",[
-    .limit "The beetles cost weak bots more hits" fit,.limit "Half of the weak bots finish within a minute" fit],[]⟩,
+    .limit "The beetles cost weak bots more hits" .seen,.limit "Half of the weak bots finish within a minute" .seen],[]⟩,
   ⟨7,"Suspects a secret above the screen and is right.",[
     .limit "The search reaches the ledge above the thorns" (.derived [``world] "The map promises the secret exit."),
     .limit "The goal does not need the ledge" (.derived [``world] "A secret must stay a choice.")],[]⟩,
@@ -299,7 +295,7 @@ run_cmd do
   guardBrief (List.range' 1 11) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``hunt,``best,``rush,``novices,``noviceRaces,``measures,``part])
-  guardBriefMap rows (Brief.MapTopic.courses ++ Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [
+  guardBriefTopics rows (Brief.MapTopic.courses ++ Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [
     ("World map",[1]),("Dead ends",[1,5]),("Optional route",[7]),("Solids",[2]),("Moving solids",[9]),("Player body",[3]),
     ("Complete run",[4,8,10]),("Checkpoints",[5]),("Crowd and hard places",[6]),("Flow of play",[11])]
   guardBriefFlow aims 11 flow measures

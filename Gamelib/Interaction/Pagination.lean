@@ -1,5 +1,8 @@
 import Gamelib.Interaction.Layout.Stack
 
+/-! Split a list into pages of a fixed size. All indices start at zero. Visiting each page once
+gives every item in order, and a stale page index is rejected. -/
+
 namespace Gamelib
 
 /-- A fixed number of slots per page. All page, slot and item indices start at zero. -/

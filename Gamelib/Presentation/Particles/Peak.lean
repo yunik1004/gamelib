@@ -3,6 +3,8 @@ import Gamelib.Presentation.Particles.Emitter
 import Gamelib.Presentation.Particles.Playback
 import Gamelib.Presentation.Particles.Schedule
 
+/-! Earliest peak demand and first budget overrun. -/
+
 namespace Gamelib.Particle
 
 variable {I : Type}

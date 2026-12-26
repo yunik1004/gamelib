@@ -1,4 +1,4 @@
-import Gamelib.Time.Schedule.Debounce.Indexed
+import Gamelib.Time.Schedule.Debounce
 
 namespace GamelibTest.Debounce
 open Gamelib
@@ -17,8 +17,7 @@ private def reference (gap : Nat) (xs : Rows) : Rows :=
     then kept ++ [e] else kept) []
 
 private def agree (gap : Nat) (xs expected : Rows) :=
-  Timeline.debounce key gap xs == expected &&
-    Timeline.debounceIndexed key gap xs == expected
+  Timeline.debounce key gap xs == expected
 
 private def scrambled : Rows :=
   [⟨6,10⟩,⟨1,2⟩,⟨0,4⟩,⟨0,2⟩,⟨2,6⟩,⟨3,8⟩,⟨0,1⟩,⟨1,3⟩,⟨5,5⟩]
@@ -35,7 +34,7 @@ private structure Colliding where
 
 private instance : Hashable Colliding := ⟨fun _ => 0⟩
 
-#guard Timeline.debounceIndexed (fun e => Colliding.mk (key e)) 3 scrambled ==
+#guard Timeline.debounce (fun e => Colliding.mk (key e)) 3 scrambled ==
   [⟨0,4⟩,⟨0,1⟩,⟨3,8⟩,⟨5,5⟩,⟨6,10⟩]
 
 private def traces : Nat → List Rows
@@ -50,6 +49,6 @@ private def traces : Nat → List Rows
 
 private def wave (tick : Nat) : Rows := (List.range 50000).map (Timed.mk tick)
 
-#guard Timeline.debounceIndexed id 2 (wave 2 ++ wave 1 ++ wave 0) == wave 0 ++ wave 2
+#guard Timeline.debounce id 2 (wave 2 ++ wave 1 ++ wave 0) == wave 0 ++ wave 2
 
 end GamelibTest.Debounce

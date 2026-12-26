@@ -16,11 +16,10 @@ design. They do not predict real players.
 -/
 namespace GamelibTest.BellDiver
 open Gamelib Blockout Brawl Lab Gamelib.DesignDoc
+open Solid (slab)
 
 /-! ## Rooms. The solids have real sizes. -/
 
-def slab (name : String) (x0 x1 y0 y1 : Float) (z0 : Float := -1) (z1 : Float := 0) : Solid :=
-  .box name ⟨(x0+x1)/2,(y0+y1)/2,(z0+z1)/2⟩ ⟨x1-x0,y1-y0,z1-z0⟩
 def post (name : String) (x y : Float) (size : Float := 2) : Solid := slab name (x-size/2) (x+size/2) (y-size/2) (y+size/2) 0 3
 /-- Four walls around a room and everything inside it. -/
 def hall (wide deep : Float) (inside : List Solid) : Blockout := {solids := #[
@@ -372,7 +371,6 @@ def worths (rooms : Rooms) (pool : List Boon) (keys : List String) (tour : List 
     stamina rooms kit (tour.getD (i % tour.length) (0,0)) count
   let at_ (b : List String) (j : Nat) := rows.getD (builds.idxOf b*tour.length + j) 1
   keys.map fun k => (k,(List.range tour.length).map fun j => milli (at_ (needs k ++ [k]) j/at_ (needs k) j - 1))
-def average (l : List Rat) : Rat := l.sum/(max 1 l.length : Nat)
 
 /-- How much faster a build kills everybody in two crowded rooms. A set with two upgrades for one slot is no build and gains nothing. -/
 def speeds (rooms : Rooms) (pool : List Boon) (sets : List (List String)) (count : Nat) : List (List String × Rat) :=
@@ -404,13 +402,14 @@ def pairsOf (rooms : Rooms) (pool : List Boon) (items : List String) : List (Lis
 
 def matches_ : List (List String × Rat) := pairsOf grounds pool items
 def calm (l : List (List String × Rat)) : Bool := l.all (·.2 < 5/2)
-/-- A version with a much stronger thermal shock. -/
-def hotShock : List Boon := (pool.filter (·.key != "thermal shock")) ++
-  [{key := "thermal shock",family := [.furnace,.brine],apply := fun _ k => {k with bonus := ("cold",5) :: k.bonus}}]
+/-- A version with a much stronger thermal shock and with a cold hook that is worth little alone. -/
+def hotShock : List Boon := (pool.filter fun b => b.key != "thermal shock" && b.key != "cold hook") ++
+  [{gift "cold hook" .hook .brine with apply := fun t k => {k with gifts := (.hook,.brine,t) :: k.gifts,power := k.power - 0.12}},
+   {key := "thermal shock",family := [.furnace,.brine],apply := fun _ k => {k with bonus := ("cold",5) :: k.bonus}}]
 /-- The worth of every upgrade over the rooms of the tour. -/
 def worthRows : List (String × List Rat) := worths grounds pool (pool.map (·.key)) tour 150
 def useful : Band := ⟨3/100,60/100⟩
-def askew (rows : List (String × List Rat)) : List String := (rows.filter fun r => 0 < useful.miss (average r.2)).map (·.1)
+def askew (rows : List (String × List Rat)) : List String := (rows.filter fun r => 0 < useful.miss (Lab.mean r.2)).map (·.1)
 /-- Upgrades that compete: the four gifts for one slot, and the upgrades of one voice without a slot. -/
 def rivalSets : List (List String) :=
   ([Slot.hook,.anchor,.dash].map fun s => (pool.filter (·.slot == some s)).map (·.key)) ++
@@ -467,21 +466,21 @@ def tense : Band := ⟨35/100,70/100⟩
 def judge (b : Band) (l : List Run) : Verdict := b.judge (l.countP (·.won)) l.length
 
 /-- The cost of a room plan: the mean over the five starts. -/
-def band (first last : Nat) (l : List ((Nat × Nat) × List Rat)) : List Rat := (l.filter fun r => first ≤ r.1.1 && r.1.1 ≤ last).map fun r => average r.2
+def band (first last : Nat) (l : List ((Nat × Nat) × List Rat)) : List Rat := (l.filter fun r => first ≤ r.1.1 && r.1.1 ≤ last).map fun r => Lab.mean r.2
 def within (b : Band) (l : List Rat) : Bool := !l.isEmpty && l.all fun x => b.miss x = 0
 /-- The greatest change of a cost by a start one meter away, as a share of the cost. -/
 def wobble (l : List ((Nat × Nat) × List Rat)) : Rat :=
-  (l.map fun (_,r) => (r.map fun x => (x - r.headD 0).abs).foldl max 0/max 1 (average r)).foldl max 0
-def costTable : List ((Nat × Nat) × List Rat) := costs grounds 200
+  (l.map fun (_,r) => (r.map fun x => (x - r.headD 0).abs).foldl max 0/max 1 (Lab.mean r)).foldl max 0
+def costTable : List ((Nat × Nat) × List Rat) := costs grounds 400
 def gentle (l : List ((Nat × Nat) × List Rat)) : Bool := within ⟨9,22⟩ (band 0 2 l) && within ⟨18,32⟩ (band 4 6 l)
 def guarded (l : List ((Nat × Nat) × List Rat)) : Bool := within ⟨40,60⟩ (band 3 3 l) && within ⟨75,100⟩ (band 7 7 l)
 /-- A version with twice the damage. -/
 def cruel (rooms : Rooms) : Rooms :=
   rooms.map fun (c,g) => ({c with plans := c.plans.map fun p => p.map fun w => {w with foes := w.foes.map fun (e,at_) => (e.scale 1 2,at_)}},g)
 def sighted (rooms : Rooms) (notice : Nat) (react : Float := adept.react) : Rat :=
-  average ((places rooms).map fun p => milli (harm (spar rooms (usual p.1).hero p 30 {adept with notice,react})))
+  Lab.mean ((places rooms).map fun p => milli (harm (spar rooms (usual p.1).hero p 30 {adept with notice,react})))
 def finned (rooms : Rooms) (dash : Dash) : Rat :=
-  average ((places rooms).map fun p => milli (harm (spar rooms {(usual p.1).hero with dash} p 30)))
+  Lab.mean ((places rooms).map fun p => milli (harm (spar rooms {(usual p.1).hero with dash} p 30)))
 /-- Strikes that nobody can leave on foot after the usual reaction. -/
 def dashOnly (l : List Enemy) : List String :=
   (l.flatMap fun e => (e.strikes ++ e.phases.flatMap (·.2)).filterMap fun s =>
@@ -503,7 +502,7 @@ def shown : Nat := (((List.range 300).flatMap fun k => (doors false (.ofSeed (fr
 def tiers (rooms : Rooms) (levels : List Nat) : Rat := share ((fleet rooms levels .drift adept 200 3).flatMap fun r => r.owned.map (0 < ·.2))
 /-- Rooms that the first level of each other item adds under pressure. -/
 def gains (rooms : Rooms) (count : Nat) (items : List Nat) : List Rat :=
-  let depth (l : List Nat) := average ((fleet rooms l .drift adept count 3).map reached)
+  let depth (l : List Nat) := Lab.mean ((fleet rooms l .drift adept count 3).map reached)
   let base := depth []
   items.map fun i => depth ((List.replicate 7 0).set i 1) - base
 def spread (l : List Rat) : Rat := l.foldl max 0 - l.foldl min 1
@@ -609,23 +608,21 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (chambers,ship,(pool.map fun p => (p.key,p.needs,(p.apply 0 {}).hero)))
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the way through a room at once.",[
     .limit "Every room plan has valid solids, free starts, ways for all enemies and a warning before each attack" (.derived [``chambers] "A blocked enemy or a hidden attack breaks the room."),
-    .limit "The counter of the galley hides a third of the floor from its spitter" wish,
+    .limit "The counter of the galley hides a third of the floor from its spitter" .chosen,
     .limit "Nobody walks to the rock between the shelves, but a dash from the bridge lands on it" (.derived [``shelf] "The rock asks for the dash.")],[]⟩,
   ⟨2,"Blames the own timing and not the game after a hit.",[
-    .limit "On foot a new player can leave every attack of the common enemies. Only the guardians have attacks that need a dash" wish,
-    .limit "Without a dash the diver loses more than one and a half times as much health" wish,
-    .limit "A player who sees no attack coming loses ten times as much as a player who sees all of them" wish],
+    .limit "On foot a new player can leave every attack of the common enemies. Only the guardians have attacks that need a dash" .chosen,
+    .limit "Without a dash the diver loses more than one and a half times as much health" .chosen,
+    .limit "A player who sees no attack coming loses ten times as much as a player who sees all of them" .chosen],
     ["The simulated player always knows the edge of an area. A real player must read it from the picture."]⟩,
-  ⟨3,"Laughs when a crab falls into the gap.",[.limit "A push throws enemies into the gaps between the shelves, and the plain hook does not" wish],[]⟩,
+  ⟨3,"Laughs when a crab falls into the gap.",[.limit "A push throws enemies into the gaps between the shelves, and the plain hook does not" .chosen],[]⟩,
   ⟨4,"Feels each part of the way as harder than the last one.",[
-    .limit "Each plan of the wreck costs 9 to 22 health, and each plan of the trench 18 to 32" fit,
-    .limit "The boatswain costs 40 to 60 health and the warden 75 to 100" fit,
-    .limit "A start one meter away changes the cost of a plan by at most a third" fit],
+    .limit "Each plan of the wreck costs 9 to 22 health, and each plan of the trench 18 to 32" .seen,
+    .limit "The boatswain costs 40 to 60 health and the warden 75 to 100" .seen,
+    .limit "A start one meter away changes the cost of a plan by at most a third" .seen],
     ["The build for the trench is one example. Another build can find another room harder."]⟩,
   ⟨5,"Thinks for a moment at each door.",[
     .limit "In 300 runs two doors show two different rewards, and each first door shows a voice" (.derived [``doors] "Two equal doors are no choice."),
@@ -633,34 +630,34 @@ def aims : List (Brief.Aim Nat) := [
   ⟨6,"Is glad about each offer.",[
     .limit "A legal order of offers leads to each of the 28 upgrades" (.derived [``pool] "An upgrade that nobody gets is wasted work."),
     .limit "Every tier changes the hero" (.derived [``pool] "A higher tier promises more."),
-    .limit "The check finds the third fin of the first version, whose tiers were all the same" fit,
-    .limit "Each upgrade makes a build last 3 to 60 percent longer" wish,
-    .limit "No upgrade loses to one rival by ten points in every room of the tour" wish,
-    .limit "The first white heat was worth less than five percent in two common rooms" fit],[]⟩,
+    .limit "The check finds the third fin of the first version, whose tiers were all the same" .seen,
+    .limit "Each upgrade makes a build last 3 to 60 percent longer" .chosen,
+    .limit "No upgrade loses to one rival by ten points in every room of the tour" .chosen,
+    .limit "The first white heat was worth less than five percent in two common rooms" .seen],[]⟩,
   ⟨7,"Finds a pair that belongs together.",[
-    .limit "At least three pairs kill a quarter faster than the sum of their parts" wish,
-    .limit "No pair reaches two and a half times the sum of its parts" wish],
+    .limit "At least three pairs kill a quarter faster than the sum of their parts" .chosen,
+    .limit "No pair reaches two and a half times the sum of its parts" .chosen],
     ["Only pairs are tested, and only for the speed of kills. A set of three upgrades can still be too strong."]⟩,
   ⟨8,"Tries another voice in the next run.",[
-    .limit "Five plans: none loses to one other plan by five points both in a calm and in a hard run, and none is the best by five points in both" wish,
+    .limit "Five plans: none loses to one other plan by five points both in a calm and in a hard run, and none is the best by five points in both" .chosen,
     .limit "Each plan wins more often than choices by chance" (.derived [``plans] "A plan that loses to chance is a trap."),
-    .limit "Starts one meter away change the win rate of a run by less than ten points" fit],[]⟩,
+    .limit "Starts one meter away change the win rate of a run by less than ten points" .seen],[]⟩,
   ⟨9,"Brings something home from each lost run.",[
     .limit "A player can buy every level of all seven items" (.derived [``ship] "The shop must not show an item that nobody can buy."),
-    .limit "In the first 30 runs nobody waits longer than three runs for a purchase" wish,
-    .limit "The first level of six items makes a run under pressure longer" wish,
-    .limit "Full charts double the share of rare upgrades" wish],[]⟩,
+    .limit "In the first 30 runs nobody waits longer than three runs for a purchase" .chosen,
+    .limit "The first level of six items makes a run under pressure longer" .chosen,
+    .limit "Full charts double the share of rare upgrades" .chosen],[]⟩,
   ⟨10,"Loses, learns and wins after some evenings.",[
-    .limit "The first run ends with a win in less than three of 100 cases" wish,
-    .limit "Of players who learn, at most a third wins within ten runs and nine of ten within 18" fit,
-    .limit "A lucky player who learns wins first after five runs or more, and an unlucky one within 20" fit,
-    .limit "A player who never learns needs at most three times as many runs for the first win" fit,
-    .limit "Nine of ten players who never learn win within 40 runs" wish,
-    .limit "Until the last guardian, each five runs bring a player who never learns a quarter of a room deeper" wish,
-    .limit "With only two items in the shop this player stands still" fit,
-    .limit "A learned player without any permanent upgrade wins 5 to 25 percent" wish,
-    .limit "With pressure, runs 21 to 30 stay between 35 and 70 percent" wish,
-    .limit "Without pressure a full shop wins more than 95 percent" fit],
+    .limit "The first run ends with a win in less than three of 100 cases" .chosen,
+    .limit "Of players who learn, at most a third wins within ten runs and nine of ten within 18" .seen,
+    .limit "A lucky player who learns wins first after five runs or more, and an unlucky one within 20" .seen,
+    .limit "A player who never learns needs at most three times as many runs for the first win" .seen,
+    .limit "Nine of ten players who never learn win within 40 runs" .chosen,
+    .limit "Until the last guardian, each five runs bring a player who never learns a quarter of a room deeper" .chosen,
+    .limit "With only two items in the shop this player stands still" .seen,
+    .limit "A learned player without any permanent upgrade wins 5 to 25 percent" .chosen,
+    .limit "With pressure, runs 21 to 30 stay between 35 and 70 percent" .chosen,
+    .limit "Without pressure a full shop wins more than 95 percent" .seen],
     ["The speed of learning is a guess. The first wins move with it."]⟩,
   ⟨11,"Rests after each hard part.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
@@ -699,8 +696,8 @@ run_cmd do
       ("Without pressure a full shop wins more than 95 percent",95/100 < wins (fleet grounds [5,4,2,1,3,3,5] .drift adept 100 8)),
       ("The simulation contradicts no time and no strain",(({flow with beats := flow.beats.map fun b => {b with seconds := 10}} : Flow).clashes measures).isEmpty)])
     (tools := [``fresh,``spar,``places,``costs,``stamina,``worths,``worthRows,``speeds,``fleet,``careers,``tour,``items,``tiers,``gains,``shifted,``planRows,``measure,``measuresOf,
-      ``sighted,``finned,``falls,``milli,``mean,``share,``average,``learners,``stubborn,``firstWins,``shown,``doorsHold])
-  guardBriefMap rows (Brief.MapTopic.delve ++ Brief.MapTopic.direction) [("Solids",[1]),("Hero",[2]),("Enemies",[3]),("Room fights",[4]),("Doors",[5]),
+      ``sighted,``finned,``falls,``milli,``mean,``share,``Lab.mean,``learners,``stubborn,``firstWins,``shown,``doorsHold])
+  guardBriefTopics rows (Brief.MapTopic.delve ++ Brief.MapTopic.direction) [("Solids",[1]),("Hero",[2]),("Enemies",[3]),("Room fights",[4]),("Doors",[5]),
     ("Upgrades",[6]),("Combinations",[7]),("Build variety",[8]),("Permanent upgrades",[9]),("Results by run",[10]),("Win rate target",[10]),("Flow of play",[11])]
   guardBriefFlow aims 11 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 11)

@@ -17,14 +17,14 @@ variable {I T : Type} (rule : Allocation T) [DecidableEq I] (bus : I)
 def frames (schedule : Prepared T) (capacity : Nat) :=
   match rule with
   | .priority rank => schedule.frames ⟨capacity,rank⟩
-  | .stealing score => (Stealing.mk capacity score).frames schedule
+  | .stealing score => (Stealing.mk capacity score).rule.frames schedule
 
 theorem follows_frames (capacity : Nat) :
     Follows (requests bus bookings) [] (times (requests bus bookings))
       (rule.frames (prepare bus bookings) capacity) := by
   cases rule with
   | priority rank => exact (VoicePool.mk capacity rank).follows_frames bus bookings
-  | stealing score => exact (Stealing.mk capacity score).follows_frames bus bookings
+  | stealing score => exact (Stealing.mk capacity score).rule.follows_frames bus bookings
 
 /-- Either policy fills every available channel before losing a voice. -/
 theorem frame_capacity (capacity : Nat) {f : Frame T}

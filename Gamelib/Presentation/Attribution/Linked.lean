@@ -2,6 +2,9 @@ import Gamelib.Presentation.Attribution.Evidence
 import Gamelib.Presentation.Attribution.Ownership
 import Gamelib.Verification.Matching.Basic
 
+/-! Define a valid explanation under offsets between rule starts. An empty offset list gives the
+plain explanation. An offset index outside the plan makes every explanation invalid. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

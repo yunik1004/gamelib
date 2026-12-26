@@ -1,6 +1,9 @@
-/-! Duplicate removal and sums over subsets of lists. -/
+/-! Pairs, duplicate removal and sums over subsets of lists. -/
 
 namespace Gamelib
+
+/-- Each pair of two entries at different positions, once and in the order of the list. -/
+def pairsOf {A : Type} (l : List A) : List (A × A) := l.zipIdx.flatMap fun (a,i) => (l.drop (i+1)).map (a,·)
 
 theorem eraseDups_nodup_of_lawful {K : Type} [BEq K] [LawfulBEq K] (keys : List K) : keys.eraseDups.Nodup := by
   suffices ∀ seen : List K, seen.Nodup →

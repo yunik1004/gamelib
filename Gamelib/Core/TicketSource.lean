@@ -197,20 +197,6 @@ structure Trace (S A : Type) where
   status : Status
   deriving DecidableEq, Repr
 
-/-- Run one draw per table with a fresh attempt budget for each. A failed
-draw stops the run and leaves all preceding rows available for inspection. -/
-def run (fuel : Nat) (seed : S) : List (Distribution A) → Trace S A
-  | [] => ⟨[],seed,.complete⟩
-  | d :: ds =>
-    let total := (d.entries.map Prod.snd).sum
-    if size < total then ⟨[],seed,.tooLarge total⟩ else
-      let r := src.sample total seed fuel
-      match r.ticket with
-      | none => ⟨[],r.state,.exhausted fuel⟩
-      | some t =>
-        let rest := run fuel r.state ds
-        {rest with rows := ⟨d.draw t,t.val,r.used⟩ :: rest.rows}
-
 namespace Internal
 
 /-- Sum weights or word counts without constructing a list of intermediate values. -/
@@ -256,14 +242,6 @@ theorem collect_eq (run : S → List (Distribution A) → Trace S A)
 
 end Internal
 
-private def runTR (fuel : Nat) (seed : S) (tables : List (Distribution A)) :=
-  Internal.collect (size < ·) (fun n s => src.sample n s fuel) (fun _ => fuel) seed [] tables
-
-@[csimp] private theorem run_eq_runTR : @run = @runTR := by
-  funext S A size src fuel seed tables
-  exact (Internal.collect_eq (size < ·) (fun n s => src.sample n s fuel) (fun _ => fuel)
-    (src.run fuel) (fun _ => rfl) (fun _ _ _ => rfl) seed [] tables).symm
-
 /-- An exhausted draw consumes all its attempts without emitting a row. -/
 def Trace.consumed (trace : Trace S A) :=
   (trace.rows.map Row.used).sum + match trace.status with
@@ -276,80 +254,6 @@ private def Trace.consumedTR (trace : Trace S A) :=
     | _ => 0
 
 @[csimp] private theorem Trace.consumed_eq : @Trace.consumed = @Trace.consumedTR := rfl
-
-/-- Replaying the logged consumption from the initial seed recovers the final state. -/
-theorem run_state (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
-    (src.run fuel seed tables).state = src.advance seed (src.run fuel seed tables).consumed := by
-  induction tables generalizing seed with
-  | nil => rfl
-  | cons d ds ih =>
-    simp only [run]
-    split
-    · rfl
-    have h := src.sample_spec (d.entries.map Prod.snd).sum seed fuel
-    dsimp only at h
-    split
-    · rename_i fail
-      rw [fail] at h
-      simpa [Trace.consumed,h.2.1] using h.1
-    · let r := src.sample (d.entries.map Prod.snd).sum seed fuel
-      change (src.run fuel r.state ds).state =
-        src.advance seed ((r.used + _) + _)
-      rw [Nat.add_assoc,advance_add,← h.1]
-      exact ih _
-
-/-- The first missing row identifies the stopped draw. -/
-theorem run_status (fuel : Nat) (seed : S) (tables : List (Distribution A)) :
-    let trace := src.run fuel seed tables
-    match trace.status with
-    | .complete => trace.rows.length = tables.length
-    | .exhausted used => used = fuel ∧ trace.rows.length < tables.length
-    | .tooLarge n => size < n ∧ ∃ d, tables[trace.rows.length]? = some d ∧
-        (d.entries.map Prod.snd).sum = n := by
-  induction tables generalizing seed with
-  | nil => rfl
-  | cons d ds ih =>
-    simp only [run]
-    by_cases big : size < (d.entries.map Prod.snd).sum
-    · rw [ite_eq_left big]
-      exact ⟨big,d,rfl,rfl⟩
-    rw [ite_eq_right big]
-    cases ok : (src.sample (d.entries.map Prod.snd).sum seed fuel).ticket with
-    | none => exact ⟨rfl,by simp⟩
-    | some t =>
-      specialize ih (src.sample (d.entries.map Prod.snd).sum seed fuel).state
-      dsimp only at ih ⊢
-      split at ih <;> simp [ih]
-
-/-- Each emitted row agrees with the corresponding table and uses at
-least one word, within the per-draw budget. -/
-theorem run_row (fuel : Nat) (seed : S) (tables : List (Distribution A)) (i : Nat)
-    (row : Row A) (hit : (src.run fuel seed tables).rows[i]? = some row) :
-    ∃ d, tables[i]? = some d ∧ d.draw? row.ticket = some row.outcome ∧
-      0 < row.used ∧ row.used ≤ fuel := by
-  induction tables generalizing seed i with
-  | nil => simp [run] at hit
-  | cons d ds ih =>
-    simp only [run] at hit
-    split at hit
-    · simp at hit
-    split at hit
-    · simp at hit
-    rename_i t ok
-    cases i with
-    | zero =>
-      simp at hit
-      subst row
-      have h := src.sample_spec (d.entries.map Prod.snd).sum seed fuel
-      dsimp only at h
-      rw [ok] at h
-      obtain ⟨k,lt,eq,_⟩ := h.2
-      refine ⟨d,rfl,?_,?_⟩
-      · rw [Distribution.draw?_eq,dite_eq_left t.isLt]
-      · dsimp only
-        omega
-    | succ i =>
-      simpa only [List.getElem?_cons_succ] using ih _ i (by simpa only [List.getElem?_cons_succ] using hit)
 
 namespace Trace
 variable {T : Type} [DecidableEq A]
@@ -504,25 +408,6 @@ theorem issue_evidence {bad : Issue S A} (hit : expected.issue saved = some bad)
       exact ⟨prior,rfl,rfl,by assumption⟩
 
 end Trace
-
-/-- With a shared source and initial state, matching records also certify
-that the next draw starts in the same state. -/
-theorem run_eq_iff [DecidableEq A] (seed : S) (n m : Nat) (xs ys : List (Distribution A)) :
-    (src.run n seed xs).firstDifference (src.run m seed ys) = none ↔
-      src.run n seed xs = src.run m seed ys := by
-  rw [Trace.firstDifference_eq_none]
-  constructor
-  · rintro ⟨rows,status⟩
-    have eq : (src.run n seed xs).state = (src.run m seed ys).state := by
-      rw [run_state,run_state]
-      simp only [Trace.consumed,rows,status]
-    generalize src.run n seed xs = left, src.run m seed ys = right at *
-    cases left
-    cases right
-    simp_all
-  · intro eq
-    rw [eq]
-    exact ⟨rfl,rfl⟩
 
 end TicketSource
 end Gamelib

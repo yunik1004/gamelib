@@ -3,6 +3,9 @@ import Gamelib.Verification.Assignment.Isolation
 import Gamelib.Presentation.Attribution.Adjustment
 import Gamelib.Presentation.Attribution.Search
 
+/-! Explain why no assignment exists. Report invalid inputs first, then a count conflict or an
+irreducible set of conflicting offsets. Counts and eligibility never relax. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)
@@ -261,7 +264,8 @@ def CauseFailureSpec (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
 theorem diagnoseCauses_error {through : Nat} {trace : Timeline Nat (Cue (Option E) C I)}
     {failure : CauseFailure I} (bad : plan.diagnoseCauses through trace = .error failure) :
     (∀ xs, ¬ plan.Explains through trace xs) ∧ plan.CauseFailureSpec through trace failure := by
-  have spec := plan.explain_spec through trace
+  have spec := plan.explain_spec through trace []
+  simp only [explainsWith_nil] at spec
   unfold diagnoseCauses at bad
   cases h : plan.explain? through trace <;> rw [h] at bad
   · rw [h] at spec
@@ -307,13 +311,13 @@ inductive TimedCauseFailure (I : Type) where
 
 private def fitsOffsets (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) (indices : List Nat) :=
-  (plan.explainWith? through trace (indices.filterMap (offsets[·]?))).isSome
+  (plan.explain? through trace (indices.filterMap (offsets[·]?))).isSome
 
 /-- Isolate a timing conflict only when the recording admits an assignment
 without offsets. Retain original constraint indices, including duplicates. -/
 def diagnoseCausesWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) : Except (TimedCauseFailure I) (List (E × Nat)) :=
-  match plan.explainWith? through trace offsets with
+  match plan.explain? through trace offsets with
   | some xs => .ok xs
   | none =>
     match offsets.zipIdx.find? (fun (o,_) => !o.valid plan.rules.length) with
@@ -327,9 +331,9 @@ def diagnoseCausesWith (through : Nat) (trace : Timeline Nat (Cue (Option E) C I
 theorem diagnoseCausesWith_eq (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) :
     (plan.diagnoseCausesWith through trace offsets).toOption =
-      plan.explainWith? through trace offsets := by
+      plan.explain? through trace offsets := by
   unfold diagnoseCausesWith
-  cases plan.explainWith? through trace offsets
+  cases plan.explain? through trace offsets
   · dsimp only
     split
     · rfl
@@ -355,7 +359,7 @@ theorem diagnoseCausesWith_error {through : Nat} {trace : Timeline Nat (Cue (Opt
   split at hit
   · contradiction
   rename_i failed
-  have spec := plan.explainWith_spec through trace offsets
+  have spec := plan.explain_spec through trace offsets
   rw [failed] at spec
   refine ⟨spec,?_⟩
   split at hit
@@ -371,7 +375,7 @@ theorem diagnoseCausesWith_error {through : Nat} {trace : Timeline Nat (Cue (Opt
   cases hit
   have minimal := Assignment.isolate_spec (plan.fitsOffsets through trace offsets)
     (fun ids => ∃ ys, plan.ExplainsWith through trace (ids.filterMap (offsets[·]?)) ys)
-    (fun _ => plan.explainWith_iff _ _ _)
+    (fun _ => plan.explain_iff _ _ _)
     (fun sub ⟨ys,ok⟩ => ⟨ys,ok.sublist (sub.filterMap _)⟩)
     (List.range offsets.length) (by rw [allOffsets]; exact fun ⟨ys,ok⟩ => spec ys ok)
   obtain ⟨sub,fail,smaller⟩ := minimal
@@ -381,8 +385,9 @@ theorem diagnoseCausesWith_error {through : Nat} {trace : Timeline Nat (Cue (Opt
     simpa using List.find?_eq_none.mp valid (o,i) (List.mem_zipIdx_iff_getElem?.mpr atO)
   · intro empty
     rw [empty,List.filterMap_nil,explainsWith_nil] at fail
-    have base := plan.explain_spec through trace
+    have base := plan.explain_spec through trace []
     rw [← plan.diagnoseCauses_eq,success] at base
+    simp only [explainsWith_nil] at base
     exact fail ⟨xs,base⟩
 
 /-- Drop one member of the isolated conflict. Constraints outside the
@@ -390,7 +395,7 @@ conflict stay excluded. All recording labels and count limits still apply. -/
 def causeWitness? (through : Nat) (trace : Timeline Nat (Cue (Option E) C I))
     (offsets : List Offset) (core : List Nat) (index : Nat) :=
   if index ∈ core ∧ core.all (· < offsets.length) then
-    plan.explainWith? through trace ((core.erase index).filterMap (offsets[·]?))
+    plan.explain? through trace ((core.erase index).filterMap (offsets[·]?))
   else none
 
 theorem causeWitness_spec {through : Nat} {trace : Timeline Nat (Cue (Option E) C I)}
@@ -413,8 +418,8 @@ theorem causeWitness_spec {through : Nat} {trace : Timeline Nat (Cue (Option E) 
     exact fun i h => List.mem_range.mp (sub.subset h)
   unfold causeWitness?
   rw [ite_eq_left ⟨mem,valid⟩]
-  obtain ⟨xs,h⟩ := Option.isSome_iff_exists.mp ((plan.explainWith_iff _ _ _).mpr good)
-  have ok := plan.explainWith_spec through trace ((core.erase index).filterMap (offsets[·]?))
+  obtain ⟨xs,h⟩ := Option.isSome_iff_exists.mp ((plan.explain_iff _ _ _).mpr good)
+  have ok := plan.explain_spec through trace ((core.erase index).filterMap (offsets[·]?))
   rw [h] at ok
   exact ⟨xs,h,ok,fun fail => bad ⟨xs,fail⟩⟩
 

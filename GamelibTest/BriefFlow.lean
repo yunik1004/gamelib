@@ -44,6 +44,9 @@ private def m (beat : String) (best trouble : Float) : Flow.Measure := {beat, be
 #guard good.clashes [{m "low cliff" 10 1 with usual := some 60},m "high cliff" 20 3] == []
 #guard good.clashes [{m "low cliff" 10 1 with usual := some 61},m "high cliff" 20 3] == [.slow "low cliff"]
 #guard ({good with slack := 6}).clashes [m "low cliff" 6 1,m "high cliff" 7 1] == []
+-- The mean of no players is not a number, so it measures nothing.
+#guard good.clashes [m "low cliff" (0/0) 1,m "high cliff" 20 3] == [.unmeasured "low cliff"]
+#guard good.clashes [{m "low cliff" 10 1 with usual := some (0/0)},m "high cliff" 20 3] == []
 -- The strain is 2 and 5. Twice the trouble plus one is still accepted.
 #guard good.clashes [m "low cliff" 10 7,m "high cliff" 20 3] == []
 #guard good.clashes [m "low cliff" 10 7.5,m "high cliff" 20 3] == [.swapped "low cliff" "high cliff"]
@@ -58,7 +61,7 @@ run_cmd guardBriefFlow (aim dull.gaps) 1 dull
 #guard_msgs in run_cmd guardBriefFlow (aim []) 1 dull
 /-- error: The beat 'camp' is incomplete. -/
 #guard_msgs in run_cmd guardBriefFlow (aim []) 1 (after {camp with seconds := 0})
-/-- error: no aim for flow row '2' -/
+/-- error: row '2' has no aim -/
 #guard_msgs in run_cmd guardBriefFlow (aim []) 2 good
 /-- error: row '1' hides a clash: Nobody can play 'low cliff' in the time of the flow. -/
 #guard_msgs in run_cmd guardBriefFlow (aim good.gaps) 1 good [m "low cliff" 31 1,m "high cliff" 40 1]

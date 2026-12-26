@@ -21,13 +21,13 @@ def head (s : Nat × Bool) (p : String) : Vec := if p = "Ann" then ann else if s
 def stage (shot : Nat × Bool → Viewpoint) : Stage Nat Bool String := {scene := Scene.blocks wall, shot, head}
 
 -- Bea speaks from behind the camera.
-#guard (stage fun _ => side (-4)).faults? talk [true,false] 9 id == some [("I am gone.",[.hidden "Bea"])]
-#guard (stage fun _ => side 4).faults? talk [true,false] 9 id == some [("I am gone.",[.outside "Bea"])]
-#guard (stage fun s => if s.1 = 2 then {at_ := ⟨2,8,1.6⟩, aim := ⟨4,9,1.6⟩} else side (-4)).faults? talk [true,false] 9 id == some []
+#guard (stage fun _ => side (-4)).issues? talk [true,false] 9 id == some [("I am gone.",[.hidden "Bea"])]
+#guard (stage fun _ => side 4).issues? talk [true,false] 9 id == some [("I am gone.",[.outside "Bea"])]
+#guard (stage fun s => if s.1 = 2 then {at_ := ⟨2,8,1.6⟩, aim := ⟨4,9,1.6⟩} else side (-4)).issues? talk [true,false] 9 id == some []
 -- A head of 25 centimeters fills a twentieth of the picture.
-#guard ((stage fun _ => side (-4)).faults? talk [true,false] 9 id 0.06).map (·.map (·.1)) == some ["Stay.","Why?","I am gone.","Well."]
+#guard ((stage fun _ => side (-4)).issues? talk [true,false] 9 id 0.06).map (·.map (·.1)) == some ["Stay.","Why?","I am gone.","Well."]
 -- The search needs three inputs for all positions.
-#guard (stage fun _ => side (-4)).faults? talk [true,false] 1 id == none
+#guard (stage fun _ => side (-4)).issues? talk [true,false] 1 id == none
 
 -- A cut to the other side of the two people swaps them.
 #guard (stage fun _ => side (-4)).jumps? talk [true,false] 9 "Ann" "Bea" == some []

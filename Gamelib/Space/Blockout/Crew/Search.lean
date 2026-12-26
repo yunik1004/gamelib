@@ -1,5 +1,5 @@
-import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Crew
+import Gamelib.Verification.Balance.Lab
 
 /-! Search for the walks of a crew between named places. Each walk runs through the physics of the level. -/
 
@@ -239,7 +239,7 @@ def flood (q : Quest) (n : Node) (who : List Nat) (only : Option String := none)
         let p := x.players.getD lead default
         let to := (aim - p.at_).flat
         let to := if s.crew.side then {to with y := 0} else to
-        let move := if to.length < 1e-6 then {} else to.unit
+        let move := to.unitOr {} 1e-6
         [{move,jump := hops && 1 < deep && p.velocity.flat.length < 0.5}]
       | none => ({} : Input) :: turns ++ (if hops then ({jump := true} : Input) :: turns.map ({· with jump := true}) else [])
     for input in inputs do
@@ -378,14 +378,11 @@ def explore (q : Quest) (first : Bool := false) : Atlas := Id.run do
       match job.2 with
       | .walk who => let (l,cut) := s.flood q n who; ((l.map (·.2)).toList,cut)
       | .press i on wait => ((s.press n i on wait q.hold).toList,false)
-    -- Eight tasks share the walks. The order of the results does not depend on the tasks.
     let all := jobs.toArray
-    let shares := (List.range 8).map fun r => spawn fun _ =>
-      ((List.range all.size).filter (· % 8 = r)).map fun j => work (all.getD j default)
-    let done := (shares.map fun t => t.get.toArray).toArray
+    let done := (Lab.sweep all.size fun j => work (all.getD j default)).toArray
     let mut next := #[]
     for h : j in [0:all.size] do
-      let (found,cut) := (done.getD (j % 8) #[]).getD (j/8) default
+      let (found,cut) := done.getD j default
       if cut then out := {out with short := out.short+1}
       for m in found do
         let key := s.nodeKey places m q.cell

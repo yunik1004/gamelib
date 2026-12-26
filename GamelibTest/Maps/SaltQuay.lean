@@ -15,8 +15,7 @@ open Gamelib Blockout Blockout.Skirmish Gamelib.DesignDoc
 
 /-! ## Map -/
 
-def block (name : String) (x0 x1 y0 y1 : Float) (high : Float := 4) : Solid :=
-  .box name ⟨(x0+x1)/2,(y0+y1)/2,high/2⟩ ⟨x1-x0,y1-y0,high⟩
+def block (name : String) (x0 x1 y0 y1 : Float) (high : Float := 4) : Solid := .slab name x0 x1 y0 y1 0 high
 /-- The fences break the straight lane between the stores. -/
 def fences : List Solid := [block "north fence" 66 73 32 33,block "south fence" 61 68 16 17]
 def quay (more : List Solid := fences) : Blockout := {runner := {speed := 5.5}, solids := #[
@@ -120,6 +119,21 @@ def measures : List Flow.Measure :=
    {beat := "Hold the lane", best := shortest first fun b => some b.time},
    {beat := "Charge", best := shortest plant fun b => some b.time}]
 
+/-- Broken versions for the samples that play many rounds. A changed plan makes them slow, so the check gets one raid or a table that is written by hand. -/
+def broken : List (String × Bool) :=
+  let first (places : List Vec) := strongest (tally ((raids.take 1).map (round places).raided))
+  let equal := List.replicate 3 [50,50,50]
+  [("The strongest listed plan wins 45 to 65 of 100 rounds",target.judge (first naive) 200 == .inside),
+   ("The draft defense loses at least 70 of 100 rounds to the strongest plan",140 ≤ first hold),
+   -- Three kits without a difference.
+   ("One better kit helps and does not decide the round",fairTiers equal),
+   ("A team that saves wins more often than a team that spends",((reports equal)[2]?).any (11/20 < ·.first)),
+   -- A better kit wins each round.
+   ("The first round decides less than two of three matches",(reports [[50,0,0],[100,50,0],[100,100,50]]).all (·.opening < 2/3)),
+   -- No round gives money.
+   ("Two teams that save meet with rifles in at least half of the rounds",
+     1/2 ≤ (({purse with win := 0,loss := [0]}).report (odds equal) RoundEconomy.patient RoundEconomy.patient 1000).level)]
+
 def brief : List (Brief Nat) := [
   ⟨1,"Harbor",[``quay,``round],[
     .sample "The solids, plans and weapons are valid" (round.issues == [] && raids.all fun r => (round.raided r).issues == [])]⟩,
@@ -154,7 +168,6 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this map yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (quay,round,raids)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Knows each corner by its name after one match.",[],[]⟩,
   ⟨2,"Feels that the other team is always a little earlier or later.",[
@@ -162,22 +175,22 @@ def aims : List (Brief.Aim Nat) := [
     .limit "A run between the stores takes less time than the run of the attackers to a store" (.derived [``round] "A wrong guess must stay repairable.")],[]⟩,
   ⟨3,"Chooses one store to watch and fears for the other one.",[
     .limit "No listed place in the lane sees both stores" (.derived [``fences] "One place for both stores would remove the choice."),
-    .limit "Without the fences one place sees both stores" fit,.limit "The first contact needs more than two seconds" fit],[]⟩,
+    .limit "Without the fences one place sees both stores" .seen,.limit "The first contact needs more than two seconds" .seen],[]⟩,
   ⟨4,"Believes that each plan can work.",[.limit "The strongest listed plan wins 45 to 65 of 100 rounds" (.derived [``target] "Both sides need a chance.")],[]⟩,
-  ⟨5,"Discovers that the best place is not inside a store.",[.limit "The draft defense loses at least 70 of 100 rounds to the strongest plan" fit],[]⟩,
+  ⟨5,"Discovers that the best place is not inside a store.",[.limit "The draft defense loses at least 70 of 100 rounds to the strongest plan" .seen],[]⟩,
   ⟨6,"Hopes in a round with a pistol.",[.limit "One better kit helps and does not decide the round" (.derived [``kits] "A hopeless round is lost time.")],[]⟩,
   ⟨7,"Argues with the team about the next purchase.",[
     .limit "Three lost rounds pay for a rifle" (.derived [``purse] "A team that is behind needs a way back."),
-    .limit "The first round decides less than two of three matches" fit,
-    .limit "A team that saves wins more often than a team that spends" fit,
-    .limit "Two teams that save meet with rifles in at least half of the rounds" fit],[]⟩,
+    .limit "The first round decides less than two of three matches" .seen,
+    .limit "A team that saves wins more often than a team that spends" .seen,
+    .limit "Two teams that save meet with rifles in at least half of the rounds" .seen],[]⟩,
   ⟨8,"Breathes between two rounds.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 8) rows
-  guardBriefSamples rows ``brief (tries := 200) (tools := [``tally,``strongest,``against,``odds,``fairTiers,``reports,``measures,``shortest,``target])
-  guardBriefMap rows (Brief.MapTopic.rivalry ++ Brief.MapTopic.direction) [("Solids",[1]),("Arrival times",[2]),("Sightlines",[3]),
+  guardBriefSamples rows ``brief (tries := 200) (broken := broken) (tools := [``tally,``strongest,``against,``odds,``fairTiers,``reports,``measures,``shortest,``target])
+  guardBriefTopics rows (Brief.MapTopic.rivalry ++ Brief.MapTopic.direction) [("Solids",[1]),("Arrival times",[2]),("Sightlines",[3]),
     ("Attack plans",[4]),("Defense",[1,5]),("Weapons",[6]),("Economy",[7]),("Win rate target",[4]),("Flow of play",[8])]
   guardBriefFlow aims 8 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 8)

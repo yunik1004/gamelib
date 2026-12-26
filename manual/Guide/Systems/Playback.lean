@@ -293,7 +293,7 @@ def trace : Timeline Nat (Cue Unit String String) :=
 def lag : CuePlan.Offset := ⟨0,1,⟨1,1,by decide⟩⟩
 def price (_ : CuePlan.Offset) : CuePlan.SlackPrice := { late := .linear 5 }
 
-#guard plan.minimumTotalSlack 105 trace [lag] == some (1,[0,1])
+#guard plan.minimumSlackCost (fun _ => {}) 105 trace [lag] == some (1,[0,1])
 #guard plan.minimumSlackCost price 105 trace [lag] == some (3,[1,0])
 #guard plan.minimumSlackCostWithin price 105 trace [⟨lag,2,1⟩] == some (5,[0,1])
 #guard plan.minimumSlackCostWithin price 105 trace [⟨lag,2,0⟩] == none
@@ -353,21 +353,21 @@ def trace : Timeline Nat (Cue Unit String String) :=
 def cycle : List CuePlan.Offset :=
   [⟨0,1,⟨1,2,by decide⟩⟩,⟨1,2,⟨1,2,by decide⟩⟩,⟨2,0,⟨1,2,by decide⟩⟩]
 
-#guard plan.minimumTotalSlack 105 trace cycle == some (3,[0,1,2])
+#guard plan.minimumSlackCost (fun _ => {}) 105 trace cycle == some (3,[0,1,2])
 #guard plan.minimumSlack 105 trace cycle == some 2
 
 def limits : List CuePlan.OffsetBudget := cycle.map fun o => ⟨o,2,2⟩
-#guard (plan.minimumTotalSlackWithin 105 trace limits).map Prod.fst == some 4
+#guard (plan.minimumSlackCostWithin (fun _ => {}) 105 trace limits).map Prod.fst == some 4
 end SystemsExamples.MinimizeTheSumOfTimingChanges
 ```
 
 With owners `[0,1,2]`, the last offset needs a lower bound of −2 instead of 1. Moving that endpoint by three ticks minimizes the sum. Capping each change at two ticks rules out this assignment. Owners `[0,2,1]` need two changes of two ticks each.
 
-Both total-cost searches return the sum and one owner per recorded cue. `CuePlan.totalSlack` adds the early and late changes from `Offset.required` once per offset entry, including duplicates. Multiple occurrences of a cue affect the required bounds without multiplying the cost. Use {ref "systems-price-early-and-late-responses-separately"}[`repairAtMinimumSlack?`] with unit prices to minimize the sum among assignments with the smallest maximum change.
+The default prices `fun _ => {}` charge one per tick. Both searches then return the sum of the changes and one owner per recorded cue. `CuePlan.slackCost` adds the early and late changes from `Offset.required` once per offset entry, including duplicates. Multiple occurrences of a cue affect the required bounds without multiplying the cost. Use {ref "systems-price-early-and-late-responses-separately"}[`repairAtMinimumSlack?`] with unit prices to minimize the sum among assignments with the smallest maximum change.
 
-`minimumTotalSlackWithin_le` proves that every feasible adjustment within budget costs at least the returned total, even if it uses different owners. A result of `none` indicates invalid input or no feasible assignment. Unrestricted changes still preserve count limits and individual response windows.
+`minimumSlackCostWithin_le` proves that every feasible adjustment within budget costs at least the returned total, even if it uses different owners. A result of `none` indicates invalid input or no feasible assignment. Unrestricted changes still preserve count limits and individual response windows.
 
-The two total-cost searches use the timing changes already forced by the assigned cues as a lower bound. `CuePlan.totalSlack_mono` proves that assigning more cues cannot reduce this sum. Once the bound reaches the best complete cost, the search skips the remaining choices for that prefix. For example, suppose the first two cues already require one tick of slack and a complete assignment costs one tick. Then other owners of later cues cannot improve it.
+The two searches use the timing changes already forced by the assigned cues as a lower bound. `CuePlan.slackCost_mono` proves that assigning more cues cannot reduce this cost. Once the bound reaches the best complete cost, the search skips the remaining choices for that prefix. For example, suppose the first two cues already require one tick of slack and a complete assignment costs one tick. Then other owners of later cues cannot improve it.
 
 For a custom cost, use `Matching.minimizePairs link cost`. It returns `some (owners,cost)` for the first least-cost assignment in candidate order. The search filters incompatible choices and prunes branches with impossible counts. It may still visit exponentially many assignments. Use `solvePairs` when any feasible assignment will do.
 

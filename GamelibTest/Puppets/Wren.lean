@@ -182,7 +182,7 @@ def swinging (s : Skeleton := wren) : List (String × Frame) := (swayed s).zipId
 /-! ## Drafts and lists for the checks -/
 
 def shown : List (String × Option String) := motions.flatMap fun m => m.swaps.flatMap fun (l,k) => k.map fun e => (l,e.2)
-def faults (m : Motion) (skin : String := "guard") : List Motion.Fault := m.faults wren skin limits
+def issues (m : Motion) (skin : String := "guard") : List Motion.Issue := m.issues wren skin limits
 /-- A clip that swings the hem of the coat by hand. The guard suit has no such bone. -/
 def swish : Motion := {idle with clip := {idle.clip with tracks := idle.clip.tracks ++ [soft "hem" [(0,0),(30,10),(60,0)]]}}
 def hardJoints : Skeleton := {wren with skins := [guardSuit 1]}
@@ -195,7 +195,7 @@ def byTick (m : Motion) : List String := m.clip.sampled ((List.range 12).map fun
 /-- Feet that step twice within a tenth of a second while the walk becomes a trot. -/
 def doubleSteps (echo : Bool) : Nat := ((List.range 8).map fun i : Nat => (doubled (mixEvents walk.clip trot.clip (i.toFloat/10) 0.2 0.5 echo (Hang.steady 60 1)) 0.1).length).sum
 def swingWish : Hang.Wish := {soonest := 0.2, latest := 1.6, most := 60, calm := 3, differ := 0.3}
-def swingFaults (h : Hang) : List Hang.Fault := h.faults (.split (1/240)) (Hang.nudge "scarf 1" 0 80) swingWish
+def swingIssues (h : Hang) : List Hang.Issue := h.issues (.split (1/240)) (Hang.nudge "scarf 1" 0 80) swingWish
 def budget : Budget := {points := 200, draws := 2, masks := 0, side := 256}
 def order : List Margin := margins (wren.pose "guard") (stills.map fun e => wren.pose "guard" e.2) 6
 def margin (name : String) : Margin := (order.find? (·.layer == name)).getD {layer := name, need := 999, painted := 0}
@@ -213,19 +213,19 @@ def measures : List Flow.Measure := [{beat := "First thrust", best := some (exer
 
 def brief : List (Brief Nat) := [
   ⟨1,"Bones and slots",[``wren],[
-    .sample "The figure has no fault in both skins" (wren.faults shown == []),
-    .sample "A coat without a hem leaves its slot empty" (({wren with skins := [guardSuit,{coat with parts := (coat).parts.filter (·.slot != "hem")}]}).faults shown == [.empty "winter" "hem" "body"])]⟩,
+    .sample "The figure has no fault in both skins" (wren.issues shown == []),
+    .sample "A coat without a hem leaves its slot empty" (({wren with skins := [guardSuit,{coat with parts := (coat).parts.filter (·.slot != "hem")}]}).issues shown == [.empty "winter" "hem" "body"])]⟩,
   ⟨2,"Clips",[``motions,``limits],[
-    .sample "Each clip fits both skins" (motions.all fun m => ["guard","winter"].all fun k => faults m k == []),
-    .sample "A clip for the hem fails in the guard suit" (faults swish == [.bone "hem"] && faults swish "winter" == []),
+    .sample "Each clip fits both skins" (motions.all fun m => ["guard","winter"].all fun k => issues m k == []),
+    .sample "A clip for the hem fails in the guard suit" (issues swish == [.bone "hem"] && issues swish "winter" == []),
     .review "Watch each clip in the engine without numbers. Ask whether she looks heavy enough for the pole."]⟩,
   ⟨3,"Feet",[``gait,``walk,``trot],[
-    .sample "The feet stay on the ground in walk and trot" ([walk,trot].all fun m => faults m == [] && !m.stances.isEmpty),
-    .sample "A walk that moves half as fast again slides" ((faults (gait "walk" 6 34 16 1.5)).any (· matches .slides ..)),
-    .sample "Steps of a meter are too long for the legs" ((faults (gait "walk" 6 100 16)).any (· matches .short ..))]⟩,
+    .sample "The feet stay on the ground in walk and trot" ([walk,trot].all fun m => issues m == [] && !m.stances.isEmpty),
+    .sample "A walk that moves half as fast again slides" ((issues (gait "walk" 6 34 16 1.5)).any (· matches .slides ..)),
+    .sample "Steps of a meter are too long for the legs" ((issues (gait "walk" 6 100 16)).any (· matches .short ..))]⟩,
   ⟨4,"Mixes",[``routes],[
     .sample "No listed change snaps, bends a joint too far or turns the long way" (Motion.allMixes wren routes == []),
-    .sample "A straight mix turns the pole back through a whole circle after the salute" ((Motion.mixFaults wren salute idle 1.5 0.2 .straight 1e6).any (· matches .long "pole" _))]⟩,
+    .sample "A straight mix turns the pole back through a whole circle after the salute" ((Motion.mixIssues wren salute idle 1.5 0.2 .straight 1e6).any (· matches .long "pole" _))]⟩,
   ⟨5,"Events",[``thrust,``sweep,``trot],[
     .sample "Each strike hits once at four frame rates and from each clip" ((routes.filter fun r => r.to_.clip.events.any (·.event == "hit")).all fun r => rates.all fun d => hits r d == 1),
     .sample "Steps do not double if the old clip becomes silent" (doubleSteps false == 0 && 0 < doubleSteps true),
@@ -234,7 +234,7 @@ def brief : List (Brief Nat) := [
     .sample "The sampled poses of both skins have no flaw" (["guard","winter"].all fun k => wren.audit k stills poses == []),
     .sample "An elbow without a soft zone folds together" ((hardJoints.audit "guard" stills poses).any (·.2 matches .shrinks "arm front" ..))]⟩,
   ⟨7,"Scarf",[``scarfSwing,``swingWish],[
-    .sample "The scarf calms down in time at each frame rate" (swingFaults scarfSwing == []),
+    .sample "The scarf calms down in time at each frame rate" (swingIssues scarfSwing == []),
     .sample "The scarf never blows through the chest in the fight" (wren.audit "guard" swinging poses == []),
     .sample "With the whole motion of the body it does" ((wildScarf.audit "guard" (swinging wildScarf) poses).any (·.2 matches .breaks (.apart "scarf" "chest air") _))]⟩,
   ⟨8,"Skins",[``guardSuit,``coat],[
@@ -248,10 +248,10 @@ def brief : List (Brief Nat) := [
     .sample "Some pose shows the whole lower back arm" ((margin "fore back").need == (margin "fore back").painted),
     .review "Paint the hidden parts of the list and look at the sweep and the hurt clip."]⟩,
   ⟨11,"Hits",[``attacks,``thrustRule,``sweepRule],[
-    .sample "The pictures agree with the time and the reach of the rules" (attacks.all fun (a,_) => a.faults wren "guard" == []),
+    .sample "The pictures agree with the time and the reach of the rules" (attacks.all fun (a,_) => a.issues wren "guard" == []),
     .sample "Each clip is as long as its strike in the rules" (attacks.all fun (a,r) => (a.motion.seconds-r.windup-r.recover).abs < 0.034),
-    .sample "The first draft of the thrust reached farther than the rules" ((attack (thrust 26 70) thrustRule).faults wren "guard" matches [.reach _]),
-    .sample "A hit at tick 9 comes too late" ((attack (thrust 6 50 9) thrustRule).faults wren "guard" matches [.clock "event" _])]⟩,
+    .sample "The first draft of the thrust reached farther than the rules" ((attack (thrust 26 70) thrustRule).issues wren "guard" matches [.reach _]),
+    .sample "A hit at tick 9 comes too late" ((attack (thrust 6 50 9) thrustRule).issues wren "guard" matches [.clock "event" _])]⟩,
   ⟨12,"First lesson",[``flow],[
     .sample "Each beat has a time, a role and a strain" flow.complete,
     .sample "The simulation contradicts no time and no strain" ((flow.clashes measures).isEmpty)]⟩]
@@ -259,26 +259,24 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this figure yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (wren,motions,thrustRule,sweepRule)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the calculation."
-def choice : Brief.Basis := .assumed "The limit is a choice of the designer."
 def aims : List (Brief.Aim Nat) := [
-  ⟨1,"Sees one woman with a pole.",[.limit "The figure has no fault in both skins" (.derived [``slots] "Each slot must show a picture."),.limit "A coat without a hem leaves its slot empty" fit],[]⟩,
-  ⟨2,"Reads the intention of each clip from its first pictures.",[.limit "Each clip fits both skins" choice,.limit "A clip for the hem fails in the guard suit" fit],[]⟩,
-  ⟨3,"Feels the deck under her feet.",[.limit "The feet stay on the ground in walk and trot" choice,.limit "A walk that moves half as fast again slides" fit,
+  ⟨1,"Sees one woman with a pole.",[.limit "The figure has no fault in both skins" (.derived [``slots] "Each slot must show a picture."),.limit "A coat without a hem leaves its slot empty" .seen],[]⟩,
+  ⟨2,"Reads the intention of each clip from its first pictures.",[.limit "Each clip fits both skins" .chosen,.limit "A clip for the hem fails in the guard suit" .seen],[]⟩,
+  ⟨3,"Feels the deck under her feet.",[.limit "The feet stay on the ground in walk and trot" .chosen,.limit "A walk that moves half as fast again slides" .seen,
     .limit "Steps of a meter are too long for the legs" (.derived [``bones] "The bones set the length of a step.")],[]⟩,
-  ⟨4,"Gets an answer to each button at once.",[.limit "No listed change snaps, bends a joint too far or turns the long way" choice,
-    .limit "A straight mix turns the pole back through a whole circle after the salute" fit],[]⟩,
+  ⟨4,"Gets an answer to each button at once.",[.limit "No listed change snaps, bends a joint too far or turns the long way" .chosen,
+    .limit "A straight mix turns the pole back through a whole circle after the salute" .seen],[]⟩,
   ⟨5,"Hears each step and each hit once.",[.limit "Each strike hits once at four frame rates and from each clip" (.derived [``thrustRule] "The rules count one hit."),
-    .limit "Steps do not double if the old clip becomes silent" (.derived [``gait] "Each foot steps once in a round."),.limit "A game that looks only at the tick of a picture loses the hit at 12 pictures a second" fit],[]⟩,
-  ⟨6,"Never sees an open elbow.",[.limit "The sampled poses of both skins have no flaw" choice,.limit "An elbow without a soft zone folds together" fit],[]⟩,
-  ⟨7,"Sees from the scarf that she has just stopped.",[.limit "The scarf calms down in time at each frame rate" choice,.limit "The scarf never blows through the chest in the fight" choice,
-    .limit "With the whole motion of the body it does" fit],[]⟩,
-  ⟨8,"Knows her in every coat.",[.limit "The coat changes at most a quarter of the outline" choice],[]⟩,
-  ⟨9,"Waits for no loading.",[.limit "Each skin fits into one page of 256 pixels with one or two draw calls" choice,.limit "The first coat did not fit" fit],[]⟩,
-  ⟨10,"Sees no blank edge.",[.limit "The sampled poses need more hidden leg than a joint of 16 pixels" fit,.limit "Some pose shows the whole lower back arm" fit],[]⟩,
+    .limit "Steps do not double if the old clip becomes silent" (.derived [``gait] "Each foot steps once in a round."),.limit "A game that looks only at the tick of a picture loses the hit at 12 pictures a second" .seen],[]⟩,
+  ⟨6,"Never sees an open elbow.",[.limit "The sampled poses of both skins have no flaw" .chosen,.limit "An elbow without a soft zone folds together" .seen],[]⟩,
+  ⟨7,"Sees from the scarf that she has just stopped.",[.limit "The scarf calms down in time at each frame rate" .chosen,.limit "The scarf never blows through the chest in the fight" .chosen,
+    .limit "With the whole motion of the body it does" .seen],[]⟩,
+  ⟨8,"Knows her in every coat.",[.limit "The coat changes at most a quarter of the outline" .chosen],[]⟩,
+  ⟨9,"Waits for no loading.",[.limit "Each skin fits into one page of 256 pixels with one or two draw calls" .chosen,.limit "The first coat did not fit" .seen],[]⟩,
+  ⟨10,"Sees no blank edge.",[.limit "The sampled poses need more hidden leg than a joint of 16 pixels" .seen,.limit "Some pose shows the whole lower back arm" .seen],[]⟩,
   ⟨11,"Trusts the tip of the pole.",[.limit "The pictures agree with the time and the reach of the rules" (.derived [``thrustRule,``sweepRule] "The rules decide the hit."),
     .limit "Each clip is as long as its strike in the rules" (.derived [``thrustRule,``sweepRule] "The player waits as long as the rules say."),
-    .limit "The first draft of the thrust reached farther than the rules" fit,.limit "A hit at tick 9 comes too late" fit],[]⟩,
+    .limit "The first draft of the thrust reached farther than the rules" .seen,.limit "A hit at tick 9 comes too late" .seen],[]⟩,
   ⟨12,"Wants to cross the river again in the coat.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -286,7 +284,7 @@ run_cmd do
   guardBrief (List.range' 1 12) rows
   guardBriefSamples rows ``brief (tries := 200) (tools := [``rates,``hits,``doubleSteps,``margin,``measures,``go,``byTick])
     (broken := [("A game that looks only at the tick of a picture loses the hit at 12 pictures a second",(byTick (thrust 6 50 5)).isEmpty)])
-  guardBriefMap rows (Brief.PuppetTopic.figure ++ Brief.PuppetTopic.fighter ++ Brief.MapTopic.direction) [("Bones and slots",[1]),("Clips",[2]),("Feet and targets",[3]),
+  guardBriefTopics rows (Brief.PuppetTopic.figure ++ Brief.PuppetTopic.fighter ++ Brief.MapTopic.direction) [("Bones and slots",[1]),("Clips",[2]),("Feet and targets",[3]),
     ("Mixes",[4]),("Events",[5]),("Sampled poses",[6]),("Hanging parts",[7]),("Skins",[8]),("Budget",[9]),("Work order",[10]),("Hits and rules",[11]),("Flow of play",[12])]
   guardBriefFlow aims 12 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 12)

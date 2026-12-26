@@ -70,7 +70,6 @@ theorem startWith?_spec [DecidableEq A] {s : S} {budget limit : Nat} {a : A}
     · exact menu.allows_policy.2 t b n step hit
   · contradiction
 
-omit [Hashable S] in
 private theorem after_first (s : S) (budget limit : Nat) (a : A) (t : S) (b n : Nat)
     (lt : n < limit) :
     (menu.overrideAt menu.policy s budget limit a).successChance t b n =

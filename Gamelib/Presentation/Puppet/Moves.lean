@@ -63,8 +63,8 @@ structure Limits where
   miss : Float := 1
   deriving Repr, BEq, Inhabited
 
-inductive Fault where
-  | clip (fault : Clip.Fault Joint)
+inductive Issue where
+  | clip (issue : Clip.Issue Joint)
   /-- The clip moves a bone that the figure or the skin lacks. -/
   | bone (name : String)
   /-- The clip shows a part that the skin lacks. -/
@@ -85,34 +85,36 @@ private def worst {α : Type} (l : List (α × Float)) (limit : Float) : Option 
   (l.foldl (fun (m : Option (α × Float)) x => if m.all fun y => y.2.abs < x.2.abs then some x else m) none).filter fun x => !(x.2.abs ≤ limit)
 
 /-- Check one clip in one skin at every half tick. -/
-def faults (m : Motion) (s : Skeleton) (skin : String) (d : Limits := {}) : List Fault :=
+def issues (m : Motion) (s : Skeleton) (skin : String) (d : Limits := {}) : List Issue :=
   let c := m.clip
-  let bad := c.faults (fun _ => d.jump) (fun _ => d.kink) (·.part == .turn)
+  let bad := c.issues (fun _ => d.jump) (fun _ => d.kink) (·.part == .turn)
   if bad.any fun | .jump .. | .kink .. => false | _ => true then bad.map .clip else
   let here (n : String) := (s.bone? n).any fun b => b.only.isEmpty || b.only.contains skin
   let lost := (((c.tracks.map (·.1.bone)) ++ m.stances.map (·.bone)).eraseDups.filter fun n => !here n).map .bone
-  let gone := (m.swaps.flatMap fun (l,k) => k.filterMap fun (_,p) => p.bind fun p => if (s.part? skin l p).isNone then some (Fault.part l p) else none).eraseDups
+  let gone := (m.swaps.flatMap fun (l,k) => k.filterMap fun (_,p) => p.bind fun p => if (s.part? skin l p).isNone then some (Issue.part l p) else none).eraseDups
   let ticks := halves c.length
   let solved := ticks.map fun t => (t,s.solve (m.frame t).joints)
   let bends := s.bones.filterMap fun b =>
-    (solved.find? fun (_,_,v,_) => let a := shortTurn (v.getD ⟨b.name,.turn⟩ 0); !(b.low-1e-6 ≤ a && a ≤ b.high+1e-6)).map fun (t,_,v,_) => Fault.bent b.name t (shortTurn (v.getD ⟨b.name,.turn⟩ 0))
+    solved.findSome? fun (t,_,v,_) =>
+      let a := shortTurn (v.getD ⟨b.name,.turn⟩ 0)
+      if b.low-1e-6 ≤ a && a ≤ b.high+1e-6 then none else some (Issue.bent b.name t a)
   let reaches := s.reaches.filterMap fun r =>
-    (worst (solved.map fun (t,_,_,l) => (t,((l.find? (·.1 == r.name)).map (·.2)).getD 0)) d.miss).map fun (t,x) => Fault.short r.name t x
+    (worst (solved.map fun (t,_,_,l) => (t,((l.find? (·.1 == r.name)).map (·.2)).getD 0)) d.miss).map fun (t,x) => Issue.short r.name t x
   let feet := m.stances.flatMap fun f =>
-    if f.to_ ≤ f.from_ || c.length < f.to_ then [Fault.stance f.bone] else
+    if f.to_ ≤ f.from_ || c.length < f.to_ then [Issue.stance f.bone] else
     let place := solved.filterMap fun (t,moves,_,_) => if f.from_.toFloat ≤ t && t ≤ f.to_.toFloat then
         let p := (moves.getD f.bone {}).at_ f.point
         some (t,p.x+m.speed*t/c.rate.toFloat,p.y) else none
     match place with
     | [] => []
     | (_,x,y) :: _ =>
-      ((worst (place.map fun (t,u,_) => (t,u-x)) d.slip).map fun (t,w) => Fault.slides f.bone t w).toList ++
-      ((worst (place.map fun (t,_,v) => (t,v-y)) d.lift).map fun (t,w) => Fault.lifts f.bone t w).toList
+      ((worst (place.map fun (t,u,_) => (t,u-x)) d.slip).map fun (t,w) => Issue.slides f.bone t w).toList ++
+      ((worst (place.map fun (t,_,v) => (t,v-y)) d.lift).map fun (t,w) => Issue.lifts f.bone t w).toList
   bad.map .clip ++ lost ++ gone ++ bends ++ reaches ++ feet
 
 /-! ## Mixes -/
 
-inductive MixFault where
+inductive MixIssue where
   /-- The tip of the bone moves faster in the mix than allowed. The number counts pixels per second. -/
   | snap (bone : String) (after speed : Float)
   /-- The angle of the bone sweeps more than half a circle. -/
@@ -133,7 +135,7 @@ def peaks (s : Skeleton) (m : Motion) (rate : Nat := 60) : List (String × Float
   s.bones.map fun b => (b.name,(l.zip (l.drop 1)).foldl (fun x (u,v) => max x (((v.getD b.name {}).at_ b.tip-(u.getD b.name {}).at_ b.tip).norm*rate.toFloat)) 0)
 
 /-- Check a mix from `a` to `b` that starts at the age of `a`. A tip may move with `quick` pixels per second, or with `more` times its greatest speed in the two clips. -/
-def mixFaults (s : Skeleton) (a b : Motion) (age time : Float) (way : Way := .short) (quick : Float := 1500) (more : Float := 1.5) (miss : Float := 1) : List MixFault :=
+def mixIssues (s : Skeleton) (a b : Motion) (age time : Float) (way : Way := .short) (quick : Float := 1500) (more : Float := 1.5) (miss : Float := 1) : List MixIssue :=
   let (pa,pb) := (peaks s a,peaks s b)
   let frames := ((-1.0)/60,a.at_ (age-1/60)) :: fade a b age time way
   let solved := frames.map fun (t,f) => (t,s.solve f.joints)
@@ -160,10 +162,10 @@ def Route.ages (r : Route) (phases : Nat) : List Float :=
   if r.from_.seconds ≤ r.soonest then [r.soonest] else
   (List.range phases).map fun i => r.soonest + (r.from_.seconds-r.soonest)*i.toFloat/(max 1 (phases.toFloat-1))
 
-/-- Check each route from several ages of the first clip. Report the first fault of each route and age. -/
-def allMixes (s : Skeleton) (routes : List Route) (phases : Nat := 5) (way : Way := .short) (quick : Float := 1500) : List (String × String × Float × MixFault) :=
+/-- Check each route from several ages of the first clip. Report the first issue of each route and age. -/
+def allMixes (s : Skeleton) (routes : List Route) (phases : Nat := 5) (way : Way := .short) (quick : Float := 1500) : List (String × String × Float × MixIssue) :=
   (routes.map fun r => spawn fun _ => (r.ages phases).flatMap fun age =>
-    ((mixFaults s r.from_ r.to_ age r.fade way quick).take 1).map fun f => (r.from_.clip.name,r.to_.clip.name,age,f)).flatMap (·.get)
+    ((mixIssues s r.from_ r.to_ age r.fade way quick).take 1).map fun f => (r.from_.clip.name,r.to_.clip.name,age,f)).flatMap (·.get)
 
 /-- Frames for a picture audit: each clip at every `every`-th tick, and each change in its middle from three ages. -/
 def stills (motions : List Motion) (routes : List Route) (every : Nat := 2) (way : Way := .short) : List (String × Frame) :=
@@ -222,7 +224,7 @@ structure Attack where
   by_ : List String
   deriving Repr, Inhabited
 
-inductive Attack.Fault where
+inductive Attack.Issue where
   /-- The clip never shows the hit box. -/
   | noBox
   /-- The event is missing or happens more than once. -/
@@ -238,13 +240,13 @@ inductive Attack.Fault where
   deriving Repr, BEq
 
 /-- Compare a clip with the rules. `late` is the allowed difference in seconds and `near` the one in pixels. The figure looks to the right. -/
-def Attack.faults (a : Attack) (s : Skeleton) (skin : String) (late : Float := 0.034) (near : Float := 12) (step : Float := 6) : List Attack.Fault :=
+def Attack.issues (a : Attack) (s : Skeleton) (skin : String) (late : Float := 0.034) (near : Float := 12) (step : Float := 6) : List Attack.Issue :=
   let c := a.motion.clip
   let rate := c.rate.toFloat
   let on := (List.range (c.length+1)).filter fun t => ((s.pose skin (a.motion.frame t.toFloat)).find? a.box).isSome
   match on.head?,on.getLast? with
   | some first,some last =>
-    let clock (what : String) (x y : Float) := if (x-y).abs ≤ late then [] else [Fault.clock what (x-y)]
+    let clock (what : String) (x y : Float) := if (x-y).abs ≤ late then [] else [Issue.clock what (x-y)]
     let hits := c.events.filter (·.event == a.event)
     let pictures := (List.range (2*(last-first)+1)).map fun i => s.pose skin (a.motion.frame (first.toFloat+i.toFloat/2))
     let cells (names : List String) : List Pt := (pictures.flatMap fun p =>

@@ -1,6 +1,5 @@
 import Gamelib.Core.Deck.Groups
-import Gamelib.Simulation.CardDuel.Audit
-import Gamelib.Simulation.CardDuel.Design
+import Gamelib.Simulation.CardDuel.Review
 import Gamelib.Tactic.Brief.Duels
 import Gamelib.Tactic.Brief.Probe
 
@@ -45,14 +44,13 @@ def cards : Array Card := #[
   -- House of the Keel
   u 4 "Net Mender" 2 2 2 [play [.heal 3]],u 4 "First Mate" 3 3 3 [play [.grow 1 1] (.unit .own)],u 4 "Bosun" 4 2 4 [play [.growAll 1 1]] {} 1,u 4 "Ghost Captain" 6 4 4 [play [.destroy] (.unit .foe)] {} 2,
   u 4 "Iron Figurehead" 5 3 4 [] {shield := true,guard := true} 1,s 4 "Broadside" 5 [.hurt 5,.draw 1] (.unit .foe),s 4 "New Rigging" 3 [.grow 2 3,.draw 1] (.unit .own)]
-def id_ (n : String) : Nat := (cards.findIdx? (·.name == n)).getD cards.size
-def nameOf (r : Rules) (n : Nat) : String := (r.cards[n]?).elim "?" (·.name)
 def rules : Rules := {cards,life := 22,firstDraw := true,gift := [0],hand := 3,second := 4}
+def id_ (n : String) : Nat := rules.find n
 def words : Words := {clans := [(1,"Gull"),(2,"Deep"),(3,"Chime"),(4,"Keel")],mana := "lumen"}
 
 /-! ## Decks -/
 
-def l (xs : List (String × Nat)) : List Nat := xs.flatMap fun (n,k) => List.replicate k (id_ n)
+def l (xs : List (String × Nat)) : List Nat := rules.list xs
 /-- The four lists come from three searches with `improve` and `Lab.tune`, in turns, on seeds below 1000000. -/
 def decks : List Entry := [
   ⟨{name := "Gulls",cards := l [("Wharf Cat",1),("Pier Child",2),("Pier Guard",1),("Harpooner",2),("Lamp Keeper",2),("Ferry Ox",2),("Reef Wall",2),("Barnacle Giant",2),("Spark",1),("Cannon Shot",1),
@@ -75,25 +73,16 @@ def starters : List Entry := [
   ⟨{name := "Keel",cards := l [("Wharf Cat",1),("Pier Child",2),("Pier Guard",2),("Harpooner",2),("Lamp Keeper",2),("Ferry Ox",2),("Reef Wall",2),("Deep Diver",2),("Barnacle Giant",2),("Old Kraken",2),
     ("Spark",2),("Cannon Shot",2),("Chart",1),("Net Mender",1),("First Mate",1),("Broadside",2),("New Rigging",2)]},{}⟩]
 def size : Nat := 30
-/-- Houses of the cards in a deck. The house 0 is common. -/
-def houses (e : Entry) : List Nat := (e.deck.cards.filterMap fun c => (cards[c]?).bind fun x => if x.clan = 0 then none else some x.clan).eraseDups
-def legalDeck (r : Rules) (e : Entry) : Bool := e.deck.issues r size == [] && (houses e).length ≤ 1
 
 /-! ## Rules by example -/
 
 /-- The first player has these cards and units, and the other player has these units. -/
 def table_ (hand mine theirs : List String) (life : Nat := 22) : CardDuel :=
-  let units (first : Nat) (l : List String) : List Body := l.zipIdx.map fun (n,i) =>
-    let x := cards.getD (id_ n) default
-    {id := first+i,card := id_ n,attack := x.attack,health := x.health,most := x.health,traits := x.traits,ready := true}
-  {turn := 9,fresh := 50,a := {life := 22,mana := 10,most := 10,hand := hand.map id_,deck := l [("Tar Hound",5)],field := units 1 mine},b := {life,deck := l [("Tar Hound",5)],field := units 11 theirs}}
-def after (r : Rules) (d : CardDuel) (moves : List Move) : CardDuel := moves.foldl (step r) d
-def fieldOf (p : Seat) : List (String × Nat) := p.field.map fun b => (nameOf rules b.card,b.attack)
+  {turn := 9,fresh := 50,a := {life := 22,mana := 10,most := 10,hand := hand.map id_,deck := l [("Tar Hound",5)],field := rules.line 1 (mine.map id_)},b := {life,deck := l [("Tar Hound",5)],field := rules.line 11 (theirs.map id_)}}
+def fieldOf (p : Seat) : List (String × Nat) := p.field.map fun b => (rules.nameOf b.card,b.attack)
 /-- Quick Knot acts first, then the Scholar and the Bell hear it in the order in which they arrived. -/
-def bell : CardDuel := after rules (table_ ["Quick Knot"] ["Tide Scholar","Echo Bell"] [] 2) [.play (id_ "Quick Knot") (.player true)]
-def flood : CardDuel := after rules (table_ ["Flood"] ["Gull Nest","Ferry Ox"] ["Gull Nest"]) [.play (id_ "Flood")]
-/-- Change one card of the game by its name. -/
-def alter (n : String) (f : Card → Card) (r : Rules := rules) : Rules := {r with cards := r.cards.modify (id_ n) f}
+def bell : CardDuel := steps rules (table_ ["Quick Knot"] ["Tide Scholar","Echo Bell"] [] 2) [.play (id_ "Quick Knot") (.player true)]
+def flood : CardDuel := steps rules (table_ ["Flood"] ["Gull Nest","Ferry Ox"] ["Gull Nest"]) [.play (id_ "Flood")]
 
 /-- A first version of a card that returns a unit and pays for itself. -/
 def purser : Rules := {rules with cards := cards.push (u 0 "Purser" 1 1 1 [play [.bounce,.mana 1] (.unit .own)])}
@@ -118,38 +107,30 @@ def game : Design := .of rules decks starters (wave true) words 25 5 9 fresh run
 def draft : Design := game.change ({· with release := wave false})
 /-- A version in which Chorus, the finisher of the Chimes, costs nothing. -/
 def loud : Design := game.change fun g => {g with
-  rules := alter "Chorus" ({· with cost := 0,copies := 2})
+  rules := rules.alter "Chorus" ({· with cost := 0,copies := 2})
   decks := decks.map fun e => if e.deck.name == "Chimes" then {e with deck := {e.deck with cards := id_ "Chorus" :: e.deck.cards.erase (id_ "Wharf Cat")}} else e}
 /-- A version with a much too strong Dock Runner, and a list of the Gulls that lacks this card. The search must see the gap. -/
 def blind : Design := game.change fun g => {g with
-  rules := alter "Dock Runner" ({· with attack := 15,health := 15})
+  rules := rules.alter "Dock Runner" ({· with attack := 15,health := 15})
   decks := decks.take 2 |>.map fun e => {e with deck := {e.deck with cards := e.deck.cards.map fun c => if c = id_ "Dock Runner" then id_ "Tar Hound" else c}}}
 
-def judged (b : Band) (l : List Report) : Verdict := b.judge (l.countP (·.won == some true)) l.length
-def opened (l : List Report) : List Report := l.map fun x => {x with won := x.won.map (· == x.began)}
 def pairs : Band := ⟨36/100,64/100⟩
 def even : Band := ⟨43/100,57/100⟩
-def seconds (g : Design) (l : List Report) : List Nat := l.map (·.seconds g.move g.think)
-/-- The longest time that a player waits for one turn of the other one. -/
-def waits (g : Design) : List Nat := g.reports.map fun x => x.longest*g.move + g.think
 
 /-! ## Checks. Each one is a question about any design. -/
 
-def legal (g : Design) : Bool := (g.decks ++ g.starters).all (legalDeck g.rules)
+def legal (g : Design) : Bool := g.legal size
 def silent (g : Design) : Bool := g.reports.all fun x => x.log.all (·.chances = 0)
-def clear (g : Design) : Bool := g.rules.unclear g.words == []
-def limited (g : Design) : Bool := (g.rules.turnLimit? (List.range g.rules.cards.size)).isSome
-def calm (g : Design) : Bool := g.reports.all fun x => !x.endless && x.longest ≤ 20
-def noMatterWho (g : Design) : Bool := judged ⟨49/100,58/100⟩ (opened g.reports) == .inside
+def noMatterWho (g : Design) : Bool := g.fairStart ⟨49/100,58/100⟩
 /-- What the second player gets, as points that the first player wins less: the fourth card and the Spare Candle. -/
 def gifts (g : Design) : List Rat := let now := g.opening g.rules; [g.opening {g.rules with second := g.rules.hand} - now,g.opening {g.rules with gift := []} - now]
 def bothHelp (g : Design) : Bool := (gifts g).all (8/100 < ·)
-def fairPairs (g : Design) : Bool := lopsided g.who (look g.rates) pairs == []
-def fairDecks (g : Design) : Bool := g.who.all fun i => judged even (g.duels.get.of_ i) == .inside
+def fairPairs (g : Design) : Bool := g.fairPairs pairs
+def fairDecks (g : Design) : Bool := g.fairDecks even
 def chain_ (g : Design) : Bool := 52/100 < look g.rates 0 1 && 55/100 < look g.rates 2 0
 def chimesRule (g : Design) : Bool := even.high < g.duels.get.mean 2
-def length_ (g : Design) : Bool := 9/10 ≤ within 180 720 (seconds g g.reports)
-def patientWait (g : Design) : Bool := 95/100 ≤ within 0 60 (waits g)
+def length_ (g : Design) : Bool := 9/10 ≤ within 180 720 g.seconds
+def patientWait (g : Design) : Bool := 95/100 ≤ within 0 60 g.waits
 def hope (g : Design) : Bool := 1/3 ≤ share g.reports (·.comeback 10)
 def noEarlyEnd (g : Design) : Bool := share g.reports (·.by 6) ≤ 1/1000
 def noLostStart (g : Design) : Bool := share g.reports (·.nongame 3 2) ≤ 1/10
@@ -205,10 +186,6 @@ def withoutChorus (g : Design) : Bool :=
 def pearls : List Nat := [0,100,400]
 def daily : Nat := 60
 def priceOf (e : Entry) : Nat := (e.deck.cards.map fun c => pearls.getD ((cards[c]?).elim 0 (·.rank)) 0).sum
-/-- A careful player with a starting deck against a careless player with a full deck. -/
-def skillFirst (g : Design) : Bool := g.skilled.all (1/2 ≤ ·)
-/-- In the same field, a careful player with any deck stands above a careless one with any deck. -/
-def skillAbove (g : Design) : Bool := g.ladders.get.all fun x => x.complete && x.overtakes == []
 def startHolds (g : Design) : Bool := g.poor.all (1/4 ≤ ·)
 def cardsHelp (g : Design) : Bool := g.poor.all (· ≤ 48/100)
 def beginnersEven (g : Design) : Bool := g.beginners.all fun x => 3/10 ≤ x && x ≤ 7/10
@@ -229,22 +206,19 @@ def weighed (e : Entry) (n : Int) : Entry :=
 def reach_ : List (Int × Int) := [(-4,4),(-4,2),(-4,4),(-3,3)]
 /-- The win rate of deck `i` with fewer heavy cards, as it is, and with more heavy cards. -/
 def byWeight (g : Design) (i : Nat) : Dial := let (low,high) := reach_.getD i default; g.dialBeside i 0 [low,0,high] weighed fun _ => 500
-def isInside : Pull → Bool | .inside _ => true | _ => false
 /-- The dials have one amount inside the range, so two standard deviations suffice. -/
-def realCurve (g : Design) : Bool := 3 ≤ g.who.countP fun i => isInside ((byWeight g i).verdict 0 2)
+def realCurve (g : Design) : Bool := atLeast (fun i => ((byWeight g i).verdict 0 2).isInside) 3 g.who
 /-- A player who keeps cards of the first hand up to this cost. -/
 def keeping (e : Entry) (cost : Int) : Entry := {e with style := {e.style with keep := cost.toNat}}
 /-- The Deep keeps cards up to cost 1, up to cost 3, or all cards. -/
 def byHand (g : Design) : Dial := g.dialBeside 1 3 [1,3,10] keeping fun _ => 500
-def handMatters (g : Design) : Bool := isInside ((byHand g).verdict 0 2)
+def handMatters (g : Design) : Bool := ((byHand g).verdict 0 2).isInside
 
 /-! ## New players -/
 
 def lessons : List (List Nat) := [
   (l [("Wharf Cat",1),("Tar Hound",1),("Ferry Ox",1),("Deep Diver",1)]),(l [("Pier Guard",1),("Reef Wall",1),("Spark",1)]),(l [("Harpooner",1),("Lamp Keeper",1),("Chart",1)]),
   (l [("Dock Runner",1),("Storm Petrel",1),("Warm Soup",1)]),(l [("Net Mender",1),("First Mate",1),("Drown",1)]),(l [("Signal Flare",1),("Gull Nest",1)]),(l [("Tide Scholar",1),("Fog Horn",1)])]
-/-- No lesson brings more than two new ideas. -/
-def gentle (l : List (List Nat)) : Bool := (newIdeas rules l).all (·.length ≤ 2)
 def slipsForgiven (g : Design) : Bool := g.slips.all (1/10 ≤ ·)
 def skillCounts (g : Design) : Bool := g.slips.all (· ≤ 1/3)
 
@@ -257,16 +231,15 @@ def flow : Flow := {quiet := 700,push := 1100,slack := 5,beats := [
   {name := "Own list",seconds := 120,role := .rest,strain := 1,reward := "a deck with an own name",art := ["cards on a blanket"]},
   {name := "Open table",seconds := 480,role := .twist,skill := "spend the lumen",strain := 6,reward := "pearls for a rare card",story := "The guest left a candle that never burns down.",art := ["crowd","lantern swing"]}]}
 /-- Duels between two careless players with starting decks. -/
-def firstDuels (g : Design) : List Report := (table g.rules (g.starters.map g.careless) (g.n 60) g.seed).reports
-def timeOf (percent : Nat) (g : Design) : Float := ((quantile percent (seconds g (firstDuels g))).getD 0).toFloat
+def firstDuels (g : Design) : List Report := g.firstDuels 60
+def timeOf (percent : Nat) (g : Design) : Float := ((quantile percent (g.seconds (firstDuels g))).getD 0).toFloat
 def measuresOf (g : Design) : List Flow.Measure := ["First light","The wall","A guest from the Deep","Open table"].map fun beat => {beat,best := some (timeOf 5 g),usual := some (timeOf 50 g)}
 def measures : List Flow.Measure := measuresOf game
 def inTime (g : Design) : Bool := (flow.clashes (measuresOf g)).isEmpty
 
-def now (g : Design) : List (String × Rat) := ("first",openers g.reports) :: g.decks.zipIdx.map fun (e,i) => (e.deck.name,g.duels.get.mean i)
 /-- The rates of the last review: the mean rate of each deck and the share of the first player. -/
 def marks : List Mark := [⟨"Gulls",48/100,3/100⟩,⟨"Deep",47/100,3/100⟩,⟨"Chimes",53/100,3/100⟩,⟨"Keel",51/100,3/100⟩,⟨"first",54/100,3/100⟩]
-def still (g : Design) : Bool := moved marks (now g) == []
+def still (g : Design) : Bool := moved marks g.results == []
 
 /-! ## Faulty versions. Each one runs through the same check as the game and must fail. -/
 
@@ -279,49 +252,49 @@ def bare : Entry := {(decks.getD 3 default) with deck := {name := "bare",cards :
 def blanks : Design := game.change ({· with decks := List.replicate 4 bare})
 def wells : Design := mixed {name := "Well",kind := .spell,copies := 26,abilities := [play [.draw 1]]} 26
 /-- The check, a faulty design and the number of duels for each pair. -/
-def faults : List (String × (Design → Bool) × Design × Nat) := [
-  ("No table names a missing card or a card that nobody can play",(fun g => g.rules.issues == []),withRules {rules with mana := 4},1),
-  ("All eight lists keep the rules for decks",legal,game.change ({· with decks := decks.map fun e => {e with deck := {e.deck with cards := id_ "Red Sail" :: e.deck.cards.drop 1}}}),1),
-  ("Nobody can answer in the turn of the other player",silent,mixed {name := "Fog Whistle",kind := .trap,abilities := [{moment := .answer [.link],source := .set,aim := .event,does := [.deny]}]} 6 {rules with chain := true},20),
-  ("Two cards with the same words do the same",clear,withRules {rules with cards := cards.push (u 9 "Grey Cat" 1 2 1)},1),
-  ("The moves of a turn with any cards of the game have a limit",limited,withRules purser,1),
-  ("No turn of a simulated duel is endless or passes 20 moves",calm,wells,20),
-  ("The first player wins between 49 and 58 percent",noMatterWho,withRules {rules with gift := []},1400),
-  ("The fourth card and the Spare Candle each take more than eight points from the first player",bothHelp,withRules (alter "Spare Candle" ({· with abilities := [play [.heal 1]]})),150),
-  ("Each pair of decks wins between 36 and 64 percent",fairPairs,loud,150),
-  ("Each deck wins between 43 and 57 percent against the other three",fairDecks,loud,1400),
-  ("The Gulls beat the Deep, and the Chimes beat the Gulls",chain_,withRules {rules with cards := cards.map fun c => if c.clan = 1 then {c with cost := c.cost+2} else c},600),
-  ("This check finds a free Chorus",chimesRule,game,150),
-  ("Nine of ten duels take three to twelve minutes",length_,withRules {rules with life := 60},40),
-  ("In 95 of 100 duels nobody waits longer than a minute for one turn",patientWait,wells,20),
-  ("For three decks or more, both fewer and more heavy cards win less",realCurve,withRules {rules with cards := cards.map fun c => if 4 ≤ c.cost && c.clan = 0 then {c with cost := 0} else c},500),
-  ("The Deep wins most if it changes some cards of the first hand, and neither all dear ones nor none",handMatters,withRules {rules with mulligan := false},400),
-  ("At least a third of the winners were ten points behind in the second half",hope,blanks,40),
-  ("At most one duel in a thousand ends in the first three turns of both players",noEarlyEnd,withRules {rules with life := 5},60),
-  ("At most a tenth of the losers make less than two moves in three turns",noLostStart,withRules {rules with hand := 1,second := 1,mulligan := false,firstDraw := false},60),
-  ("The search finds no win from full life with four cards",noQuickChord,loud,1),
-  ("This check finds a win with four cards for a free Chorus",(!noQuickChord ·),game,1),
-  ("No card is worth twelve points more than the mean of its deck",noBomb,withRules (alter "Dock Runner" ({· with attack := 9,health := 9})),200),
-  ("At most two cards are in no list",fewUnused,game.change ({· with decks := decks.drop 1}),1),
-  ("No house card is in no list",housesPlay,game.change ({· with decks := decks.drop 1}),1),
-  ("At most nine cards are in all lists",ownFaces,game.change ({· with decks := List.replicate 4 (decks.getD 3 default)}),1),
-  ("The points of each card lie within six of its cost",onCurve,withRules (alter "Old Kraken" ({· with cost := 1})),1),
-  ("A short search gains less than twelve points for each deck",goodLists,blind,250),
-  ("This search finds a strong card that a list lacks",gapSeen,game.change ({· with decks := decks.take 2}),250),
-  ("No new card gains more than eight points for its house",fairRelease,draft,60),
-  ("This check finds three cards or more in the first version of the release",strongRelease,game,60),
-  ("Without Chorus, the Chimes still win a third of their duels",withoutChorus,withRules {rules with cards := cards.map fun c => if c.clan = 3 then {c with cost := c.cost+3} else c},100),
-  ("A careful player with a starting deck wins half of the duels or more against careless players with full decks",skillFirst,game.change ({· with starters := List.replicate 4 bare}),40),
-  ("No full deck lifts a careless player above a careful one with a starting deck",skillAbove,game.change ({· with starters := List.replicate 4 bare}),40),
-  ("A starting deck wins a quarter of its duels or more against the full decks",startHolds,game.change ({· with starters := List.replicate 4 bare}),40),
-  ("A starting deck wins at most 48 of 100 duels against the full decks, so new cards help",cardsHelp,game.change ({· with starters := decks}),80),
-  ("Starting decks win between 30 and 70 percent against each other",beginnersEven,game.change ({· with starters := bare :: starters.drop 1}),40),
-  ("A careless player still wins one duel in ten against a careful one",slipsForgiven,mixed {name := "Bitter Cup",kind := .spell,copies := 8,abilities := [play [.bleed 10]]} 8,100),
-  ("A careless player wins less than a third, so skill counts",skillCounts,blanks,40),
-  ("No result moved since the last review",still,loud,700),
-  ("The simulation contradicts no time and no strain",inTime,withRules {rules with life := 200},12)]
+def faults : List Design.Fault := [
+  ⟨"No table names a missing card or a card that nobody can play",(fun g => g.rules.issues == []),withRules {rules with mana := 4},1⟩,
+  ⟨"All eight lists keep the rules for decks",legal,game.change ({· with decks := decks.map fun e => {e with deck := {e.deck with cards := id_ "Red Sail" :: e.deck.cards.drop 1}}}),1⟩,
+  ⟨"Nobody can answer in the turn of the other player",silent,mixed {name := "Fog Whistle",kind := .trap,abilities := [{moment := .answer [.link],source := .set,aim := .event,does := [.deny]}]} 6 {rules with chain := true},20⟩,
+  ⟨"Two cards with the same words do the same",(·.clear),withRules {rules with cards := cards.push (u 9 "Grey Cat" 1 2 1)},1⟩,
+  ⟨"The moves of a turn with any cards of the game have a limit",(·.limited),withRules purser,1⟩,
+  ⟨"No turn of a simulated duel is endless or passes 20 moves",(·.calm),wells,20⟩,
+  ⟨"The first player wins between 49 and 58 percent",noMatterWho,withRules {rules with gift := []},1400⟩,
+  ⟨"The fourth card and the Spare Candle each take more than eight points from the first player",bothHelp,withRules (rules.alter "Spare Candle" ({· with abilities := [play [.heal 1]]})),150⟩,
+  ⟨"Each pair of decks wins between 36 and 64 percent",fairPairs,loud,150⟩,
+  ⟨"Each deck wins between 43 and 57 percent against the other three",fairDecks,loud,1400⟩,
+  ⟨"The Gulls beat the Deep, and the Chimes beat the Gulls",chain_,withRules {rules with cards := cards.map fun c => if c.clan = 1 then {c with cost := c.cost+2} else c},600⟩,
+  ⟨"This check finds a free Chorus",chimesRule,game,150⟩,
+  ⟨"Nine of ten duels take three to twelve minutes",length_,withRules {rules with life := 60},40⟩,
+  ⟨"In 95 of 100 duels nobody waits longer than a minute for one turn",patientWait,wells,20⟩,
+  ⟨"For three decks or more, both fewer and more heavy cards win less",realCurve,withRules {rules with cards := cards.map fun c => if 4 ≤ c.cost && c.clan = 0 then {c with cost := 0} else c},500⟩,
+  ⟨"The Deep wins most if it changes some cards of the first hand, and neither all dear ones nor none",handMatters,withRules {rules with mulligan := false},400⟩,
+  ⟨"At least a third of the winners were ten points behind in the second half",hope,blanks,40⟩,
+  ⟨"At most one duel in a thousand ends in the first three turns of both players",noEarlyEnd,withRules {rules with life := 5},60⟩,
+  ⟨"At most a tenth of the losers make less than two moves in three turns",noLostStart,withRules {rules with hand := 1,second := 1,mulligan := false,firstDraw := false},60⟩,
+  ⟨"The search finds no win from full life with four cards",noQuickChord,loud,1⟩,
+  ⟨"This check finds a win with four cards for a free Chorus",(!noQuickChord ·),game,1⟩,
+  ⟨"No card is worth twelve points more than the mean of its deck",noBomb,withRules (rules.alter "Dock Runner" ({· with attack := 9,health := 9})),200⟩,
+  ⟨"At most two cards are in no list",fewUnused,game.change ({· with decks := decks.drop 1}),1⟩,
+  ⟨"No house card is in no list",housesPlay,game.change ({· with decks := decks.drop 1}),1⟩,
+  ⟨"At most nine cards are in all lists",ownFaces,game.change ({· with decks := List.replicate 4 (decks.getD 3 default)}),1⟩,
+  ⟨"The points of each card lie within six of its cost",onCurve,withRules (rules.alter "Old Kraken" ({· with cost := 1})),1⟩,
+  ⟨"A short search gains less than twelve points for each deck",goodLists,blind,250⟩,
+  ⟨"This search finds a strong card that a list lacks",gapSeen,game.change ({· with decks := decks.take 2}),250⟩,
+  ⟨"No new card gains more than eight points for its house",fairRelease,draft,60⟩,
+  ⟨"This check finds three cards or more in the first version of the release",strongRelease,game,60⟩,
+  ⟨"Without Chorus, the Chimes still win a third of their duels",withoutChorus,withRules {rules with cards := cards.map fun c => if c.clan = 3 then {c with cost := c.cost+3} else c},100⟩,
+  ⟨"A careful player with a starting deck wins half of the duels or more against careless players with full decks",(·.skillFirst),game.change ({· with starters := List.replicate 4 bare}),40⟩,
+  ⟨"No full deck lifts a careless player above a careful one with a starting deck",(·.skillAbove),game.change ({· with starters := List.replicate 4 bare}),40⟩,
+  ⟨"A starting deck wins a quarter of its duels or more against the full decks",startHolds,game.change ({· with starters := List.replicate 4 bare}),40⟩,
+  ⟨"A starting deck wins at most 48 of 100 duels against the full decks, so new cards help",cardsHelp,game.change ({· with starters := decks}),80⟩,
+  ⟨"Starting decks win between 30 and 70 percent against each other",beginnersEven,game.change ({· with starters := bare :: starters.drop 1}),40⟩,
+  ⟨"A careless player still wins one duel in ten against a careful one",slipsForgiven,game.change ({· with slip := 80}),40⟩,
+  ⟨"A careless player wins less than a third, so skill counts",skillCounts,blanks,40⟩,
+  ⟨"No result moved since the last review",still,loud,700⟩,
+  ⟨"The simulation contradicts no time and no strain",inTime,withRules {rules with life := 200},12⟩]
 /-- The faulty versions on these seeds. Each answer should be `false`. -/
-def broken (seed : Nat) : List (String × Bool) := ("No lesson brings more than two new ideas",gentle [lessons.flatten]) :: faults.map fun (label,check,g,n) => (label,check (g.again seed n))
+def broken (seed : Nat) : List (String × Bool) := ("No lesson brings more than two new ideas",game.gentle [lessons.flatten]) :: Design.fails faults seed
 
 /-! ## Brief -/
 
@@ -331,7 +304,7 @@ def brief : List (Brief Nat) := [
     .sample "All eight lists keep the rules for decks" (legal game),
     .sample "Nobody can answer in the turn of the other player" (silent game)]⟩,
   ⟨2,"Texts of the cards",[``words,``CardDuel.Card.text],[
-    .sample "Two cards with the same words do the same" (clear game),
+    .sample "Two cards with the same words do the same" game.clear,
     .sample "No card has more than 14 words or five lines of 24 letters" (cards.all fun c => c.words rules words ≤ 14 && c.lines rules 24 words ≤ 5),
     .review "Show each card for five seconds. Ask what it does."]⟩,
   ⟨3,"Order of effects",[``bell,``flood,``CardDuel.legal_pass],[
@@ -339,10 +312,10 @@ def brief : List (Brief Nat) := [
     .sample "Units that fall together all speak after the fall" (fieldOf flood.a == [("Gull",1),("Gull",1)] && fieldOf flood.b == [("Gull",1),("Gull",1)]),
     .review "Watch whether players foresee both cases."]⟩,
   ⟨4,"Endless turns",[``TurnFlow.most_sound,``purser],[
-    .sample "The moves of a turn with any cards of the game have a limit" (limited game),
+    .sample "The moves of a turn with any cards of the game have a limit" game.limited,
     .sample "The first version of the Purser feeds itself" (purser.loops [id_ "Purser",id_ "Wharf Cat"] == ["Purser"]),
     .sample "Two of these Pursers play until the rules stop the turn" pursers.endless,
-    .sample "No turn of a simulated duel is endless or passes 20 moves" (calm game)]⟩,
+    .sample "No turn of a simulated duel is endless or passes 20 moves" game.calm]⟩,
   ⟨5,"First player",[``gifts,``rules],[
     .sample "The first player wins between 49 and 58 percent" (noMatterWho game),
     .sample "The fourth card and the Spare Candle each take more than eight points from the first player" (bothHelp game),
@@ -352,7 +325,7 @@ def brief : List (Brief Nat) := [
     .sample "Each deck wins between 43 and 57 percent against the other three" (fairDecks game),
     .sample "The Gulls beat the Deep, and the Chimes beat the Gulls" (chain_ game),
     .sample "This check finds a free Chorus" (chimesRule (loud.again fresh 150))]⟩,
-  ⟨7,"Length and waiting",[``seconds,``waits],[
+  ⟨7,"Length and waiting",[``Design.seconds,``Design.waits],[
     .sample "Nine of ten duels take three to twelve minutes" (length_ game),
     .sample "In 95 of 100 duels nobody waits longer than a minute for one turn" (patientWait game),
     .review "Measure the seconds for a move and for the thoughts of a turn."]⟩,
@@ -385,19 +358,19 @@ def brief : List (Brief Nat) := [
     .sample "No new card gains more than eight points for its house" (fairRelease game),
     .sample "This check finds three cards or more in the first version of the release" (strongRelease (draft.again fresh 60)),
     .sample "Without Chorus, the Chimes still win a third of their duels" (withoutChorus game)]⟩,
-  ⟨15,"Collection",[``starters,``skillFirst,``priceOf],[
+  ⟨15,"Collection",[``starters,``Design.skillFirst,``priceOf],[
     .sample "A starting deck wins a quarter of its duels or more against the full decks" (startHolds game),
-    .sample "A careful player with a starting deck wins half of the duels or more against careless players with full decks" (skillFirst game),
-    .sample "No full deck lifts a careless player above a careful one with a starting deck" (skillAbove game),
+    .sample "A careful player with a starting deck wins half of the duels or more against careless players with full decks" game.skillFirst,
+    .sample "No full deck lifts a careless player above a careful one with a starting deck" game.skillAbove,
     .sample "A starting deck wins at most 48 of 100 duels against the full decks, so new cards help" (cardsHelp game),
     .sample "Starting decks win between 30 and 70 percent against each other" (beginnersEven game),
     .sample "Two weeks of play pay for each of the four decks" (decks.all fun e => priceOf e ≤ 14*daily),
     .review "Ask new players whether a loss felt bought."]⟩,
   ⟨16,"New players",[``lessons,``slipsForgiven,``CardDuel.newIdeas],[
-    .sample "No lesson brings more than two new ideas" (gentle lessons),
+    .sample "No lesson brings more than two new ideas" (game.gentle lessons),
     .sample "A careless player still wins one duel in ten against a careful one" (slipsForgiven game),
     .sample "A careless player wins less than a third, so skill counts" (skillCounts game)]⟩,
-  ⟨17,"Saved results",[``marks,``now],[.sample "No result moved since the last review" (still game)]⟩,
+  ⟨17,"Saved results",[``marks,``Design.results],[.sample "No result moved since the last review" (still game)]⟩,
   ⟨18,"Flow of the first evening",[``flow],[
     .sample "Each beat has a time, a role and a strain" flow.complete,
     .sample "The simulation contradicts no time and no strain" (flow.clashes measures).isEmpty,
@@ -410,48 +383,46 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (rules,decks,starters,lessons)
-def fit : Brief.Basis := .fitted "The limit was set after the simulation showed the value."
 /-- A limit that replaced another one after a failure. -/
 def after_ (first : String) : Brief.Basis := .fitted s!"The first wish was {first}. The simulation did not show it, so the limit moved."
-def wish : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Trusts that each card works.",[.limit "No table names a missing card or a card that nobody can play" (.derived [``rules] "Such a card breaks the game."),
-    .limit "All eight lists keep the rules for decks" (.derived [``legalDeck] "The game refuses other lists."),.limit "Nobody can answer in the turn of the other player" (.derived [``rules] "The rules have no chain.")],[]⟩,
+    .limit "All eight lists keep the rules for decks" (.derived [``CardDuel.Deck.legal] "The game refuses other lists."),.limit "Nobody can answer in the turn of the other player" (.derived [``rules] "The rules have no chain.")],[]⟩,
   ⟨2,"Reads a card once and knows what it does.",[.limit "Two cards with the same words do the same" (.derived [``cards] "Words with two meanings make an unfair game."),
-    .limit "No card has more than 14 words or five lines of 24 letters" wish],["The texts come from the data and sound like rules. No editor has read them."]⟩,
+    .limit "No card has more than 14 words or five lines of 24 letters" .chosen],["The texts come from the data and sound like rules. No editor has read them."]⟩,
   ⟨3,"Foresees the end of a play.",[.limit "Quick Knot takes the first point and Echo Bell the last one" (.derived [``CardDuel.run] "The first effect that waits acts first."),
     .limit "Units that fall together all speak after the fall" (.derived [``CardDuel.remove] "Units without health leave together.")],["The two examples do not show all pairs of cards."]⟩,
   ⟨4,"Never waits for a turn without an end.",[.limit "The moves of a turn with any cards of the game have a limit" (.derived [``TurnFlow.most_sound] "Then no order of moves goes on for ever."),
-    .limit "The first version of the Purser feeds itself" fit,.limit "Two of these Pursers play until the rules stop the turn" fit,.limit "No turn of a simulated duel is endless or passes 20 moves" fit],
+    .limit "The first version of the Purser feeds itself" .seen,.limit "Two of these Pursers play until the rules stop the turn" .seen,.limit "No turn of a simulated duel is endless or passes 20 moves" .seen],
     ["The proof covers flows of cards and lumen. No proof shows that the engine keeps these flows, and the proved limit is far above the longest turn."]⟩,
-  ⟨5,"Does not care who begins.",[.limit "The first player wins between 49 and 58 percent" fit,.limit "The fourth card and the Spare Candle each take more than eight points from the first player" fit],
+  ⟨5,"Does not care who begins.",[.limit "The first player wins between 49 and 58 percent" .seen,.limit "The fourth card and the Spare Candle each take more than eight points from the first player" .seen],
     ["The first player still wins a little more than half."]⟩,
-  ⟨6,"Finds a deck for each taste and an answer to each deck.",[.limit "Each pair of decks wins between 36 and 64 percent" (after_ "37 to 63 percent"),.limit "Each deck wins between 43 and 57 percent against the other three" fit,
-    .limit "The Gulls beat the Deep, and the Chimes beat the Gulls" fit,.limit "This check finds a free Chorus" fit],
+  ⟨6,"Finds a deck for each taste and an answer to each deck.",[.limit "Each pair of decks wins between 36 and 64 percent" (after_ "37 to 63 percent"),.limit "Each deck wins between 43 and 57 percent against the other three" .seen,
+    .limit "The Gulls beat the Deep, and the Chimes beat the Gulls" .seen,.limit "This check finds a free Chorus" .seen],
     ["The Chimes and the Deep win about the same against each other, so the cycle is not closed.","The share of each deck in the equilibrium changes with the seeds, because the decks are close to each other."]⟩,
-  ⟨7,"Finishes a duel in a coffee break.",[.limit "Nine of ten duels take three to twelve minutes" wish,.limit "In 95 of 100 duels nobody waits longer than a minute for one turn" wish],["The seconds for a move are a guess."]⟩,
-  ⟨8,"Still hopes after a bad start.",[.limit "At least a third of the winners were ten points behind in the second half" wish,.limit "At most one duel in a thousand ends in the first three turns of both players" (after_ "no such duel at all"),
-    .limit "At most a tenth of the losers make less than two moves in three turns" wish],["The count of points is rough. Ten points behind can still be a good place for a slow deck."]⟩,
-  ⟨9,"Has something to do from the start.",[.limit "At most one start in four has no cheap unit in two turns" fit,.limit "New cards for expensive ones lower this chance for each deck" (.derived [``rules] "This is the purpose of new cards.")],[]⟩,
-  ⟨10,"Sees the great chord come.",[.limit "The search finds no win from full life with four cards" wish,.limit "It finds such a win with five cards and ten lumen" fit,
-    .limit "In the tenth turn one player in five or fewer holds such a hand" fit,.limit "This check finds a win with four cards for a free Chorus" fit],
+  ⟨7,"Finishes a duel in a coffee break.",[.limit "Nine of ten duels take three to twelve minutes" .chosen,.limit "In 95 of 100 duels nobody waits longer than a minute for one turn" .chosen],["The seconds for a move are a guess."]⟩,
+  ⟨8,"Still hopes after a bad start.",[.limit "At least a third of the winners were ten points behind in the second half" .chosen,.limit "At most one duel in a thousand ends in the first three turns of both players" (after_ "no such duel at all"),
+    .limit "At most a tenth of the losers make less than two moves in three turns" .chosen],["The count of points is rough. Ten points behind can still be a good place for a slow deck."]⟩,
+  ⟨9,"Has something to do from the start.",[.limit "At most one start in four has no cheap unit in two turns" .seen,.limit "New cards for expensive ones lower this chance for each deck" (.derived [``rules] "This is the purpose of new cards.")],[]⟩,
+  ⟨10,"Sees the great chord come.",[.limit "The search finds no win from full life with four cards" .chosen,.limit "It finds such a win with five cards and ten lumen" .seen,
+    .limit "In the tenth turn one player in five or fewer holds such a hand" .seen,.limit "This check finds a win with four cards for a free Chorus" .seen],
     ["Nobody can answer the great chord in the turn in which it comes. The other player can only win earlier or heal.","The first version had two copies of Chorus and won with four cards. Now a star is alone in its deck."]⟩,
-  ⟨11,"Is glad about each card.",[.limit "No card is worth twelve points more than the mean of its deck" fit,.limit "At most two cards are in no list" wish,.limit "No house card is in no list" wish,.limit "At most nine cards are in all lists" fit],
+  ⟨11,"Is glad about each card.",[.limit "No card is worth twelve points more than the mean of its deck" .seen,.limit "At most two cards are in no list" .chosen,.limit "No house card is in no list" .chosen,.limit "At most nine cards are in all lists" .seen],
     ["Nearly half of the harbor cards are in all four lists, so the decks share a body.","The worth from drawn cards depends on the length of a duel."]⟩,
-  ⟨12,"Feels that an expensive card does more.",[.limit "The points of each card lie within six of its cost" fit],["The price list gives Squall too few points and Ghost Captain too many. The duels do not agree with it."]⟩,
-  ⟨13,"Finds an own list that is not much better than ours.",[.limit "A short search gains less than twelve points for each deck" (after_ "a gain below six points"),.limit "This search finds a strong card that a list lacks" fit],["The first limit was six points. Two of six searches passed it: they found lists for the Deep that win seven and nine points more. We keep our list, since a stronger list for the Deep makes it the best deck of the field.","The search is short and starts at our lists. It finds a card that is far too strong, but it misses small gains. Many real players find more."]⟩,
-  ⟨14,"Wants a new card and keeps the old deck.",[.limit "No new card gains more than eight points for its house" fit,.limit "This check finds three cards or more in the first version of the release" fit,
-    .limit "Without Chorus, the Chimes still win a third of their duels" fit],["The check adds one new card at a time. New cards can be stronger together."]⟩,
-  ⟨15,"Wins with common cards too, and trusts skill more than cards.",[.limit "A careful player with a starting deck wins half of the duels or more against careless players with full decks" wish,
-    .limit "No full deck lifts a careless player above a careful one with a starting deck" wish,.limit "A starting deck wins a quarter of its duels or more against the full decks" fit,
-    .limit "A starting deck wins at most 48 of 100 duels against the full decks, so new cards help" fit,.limit "Starting decks win between 30 and 70 percent against each other" fit,
-    .limit "Two weeks of play pay for each of the four decks" wish],["Careless means that one move in four is random. A real beginner makes other mistakes, so skill can count for less than here.",
+  ⟨12,"Feels that an expensive card does more.",[.limit "The points of each card lie within six of its cost" .seen],["The price list gives Squall too few points and Ghost Captain too many. The duels do not agree with it."]⟩,
+  ⟨13,"Finds an own list that is not much better than ours.",[.limit "A short search gains less than twelve points for each deck" (after_ "a gain below six points"),.limit "This search finds a strong card that a list lacks" .seen],["The first limit was six points. Two of six searches passed it: they found lists for the Deep that win seven and nine points more. We keep our list, since a stronger list for the Deep makes it the best deck of the field.","The search is short and starts at our lists. It finds a card that is far too strong, but it misses small gains. Many real players find more."]⟩,
+  ⟨14,"Wants a new card and keeps the old deck.",[.limit "No new card gains more than eight points for its house" .seen,.limit "This check finds three cards or more in the first version of the release" .seen,
+    .limit "Without Chorus, the Chimes still win a third of their duels" .seen],["The check adds one new card at a time. New cards can be stronger together."]⟩,
+  ⟨15,"Wins with common cards too, and trusts skill more than cards.",[.limit "A careful player with a starting deck wins half of the duels or more against careless players with full decks" .chosen,
+    .limit "No full deck lifts a careless player above a careful one with a starting deck" .chosen,.limit "A starting deck wins a quarter of its duels or more against the full decks" .seen,
+    .limit "A starting deck wins at most 48 of 100 duels against the full decks, so new cards help" .seen,.limit "Starting decks win between 30 and 70 percent against each other" .seen,
+    .limit "Two weeks of play pay for each of the four decks" .chosen],["Careless means that one move in four is random. A real beginner makes other mistakes, so skill can count for less than here.",
     "The starting decks of the Gulls and the Deep lose two of three duels against full decks. So the first opponents must have starting decks too."]⟩,
-  ⟨16,"Learns one thing at a time.",[.limit "No lesson brings more than two new ideas" wish,.limit "A careless player still wins one duel in ten against a careful one" wish,
-    .limit "A careless player wins less than a third, so skill counts" wish],["A careless player makes random moves. A real new player makes other mistakes."]⟩,
-  ⟨17,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" fit],[]⟩,
+  ⟨16,"Learns one thing at a time.",[.limit "No lesson brings more than two new ideas" .chosen,.limit "A careless player still wins one duel in ten against a careful one" .chosen,
+    .limit "A careless player wins less than a third, so skill counts" .chosen],["A careless player makes random moves. A real new player makes other mistakes."]⟩,
+  ⟨17,"Finds the game as it was after a repair.",[.limit "No result moved since the last review" .seen],[]⟩,
   ⟨18,"Wants a second evening.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩,
-  ⟨19,"Weighs a light deck against a heavy one, and thinks about the first hand.",[.limit "For three decks or more, both fewer and more heavy cards win less" wish,.limit "The Deep wins most if it changes some cards of the first hand, and neither all dear ones nor none" fit],
+  ⟨19,"Weighs a light deck against a heavy one, and thinks about the first hand.",[.limit "For three decks or more, both fewer and more heavy cards win less" .chosen,.limit "The Deep wins most if it changes some cards of the first hand, and neither all dear ones nor none" .seen],
     ["To keep cards up to cost 3 was the best rule or within four points of it for each of the four decks. So a player can use one rule for the first hand of all decks.","The dials change common cards only. The best number of heavy cards can lie one or two cards beside our lists.","The computer player keeps cards by their cost. A person also looks at the deck of the other player."]⟩]
 
 run_cmd do
@@ -460,7 +431,7 @@ run_cmd do
   -- Each faulty version runs through the same check as the game.
   guardBriefSamples rows ``brief (broken := broken fresh)
     (tools := [``runs,``fresh])
-  guardBriefMap rows (Brief.DuelTopic.cards ++ Brief.DuelTopic.amounts ++ Brief.MapTopic.direction) [("Rules and cards",[1]),("Texts of the cards",[2]),("Order of effects",[3]),("Endless turns",[4]),("First player",[5]),
+  guardBriefTopics rows (Brief.DuelTopic.cards ++ Brief.DuelTopic.amounts ++ Brief.MapTopic.direction) [("Rules and cards",[1]),("Texts of the cards",[2]),("Order of effects",[3]),("Endless turns",[4]),("First player",[5]),
     ("Field of decks",[6]),("Length and waiting",[7]),("Comebacks and lost starts",[8]),("First hands",[9]),("Wins in one turn",[10]),("Worth of cards",[11]),("Costs of cards",[12]),("Search for decks",[13]),
     ("New release and limits",[14]),("Collection",[15]),("New players",[16]),("Saved results",[17]),("Flow of play",[18]),("Choices of an amount",[19])]
   guardBriefFlow aims 18 flow measures

@@ -37,7 +37,7 @@ def road : List Aimed := [⟨"first",⟨9/10,1⟩,false⟩,⟨"tower",⟨3/10,6/
 -- The last level needs no rest.
 #guard restless (road.take 2) [1,1/2] (15/100) == []
 #guard unskilled ["a","b"] [1/2,1/2] [3/4,11/20] (1/10) == [("b",1/20)]
-#guard average [1,2,6] == 3 && average [] == 0
+#guard mean [1,2,6] == 3 && mean [] == 0
 
 /-! ## Luck: equal rates are all luck, and rates of zero and one are none. -/
 #guard luckPart [1/2,1/2] == 1 && luckPart [0,1] == 0 && luckPart [1,1] == 1 && luckPart [1/4,3/4] == 3/4

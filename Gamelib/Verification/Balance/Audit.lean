@@ -103,9 +103,9 @@ Compare the numbers with a band: a step far above it is a must, and one far belo
 def stepWorth (steps : List (Rat × Rat)) (start : Rat := 0) : List Rat :=
   ((start :: steps.map (·.2)).zip steps).map fun (before,price,after) => (after-before)/price
 
-/-- Choices of an upgrade tree without a reason. Another choice of the same step is never worse, and it is better by more than `margin` in some case. `tree` lists for each stage the stages that can follow it.
-The answer pairs each bad choice with a better one. A case is a situation of the game, for example one strong enemy or a crowd. `dead` asks for a loss in every case, so a case in which two choices are equal silences it. This check does not have that gap.
-Two choices that are equal in all cases are no choice either, but this list does not show them. -/
+/-- Choices of an upgrade tree without a reason. Another choice of the same step is never worse, and it is better by more than `margin` in some case. `tree` lists for each stage the stages that can
+follow it. The answer pairs each bad choice with a better one. A case is a situation of the game, for example one strong enemy or a crowd. `dead` asks for a loss in every case, so a case in which two
+choices are equal silences it. This check does not have that gap. Two choices that are equal in all cases are no choice either, but this list does not show them. -/
 def deadEnds (tree : List (List Nat)) (cases_ : List B) (value : Nat → B → Rat) (margin : Rat := 0) : List (Nat × Nat) :=
   (tree.flatMap fun next => next.filterMap fun a =>
     (next.find? fun b => cases_.all (fun c => value a c ≤ value b c) && cases_.any fun c => value a c + margin < value b c).map (a,·)).eraseDups

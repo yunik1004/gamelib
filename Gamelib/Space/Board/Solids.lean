@@ -6,8 +6,9 @@ import Gamelib.Space.Board
 namespace Gamelib.Board
 open Blockout (Vec Zone)
 
-/-- How the cells lie on the ground. `cell` is the width of a cell in meters and `corner` the corner with the lowest coordinates of the first cell. A solid between `step` and `body` meters over the ground at the middle of a
-cell closes the cell. So a unit walks through a door and under a bridge, if nothing hangs lower than `body`. Walls that are thinner than a cell can stand between two middles and close nothing. `cover` gives the cover of a closed cell from the height of its solid. `eye` is the height of both ends of a line of sight. `most` is the greatest distance of a line in cells. -/
+/-- How the cells lie on the ground. `cell` is the width of a cell in meters and `corner` the corner with the lowest coordinates of the first cell. A solid between `step` and `body` meters over the
+ground at the middle of a cell closes the cell. So a unit walks through a door and under a bridge, if nothing hangs lower than `body`. Walls that are thinner than a cell can stand between two middles
+and close nothing. `cover` gives the cover of a closed cell from the height of its solid. `eye` is the height of both ends of a line of sight. `most` is the greatest distance of a line in cells. -/
 structure Layout where
   board : Board
   cell : Float := 2
@@ -37,7 +38,8 @@ def spot (c : Nat) (up : Float := 0) : Vec :=
   l.corner + ⟨(x.toFloat+0.5+dx)*l.cell,(y.toFloat*dy+0.5)*l.cell,up⟩
 /-- The cell that holds a point on the ground of a square board. -/
 def cellAt (p : Vec) : Nat := let q := p - l.corner; l.board.at_ (q.x/l.cell).floor.toUInt64.toNat (q.y/l.cell).floor.toUInt64.toNat
-/-- The height of the highest solid that begins below `body` at the middle of a cell, up to five meters and rounded to a tenth of a meter. Zero means that nothing stands lower than `body`. A beam over a crate does not count. -/
+/-- The height of the highest solid that begins below `body` at the middle of a cell, up to five meters and rounded to a tenth of a meter. Zero means that nothing stands lower than `body`. A beam
+over a crate does not count. -/
 def rises (scene : Array Blockout.Scene) (c : Nat) : Float :=
   let full (k : Nat) : Bool := let p := l.spot c ((k.toFloat+0.5)/10); scene.any fun s => (s.solid.shape.gap (s.now.toLocal p)).1 ≤ 0
   let low (k : Nat) : Bool := (k.toFloat+0.5)/10 < l.body

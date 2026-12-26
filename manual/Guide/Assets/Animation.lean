@@ -750,12 +750,12 @@ def turned (turn nod : Float) : Array Pt :=
     ⟨p.x*(1-0.15*turn.abs)+30*turn*round,p.y+20*nod*round-8*turn*nod*p.x/100⟩
 def head : Keyed := .across "turn" [-1,0,1] "nod" [-1,0,1] turned
 
-#guard head.faults face 0.5 1.5 == []
-#guard (head.without 2 2).faults face 0.5 1.5 == [.corner 1 1]
+#guard head.issues face 0.5 1.5 == []
+#guard (head.without 2 2).issues face 0.5 1.5 == [.corner 1 1]
 end AssetsExamples.Head
 ```
 
-{name Gamelib.Puppet.Keyed.faults}`Keyed.faults` also checks each blend between the forms of one layer. A triangle must keep half of its area here, and no edge may become more than half as long again. The search divides each blend until its bounds decide the case, and reports a case that stays undecided. It computes the bounds with exact fractions of the given numbers. {name Gamelib.Puppet.Model.audit}`Model.audit` checks a complete portrait with parents and gaps, but only in the poses that it samples. Random poses seldom reach a corner of many parameters, so add the corners yourself.
+{name Gamelib.Puppet.Keyed.issues}`Keyed.issues` also checks each blend between the forms of one layer. A triangle must keep half of its area here, and no edge may become more than half as long again. The search divides each blend until its bounds decide the case, and reports a case that stays undecided. It computes the bounds with exact fractions of the given numbers. {name Gamelib.Puppet.Model.audit}`Model.audit` checks a complete portrait with parents and gaps, but only in the poses that it samples. Random poses seldom reach a corner of many parameters, so add the corners yourself.
 
 Let a foot move back while it carries the body. The walk of the game must have the same speed.
 
@@ -778,13 +778,13 @@ def walk (speed : Float) : Motion where
   speed
 
 def slides (speed : Float) : Bool :=
-  !((walk speed).faults leg "plain" {kink := 1000}).isEmpty
+  !((walk speed).issues leg "plain" {kink := 1000}).isEmpty
 #guard !slides 150
 #guard slides 200
 #guard ((walk 150).clip.fired 0 24).length == 1
 end AssetsExamples.Steps
 ```
 
-The foot moves 60 pixels in 12 ticks, which is 150 pixels in a second. {name Gamelib.Puppet.Motion.faults}`Motion.faults` finds the slide if the game moves the figure at 200 pixels in a second. It also checks the seam of the loop, the limits of joints, targets out of reach and bones that a skin lacks. {name Gamelib.Puppet.Motion.allMixes}`Motion.allMixes` looks for snaps between clips, and {name Gamelib.Puppet.Attack.faults}`Attack.faults` compares a strike with the rules of the game.
+The foot moves 60 pixels in 12 ticks, which is 150 pixels in a second. {name Gamelib.Puppet.Motion.issues}`Motion.issues` finds the slide if the game moves the figure at 200 pixels in a second. It also checks the seam of the loop, the limits of joints, targets out of reach and bones that a skin lacks. {name Gamelib.Puppet.Motion.allMixes}`Motion.allMixes` looks for snaps between clips, and {name Gamelib.Puppet.Attack.issues}`Attack.issues` compares a strike with the rules of the game.
 
 These checks compare numbers. They cannot tell whether a face is appealing or whether a motion has weight. Show the figure to an artist and to players. The model is not the exact math of any animation product, so test the final figure in your engine too.

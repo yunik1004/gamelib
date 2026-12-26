@@ -1,6 +1,6 @@
 import Gamelib.Core.Probability.Bind
 import Gamelib.Core.Probability.Evolution
-import Gamelib.Core.Probability.Indexed
+import Gamelib.Core.Probability.Compact
 import Gamelib.Core.Tickets.Count
 import Gamelib.Core.FirstHit.Streak
 
@@ -78,7 +78,7 @@ private theorem rewardStepCached_eq (misses draws : Nat) :
   simp only [rewardStepCached, lookupFor_eq]
   rfl
 
-variable [DecidableEq B]
+variable [DecidableEq B] [Hashable B]
 
 /-- Continue from an observed pair of counters and inventory. Equal pairs
 merge after each draw. -/
@@ -90,33 +90,13 @@ private def advanceRewardsCached (start : Streak × B) (draws : Nat) :=
   (Distribution.certain start).evolve (rewardStepCached hit tables forced record cache) draws
 
 @[csimp] private theorem advanceRewards_fast : @advanceRewards = @advanceRewardsCached := by
-  funext A B hit tables forced record inst start draws
+  funext A B hit tables forced record _ _ start draws
   simp only [advanceRewardsCached, rewardStepCached_eq, advanceRewards]
 
 /-- Track new reward counts and a caller-defined inventory together.
 Carry over misses up to the forced draw, as in `outcomes`. -/
 def rewards (initial : B) (carry draws : Nat) :=
   advanceRewards hit tables forced record (⟨0,min carry tables.length⟩,initial) draws
-
-/-- Continue a session using a hash table to merge equal counter and inventory pairs
-after each draw. The distribution keeps the row order and weights of `advanceRewards`. -/
-def advanceRewardsIndexed [Hashable B] (start : Streak × B) (draws : Nat) :=
-  let cache := cacheFor tables start.1.misses draws
-  (Distribution.certain start).evolveIndexed (rewardStepCached hit tables forced record cache) draws
-
-@[simp] theorem advanceRewardsIndexed_eq [Hashable B] (start : Streak × B) (draws : Nat) :
-    advanceRewardsIndexed hit tables forced record start draws =
-      advanceRewards hit tables forced record start draws := by
-  simp only [advanceRewardsIndexed, rewardStepCached_eq, Distribution.evolveIndexed_eq, advanceRewards]
-
-/-- Start a session with carried misses and merge equal outcomes by hash table. -/
-def rewardsIndexed [Hashable B] (initial : B) (carry draws : Nat) :=
-  advanceRewardsIndexed hit tables forced record (⟨0,min carry tables.length⟩,initial) draws
-
-@[simp] theorem rewardsIndexed_eq [Hashable B] (initial : B) (carry draws : Nat) :
-    rewardsIndexed hit tables forced record initial carry draws =
-      rewards hit tables forced record initial carry draws := by
-  simp only [rewardsIndexed, advanceRewardsIndexed_eq, rewards]
 
 /-- Ignoring the inventory gives the original counter model for every score,
 even when the guaranteed table contains several different prizes. -/
@@ -132,7 +112,7 @@ theorem rewards_probability (initial : B) (carry draws : Nat) (event : Streak �
   advanceRewards_expectation hit tables forced record (⟨0,min carry tables.length⟩,initial)
     draws (fun s => if event s then 1 else 0)
 
-variable {C : Type} [DecidableEq C]
+variable {C : Type} [DecidableEq C] [Hashable C]
 
 /-- A smaller inventory gives the same expected score when it can record each item
 directly. Both models retain the hit count and consecutive misses. -/
@@ -219,14 +199,6 @@ def step (x : Streak × B) : Distribution (Streak × B) :=
 /-- Count new hits from an initial inventory and a capped miss count. -/
 def outcomes (initial : B) (carry draws : Nat) :=
   (Distribution.certain (Streak.mk 0 (min carry p.limit),initial)).evolve p.step draws
-
-/-- Choose tables from the inventory and merge equal outcomes by hash table after each draw. -/
-def outcomesIndexed [Hashable B] (initial : B) (carry draws : Nat) :=
-  (Distribution.certain (Streak.mk 0 (min carry p.limit),initial)).evolveIndexed p.step draws
-
-@[simp] theorem outcomesIndexed_eq [Hashable B] (initial : B) (carry draws : Nat) :
-    p.outcomesIndexed initial carry draws = p.outcomes initial carry draws := by
-  simp only [outcomesIndexed, Distribution.evolveIndexed_eq, outcomes]
 
 /-- Project the inventory when both policies choose the same table and recording
 commutes with projection. Each policy caps carried misses at its own limit, so

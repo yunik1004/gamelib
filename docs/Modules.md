@@ -1,10 +1,10 @@
 # Module guide
 
-Find a [checked example](#choose-an-api-by-task), look up an [import](#module-index) or check [API limits by task](#api-behavior-and-limits).
+Find a [check for a design question](#find-a-check-for-a-design-question), look up an [import](#module-index) or read the [API limits by task](#api-behavior-and-limits). To design a new game, start with the [guide for briefs](../manual/Guide/Briefs.lean).
 
 - [Install or upgrade](#install-or-upgrade) · [Find a missing import](#find-a-missing-import)
 - [Build the documentation](#build-the-documentation) · [Verify real bounds](#verify-real-bounds)
-- [Manual chapters](#manual-chapters) · [Import changes](#other-import-changes) · [Source briefs](#source-briefs) · [Evaluation](#external-observations)
+- [Manual chapters](#manual-chapters) · [Source briefs](#source-briefs) · [Evaluation](#external-observations)
 
 ## Install or upgrade
 
@@ -24,17 +24,7 @@ Run `lake update gamelib` and `lake build Gamelib` from your project root. To te
 
 Use `import Gamelib` for the [full library](../Gamelib.lean). Add `open Gamelib` to use names such as `Window` without the namespace prefix.
 
-If you use individual imports, add the module in the last column to restore the listed dependencies. All names in this table start with `Gamelib.`.
-
-| Existing import | Previously loaded indirectly | Add this import |
-| --- | --- | --- |
-| `Logic.Contract` or `Presentation.Lifecycle` | Specifications and reachable states | `Logic.Specification` |
-| `Verification.Balance` or `Verification.Search` | Specifications | `Logic.Specification` |
-| `Space.Navigation` | Entities, components, relations and requirements | `Core.Structure` |
-| `Time.Ducking` | Fade samples and voice gain measurements | `Time.Fade.Voices` |
-| `Time.Runs.Bookings` | Calendar indexes, capacity admission and ranking | `Time.Capacity.Calendar` |
-
-For other missing names, save the following code in a temporary Lean file and run `lake env lean` with its path. For a file with simulations, use `lake lean`, which loads the compiled library. Replace the two quoted names with the fully qualified declarations you need.
+A single module loads only the modules that it needs. If Lean does not know a name after an import, find the module that defines it. Save the following code in a temporary Lean file and run `lake env lean` with its path. For a file with simulations, use `lake lean`, which loads the compiled library. Replace the two quoted names with the fully qualified declarations you need.
 
 ```lean
 import Lean.Elab.Command
@@ -47,7 +37,56 @@ run_cmd do
     logInfo m!"import {env.header.moduleNames[idx]!}"
 ```
 
-For this example, add `import Gamelib.Simulation.Dynamics.Pipe` for `System.pipe` and `import Gamelib.Core.Probability.Rates` for `Distribution.rates`. The lookup identifies the defining module. Additional notation, instances or tactics may need their own imports. See [other import changes](#other-import-changes) and the notes under each area in the [module index](#module-index).
+For this example, add `import Gamelib.Simulation.Dynamics.Pipe` for `System.pipe` and `import Gamelib.Core.Probability.Rates` for `Distribution.rates`. The lookup identifies the defining module. Additional notation, instances or tactics may need their own imports. The notes under each area of the [module index](#module-index) tell what a parent module includes.
+
+These cases are frequent. Put `Gamelib.` before each module.
+
+| You import | You need | Add |
+|---|---|---|
+| `Logic.Contract`, `Presentation.Lifecycle` | specifications and reachable states | `Logic.Specification` |
+| `Verification.Balance`, `Verification.Search` | specifications | `Logic.Specification` |
+| `Space.Navigation` | entities, components, relations and requirements | `Core.Structure` |
+| `Time.Ducking` | fade samples and voice gain measurements | `Time.Fade.Voices` |
+| `Time.Runs.Bookings` | calendar indexes, capacity admission and ranking | `Time.Capacity.Calendar` |
+| `Interaction.Input` | `Input` | `Interaction.Controls` |
+| `Space.PixelSlide` | grids and zones | `Space.Basic` |
+| `Time.TimedModifier.Limits` | the audit of each admission | `Time.TimedModifier.Compilation` |
+| `Verification.Assignment.Path` | `solve` | `Verification.Assignment.Basic` |
+| `Verification.Rig` | facts and rules for images, meshes and sounds | `Verification.Inspection` |
+| `Core.ModifierFrontier` | modifier tuning | `Core.Modifier` |
+| `Logic.BandImpact` | variation bounds | `Core.Variation` |
+| `Time.Playback`, `Time.Settings.Bookings`, `Time.Preparation.Bookings` | calendar admission | `Time.Capacity.Calendar` |
+| `Time.WeightedAdmission` | `Window.select_map` | `Time.Admission.Map`. `Time.Admission` includes it |
+| `Verification.CueWindow.Timing`, `Verification.ReplayAudit.Stops` | `ReplayAudit.findIssue` | `Verification.ReplayAudit.Basic` |
+| `Verification.Save.Repair` | reload checks | `Verification.Save.Reload` |
+| `Verification.DialogueKnowledge` | cached functions | `Core.Memo` |
+| `Simulation.Knockout`, `Verification.Cover.Placements` | keys, quantities and intervals | `Core.Foundation.Types` |
+| `Verification.Disclosure.Observations` | list lemmas | `Core.Foundation.Lists` |
+
+Import `Gamelib.Core.Foundation` for all shared declarations. For a smaller import, choose a module below.
+Both `Time.Spacetime` and `Verification.Search` expose intervals and checks.
+
+| Import | Declarations |
+|---|---|
+| `Gamelib.Core.Foundation.Types` | `Key`, `Quantity`, `Interval` |
+| `Gamelib.Core.Foundation.Checks` | `Property`, `Requirement`, `Check` |
+| `Gamelib.Core.Foundation.Lists` | List lemmas |
+
+`Gamelib.Physics.UnitDynamics` imports `Gamelib.Physics.TensorDynamics`. `Gamelib.Tactic.RuleSuite` imports `Gamelib.Tactic.DesignTrace` for incremental checks.
+
+`Gamelib.Time.TrackPeak.Copies`, `Mix` and `Phases` use `Gamelib.Time.Pulse.Basic`. When importing these modules individually, add `Gamelib.Time.Pulse.Search` for `firstCommon` or `nextOverlap`, or `Gamelib.Time.Pulse` for all window operations. `TrackPeak.Overlap` includes `Pulse.Overlap` and needs a separate `Pulse.Search` import for common ticks. The full `Gamelib.Time.TrackPeak` import retains both.
+
+For a single recording, use `Gamelib.Verification.Cues.Recording`. The full `Gamelib.Verification.Cues` import adds replay search. For infinite goal avoidance, use `Gamelib.Verification.Witness.Search`. Import `Gamelib.Verification.Witness` to include softlock detection and input reconstruction.
+
+Import `Gamelib.Interaction.FocusScroll` explicitly for `diagnose`, `findIssue` and `findIssueReport`. `Gamelib.Interaction.ScrollMotion` imports only `FocusScroll.Basic` for layout. The report includes the final state and the reason a shortest route fails. Its route projection agrees with `findIssue`.
+
+`Gamelib.Space.Region` defines `Camera` and `Layout` alongside `Region` and `Transform`. Both `Space.Basic` and `Presentation.Representation` expose these types. For assets, visuals, colors, audio or animation, import `Gamelib.Presentation.Representation`. `Verification.Inspection` imports `Space.Rect` for image bounds. Add `Gamelib.Space.Basic` for grids and zones.
+
+Import `Gamelib.Time.Spacetime` for the full timeline API and coordinate transforms. `Time.Schedule` imports `Time.Spacetime.Basic` for timed events. If Lean does not find a name, add `Gamelib.Time.Spacetime.Order` for sorting proofs, `Gamelib.Time.Order.Delivery` for queues or `Gamelib.Space.Region` for transforms. `Physics.Drag` and `Space.Space3` do not import timeline definitions.
+
+Import `Gamelib.Logic.Bands` for all range operations. Tuning, cadence, framing, rewards, cue pricing and band impact load only the range modules that they need. For other range operations, import their module. For example, `Time.Cadence` imports `Bands.Basic`. Add `Gamelib.Logic.Bands.Table` for `Band.partitioned` or `Gamelib.Logic.Bands.Diff` for `Band.diff`.
+
+Import `Gamelib.Verification.Repair` for all preference solvers. Repair, routing, attribution, remapping and residency do not import the full `Gamelib.Verification.Assignment` module. Import the assignment modules you use directly. For example, add `Gamelib.Verification.Assignment.Limits` for `Assignment.diagnoseLimits` alongside residency checks.
 
 ## Build the documentation
 
@@ -172,165 +211,271 @@ In the [built manual](#verso-manual), select a task to open its example. Hover o
 
 ### Find a check for a design question
 
-Find the question that is nearest to yours. The names are short: put `Gamelib.` before each one, and open the module for its limits. Many of these tools sample or search only a part of all games, so read what a result means before you call it a proof.
+Go to the topic of your game, then find the nearest question. Put `Gamelib.` before each name. Open the module for its limits. Many of these tools play or search only a part of all games, so read what a result means before you call it a proof.
 
-| Topic | I want to check … | Use | Module |
-|---|---|---|---|
-| Balance | the chance to win a fight, level or map, with the sampling error | `Lab.trial`, `Lab.sweep`, `Lab.Band.judge` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
-| Balance | no character, class or weapon wins against all others | `Lab.lopsided`, `Lab.uncountered`, `Lab.outclassed` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
-| Balance | a counter cycle (rock, paper, scissors) and the best mix of choices | `Lab.cycles`, `Lab.shares`, `Lab.rulers` | [Verification.Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) |
-| Balance | the records of all pairs, who starts, and both seats | `Lab.Pairs.of`, `Lab.openers`, `Lab.bothSeats` | [Verification.Balance.Match](../Gamelib/Verification/Balance/Match.lean) |
-| Balance | more skill gives more wins, and how much of a result is luck | `Lab.skillShare`, `Lab.luckShare` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
-| Balance | the numbers that a simulation should give, against the exact chance | `Lab.Forecast`, `Lab.Forecast.gap`, `Lab.Forecast.fits` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
-| Balance | comebacks, and games that are decided too early | `Lab.early`, `Lab.comebacks` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
-| Balance | an item, card, tower or perk that nobody needs, or that everybody takes | `Lab.dead`, `Lab.trap`, `Lab.dominant` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
-| Balance | two items that are too strong together | `Lab.combos` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
-| Balance | which number of the rules changes the win rate most, and a better value for it | `Lab.sway`, `Lab.brittle`, `Lab.tune` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
-| Balance | jumps in power, and upgrades that change nothing | `Lab.leaps`, `Lab.flats` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
-| Balance | the worth of each upgrade for its price | `Lab.stepWorth`, `Lab.deadEnds` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
-| Balance | the best amount of something: how many copies, how long to wait, or an amount that is always right and no real choice | `Lab.Dial`, `Lab.Dial.verdict`, `Lab.Dial.shift` | [Verification.Balance.Dial](../Gamelib/Verification/Balance/Dial.lean) |
-| Balance | the choices that no other choice beats on all measures | `Pareto.frontier` | [Core.Pareto](../Gamelib/Core/Pareto.lean) |
-| Balance | a build order or a list of moves that wins, or a simple trick that breaks the game | `Lab.beam`, `Lab.PlanSpace.seek`, `Lab.absence` | [Verification.Balance.Plans](../Gamelib/Verification/Balance/Plans.lean) |
-| Balance | the difficulty curve of a list of levels: targets, rests, new things and near losses | `Lab.offTarget`, `Lab.restless`, `Lab.crowdedDebuts`, `Lab.nearLosses` | [Verification.Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) |
-| Balance | how a level changes with one or two moves more or less | `Lab.winsIn`, `Lab.limitFor`, `Lab.around` | [Verification.Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) |
-| Balance | the length of a game or session: the typical, the shortest and the longest ones | `Lab.quantile`, `Lab.within` | [Verification.Balance.Stages](../Gamelib/Verification/Balance/Stages.lean) |
-| Balance | rounds of everybody against everybody: mean places, and who wins too often | `Lab.meanPlace`, `Lab.uneven` | [Verification.Balance.Field](../Gamelib/Verification/Balance/Field.lean) |
-| Balance | races with items and catch-up: the gap between the first and the last | `Racing.races`, `Racing.Heat.spread?` | [Simulation.Racing.Race](../Gamelib/Simulation/Racing/Race.lean) |
-| Balance | points of a cup or party game, and whether the last round still matters | `PointMatch.play`, `PointMatch.hopeful`, `PointMatch.settled` | [Simulation.PointMatch](../Gamelib/Simulation/PointMatch.lean) |
-| Balance | the best mixed strategy of a guess, such as a throw against a block | `Contest.floor?`, `Contest.ceiling?`, `Contest.learn?` | [Simulation.Showdown](../Gamelib/Simulation/Showdown.lean) |
-| Balance | computer players for any game: by chance, greedy, with mistakes, with a late reaction or with a look ahead | `Lab.Game`, `Lab.Player.greedy`, `Lab.Player.slips`, `Lab.Player.reacts`, `Lab.Model.ahead` | [Verification.Balance.Players](../Gamelib/Verification/Balance/Players.lean) |
-| Balance | one simple idea that beats a sensible player, such as "always attack" | `Lab.Arena.ideas`, `Lab.beaters` | [Verification.Balance.Players](../Gamelib/Verification/Balance/Players.lean) |
-| Balance | skill of the player against a lead by equipment, level or luck | `Lab.Ladder`, `Lab.Ladder.split` | [Verification.Balance.Edge](../Gamelib/Verification/Balance/Edge.lean) |
-| Balance | ranked play: how many matches until a rating fits the strength | `Rating.Rule.track`, `Rating.settled`, `Rating.ordered` | [Simulation.Rating](../Gamelib/Simulation/Rating.lean) |
-| Balance | many games with a large table: one copy for each worker | `Lab.sweepWith` | [Verification.Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) |
-| Fights | frame data: startup, active, recovery, cancels and the frame of a hit | `Combat.Action`, `Combat.Action.phase`, `Combat.Action.canCancel`, `Combat.Action.connects` | [Simulation.Combat](../Gamelib/Simulation/Combat.lean) |
-| Fights | an endless combo or another chain that never stops: the longest run of actions | `System.longestRun`, `System.findRunOver` | [Verification.LoopRoute](../Gamelib/Verification/LoopRoute.lean) |
-| Fights | the strongest combo, or the highest value that play can reach | `System.peak`, `System.peakBy` | [Verification.Reachability.Peak](../Gamelib/Verification/Reachability/Peak.lean) |
-| Fights | hit chance, critical hits, a counterattack and the chance to defeat a target in some attacks | `Chances`, `Chances.map`, `Chances.chance` | [Core.Probability.Chances](../Gamelib/Core/Probability/Chances.lean) |
-| Fights | an action battle of one hero against waves of enemies on a real map | `Blockout.Brawl` | [Space.Blockout.Brawl](../Gamelib/Space/Blockout/Brawl.lean) |
-| Fights | a team shooter: angles, rotations and win rates of both sides on a real map | `Blockout.Skirmish`, `Blockout.Skirmish.rate` | [Space.Blockout.Skirmish](../Gamelib/Space/Blockout/Skirmish.lean) |
-| Fights | tower defense: paths, towers, waves, leaks and money | `Siege`, `Siege.run`, `Siege.rate` | [Simulation.Siege](../Gamelib/Simulation/Siege.lean) |
-| Fights | which part of a path each tower covers | `Siege.Site.cover`, `Siege.Site.shares`, `Siege.Site.issues` | [Simulation.Siege.Site](../Gamelib/Simulation/Siege/Site.lean) |
-| Fights | a turn-based squad battle on cells: hit chance, strike back, ready shots, waves and mission goals | `BoardBattle.Rules.play`, `BoardBattle.Rules.faults`, `BoardBattle.Hit.fellsIn` | [Simulation.BoardBattle](../Gamelib/Simulation/BoardBattle.lean) |
-| Fights | the cells that an enemy can hit next turn, and starts that an enemy already sees | `BoardBattle.Site.threat`, `BoardBattle.Site.seenStarts`, `BoardBattle.Site.ambushes` | [Simulation.BoardBattle.Classes](../Gamelib/Simulation/BoardBattle/Classes.lean) |
-| Fights | frame data of a fighting game: advantage after a hit or a guard, unsafe moves and what punishes them | `Bout.Rules.frames`, `Bout.Rules.advantage`, `Bout.Rules.unsafe_`, `Bout.Rules.punishers` | [Simulation.Bout.Frames](../Gamelib/Simulation/Bout/Frames.lean) |
-| Fights | the strongest combo, a combo without an end and the spare ticks for each input | `Bout.Rules.strongest`, `Bout.Rules.endless`, `Bout.Rules.slack` | [Simulation.Bout.Combo](../Gamelib/Simulation/Bout/Combo.lean) |
-| Fights | a guard that sees a player in a cone, with walls between them | `Sight.inCone`, `Sight.sees` | [AI.Perception](../Gamelib/AI/Perception.lean) |
-| Cards and chance | card battles in a run, and endless plays in one turn | `CardFight`, `CardFight.Rules.loops` | [Simulation.CardFight](../Gamelib/Simulation/CardFight.lean) |
-| Cards and chance | the odds of an opening hand, also after a mulligan | `Deck.probabilityAt`, `Deck.openingChance` | [Core.Deck](../Gamelib/Core/Deck.lean) |
-| Cards and chance | loot tables and drop rates | `Distribution`, `Distribution.auditRates`, `Distribution.probability` | [Core.Distribution](../Gamelib/Core/Distribution.lean) |
-| Cards and chance | pity counters and guaranteed drops after bad luck | `FirstHit.guarantee`, `FirstHit.expectedAttempts`, `FirstHit.probabilityWithin` | [Core.FirstHit](../Gamelib/Core/FirstHit.lean) |
-| Cards and chance | the worst price of a drawn card, and rewards that only money reaches | `Lab.Banner.worst`, `Lab.paywalled` | [Verification.Balance.Timed](../Gamelib/Verification/Balance/Timed.lean) |
-| Economy | an endless money loop: buy, craft and sell for a profit | `System.profitable`, `System.opportunity` | [Verification.Balance.Cash](../Gamelib/Verification/Balance/Cash.lean) |
-| Economy | no recipe loop makes items from nothing | `Exchange.audit` | [Verification.Production](../Gamelib/Verification/Production.lean) |
-| Economy | the raw materials that an order needs, and the steps to make it | `Exchange.requiredFor`, `Exchange.plan` | [Verification.Production](../Gamelib/Verification/Production.lean) |
-| Economy | how many machines of each kind a factory needs: exact recipe ratios, also with loops and by-products | `RecipeBook.runs?`, `RecipeBook.machinesFor?`, `RecipeBook.perfect` | [Simulation.RecipeBook](../Gamelib/Simulation/RecipeBook.lean) |
-| Economy | a system of linear equations with exact fractions | `Linear.solve`, `Linear.satisfies` | [Core.Linear](../Gamelib/Core/Linear.lean) |
-| Economy | any fixed machine without a player that jams or repeats: deadlock and steady rate | `Orbit.scan`, `Orbit.firstRepeat?`, `Orbit.after` | [Verification.Orbit](../Gamelib/Verification/Orbit.lean) |
-| Economy | a factory with belts, splitters and power: throughput, jams and the bottleneck | `Belts.rate?`, `Belts.stuck?`, `Belts.bottlenecks`, `Belts.halts` | [Simulation.Belts](../Gamelib/Simulation/Belts.lean) |
-| Economy | growth by purchases, as in a factory or an idle game, without places, people or roads: build orders, long waits and offers that nobody buys | `Expansion.run`, `Expansion.Rule.payback`, `Expansion.State.longestWait`, `Expansion.State.never` | [Simulation.Expansion](../Gamelib/Simulation/Expansion.lean) |
-| Economy | a kitchen or workshop with cooks, stations and orders: jams and the bottleneck | `Workshop.jams`, `Workshop.Engine.pinches`, `Workshop.useless` | [Simulation.Workshop.Audit](../Gamelib/Simulation/Workshop/Audit.lean) |
-| Economy | a shop of permanent upgrades: items that nobody can ever buy, and long times without a purchase | `Career.Shop.stuck`, `Career.walls`, `Career.drought` | [Verification.Balance.Career](../Gamelib/Verification/Balance/Career.lean) |
-| Economy | money over the rounds of a match, and the recovery after a loss | `RoundEconomy.report`, `RoundEconomy.recovery` | [Simulation.RoundEconomy](../Gamelib/Simulation/RoundEconomy.lean) |
-| Economy | the value after many levels of growth (compound growth, not crops) | `Growth.value` | [Core.Growth](../Gamelib/Core/Growth.lean) |
-| Economy | the days of a farm or a village life: energy, time, crops, animals and tools that pay back | `DayLife`, `DayLife.step` | [Simulation.DayLife](../Gamelib/Simulation/DayLife.lean) |
-| Economy | the profit of a crop and the last day to plant it | `Grower.harvests` | [Simulation.Grower](../Gamelib/Simulation/Grower.lean) |
-| Economy | the reserve that a bad season needs | `Budget.required` | [Core.Budget](../Gamelib/Core/Budget.lean) |
-| Progress | a player can become stuck for ever: soft lock | `System.recovery`, `System.worstRecovery` | [Verification.Recovery](../Gamelib/Verification/Recovery.lean) |
-| Progress | what a skill tree or research tree opens, and what stays closed | `Unlock.closure`, `Unlock.blocked`, `Unlock.plan?` | [Logic.Unlock](../Gamelib/Logic/Unlock.lean) |
-| Progress | keys, doors and abilities of a large map: the order, and items that can be missed | `AreaMap.walkthrough`, `AreaMap.softlock`, `AreaMap.issues` | [Space.AreaMap](../Gamelib/Space/AreaMap.lean) |
-| Progress | a campaign over days with stars, lives and gates | `Campaign.Road.travel`, `Campaign.quits`, `Campaign.walls` | [Verification.Balance.Campaign](../Gamelib/Verification/Balance/Campaign.lean) |
-| Progress | the first session: the order of lessons and the time of each one | `DesignDoc.Flow`, `DesignDoc.guardBriefFlow` | [Tactic.Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) |
-| Progress | the time limit of an event, late results and rewards (not the seasons of a year) | `Season`, `Season.settle` | [Simulation.Season](../Gamelib/Simulation/Season.lean) |
-| Progress | a match-three board: goals out of reach, dead boards and cascades | `TileMatch.Engine.unreached`, `TileMatch.cascadeShare`, `TileMatch.Engine.games` | [Simulation.TileMatch](../Gamelib/Simulation/TileMatch.lean) |
-| Progress | friendship, mood or reputation that rises and falls each day: days to each level | `Bond`, `Bond.run` | [Simulation.Bond](../Gamelib/Simulation/Bond.lean) |
-| Progress | a squad that stays between missions: permanent loss, recruits, pay and the cost of one bad loss | `Roster.run`, `Roster.rate`, `Roster.sting` | [Verification.Balance.Roster](../Gamelib/Verification/Balance/Roster.lean) |
-| Progress | offers of upgrades during one run: slots, conditions, and upgrades that no order of offers reaches | `Perk.offer`, `Perk.issues` | [Simulation.Perk](../Gamelib/Simulation/Perk.lean) |
-| Story and time | timetables of villagers, suspects or guards: who is where at which hour | `CaseFile`, `CaseFile.visit?`, `CaseFile.issues`, `CaseFile.gaps` | [Simulation.CaseFile](../Gamelib/Simulation/CaseFile.lean) |
-| Story and time | who saw or knows something, and which statement is false | `CaseFile.knows`, `CaseFile.exposes`, `CaseFile.statementFaults` | [Simulation.CaseFile](../Gamelib/Simulation/CaseFile.lean) |
-| Story and time | appointments that must not overlap or need a free person | `Agenda.optimize`, `Agenda.timetable` | [Time.AgendaPlan](../Gamelib/Time/AgendaPlan.lean) |
-| Story and time | a talk uses a fact that the player does not know yet | `Dialogue.Script.auditKnowledge`, `Dialogue.Script.conflict?` | [Verification.DialogueKnowledge](../Gamelib/Verification/DialogueKnowledge.lean) |
-| Story and time | the days on which an event or shop is open | `Window.ofYmd?`, `Window.activeYmd?` | [Time.Schedule.DateWindow](../Gamelib/Time/Schedule/DateWindow.lean) |
-| Story and time | something that repeats every few days or ticks | `Cycle.due`, `Cycle.count` | [Time.Schedule](../Gamelib/Time/Schedule.lean) |
-| Story and time | spawn times of enemy waves | `Wave.Group`, `Wave.schedule`, `Wave.count` | [Time.Wave](../Gamelib/Time/Wave.lean) |
-| Story and time | energy, lives or charges that return with time | `Recharge`, `Recharge.State.waitFor`, `Recharge.replay` | [Time.Recharge](../Gamelib/Time/Recharge.lean) |
-| Story and time | lap times, target times and ghosts | `TimeTrial.run`, `TimeTrial.finish` | [Time.TimeTrial](../Gamelib/Time/TimeTrial.lean) |
-| Story and time | seasons, weekdays, opening hours, weather and festivals: when something is possible, and days without a rule | `Almanac.When`, `Almanac.When.next?`, `Almanac.earliest` | [Time.Almanac](../Gamelib/Time/Almanac.lean) |
-| Story and time | short lines, greetings and ranked alarms that repeat too soon or that nobody ever hears | `Chatter` | [Simulation.Chatter](../Gamelib/Simulation/Chatter.lean) |
-| Maps | a map of solids in meters can be played from start to goal | `Blockout.Trail`, `Blockout.Trail.run?` | [Space.Blockout.Play](../Gamelib/Space/Blockout/Play.lean) |
-| Maps | a player can never leave the map or reach a forbidden place (proof) | `Blockout.Trail.shut`, `Blockout.Trail.bars`, `Blockout.Trail.limits` | [Space.Blockout.Limits](../Gamelib/Space/Blockout/Limits.lean) |
-| Maps | rooms, doors and windows in real sizes | `Plan`, `Plan.issues`, `Plan.reached` | [Space.Blockout.Plan](../Gamelib/Space/Blockout/Plan.lean) |
-| Maps | a line of sight between two points of a map: cover, guards and vision | `Blockout.Scene.clear`, `Blockout.sees`, `Blockout.Guard.notices` | [Space.Blockout.Trek](../Gamelib/Space/Blockout/Trek.lean) |
-| Maps | puzzles that need two players or a switch | `Blockout.Crew`, `Blockout.Crew.issues`, `Blockout.Crew.alone` | [Space.Blockout.Crew](../Gamelib/Space/Blockout/Crew.lean) |
-| Maps | the cells that a unit can reach, with a price for each terrain | `LeastPath.table`, `LeastPath.cheapest` | [Core.LeastPath](../Gamelib/Core/LeastPath.lean) |
-| Maps | the cheapest path if each step has another price: terrain, time or danger | `System.cheapestBy`, `System.cheapest` | [Verification.CostRoute](../Gamelib/Verification/CostRoute.lean) |
-| Maps | the shortest path on rooms or cells | `Network.route`, `Network.failedEdges` | [Space.Route](../Gamelib/Space/Route.lean) |
-| Maps | a hexagon board | `Hex.distance`, `Hex.neighbors` | [Space.Hex](../Gamelib/Space/Hex.lean) |
-| Maps | a road or race track: a closed loop, its length, corners and width | `Road.close?`, `Road.Lane.radius?`, `Road.Lane.total` | [Space.Road](../Gamelib/Space/Road.lean) |
-| Maps | lap times, and the gain of the racing line over the middle of the road | `Vehicle.lapTime`, `Road.Lane.racing` | [Simulation.Racing.Driver](../Gamelib/Simulation/Racing/Driver.lean) |
-| Maps | a vehicle: time to top speed, stopping distance, drift boosts, and zigzag that is faster than the straight way | `Vehicle.timeTo`, `Vehicle.stopping`, `Vehicle.snake` | [Simulation.Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) |
-| Maps | a shortcut and the way around it | `Racing.Course.detour`, `Racing.Swap` | [Simulation.Racing.Course](../Gamelib/Simulation/Racing/Course.lean) |
-| Maps | the top of a jump, a low ceiling, and the speeds that land on a platform | `Motion.Jump.apex`, `Motion.Jump.clears`, `Motion.Jump.speeds?` | [Physics.Jump](../Gamelib/Physics/Jump.lean) |
-| Maps | furniture, machines or buildings on a grid: overlap, free way to each piece, reach and one more layout | `Placement.Rules.faults`, `Placement.Rules.unreached`, `Placement.uncovered`, `Placement.Rules.arrange?` | [Space.Placement](../Gamelib/Space/Placement.lean) |
-| Maps | random resource patches with a fair start: enough of each kind near the home | `Deposit.Land.make?`, `Deposit.Land.faults`, `Deposit.Land.failing` | [Space.Deposits](../Gamelib/Space/Deposits.lean) |
-| Maps | a co-op room that really needs all players, for every way to play and not only for a search | `Blockout.Crew.bound`, `Blockout.Crew.verdict` | [Space.Blockout.Crew.Bound](../Gamelib/Space/Blockout/Crew/Bound.lean) |
-| Maps | movement range on square or hex cells with terrain costs, cover, chokepoints and areas that are cut off | `Board.range`, `Board.chokepoints`, `Board.cutOff`, `Board.covered` | [Space.Board](../Gamelib/Space/Board.lean) |
-| Maps | the range of a jump or a throw without wind and without bounce | `Vehicle.leap` | [Simulation.Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) |
-| Maps | more people or goods than a street or a door can hold, for routes that you give | `Network.failedEdges` | [Space.Route](../Gamelib/Space/Route.lean) |
-| Maps | the cells of a street or a wall that the player drags with the mouse | `Placement.trail` | [Space.Placement](../Gamelib/Space/Placement.lean) |
-| Maps | cells, cover and sight for a game on a board, read from solids in meters | `Board.Layout.ground` | [Space.Board.Solids](../Gamelib/Space/Board/Solids.lean) |
-| Maps | a timed way past things that repeat, such as traps or moving floors | `PhasePlan.route` | [Space.PhasePlan](../Gamelib/Space/PhasePlan.lean) |
-| Camera | subjects in the picture, their size on the screen and a crossed line | `Viewpoint.faults`, `Viewpoint.fills`, `Viewpoint.jumps` | [Space.Viewpoint](../Gamelib/Space/Viewpoint.lean) |
-| Camera | a camera that keeps two or more targets in the frame | `CameraRig.frame`, `CameraRig.follow` | [Space.Framing](../Gamelib/Space/Framing.lean) |
-| Camera | a camera behind a runner or a vehicle: the way ahead stays visible | `Viewpoint.Chase.along`, `Viewpoint.Chase.blind`, `Viewpoint.warning` | [Space.Viewpoint](../Gamelib/Space/Viewpoint.lean) |
-| Camera | camera shake that hides the player or a target | `CameraShake.firstSettingIssue?` | [Space.CameraShake](../Gamelib/Space/CameraShake.lean) |
-| Camera | the size of a thing in the picture at a zoom level | `CameraRig.Shot.projectBox` | [Space.Zoom.Projection](../Gamelib/Space/Zoom/Projection.lean) |
-| Controls | two actions use the same button, or an action has none | `Keymap.conflicts`, `Keymap.missing` | [Interaction.Rebinding](../Gamelib/Interaction/Rebinding.lean) |
-| Controls | two actions of one moment need the same finger | `Grasp.clashes`, `Grasp.missing`, `Grasp.faults` | [Interaction.Grasp](../Gamelib/Interaction/Grasp.lean) |
-| Controls | input buffer and late or early presses | `InputBuffer.select`, `InputBuffer.dispatch` | [Interaction.Buffer](../Gamelib/Interaction/Buffer.lean) |
-| Controls | drag and drop of items or tiles | `DragDrop.resolve`, `DragDrop.hit` | [Interaction.DragDrop](../Gamelib/Interaction/DragDrop.lean) |
-| Controls | notes of a rhythm game: fingers, timing windows and difficulty | `LaneChart.plan?`, `LaneChart.grade`, `LaneChart.Chart.rate` | [Interaction.LaneChart](../Gamelib/Interaction/LaneChart.lean) |
-| Controls | a minigame in which the player keeps a moving target in a ring, such as fishing | `Tracking` | [Interaction.Tracking](../Gamelib/Interaction/Tracking.lean) |
-| Controls | a press at the right moment: a swing meter, a quick-time event, a parry or a click with a normal error | `LaneChart.grade`, `LaneChart.wobble`, `LaneChart.Rig` | [Interaction.LaneChart](../Gamelib/Interaction/LaneChart.lean) |
-| Controls | a guard against a press by accident, for example when a choice appears during a fight | `Timeline.debounce` | [Time.Schedule.Debounce](../Gamelib/Time/Schedule/Debounce.lean) |
-| Controls | inputs with a direction path or a charge, and an input that gives a wrong move | `CommandInput.moves`, `CommandInput.mistaken` | [Interaction.CommandInput](../Gamelib/Interaction/CommandInput.lean) |
-| Interface | a menu, shop or pause screen: every page opens and returns, and the number of presses | `Menu.Nav.faults`, `Menu.Nav.quickest` | [Interaction.Menu.Flow](../Gamelib/Interaction/Menu/Flow.lean) |
-| Interface | text or buttons that overlap, leave the screen or are hard to read | `Menu.Screen.faults`, `Menu.Screen.hit` | [Interaction.Menu.Screen](../Gamelib/Interaction/Menu/Screen.lean) |
-| Interface | a radial menu | `Menu.Ring.radius?`, `Menu.Ring.place` | [Interaction.Menu.Ring](../Gamelib/Interaction/Menu/Ring.lean) |
-| Interface | the size of text or a button for the eye on a phone or TV | `Menu.Device.arcOf`, `Menu.Device.small` | [Interaction.Menu.Style](../Gamelib/Interaction/Menu/Style.lean) |
-| Interface | colors that color-blind players confuse | `Menu.Vision.apart`, `Menu.Style.confused` | [Interaction.Menu.Style](../Gamelib/Interaction/Menu/Style.lean) |
-| Interface | contrast of text and background | `SRGB.contrast`, `SRGB.inkContrast` | [Interaction.SRGB](../Gamelib/Interaction/SRGB.lean) |
-| Interface | flashes that can cause a seizure | `Menu.Flash.report`, `Menu.Flash.Report.safe` | [Interaction.Menu.Flash](../Gamelib/Interaction/Menu/Flash.lean) |
-| Interface | an exact fraction as a decimal number for a formula | `Menu.real` | [Interaction.Menu.Shape](../Gamelib/Interaction/Menu/Shape.lean) |
-| Look and sound | many sounds at the same time: which sound stops and which one stays | `VoicePool.Stealing.frames`, `VoicePool.Grouped.shortfalls`, `VoicePool.Grouped.minimumFor` | [Time.VoiceStealing](../Gamelib/Time/VoiceStealing.lean) |
-| Look and sound | music that becomes quiet under a voice | `Duck.attenuation`, `Duck.firstUncovered` | [Time.Ducking](../Gamelib/Time/Ducking.lean) |
-| Look and sound | every event has a cue in time that can be seen and heard | `CuePlan.issues`, `CuePlan.accepts` | [Presentation.Feedback](../Gamelib/Presentation/Feedback.lean) |
-| Look and sound | the time to read a caption | `Caption.readingShortfalls`, `Caption.audit` | [Presentation.Captions](../Gamelib/Presentation/Captions.lean) |
-| Look and sound | places that a lamp lights and places in its shadow | `Spotlight.sample`, `Spotlight.illumination` | [Presentation.SceneLighting](../Gamelib/Presentation/SceneLighting.lean) |
-| Look and sound | a noise that goes through rooms and doors | `RoomAudio.path` | [Presentation.RoomAudio](../Gamelib/Presentation/RoomAudio.lean) |
-| Play and code | every state that play can reach follows a rule, or the shortest way to break it | `System.findStateIssue`, `System.findRoute` | [Verification.Reachability](../Gamelib/Verification/Reachability.lean) |
-| Play and code | the behavior of an enemy, and a plan that reaches its goal | `Behavior.selector`, `Behavior.shadowed`, `System.plan` | [AI.Planning](../Gamelib/AI/Planning.lean) |
-| Play and code | undo and redo | `Undo.record`, `Undo.undo?`, `Undo.redo?` | [Simulation.Undo](../Gamelib/Simulation/Undo.lean) |
-| Play and code | online play with rollback after a late input | `System.predict`, `System.Prediction.correct` | [Simulation.Prediction](../Gamelib/Simulation/Prediction.lean) |
-| Play and code | a saved game that loses a part of the state | `SaveCodec.findLoss`, `SaveCodec.firstLoss` | [Verification.Save](../Gamelib/Verification/Save.lean) |
-| Play and code | the design brief has all topics, links and samples, and each sample can fail | `DesignDoc.guardBrief`, `DesignDoc.guardBriefMap`, `DesignDoc.guardBriefSamples` | [Tactic.Brief](../Gamelib/Tactic/Brief.lean) |
-| Play and code | an order by several keys, such as the turn order or the places with ties | `preferBy` | [Logic.Ranking](../Gamelib/Logic/Ranking.lean) |
+[Win rates and matchups](#win-rates-and-matchups) · [Choices, items and upgrades](#choices-items-and-upgrades) · [Levels, lessons and progress](#levels-lessons-and-progress) · [Fights](#fights) · [Cards and chance](#cards-and-chance) · [Economy and production](#economy-and-production) · [Story and time](#story-and-time) · [Levels in meters](#levels-in-meters) · [Boards, cells and buildings](#boards-cells-and-buildings) · [Roads and vehicles](#roads-and-vehicles) · [Camera](#camera) · [Controls](#controls) · [Menus and screens](#menus-and-screens) · [Look and sound](#look-and-sound) · [Rules, code and briefs](#rules-code-and-briefs)
+
+#### Win rates and matchups
+
+| I want to check … | Use | Module |
+|---|---|---|
+| the chance to win a fight, level or map, with the sampling error | `Lab.trial`, `Lab.sweep`, `Lab.Band.judge` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
+| one simple idea that beats a sensible player, such as "always attack" | `Lab.Arena.ideas`, `Lab.beaters` | [Verification.Balance.Players](../Gamelib/Verification/Balance/Players.lean) |
+| computer players for any game: by chance, greedy, with mistakes, with a late reaction or with a look ahead | `Lab.Game`, `Lab.Player.greedy`, `Lab.Player.slips`, `Lab.Player.reacts`, `Lab.Model.ahead` | [Verification.Balance.Players](../Gamelib/Verification/Balance/Players.lean) |
+| one character, class or weapon that beats all others, or loses to all | `Lab.lopsided`, `Lab.uncountered`, `Lab.outclassed` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
+| the records of all pairs, the gain of the side that starts, and both seats | `Lab.Pairs.of`, `Lab.openers`, `Lab.bothSeats` | [Verification.Balance.Match](../Gamelib/Verification/Balance/Match.lean) |
+| a counter cycle (rock, paper, scissors) and the best mix of choices | `Lab.cycles`, `Lab.shares`, `Lab.rulers` | [Verification.Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) |
+| the best mixed strategy of a guess, such as a throw against a block | `Contest.floor?`, `Contest.ceiling?`, `Contest.learn?` | [Simulation.Showdown](../Gamelib/Simulation/Showdown.lean) |
+| rounds of everybody against everybody: mean places, and who wins too often | `Lab.meanPlace`, `Lab.uneven` | [Verification.Balance.Field](../Gamelib/Verification/Balance/Field.lean) |
+| a race with items and help at the back: the gap between the first and the last | `Racing.races`, `Racing.Heat.spread?` | [Simulation.Racing.Race](../Gamelib/Simulation/Racing/Race.lean) |
+| comebacks, and games that are decided too early | `Lab.early`, `Lab.comebacks` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
+| more skill gives more wins, and how much of a result is luck | `Lab.skillShare`, `Lab.luckShare` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
+| skill of the player against a lead by equipment, level or luck | `Lab.Ladder`, `Lab.Ladder.split` | [Verification.Balance.Edge](../Gamelib/Verification/Balance/Edge.lean) |
+| ranked play: how many matches until a rating fits the strength | `Rating.Rule.track`, `Rating.settled`, `Rating.ordered` | [Simulation.Rating](../Gamelib/Simulation/Rating.lean) |
+| a simulation agrees with a chance that you can calculate | `Lab.Forecast`, `Lab.Forecast.gap`, `Lab.Forecast.fits` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
+| many games with a large table: one copy for each worker | `Lab.sweepWith` | [Verification.Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) |
+
+#### Choices, items and upgrades
+
+| I want to check … | Use | Module |
+|---|---|---|
+| an item, card, tower or perk that nobody needs, or that everybody takes | `Lab.dead`, `Lab.trap`, `Lab.dominant` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
+| two items that are too strong together | `Lab.combos` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
+| which choices are the best in some way, if you compare several measures | `Pareto.frontier` | [Core.Pareto](../Gamelib/Core/Pareto.lean) |
+| the worth of each upgrade for its price | `Lab.stepWorth`, `Lab.deadEnds` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
+| jumps in power, and upgrades that change nothing | `Lab.leaps`, `Lab.flats` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
+| the best amount of something: how many copies, how long to wait, or an amount that is always right and no real choice | `Lab.Dial`, `Lab.Dial.verdict`, `Lab.Dial.shift` | [Verification.Balance.Dial](../Gamelib/Verification/Balance/Dial.lean) |
+| which number of the rules changes the win rate most, and a better value for it | `Lab.sway`, `Lab.brittle`, `Lab.tune` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
+| a build order or a list of moves that wins, or a simple trick that breaks the game | `Lab.beam`, `Lab.PlanSpace.seek`, `Lab.absence` | [Verification.Balance.Plans](../Gamelib/Verification/Balance/Plans.lean) |
+| offers of upgrades during one run: slots, conditions, and upgrades that no order of offers reaches | `Perk.offer`, `Perk.issues` | [Simulation.Perk](../Gamelib/Simulation/Perk.lean) |
+
+#### Levels, lessons and progress
+
+| I want to check … | Use | Module |
+|---|---|---|
+| the difficulty curve of a list of levels: targets, rests, new things and near losses | `Lab.offTarget`, `Lab.restless`, `Lab.crowdedDebuts`, `Lab.nearLosses` | [Verification.Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) |
+| how a level changes with one or two moves more or less | `Lab.winsIn`, `Lab.limitFor`, `Lab.around` | [Verification.Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) |
+| the length of a game or session: the typical, the shortest and the longest ones | `Lab.quantile`, `Lab.within` | [Verification.Balance.Stages](../Gamelib/Verification/Balance/Stages.lean) |
+| the first session: the order of lessons and the time of each one | `DesignDoc.Flow`, `DesignDoc.guardBriefFlow` | [Tactic.Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) |
+| a player can become stuck for ever: soft lock | `System.recovery`, `System.worstRecovery` | [Verification.Recovery](../Gamelib/Verification/Recovery.lean) |
+| what a skill tree or research tree opens, and what stays closed | `Unlock.closure`, `Unlock.blocked`, `Unlock.plan?` | [Logic.Unlock](../Gamelib/Logic/Unlock.lean) |
+| keys, doors and abilities of a large map: the order, and items that can be missed | `AreaMap.walkthrough`, `AreaMap.softlock`, `AreaMap.issues` | [Space.AreaMap](../Gamelib/Space/AreaMap.lean) |
+| a campaign over days with stars, lives and gates | `Campaign.Road.travel`, `Campaign.quits`, `Campaign.walls` | [Verification.Balance.Campaign](../Gamelib/Verification/Balance/Campaign.lean) |
+| a shop of permanent upgrades: items that nobody can ever buy, and long times without a purchase | `Career.Shop.stuck`, `Career.walls`, `Career.drought` | [Verification.Balance.Career](../Gamelib/Verification/Balance/Career.lean) |
+| a squad that stays between missions: permanent loss, recruits, pay and the cost of one bad loss | `Roster.run`, `Roster.rate`, `Roster.sting` | [Verification.Balance.Roster](../Gamelib/Verification/Balance/Roster.lean) |
+| friendship, mood or reputation that rises and falls each day: days to each level | `Bond`, `Bond.run` | [Simulation.Bond](../Gamelib/Simulation/Bond.lean) |
+| the time limit of an event, late results and rewards (not the seasons of a year) | `Season`, `Season.settle` | [Simulation.Season](../Gamelib/Simulation/Season.lean) |
+| points of a cup or party game, and whether the last round still matters | `PointMatch.play`, `PointMatch.hopeful`, `PointMatch.settled` | [Simulation.PointMatch](../Gamelib/Simulation/PointMatch.lean) |
+| rounds that remove players: how many advance, and equal results | `Knockout.issues`, `Knockout.cut` | [Simulation.Knockout](../Gamelib/Simulation/Knockout.lean) |
+| a match-three board: goals out of reach, dead boards and cascades | `TileMatch.Engine.unreached`, `TileMatch.cascadeShare`, `TileMatch.Engine.games` | [Simulation.TileMatch](../Gamelib/Simulation/TileMatch.lean) |
+
+#### Fights
+
+| I want to check … | Use | Module |
+|---|---|---|
+| one attack of an action game: startup, active and recovery ticks, cancels and the first hit on each target | `Combat.Action`, `Combat.Action.phase`, `Combat.Action.canCancel`, `Combat.Action.connects` | [Simulation.Combat](../Gamelib/Simulation/Combat.lean) |
+| frame data of a fighting game with two fighters: advantage after a hit or a guard, unsafe moves and what punishes them | `Bout.Rules.frames`, `Bout.Rules.advantage`, `Bout.Rules.unsafe_`, `Bout.Rules.punishers` | [Simulation.Bout.Frames](../Gamelib/Simulation/Bout/Frames.lean) |
+| the strongest combo of a fighting game, a combo without an end and the spare ticks for each input | `Bout.Rules.strongest`, `Bout.Rules.endless`, `Bout.Rules.slack` | [Simulation.Bout.Combo](../Gamelib/Simulation/Bout/Combo.lean) |
+| a chain of actions that never stops, in a game with rules of your own: the longest run of actions | `System.longestRun`, `System.findRunOver` | [Verification.LoopRoute](../Gamelib/Verification/LoopRoute.lean) |
+| the highest value that play can reach, such as the most damage, in a game with rules of your own | `System.peak`, `System.peakBy` | [Verification.Reachability.Peak](../Gamelib/Verification/Reachability/Peak.lean) |
+| hit chance, critical hits, a counterattack and the chance to defeat a target in some attacks | `Chances`, `Chances.map`, `Chances.chance` | [Core.Probability.Chances](../Gamelib/Core/Probability/Chances.lean) |
+| an action battle of one hero against waves of enemies on a real map | `Blockout.Brawl` | [Space.Blockout.Brawl](../Gamelib/Space/Blockout/Brawl.lean) |
+| a team shooter: angles, rotations and win rates of both sides on a real map | `Blockout.Skirmish`, `Blockout.Skirmish.rate` | [Space.Blockout.Skirmish](../Gamelib/Space/Blockout/Skirmish.lean) |
+| a brawl of many players who throw each other out of an arena | `Blockout.Rumble`, `Blockout.Rumble.issues` | [Space.Blockout.Rumble](../Gamelib/Space/Blockout/Rumble.lean) |
+| tower defense: paths, towers, waves, leaks and money | `Siege`, `Siege.run`, `Siege.rate` | [Simulation.Siege](../Gamelib/Simulation/Siege.lean) |
+| which part of a path each tower covers | `Siege.Site.cover`, `Siege.Site.shares`, `Siege.Site.issues` | [Simulation.Siege.Site](../Gamelib/Simulation/Siege/Site.lean) |
+| a turn-based squad battle on cells: hit chance, strike back, ready shots, waves and mission goals | `BoardBattle.Rules.play`, `BoardBattle.Rules.issues`, `BoardBattle.Hit.fellsIn` | [Simulation.BoardBattle](../Gamelib/Simulation/BoardBattle.lean) |
+| the cells that an enemy can hit next turn, and starts that an enemy already sees | `BoardBattle.Site.threat`, `BoardBattle.Site.seenStarts`, `BoardBattle.Site.ambushes` | [Simulation.BoardBattle.Classes](../Gamelib/Simulation/BoardBattle/Classes.lean) |
+| a guard that sees a player in a cone, with walls between them | `Sight.inCone`, `Sight.sees` | [AI.Perception](../Gamelib/AI/Perception.lean) |
+
+#### Cards and chance
+
+| I want to check … | Use | Module |
+|---|---|---|
+| card fights of a run: a hero with a deck against enemies, and endless plays in one turn | `CardFight`, `CardFight.Rules.loops` | [Simulation.CardFight](../Gamelib/Simulation/CardFight.lean) |
+| a whole run with a deck through a branching map with fights, rewards and shops | `DeckRun` | [Simulation.DeckRun](../Gamelib/Simulation/DeckRun.lean) |
+| the cards of a duel between built decks: texts that can never act, and turns without an end | `CardDuel.Rules.issues`, `CardDuel.Rules.loops`, `CardDuel.Rules.turnLimit?` | [Simulation.CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) |
+| the decks of a card duel against each other: win rates, the worth of a card and the length of a duel | `CardDuel.table`, `CardDuel.cardWorth`, `CardDuel.Report.turns` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
+| a battle of a few characters with action cards, a distance and dice | `RangeDuel.Rules.issues`, `RangeDuel.Prep.play` | [Simulation.RangeDuel](../Gamelib/Simulation/RangeDuel.lean) |
+| a battle of two decks in which a clock counts the damage and climax cards cancel it | `ClockDuel.Rules.issues`, `ClockDuel.play` | [Simulation.ClockDuel](../Gamelib/Simulation/ClockDuel.lean) |
+| the odds of an opening hand, also after a mulligan | `Deck.probabilityAt`, `Deck.openingChance` | [Core.Deck](../Gamelib/Core/Deck.lean) |
+| loot tables and drop rates | `Distribution`, `Distribution.auditRates`, `Distribution.probability` | [Core.Distribution](../Gamelib/Core/Distribution.lean) |
+| pity counters and guaranteed drops after bad luck | `FirstHit.guarantee`, `FirstHit.expectedAttempts`, `FirstHit.probabilityWithin` | [Core.FirstHit](../Gamelib/Core/FirstHit.lean) |
+| the worst price of a drawn card, and rewards that only money reaches | `Lab.Banner.worst`, `Lab.paywalled` | [Verification.Balance.Timed](../Gamelib/Verification/Balance/Timed.lean) |
+
+#### Economy and production
+
+| I want to check … | Use | Module |
+|---|---|---|
+| an endless money loop: buy, craft and sell for a profit | `System.profitable`, `System.opportunity` | [Verification.Balance.Cash](../Gamelib/Verification/Balance/Cash.lean) |
+| no recipe loop makes items from nothing | `Exchange.audit` | [Verification.Production](../Gamelib/Verification/Production.lean) |
+| the raw materials that an order needs, and the steps to make it | `Exchange.requiredFor`, `Exchange.plan` | [Verification.Production](../Gamelib/Verification/Production.lean) |
+| how many machines of each kind a factory needs: exact recipe ratios, also with loops and by-products | `RecipeBook.runs?`, `RecipeBook.machinesFor?`, `RecipeBook.perfect` | [Simulation.RecipeBook](../Gamelib/Simulation/RecipeBook.lean) |
+| a factory with belts, splitters and power: throughput, jams and the bottleneck | `Belts.rate?`, `Belts.stuck?`, `Belts.bottlenecks`, `Belts.halts` | [Simulation.Belts](../Gamelib/Simulation/Belts.lean) |
+| any fixed machine without a player that jams or repeats: deadlock and steady rate | `Orbit.scan`, `Orbit.firstRepeat?`, `Orbit.after` | [Verification.Orbit](../Gamelib/Verification/Orbit.lean) |
+| growth by purchases, as in a factory or an idle game, without places, people or roads: build orders, long waits and offers that nobody buys | `Expansion.run`, `Expansion.Rule.payback`, `Expansion.State.longestWait`, `Expansion.State.never` | [Simulation.Expansion](../Gamelib/Simulation/Expansion.lean) |
+| a kitchen or workshop with cooks, stations and orders: jams and the bottleneck | `Workshop.jams`, `Workshop.Engine.pinches`, `Workshop.useless` | [Simulation.Workshop.Audit](../Gamelib/Simulation/Workshop/Audit.lean) |
+| money over the rounds of a match, and the recovery after a loss | `RoundEconomy.report`, `RoundEconomy.recovery` | [Simulation.RoundEconomy](../Gamelib/Simulation/RoundEconomy.lean) |
+| the value after many levels of growth (compound growth, not crops) | `Growth.value` | [Core.Growth](../Gamelib/Core/Growth.lean) |
+| the days of a farm or a village life: energy, time, crops, animals and tools that pay back | `DayLife`, `DayLife.step` | [Simulation.DayLife](../Gamelib/Simulation/DayLife.lean) |
+| the profit of a crop and the last day to plant it | `Grower.harvests` | [Simulation.Grower](../Gamelib/Simulation/Grower.lean) |
+| the reserve that a bad season needs | `Budget.required` | [Core.Budget](../Gamelib/Core/Budget.lean) |
+
+#### Story and time
+
+| I want to check … | Use | Module |
+|---|---|---|
+| timetables of villagers, suspects or guards: who is where at which hour | `CaseFile`, `CaseFile.visit?`, `CaseFile.issues`, `CaseFile.gaps` | [Simulation.CaseFile](../Gamelib/Simulation/CaseFile.lean) |
+| who saw or knows something, and which statement is false | `CaseFile.knows`, `CaseFile.exposes`, `CaseFile.statementFaults` | [Simulation.CaseFile](../Gamelib/Simulation/CaseFile.lean) |
+| appointments that must not overlap or need a free person | `Agenda.optimize`, `Agenda.timetable` | [Time.AgendaPlan](../Gamelib/Time/AgendaPlan.lean) |
+| a talk uses a fact that the player does not know yet | `Dialogue.Script.auditKnowledge`, `Dialogue.Script.conflict?` | [Verification.DialogueKnowledge](../Gamelib/Verification/DialogueKnowledge.lean) |
+| the days on which an event or shop is open | `Window.ofYmd?`, `Window.activeYmd?` | [Time.Schedule.DateWindow](../Gamelib/Time/Schedule/DateWindow.lean) |
+| something that repeats every few days or ticks | `Cycle.due`, `Cycle.count` | [Time.Schedule](../Gamelib/Time/Schedule.lean) |
+| spawn times of enemy waves | `Wave.Group`, `Wave.schedule`, `Wave.count` | [Time.Wave](../Gamelib/Time/Wave.lean) |
+| energy, lives or charges that return with time | `Recharge`, `Recharge.State.waitFor`, `Recharge.replay` | [Time.Recharge](../Gamelib/Time/Recharge.lean) |
+| lap times, target times and ghosts | `TimeTrial.run`, `TimeTrial.finish` | [Time.TimeTrial](../Gamelib/Time/TimeTrial.lean) |
+| seasons, weekdays, opening hours, weather and festivals: when something is possible, and days without a rule | `Almanac.When`, `Almanac.When.next?`, `Almanac.earliest` | [Time.Almanac](../Gamelib/Time/Almanac.lean) |
+| short lines, greetings and ranked alarms that repeat too soon or that nobody ever hears | `Chatter` | [Simulation.Chatter](../Gamelib/Simulation/Chatter.lean) |
+
+#### Levels in meters
+
+| I want to check … | Use | Module |
+|---|---|---|
+| a map of solids in meters can be played from start to goal | `Blockout.Trail`, `Blockout.Trail.run?` | [Space.Blockout.Play](../Gamelib/Space/Blockout/Play.lean) |
+| a player can never leave the map or reach a forbidden place (proof) | `Blockout.Trail.shut`, `Blockout.Trail.bars`, `Blockout.Trail.limits` | [Space.Blockout.Limits](../Gamelib/Space/Blockout/Limits.lean) |
+| rooms, doors and windows in real sizes on one floor plan | `Plan`, `Plan.issues`, `Plan.reached` | [Space.Blockout.Plan](../Gamelib/Space/Blockout/Plan.lean) |
+| a line of sight between two points of a map: cover, guards and vision | `Blockout.Scene.clear`, `Blockout.sees`, `Blockout.Guard.notices` | [Space.Blockout.Trek](../Gamelib/Space/Blockout/Trek.lean) |
+| the top of a jump under a low ceiling, and the speeds that land on a platform | `Motion.Jump.apex`, `Motion.Jump.clears`, `Motion.Jump.speeds?` | [Physics.Jump](../Gamelib/Physics/Jump.lean) |
+| how far a vehicle or a thrown thing flies, without wind and without bounce | `Vehicle.leap` | [Simulation.Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) |
+| puzzles that need two players or a switch | `Blockout.Crew`, `Blockout.Crew.issues`, `Blockout.Crew.alone` | [Space.Blockout.Crew](../Gamelib/Space/Blockout/Crew.lean) |
+| a co-op room that really needs all players, for every way to play and not only for a search | `Blockout.Crew.bound`, `Blockout.Crew.verdict` | [Space.Blockout.Crew.Bound](../Gamelib/Space/Blockout/Crew/Bound.lean) |
+| a soft body with two hands that climbs, carries, pulls and drops things | `Blockout.Rig`, `Blockout.Rig.explore` | [Space.Blockout.Rig](../Gamelib/Space/Blockout/Rig.lean) |
+| a timed way past things that repeat, such as traps or moving floors | `PhasePlan.route` | [Space.PhasePlan](../Gamelib/Space/PhasePlan.lean) |
+
+#### Boards, cells and buildings
+
+| I want to check … | Use | Module |
+|---|---|---|
+| the movement range on a board of square or hex cells, with cover, chokepoints and areas that are cut off | `Board.range`, `Board.chokepoints`, `Board.cutOff`, `Board.covered` | [Space.Board](../Gamelib/Space/Board.lean) |
+| cells, cover and sight for a game on a board, read from solids in meters | `Board.Layout.ground` | [Space.Board.Solids](../Gamelib/Space/Board/Solids.lean) |
+| a hexagon board | `Hex.distance`, `Hex.neighbors` | [Space.Hex](../Gamelib/Space/Hex.lean) |
+| the cells that a unit can reach if each kind of terrain has a price, on a grid of your own | `LeastPath.table`, `LeastPath.cheapest` | [Core.LeastPath](../Gamelib/Core/LeastPath.lean) |
+| the shortest way between rooms or cells if all steps have the same price | `Network.route`, `Network.failedEdges` | [Space.Route](../Gamelib/Space/Route.lean) |
+| the cheapest way to a goal if each action of the game has another price, such as time or danger | `System.cheapestBy`, `System.cheapest` | [Verification.CostRoute](../Gamelib/Verification/CostRoute.lean) |
+| furniture, machines or buildings on a grid: overlap, free way to each piece, reach and one more layout | `Placement.Rules.issues`, `Placement.Rules.unreached`, `Placement.uncovered`, `Placement.Rules.arrange?` | [Space.Placement](../Gamelib/Space/Placement.lean) |
+| the cells of a street or a wall that the player drags with the mouse | `Placement.trail` | [Space.Placement](../Gamelib/Space/Placement.lean) |
+| random resource patches with a fair start: enough of each kind near the home | `Deposit.Land.make?`, `Deposit.Land.issues`, `Deposit.Land.failing` | [Space.Deposits](../Gamelib/Space/Deposits.lean) |
+| more people or goods than a street or a door can hold, for routes that you give | `Network.failedEdges` | [Space.Route](../Gamelib/Space/Route.lean) |
+
+#### Roads and vehicles
+
+| I want to check … | Use | Module |
+|---|---|---|
+| a road or race track: a closed loop, its length, corners and width | `Road.close?`, `Road.Lane.radius?`, `Road.Lane.total` | [Space.Road](../Gamelib/Space/Road.lean) |
+| a vehicle: time to top speed, stopping distance, drift boosts, and zigzag that is faster than the straight way | `Vehicle.timeTo`, `Vehicle.stopping`, `Vehicle.snake` | [Simulation.Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) |
+| lap times, and the gain of the racing line over the middle of the road | `Vehicle.lapTime`, `Road.Lane.racing` | [Simulation.Racing.Driver](../Gamelib/Simulation/Racing/Driver.lean) |
+| a shortcut and the way around it | `Racing.Course.detour`, `Racing.Swap` | [Simulation.Racing.Course](../Gamelib/Simulation/Racing/Course.lean) |
+
+#### Camera
+
+| I want to check … | Use | Module |
+|---|---|---|
+| subjects in the picture, their size on the screen and a crossed line | `Viewpoint.issues`, `Viewpoint.fills`, `Viewpoint.jumps` | [Space.Viewpoint](../Gamelib/Space/Viewpoint.lean) |
+| a camera that keeps two or more targets in the frame | `CameraRig.frame`, `CameraRig.follow` | [Space.Framing](../Gamelib/Space/Framing.lean) |
+| a camera behind a runner or a vehicle: the way ahead stays visible | `Viewpoint.Chase.along`, `Viewpoint.Chase.blind`, `Viewpoint.warning` | [Space.Viewpoint](../Gamelib/Space/Viewpoint.lean) |
+| camera shake that hides the player or a target | `CameraShake.firstSettingIssue?` | [Space.CameraShake](../Gamelib/Space/CameraShake.lean) |
+| the size of a thing in the picture at a zoom level | `CameraRig.Shot.projectBox` | [Space.Zoom.Projection](../Gamelib/Space/Zoom/Projection.lean) |
+
+#### Controls
+
+| I want to check … | Use | Module |
+|---|---|---|
+| two actions use the same button, or an action has none | `Keymap.conflicts`, `Keymap.missing` | [Interaction.Rebinding](../Gamelib/Interaction/Rebinding.lean) |
+| two actions of one moment need the same finger | `Grasp.clashes`, `Grasp.missing`, `Grasp.issues` | [Interaction.Grasp](../Gamelib/Interaction/Grasp.lean) |
+| input buffer and late or early presses | `InputBuffer.select`, `InputBuffer.dispatch` | [Interaction.Buffer](../Gamelib/Interaction/Buffer.lean) |
+| a guard against a press by accident, for example when a choice appears during a fight | `Timeline.debounce` | [Time.Schedule.Debounce](../Gamelib/Time/Schedule/Debounce.lean) |
+| one press at the right moment: a swing meter, a quick-time event, a parry or a click with a normal error | `LaneChart.grade`, `LaneChart.wobble`, `LaneChart.Rig` | [Interaction.LaneChart](../Gamelib/Interaction/LaneChart.lean) |
+| inputs with a direction path or a charge, and an input that gives a wrong move | `CommandInput.moves`, `CommandInput.mistaken` | [Interaction.CommandInput](../Gamelib/Interaction/CommandInput.lean) |
+| drag and drop of items or tiles | `DragDrop.resolve`, `DragDrop.hit` | [Interaction.DragDrop](../Gamelib/Interaction/DragDrop.lean) |
+| the notes of a rhythm game: fingers, timing windows and difficulty | `LaneChart.plan?`, `LaneChart.grade`, `LaneChart.Chart.rate` | [Interaction.LaneChart](../Gamelib/Interaction/LaneChart.lean) |
+| a minigame in which the player keeps a moving target in a ring, such as fishing | `Tracking` | [Interaction.Tracking](../Gamelib/Interaction/Tracking.lean) |
+
+#### Menus and screens
+
+| I want to check … | Use | Module |
+|---|---|---|
+| a menu, shop or pause screen: every page opens and returns, and the number of presses | `Menu.Nav.issues`, `Menu.Nav.quickest` | [Interaction.Menu.Flow](../Gamelib/Interaction/Menu/Flow.lean) |
+| text or buttons that overlap, leave the screen or are hard to read | `Menu.Screen.issues`, `Menu.Screen.hit` | [Interaction.Menu.Screen](../Gamelib/Interaction/Menu/Screen.lean) |
+| a radial menu | `Menu.Ring.radius?`, `Menu.Ring.place` | [Interaction.Menu.Ring](../Gamelib/Interaction/Menu/Ring.lean) |
+| the size of text or a button for the eye on a phone or TV | `Menu.Device.arcOf`, `Menu.Device.small` | [Interaction.Menu.Style](../Gamelib/Interaction/Menu/Style.lean) |
+| colors that color-blind players confuse | `Menu.Vision.apart`, `Menu.Style.confused` | [Interaction.Menu.Style](../Gamelib/Interaction/Menu/Style.lean) |
+| contrast of text and background | `SRGB.contrast`, `SRGB.inkContrast` | [Interaction.SRGB](../Gamelib/Interaction/SRGB.lean) |
+| flashes that can cause a seizure | `Menu.Flash.report`, `Menu.Flash.Report.safe` | [Interaction.Menu.Flash](../Gamelib/Interaction/Menu/Flash.lean) |
+
+#### Look and sound
+
+| I want to check … | Use | Module |
+|---|---|---|
+| a talking portrait with parameters: holes, bends that go too far, hair, blinks and lips | `Puppet.Model.issues`, `Puppet.Blink`, `Puppet.Lips` | [Presentation.Puppet](../Gamelib/Presentation/Puppet.lean) |
+| a figure with bones: feet that slide, hard joints, and strikes that agree with the rules | `Puppet.Motion.issues`, `Puppet.Attack.issues` | [Presentation.Puppet](../Gamelib/Presentation/Puppet.lean) |
+| every event has a cue in time that can be seen and heard | `CuePlan.issues`, `CuePlan.accepts` | [Presentation.Feedback](../Gamelib/Presentation/Feedback.lean) |
+| many sounds at the same time: which sound stops and which one stays | `VoicePool.Stealing.rule`, `VoicePool.Grouped.rule`, `VoicePool.Grouped.minimumFor` | [Time.VoiceStealing](../Gamelib/Time/VoiceStealing.lean) |
+| music that becomes quiet under a voice | `Duck.attenuation`, `Duck.firstUncovered` | [Time.Ducking](../Gamelib/Time/Ducking.lean) |
+| the time to read a caption | `Caption.readingShortfalls`, `Caption.audit` | [Presentation.Captions](../Gamelib/Presentation/Captions.lean) |
+| places that a lamp lights and places in its shadow | `Spotlight.sample`, `Spotlight.illumination` | [Presentation.SceneLighting](../Gamelib/Presentation/SceneLighting.lean) |
+| a noise that goes through rooms and doors | `RoomAudio.path` | [Presentation.RoomAudio](../Gamelib/Presentation/RoomAudio.lean) |
+
+#### Rules, code and briefs
+
+| I want to check … | Use | Module |
+|---|---|---|
+| a design brief has all topics, links and samples, and each sample can fail | `DesignDoc.guardBrief`, `DesignDoc.guardBriefTopics`, `DesignDoc.guardBriefSamples` | [Tactic.Brief](../Gamelib/Tactic/Brief.lean) |
+| every state that play can reach follows a rule, or the shortest way to break it | `System.findStateIssue`, `System.findRoute` | [Verification.Reachability](../Gamelib/Verification/Reachability.lean) |
+| the behavior of an enemy, and a plan that reaches its goal | `Behavior.selector`, `Behavior.shadowed`, `System.plan` | [AI.Planning](../Gamelib/AI/Planning.lean) |
+| an order by several keys, such as the turn order or the places with ties | `preferBy` | [Logic.Ranking](../Gamelib/Logic/Ranking.lean) |
+| undo and redo | `Undo.record`, `Undo.undo?`, `Undo.redo?` | [Simulation.Undo](../Gamelib/Simulation/Undo.lean) |
+| online play with rollback after a late input | `System.predict`, `System.Prediction.correct` | [Simulation.Prediction](../Gamelib/Simulation/Prediction.lean) |
+| a saved game that loses a part of the state | `SaveCodec.findLoss`, `SaveCodec.firstLoss` | [Verification.Save](../Gamelib/Verification/Save.lean) |
+| a system of linear equations with exact fractions | `Linear.solve`, `Linear.satisfies` | [Core.Linear](../Gamelib/Core/Linear.lean) |
+| an exact fraction as a decimal number for a formula | `Menu.real` | [Interaction.Menu.Shape](../Gamelib/Interaction/Menu/Shape.lean) |
+
+To collect the answers for one game in a file, [write a brief](../manual/Guide/Briefs.lean).
 
 ### Manual chapters
 
+- [Write a brief for a new game](../manual/Guide/Briefs.lean)
+- [Choose an API by task](../manual/Guide/Tasks.lean)
 - [Modeling game systems](../manual/Guide/Modeling.lean)
 - [Verification guide](../manual/Guide/Verification.lean)
+- [Traces and recordings](../manual/Guide/Recordings.lean)
+- [Stories, clues and mysteries](../manual/Guide/Stories.lean)
 - [Checking finite games](../manual/Guide/Finite.lean)
+- [Random rewards and drop rates](../manual/Guide/Rewards.lean)
+- [Repeated attempts and guarantees](../manual/Guide/Attempts.lean)
+- [Cards and shuffled schedules](../manual/Guide/Decks.lean)
+- [Event cascades and predicted inputs](../manual/Guide/Network.lean)
 - [Planning routes and AI behavior](../manual/Guide/Planning.lean)
+- [Search for plans and costs](../manual/Guide/Search.lean)
+- [Traps, dead buttons and recovery](../manual/Guide/Traps.lean)
+- [Timetables, deadlines and resets](../manual/Guide/Timetables.lean)
+- [Dashes, landings and joints](../manual/Guide/Motion.lean)
+- [Simulate a game and test its balance](../manual/Guide/Balance.lean)
 - [Economy and production](../manual/Guide/Economy.lean)
 - [Recharge and cooldowns](../manual/Guide/Recharge.lean)
 - [Show a dash recharge on the HUD](../manual/Guide/Dash.lean)
 - [Platform jumps and moving surfaces](../manual/Guide/Platforming.lean)
 - [Layout and scrolling](../manual/Guide/Layout.lean)
-- [Input and focus](../manual/Guide/Controls.lean)
+- [Levels and maps](../manual/Guide/Maps.lean)
+- [Sticks, holds, taps and buffers](../manual/Guide/Controls.lean)
+- [Key bindings](../manual/Guide/Bindings.lean)
+- [Buttons, pointers and drags](../manual/Guide/Pointer.lean)
+- [Settings, focus and dialogs](../manual/Guide/Focus.lean)
 - [Dialogue, localization and captions](../manual/Guide/Text.lean)
 - [Character assets and assembly](../manual/Guide/Assets.lean)
-- [Audio and channel scheduling](../manual/Guide/Audio.lean)
+- [Sound feedback and beats](../manual/Guide/Audio.lean)
+- [Voices and channels](../manual/Guide/Voices.lean)
+- [Volume, fades and music](../manual/Guide/Music.lean)
+- [Sound in space](../manual/Guide/SpatialAudio.lean)
 - [Checking interacting systems](../manual/Guide/Systems.lean)
 - [Loading and scene transitions](../manual/Guide/Transitions.lean)
 
@@ -355,6 +500,7 @@ Append the linked name to the section name. For example, under **Time modules**,
 
 | Module | Features |
 |---|---|
+| [Angle](../Gamelib/Core/Angle.lean) | Convert degrees and radians |
 | [Blank](../Gamelib/Core/Blank.lean) | Detect fields that contain only spaces, controls or selected invisible formatting marks |
 | [BlendBound](../Gamelib/Core/BlendBound.lean) | Prove that a triangle keeps its area and an edge its length over a whole blend of one or two parameters, or find a point that fails |
 | [Budget](../Gamelib/Core/Budget.lean) | Minimum reserves, closing balances and payments from funds with separate limits |
@@ -369,12 +515,12 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [CompletionCost](../Gamelib/Core/CompletionCost.lean) | Independent reward schedules, completion costs and minimum budgets |
 | [ConditionalModifier](../Gamelib/Core/ConditionalModifier.lean) | Stat-dependent choices, transition tests and minimum reachable targets |
 | [Deck](../Gamelib/Core/Deck.lean) | Import hand probabilities, ordered draw replay and indexed encoding |
-| [Deck.Encoding](../Gamelib/Core/Deck/Encoding.lean) | Encode draws by card value with a hash table and prove agreement with linear search |
+| [Deck.Encoding](../Gamelib/Core/Deck/Encoding.lean) | Encode requested cards as tickets, choose the first remaining copy and state when a request fails |
 | [Deck.Groups](../Gamelib/Core/Deck/Groups.lean) | Exact chances for hands with several kinds of cards at once, also after a replacement of cards and more draws |
 | [Deck.Index](../Gamelib/Core/Deck/Index.lean) | Draw by remaining position, search partitioned decks and retain earlier versions |
 | [Deck.Mix](../Gamelib/Core/Deck/Mix.lean) | Exact chances for a hand from a deck with several kinds of cards. Find the chance to pay for a mix of needs when each card has several ends and pays only one |
 | [Deck.Probability](../Gamelib/Core/Deck/Probability.lean) | Exact match counts and probabilities for uniform hands without replacement |
-| [Deck.Replay](../Gamelib/Core/Deck/Replay.lean) | Replay logs with automatic indexing, report the first invalid ticket and encode sequences with duplicate cards. [Exchange cards](../manual/Guide/Finite.lean) with `Deck.redraw?`. Supply equal numbers of valid tickets for the shrinking hand and reserve. Draw replacements before returning cards. |
+| [Deck.Replay](../Gamelib/Core/Deck/Replay.lean) | Replay logs with automatic indexing, and report the first invalid ticket. [Exchange cards](../manual/Guide/Decks.lean) with `Deck.redraw?`. Supply equal numbers of valid tickets for the shrinking hand and reserve. Draw replacements before returning cards. |
 | [Deck.Reveal](../Gamelib/Core/Deck/Reveal.lean) | Exact chances for damage that turns up cards until a cancel card stops it, also over several attacks and after a new deck. Compare races to a last level |
 | [Depot](../Gamelib/Core/Depot.lean) | Count items at places and move them. The type proves that no item is lost or doubled, for each simulation that stores its items here |
 | [EraseIndices](../Gamelib/Core/EraseIndices.lean) | Remove original zero-based positions in one scan. Ignore duplicate and out-of-range indices |
@@ -392,18 +538,20 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [FloorSum](../Gamelib/Core/FloorSum.lean) | Sum integer quotients or test whether a modular progression enters a half-open window |
 | [Foundation](../Gamelib/Core/Foundation.lean) | Distinct `Key` and `Quantity` types, closed intervals, properties, requirements and executable checks |
 | [Foundation.Checks](../Gamelib/Core/Foundation/Checks.lean) | Properties, logical requirements, pass checks, first failures and complete diagnostics |
-| [Foundation.Lists](../Gamelib/Core/Foundation/Lists.lean) | Duplicate removal, filtering and bounds on sums over subsets |
+| [Foundation.Lists](../Gamelib/Core/Foundation/Lists.lean) | All pairs of a list, duplicate removal, filtering and bounds on sums over subsets |
 | [Foundation.Sum](../Gamelib/Core/Foundation/Sum.lean) | Add one value per entry in a single pass, including repeated entries |
 | [Foundation.Types](../Gamelib/Core/Foundation/Types.lean) | Tagged identifiers, quantities and closed intervals. Compare both endpoints with `==` when the endpoint type has decidable equality. Use `Interval.mapEndpoints` to evaluate a function at both ends. |
 | [Frontier](../Gamelib/Core/Frontier.lean) | Indexed selection of incomparable pairs with input order and tie guarantees |
 | [Grouping](../Gamelib/Core/Grouping.lean) | Duplicate removal, ordered groups, conflicting values and prepared lookups |
+| [Grouping.Completion](../Gamelib/Core/Grouping/Completion.lean) | Use `missingDistinct required seen` to list missing IDs once in first requirement order. Use `completedAll required seen` when the required list must contain at least one ID. Use [`completedCatalog? total required seen`](../manual/Guide/Transitions.lean) when the catalog can hide IDs. A zero total or a different distinct count gives `none`. Check catalog membership separately. Use `completionRatio? required seen` for the exact fraction of distinct required IDs found. An empty requirement list gives `none`. The module imports `Gamelib.Core.Ramp` for the fraction. |
 | [Grouping.ConflictSpec](../Gamelib/Core/Grouping/ConflictSpec.lean) | Characterize the first disagreement by its consistent prefix and prove that appending rows preserves the reported pair |
 | [Grouping.Conflicts](../Gamelib/Core/Grouping/Conflicts.lean) | Check consistency per key or list every pair of positions with conflicting values |
-| [Grouping.Distinct](../Gamelib/Core/Grouping/Distinct.lean) | Use `nodupIndexed` for uniqueness or `firstDuplicateIndexed?` for the first repeated value and its zero-based position. Keep the [first row per key](../manual/Guide/Transitions.lean) or the first occurrence of each value. Use `takeDistinctBy key limit rows` to stop after the first `limit` distinct keys. Zero skips all rows. Use `distinctFirstBy_cons` to remove later rows with the first key. Use `eraseDups_flatMap` to skip repeated inputs before expanding and deduplicating outputs. Use `countDistinct` to count different IDs without building a list of them. Use `missingDistinct required seen` to list missing IDs once in first requirement order. Use `completedAll required seen` when the required list must contain at least one ID. Use [`completedCatalog? total required seen`](../manual/Guide/Transitions.lean) when the catalog can hide IDs. A zero total or a different distinct count gives `none`. Check catalog membership separately. Use `completionRatio? required seen` for the exact fraction of distinct required IDs found. An empty requirement list gives `none`. The module imports `Gamelib.Core.Ramp` for the fraction. |
+| [Grouping.Distinct](../Gamelib/Core/Grouping/Distinct.lean) | Use `allDistinct` for uniqueness or `firstDuplicate?` for the first repeated value and its zero-based position. Keep the [first row per key](../manual/Guide/Transitions.lean) or the first occurrence of each value. Use `takeDistinctBy key limit rows` to stop after the first `limit` distinct keys. Zero skips all rows. Use `distinctFirstBy_cons` to remove later rows with the first key. Use `eraseDups_flatMap` to skip repeated inputs before expanding and deduplicating outputs. Use `countDistinct` to count different IDs without building a list of them. |
 | [Grouping.FirstConflict](../Gamelib/Core/Grouping/FirstConflict.lean) | [Find the first disagreement](../manual/Guide/Text.lean) in one pass with a hash map |
 | [Grouping.Hashed](../Gamelib/Core/Grouping/Hashed.lean) | Sum amounts, count rows or count distinct values per key. Keep duplicate values in input order with `groupValuesByKey`. |
+| [Grouping.Lookup](../Gamelib/Core/Grouping/Lookup.lean) | Read the values of a key with `valuesFor`. Use `lookupUnique?` or `lookupExclusive?` when one row must match. Use `uniqueBest?` or `agreedBest?` for the sole best row or value. |
 | [Grouping.Memo](../Gamelib/Core/Grouping/Memo.lean) | [Index the first row per key](../manual/Guide/Text.lean) or cache computations that agree on equal keys |
-| [Grouping.Ordered](../Gamelib/Core/Grouping/Ordered.lean) | Group rows in a tree map and find the first conflicting value per input sequence |
+| [Grouping.Ordered](../Gamelib/Core/Grouping/Ordered.lean) | Group rows in a tree map |
 | [Grouping.Ready](../Gamelib/Core/Grouping/Ready.lean) | Use `extractReady ready limit rows` to [take eligible rows](../manual/Guide/Transitions.lean). Keep all other rows in queue order. A zero limit keeps the entire queue. |
 | [Growth](../Gamelib/Core/Growth.lean) | Compound growth of a number: given opening values, then one factor for each step. Use it for prices or health by level, not for crops |
 | [History](../Gamelib/Core/History.lean) | First-value retention, recovery candidates, sequence numbers, threshold crossings, bounded histories, recent means, percentiles and trace differences. Use [`beforeCutoff?`](../manual/Guide/Systems/Ranking.lean) on events in play order. A goal before any cutoff gives `some true`. An earlier cutoff or a tie in one event gives `some false`. With neither signal, the result is `none`. |
@@ -435,9 +583,7 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [Probability.Conditional](../Gamelib/Core/Probability/Conditional.lean) | Filter weighted rows, recover original ticket ranks and apply Bayes’ rule |
 | [Probability.Evolution](../Gamelib/Core/Probability/Evolution.lean) | Split a run at any tick and prove invariants. Compiled `evolve` skips full periods when the ordered outcomes and integer weights repeat |
 | [Probability.Expectation](../Gamelib/Core/Probability/Expectation.lean) | Construct fixed outcomes and percentage tables, calculate weighted sums and compare means |
-| [Probability.Indexed](../Gamelib/Core/Probability/Indexed.lean) | Merge hashable outcomes in first occurrence order after one draw or each transition |
 | [Probability.Rates](../Gamelib/Core/Probability/Rates.lean) | List positive outcome probabilities and check when a nonnegative score has zero mean |
-| [Probability.RatesIndexed](../Gamelib/Core/Probability/RatesIndexed.lean) | Merge hashable outcomes and list exact positive probabilities in first occurrence order |
 | [Quadratic](../Gamelib/Core/Quadratic.lean) | Exact minimum times on closed intervals starting at zero and first integer deadlines with a nonpositive value |
 | [Radical](../Gamelib/Core/Radical.lean) | Extract rational square roots or enclose the principal real root with a requested width |
 | [Ramp](../Gamelib/Core/Ramp.lean) | Check `proportion? part total` for a share of a count. Interpolate rational values and clamp tick fractions with `Ramp.fraction`. |
@@ -461,8 +607,8 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [Threshold.Pairs](../Gamelib/Core/Threshold/Pairs.lean) | Minimal passing pairs in two dimensions |
 | [Threshold.Prefix](../Gamelib/Core/Threshold/Prefix.lean) | Return a full solution or [locate the first failing prefix](../manual/Guide/Modeling/Taps.lean) for a solver that preserves success on shorter prefixes |
 | [Threshold.Witness](../Gamelib/Core/Threshold/Witness.lean) | Least and greatest successful inputs with their results, including reuse of a known passing upper bound |
-| [TicketSource.Wide](../Gamelib/Core/TicketSource/Wide.lean) | Fixed and automatic block widths with original word counts |
-| [TicketSource](../Gamelib/Core/TicketSource.lean) | Bounded rejection sampling, generator state and replay differences |
+| [TicketSource.Wide](../Gamelib/Core/TicketSource/Wide.lean) | Run and resume a list of draws. Each draw reads as many words as its table needs. Trace of all words |
+| [TicketSource](../Gamelib/Core/TicketSource.lean) | One draw from a source of words by bounded rejection, generator state and replay differences. Use `TicketSource.Wide` to run a list of draws |
 | [Tickets](../Gamelib/Core/Tickets.lean) | All three ticket modules |
 | [Tickets.Count](../Gamelib/Core/Tickets/Count.lean) | Count event tickets and characterize probabilities zero and one on positive-weight rows |
 | [Tickets.Rank](../Gamelib/Core/Tickets/Rank.lean) | Read zero-based tickets, find the first ticket of each row and locate ranked matches |
@@ -470,91 +616,55 @@ Append the linked name to the section name. For example, under **Time modules**,
 
 #### Core imports
 
-Import `Gamelib.Core.Grouping` for all grouping operations. Modules that use these operations now import only the parts they need. For indirect imports, add `Gamelib.Core.Grouping.Distinct` for `distinctFirst` and `distinctFirstBy`, `Gamelib.Core.Grouping.Ordered` for `groupByKey` and `keyConflict?`, or `Gamelib.Core.Grouping.Memo` for `memoBy`.
+**Rows and groups**
 
-Use `countDistinctWhere accept key rows` from `Gamelib.Core.Grouping.Distinct` to [count missions with a win](../manual/Guide/Transitions.lean). It visits each row once and stores only the keys of accepted rows in a hash set. A rejected row cannot erase a previous match. With lawful equality and a compatible hash, `countDistinctWhere_eq` proves agreement with `countDistinct ((rows.filter accept).map key)`.
+| You need | Import |
+|---|---|
+| All operations on groups | `Gamelib.Core.Grouping` |
+| `distinctFirst`, `countDistinctWhere`, `matchesDistinct` | `Gamelib.Core.Grouping.Distinct` |
+| `completedAll`, `completedAllWhere` | `Gamelib.Core.Grouping.Completion` |
+| One row or value per key: `lookupUnique?`, `lookupExclusive?`, `uniqueBest?`, `agreedBest?`, `valuesFor` | `Gamelib.Core.Grouping.Lookup` |
+| Tables for many keys: `countByKey`, `sumByKey`, `countDistinctByKey`, `groupValuesByKey`, `uniqueRowsBy`, `lookupUniqueMany?` | `Gamelib.Core.Grouping.Hashed` |
+| The proof `lookupUniqueMany?_eq_mapM` | `Gamelib.Core.Grouping` |
+| `groupByKey` | `Gamelib.Core.Grouping.Ordered` |
+| `keyConflict?` | `Gamelib.Core.Grouping.FirstConflict` |
+| `memoBy` | `Gamelib.Core.Grouping.Memo` |
 
-Use `completedAllWhere required accept key rows` from the same module to [check all objectives in one run](../manual/Guide/Transitions.lean). An empty requirement list fails. Each required ID must occur in an accepted row. Extra IDs and repeats have no effect. The check builds the same index as `countDistinctWhere`. With lawful equality and a compatible hash, `completedAllWhere_eq` proves agreement with `completedAll required ((rows.filter accept).map key)`.
+**Money, rates and lineups**
 
-Import `Gamelib.Core.Grouping.Distinct` for `matchesDistinct expected actual`. Supply a nonempty list of expected IDs. Both lists must contain the same IDs once each, in any order. With lawful equality, `matchesDistinct_iff` proves this condition using a list permutation. Use a compatible hash.
+| You need | Import |
+|---|---|
+| Cash flows in order, such as `Budget.statement?` | `Gamelib.Core.Budget` |
+| Quantities by kind | `Gamelib.Core.Stock` |
+| Cash flows, quantities and distributions | `Gamelib.Core.Resources` |
+| Unit conversions | `Gamelib.Core.Rate` |
+| Opening schedules and geometric growth | `Gamelib.Core.Growth` |
+| Rates, growth and stock | `Gamelib.Core.Scale` |
+| Checks of reward jumps, such as `Growth.firstJump` | `Gamelib.Verification.Balance.Growth` |
+| All draws and replays of a lineup | `Gamelib.Core.Lineup` |
+| Tickets of a lineup | `Gamelib.Core.Lineup.Draw` |
+| Keyed schedules of a lineup | `Gamelib.Core.Lineup.Schedule` |
+| One slot of a lineup | `Gamelib.Core.Lineup.Slot` |
+| Exact odds of a lineup | `Gamelib.Core.Lineup.Probability` |
 
-Use `uniqueBest? better rows` from `Gamelib.Core.Grouping.Distinct` to [find a sole winner](../manual/Guide/Transitions.lean). Supply a strict weak order on keys. The result is the value of the single best row. An empty list or a tie for first place gives `none`. A tie at a lower rank has no effect. Use `uniqueBest?_eq_some_iff` to prove that the winning key beats every other row.
+**Probability**
 
-Use `agreedBest? better rows` from `Gamelib.Core.Grouping.Distinct` to [restore a checkpoint when the newest copies agree](../manual/Guide/Transitions.lean). Supply a strict weak order on keys and lawful equality on values. In one pass, it finds the common value of all rows tied for first place. An empty list or a conflict at that rank gives `none`. Use `agreedBest?_eq_some_iff` to prove this condition.
-
-Use `valuesFor key rows` from `Gamelib.Core.Grouping.Distinct` to [list one player's entries](../manual/Guide/Transitions.lean). It returns the values of all matching rows in input order and keeps repeats. A missing key gives `[]`. The key needs a Boolean equality test. `valuesFor_eq` proves agreement with a filter and a map. Use `groupValuesByKey` for many keys over the same rows.
-
-Use `lookupUnique? key rows` from `Gamelib.Core.Grouping.Distinct` to [load one checkpoint per profile](../manual/Guide/Transitions.lean). It returns `none` if the key is absent or occurs more than once. Identical rows count separately. Other keys can repeat. Only the key needs a Boolean equality test.
-
-Use `lookupExclusive? key rows` from `Gamelib.Core.Grouping.Distinct` to [check a controller assignment](../manual/Guide/Transitions.lean). The key must appear once. Its value must also appear once. A missing key or a duplicate on either side gives `none`. Unrelated duplicates have no effect. Both types need Boolean equality.
-
-Use `uniqueRowsBy key rows` from `Gamelib.Core.Grouping.Hashed` to keep rows whose key occurs once. It builds one count table and preserves input order. With lawful key equality, `uniqueRowsBy_eq_filter` proves that the result matches a filter on key counts.
-
-Use `lookupUniqueMany? keys rows` from `Gamelib.Core.Grouping.Hashed` to [load scores in roster order](../manual/Guide/Transitions.lean). The function builds one index for a nonempty request. Repeated requests repeat the value. A missing or duplicate row for any requested key gives `none`. Empty requests give `some []`. Import `Gamelib.Core.Grouping` for `lookupUniqueMany?_eq_mapM`. With lawful key equality, the theorem proves agreement with individual lookups.
-
-Use `sumByKey key amount rows` from `Gamelib.Core.Grouping.Hashed` to [sum damage per turn](../manual/Guide/Transitions.lean). Each row adds a natural number to its key's total. Repeated rows count each time. With lawful key equality, `sumByKey_lookup` proves agreement with a sum over matching rows. By `mem_sumByKey`, the table contains each key in the input, including keys with total zero. Read `[k]?` to distinguish `some 0` from `none`.
-
-Use `countDistinctByKey key value rows` from `Gamelib.Core.Grouping.Hashed` to count distinct values per key. Read an absent key with `[k]?.getD 0`. With lawful equality, `countDistinctByKey_lookup` gives the size of the value set for that key. The module also imports `Std.Data.HashSet`.
-
-Import `Gamelib.Core.Grouping.Hashed` for `countByKey key rows` and `groupValuesByKey key value rows`. The former stores counts. With lawful key equality, `countByKey_lookup` identifies the count at each key, taking zero for missing keys. The latter stores values. Pass `id` as the value function to retain whole rows. With lawful key equality, `groupValuesByKey_lookup` gives the list for one key in input order. Hash map iteration does not guarantee key order. Import `Gamelib.Core.Grouping.Ordered` directly if you previously used `groupByKey` through `Gamelib.Presentation.Captions`. Caption timing now groups rows by booking in a hash map and visits bookings in their original order.
-
-Use `Gamelib.Core.Budget` for ordered cash flows and `Gamelib.Core.Stock` for quantities by resource kind. `Gamelib.Core.Resources` imports both and `Gamelib.Core.Distribution`. Add `Resources` if you used its other definitions through `Verification.Balance.Cash`, `Verification.Economy` or `Simulation.Exchange.Basic`. The full `Gamelib.Simulation.Exchange` import includes it.
-
-Use `Budget.statement?` for the closing balance, total receipts and total spending. The opening balance contributes to neither total. Every positive change counts as a receipt, including a refund. Every negative change counts as spending. A negative opening or intermediate balance rejects the batch. Continue with `Budget.Statement.apply?` to keep prior totals.
-
-Use `Gamelib.Core.Rate` for unit conversions and `Gamelib.Core.Growth` for opening schedules and geometric growth. `Gamelib.Verification.Balance.Growth` adds reward jump checks. To recover the other scale definitions previously available through that module, `Tactic.Core` or `Tactic.Verification`, add `Gamelib.Core.Scale`. The full `Gamelib.Verification.Balance` and `Gamelib.Tactic` imports include it.
-
-Import `Gamelib.Core.Lineup` for the full draw and replay API. Use `Gamelib.Core.Lineup.Draw` for tickets alone, `Gamelib.Core.Lineup.Schedule` for keyed schedules, `Gamelib.Core.Lineup.Slot` for one slot or `Gamelib.Core.Lineup.Probability` for exact odds. The [event schedule examples](../manual/Guide/Finite.lean) use zero-based slots. The slot index can differ from the key assigned to it.
-
-Import `Gamelib.Core.Distribution` for weighted rows, ticket draws, means and event probabilities. Compiled means and probabilities accumulate both totals in one pass and skip zero-weight rows. Use `expectationGiven?` or `probabilityGiven?` for a single conditional query. Use `given` to retain the filtered rows, including matching zero-weight rows when the total is positive. `Core.Deck`, `Core.Tickets.Count`, `Core.Probability.Expectation` and `Simulation.Policy` now depend on this module. `Core.Modifier` and `Time.BoundedRate` import `Core.Tuning`, and `Core.Slider` imports `Core.Rounding`. If you used one of those imports for rates, growth or stock operations, import `Gamelib.Core.Scale` directly.
-
-Import `Gamelib.Verification.Model.Shortest` for path search without temporal evaluation. It imports `Model.Basic`, `Space.Network` and `Space.Route`. Add `Gamelib.Verification.Model` for the full temporal API. `Gamelib.Verification.Witness` still includes both. For trap witnesses alone, use `Gamelib.Verification.Model.Softlock`.
-
-`Gamelib.Verification.Generation` combines the generator audit with `Gamelib.Verification.Model`, which includes `Model.playable` from `Gamelib.Verification.Model.CTL`. Import `Gamelib.Verification.Search` directly if you relied on its search functions through `Generation`. For weighted checks alone, use `Gamelib.Verification.Generation.Screen`. Import `Gamelib.Core.Probability.Conditional` for Bayes’ rule and ticket recovery.
-
-Use `Gamelib.Core.Probability.Expectation` for `Distribution.expectation_add` and `Distribution.expectation_congr`. The latter only requires equal scores on positive-weight entries. Import `Gamelib.Core.Tickets.Count` for both orders of the complement sum, `probability_add_complement` and `probability_compl`. Importing `Gamelib.Core.Variation` still provides all four lemmas.
-
-Use `Gamelib.Core.Probability` for the full distribution API, including `Gamelib.Core.Tickets`. Both keep the `Gamelib.Distribution` namespace. If you relied on `Gamelib.Core.Probability` for `Rate`, `Growth`, `Stock` or `Quantity`, add `Gamelib.Core.Scale`. Add `Gamelib.Core.Foundation.Checks` for `Check`. Modules that use weighted draws import the operations they need. Add `Gamelib.Core.Probability.Expectation` for `certain` and `percent` with a policy or first-hit schedule. Add `Gamelib.Core.Probability.Rates` for `rates` after an attempt replay, or `Gamelib.Core.Tickets.Replay` for `firstReplayFailure` with a ticket source.
-
-Use `Distribution.auditRates` for exact probabilities of disjoint events that cover all outcomes. It reports the first rate outside the closed interval from zero to one. If all rates are in range, it reports a total other than one. Each row counts once, including repeated keys. Rounding can change the total.
-
-For raw rows, `Distribution.ofEntries?` accepts exactly the tables with positive `totalWeight`. It preserves duplicates and zero-weight rows. Both functions accumulate weights without expanding the tickets. `Distribution.given` keeps the matching rows in order if their total weight is positive.
-
-For exact probabilities on large tables, import `Gamelib.Core.Probability.RatesIndexed` and use `Distribution.ratesIndexed`. The theorem `ratesIndexed_eq` proves equality with `rates`, including the order of outcomes that first appear with zero weight.
-
-Use `ProbabilityText.matchesRates` from `Gamelib.Presentation.ProbabilityText` to compare a proposed exact table with numeric labels. Supply disjoint events that cover all outcomes. Rows must match in length, order and key. Repeated keys keep separate rows. Use `RateLabel.exact` for fractions. For a rounded label, use `RateLabel.rounded count scale` with a positive scale. A display of 9.5% uses 95 and 1000. The lower midpoint belongs to the label. The upper midpoint belongs to the next label. A match cannot identify the actual draw table.
-
-For display text, import `Gamelib.Presentation.ProbabilityText`. Use `ProbabilityText.labelsIndexed` for hashable IDs or `ProbabilityText.labels` when you only have decidable equality. Both return the same strings in the same order for any formatter.
-
-Compiled `ProbabilityText.audit` starts with a list of accumulated weights. If more rows follow the ninth distinct ID, the audit passes the accumulated weights unchanged to the hash table merge. It keeps IDs with zero weight and processes only the remaining rows. If the ninth ID first appears on the last row, the merge finishes in the list. The audit reports the first incorrect row. If only labels are missing, the hash table traversal determines which missing ID it reports.
-
-Use `ProbabilityText.auditOrdered` to report the first missing ID in label order. Both audits accept the same displays in any row order. For other keyed tables, pass the reference list and the supplied rows to `TableAudit.diagnoseOrdered`. A repeated reference ID keeps its first position and its last value. Compiled code removes matching keys as it checks supplied rows. If keys remain, it searches the reference list for the first remaining key without indexing the supplied rows again. The theorem `TableAudit.diagnoseOrdered_evidence` proves that every earlier reference ID appears in the supplied rows when the audit reports a missing key.
-
-Import `Gamelib.Simulation.StandingIndex.Basic` for scene updates and lookups. `Gamelib.Simulation.StandingIndex.Save` adds checkpoints and replay. `Gamelib.Simulation.StandingIndex.Checked` adds hash-based history checks and diagnostics. Existing imports of `Gamelib.Simulation.StandingIndex` still provide all three modules.
-
-Use `Standing.sharedKey?` for a relationship that both actors share. It requires a linear order on IDs. It returns the smaller ID first and returns `none` for equal IDs. Keep ordered pairs for directed relationships.
-
-For relationship checkpoints, `Standing.Index.save` returns hash table order. Use `Standing.Index.saveSorted` with a total, transitive, antisymmetric key comparison for reproducible rows. Sorting preserves cause order. An explicitly stored starting entry remains distinct from an absent key even when both give the same reading. `saveSorted_load_perm` proves that reloading any permutation of the saved rows and sorting again gives the same result.
-
-Compiled `Standing.Index.load?` checks rows in input order and stops on a duplicate key, an out-of-range level or a repeated cause in one history. It reuses the key table on success. Colliding hashes can slow the key check. Cause histories need only decidable equality, so checking one long history can still take quadratic time. Evaluating `decide (Standing.Index.Accepts rules rows)` directly uses the list checks.
-
-Use `Standing.Index.loadIndexed?` when cause IDs support hashing. It checks histories of up to eight causes with the list check and longer histories with a fresh hash set per row. A cause can occur in multiple rows. The theorem `loadIndexed?_eq` proves equality with `load?` for both successful loads and rejected inputs.
-
-Use `Standing.Index.loadChecked` for a restored index or a diagnostic with the row number and key. It requires hashable cause IDs. The first invalid row wins. Within that row the loader reports a duplicate key before an out-of-range level or a repeated cause. A level error includes the actual value and both inclusive bounds. A cause error identifies the first repeat and its position in the history. Both positions start at zero. `loadChecked_evidence` proves that all preceding rows pass validation. Detecting an omitted row still requires a trusted reference.
-
-Use `Gamelib.Core.Probability.Indexed` for `compactIndexed` with decidable equality and hashable outcomes. It sums weights in a hash table and visits each distinct outcome in first occurrence order, even if its first row has weight zero. `compactIndexed_eq` proves equality with `compact`, including row order and the common divisor. The equality-only `compact` scans the accumulated outcomes for each row, which can take quadratic time when many outcomes differ. Hash collisions can also make `compactIndexed` slow. Compiled `Distribution.plusCost` and `FirstHit.Streak.advance` use the index when a merge has more than 64 input rows. Both construct the rows before merging them. A large table with few distinct outcomes can still favor a list scan.
-
-`Probability.Indexed` also imports `Probability.Evolution`. Use `evolveIndexed` for many distinct hashable states. It merges rows after each transition and preserves the cycle detection in `evolve`. The two functions return identical ordered weights. `FirstHit.Rewards` imports `Probability.Indexed` for `rewardsIndexed`, `advanceRewardsIndexed` and `RewardPolicy.outcomesIndexed`. Only the inventory needs a hash function. Storing complete histories can still require exponentially many states.
-
-To replace detailed states with a summary, use `Distribution.expectation_evolve_project` or `Distribution.probability_evolve_project`. Prove that one transition preserves the expected value of every score on the summary. Both theorems allow a weighted starting distribution. Use `expectation_evolve_project_certain` for a known start. These results preserve observations of the summary. They give no guarantee about ticket numbers or row order.
-
-For reward histories, the [ownership example](../manual/Guide/Finite.lean) proves that recording a single flag preserves the probability of finding a sapphire. With inventory-dependent rewards, the summary must also determine the selected table, and both policies must start with the same capped miss count.
-
-`countTickets` and `weightedSum` take the rows first, then the event or score. Both sums are zero on an empty list. For a distribution, use `matchingTickets` and `expectation`. Proofs that unfold `matchingTickets` to a list sum now also need to unfold `countTickets`. The [ticket example](../manual/Guide/Finite.lean) covers zero weights, repeated items and out-of-range tickets.
-
-`drawFrom?` walks only as far as the requested ticket or the end of the table. `ticketsBefore` stops once the requested prefix is covered. The compiled first-hit calculations accumulate the weights of earlier misses and the total weights of later tables. `probabilityBy` stops at the requested deadline. `guarantee` stops at the first table whose positive-weight rows all give a hit.
-
-Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imports `FirstHit.Budget`, `StockAttempt` imports `FirstHit.Schedule` and `Markov.Deadline` imports `FirstHit.Reach`. If you also use inventory-dependent draws, import `Gamelib.Core.FirstHit.Rewards`.
+| You need | Import |
+|---|---|
+| Weighted rows, draws, means and event probabilities | `Gamelib.Core.Distribution` |
+| The full API for distributions, with tickets | `Gamelib.Core.Probability` |
+| `Distribution.expectation_add`, `Distribution.expectation_congr`, `certain`, `percent` | `Gamelib.Core.Probability.Expectation` |
+| `probability_add_complement`, `probability_compl` | `Gamelib.Core.Tickets.Count` |
+| The sum and complement lemmas together | `Gamelib.Core.Variation` |
+| `Distribution.rates` | `Gamelib.Core.Probability.Rates` |
+| `Distribution.compact` | `Gamelib.Core.Probability.Compact` |
+| `Distribution.evolve` | `Gamelib.Core.Probability.Evolution` |
+| `expectation_evolve_project`, `probability_evolve_project` for a smaller state | `Gamelib.Core.Probability.Evolution` |
+| Bayes’ rule and ticket recovery | `Gamelib.Core.Probability.Conditional` |
+| `firstReplayFailure` for recorded tickets | `Gamelib.Core.Tickets.Replay` |
+| All calculations for the first hit | `Gamelib.Core.FirstHit` |
+| Rewards that depend on the inventory | `Gamelib.Core.FirstHit.Rewards` |
+| Labels of rates for the screen | `Gamelib.Presentation.ProbabilityText` |
 
 ### Interaction modules
 
@@ -573,7 +683,6 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [Binding](../Gamelib/Interaction/Binding.lean) | Resolve each input against the current game state |
 | [Buffer](../Gamelib/Interaction/Buffer.lean) | Bounded action queues, inclusive deadlines, cancellation and replay of executed actions |
 | [BufferTuning](../Gamelib/Interaction/BufferTuning.lean) | Lifetime and capacity ranges, nearest settings and conflicting recordings |
-| [BufferTuning.Indexed](../Gamelib/Interaction/BufferTuning/Indexed.lean) | Fit capacity and cache permitted lifetimes by action |
 | [ChartIndex](../Gamelib/Interaction/ChartIndex.lean) | Reuse press and rest data across chart judgments with an initial set of held keys |
 | [Chord](../Gamelib/Interaction/Chord.lean) | Held modifiers, overlapping shortcuts and conflict-free rebinding |
 | [Consumption](../Gamelib/Interaction/Consumption.lean) | Fresh presses, exclusive input ownership, partial rests and interrupted scoring |
@@ -591,11 +700,9 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [DoubleTap.Timing](../Gamelib/Interaction/DoubleTap/Timing.lean) | Convert an inclusive pairing gap to a single-tap latency and back |
 | [DoubleTapTracks](../Gamelib/Interaction/DoubleTapTracks.lean) | Import joint replay, forecast proofs and gap fitting together |
 | [DoubleTapTracks.Fit](../Gamelib/Interaction/DoubleTapTracks/Fit.lean) | Fit per-key gaps and identify conflicting deadlines or invalid recordings |
-| [DoubleTapTracks.Indexed](../Gamelib/Interaction/DoubleTapTracks/Indexed.lean) | Fit per-key gaps and check duplicate tracks with a hash set |
 | [DoubleTapTracks.Isolation](../Gamelib/Interaction/DoubleTapTracks/Isolation.lean) | Prove that a key keeps its forecast during joint replay and that fitting all trials rules out audit discrepancies |
 | [DoubleTapTracks.Replay](../Gamelib/Interaction/DoubleTapTracks/Replay.lean) | Merge key tracks, compare event order and audit each key against its forecast |
 | [DoubleTapTuning](../Gamelib/Interaction/DoubleTapTuning.lean) | Fit tap groups, validate press durations and forecast gestures |
-| [DoubleTapTuning.Indexed](../Gamelib/Interaction/DoubleTapTuning/Indexed.lean) | Fit pairing gaps across trials with many distinct keys |
 | [DoubleTapTuning.Trials](../Gamelib/Interaction/DoubleTapTuning/Trials.lean) | Find the first failing trial, fit per-key timing or report conflicting requirements |
 | [DragArea](../Gamelib/Interaction/DragArea.lean) | Press and release rectangles for a game action, with pixel and region searches |
 | [DragDrop](../Gamelib/Interaction/DragDrop.lean) | Pointer ownership, drag previews, cancellation and accepted drop actions |
@@ -629,7 +736,6 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [Hold.Timing](../Gamelib/Interaction/Hold/Timing.lean) | Compute progress, deadlines and repeats in a tick interval |
 | [HoldConfirm](../Gamelib/Interaction/HoldConfirm.lean) | Single-owner confirmation, focus loss, live panel checks and progress |
 | [HoldTuning](../Gamelib/Interaction/HoldTuning.lean) | Per-key timing ranges, shared repeating rules and conflicting press requirements |
-| [HoldTuning.Indexed](../Gamelib/Interaction/HoldTuning/Indexed.lean) | Fit a delay or repeat period for each key and cache the results |
 | [Interface](../Gamelib/Interaction/Interface.lean) | Widget visibility, parent clipping, focus, overlapping hit areas and minimum sizes |
 | [Input](../Gamelib/Interaction/Input.lean) | Key changes and closed interval queries |
 | [InputIndex](../Gamelib/Interaction/InputIndex.lean) | Reuse a recording for partial chart judgments, full reviews and per-key rest checks |
@@ -639,15 +745,11 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [Layout.Frame](../Gamelib/Interaction/Layout/Frame.lean) | Safe insets, aligned frames, minimum dimensions and visible widgets outside the safe area |
 | [Layout.Stack](../Gamelib/Interaction/Layout/Stack.lean) | Rows and columns with fixed sizes and adjustable gaps |
 | [Layout.Scan](../Gamelib/Interaction/Layout/Scan.lean) | Restrict pair checks to overlapping windows on chronological schedules and preserve diagnostic order on all inputs |
-| [Layout.Search](../Gamelib/Interaction/Layout/Search.lean) | Try the first eligible placement for every booking together and backtrack if those placements collide |
-| [Layout.Timed](../Gamelib/Interaction/Layout/Timed.lean) | Fixed rectangles for timed notices, shared pixels, placement and conflicts |
-| [Layout.Timed.Geometry](../Gamelib/Interaction/Layout/Timed/Geometry.lean) | Check fixed frames against the safe area and locate collisions without assignment rules |
-| [Layout.Timed.Validation](../Gamelib/Interaction/Layout/Timed/Validation.lean) | List safe options and diagnose proposed fixed placements without loading the solver |
-| [Layout.Moving](../Gamelib/Interaction/Layout/Moving.lean) | Moving notices, unsafe intervals, collisions, path selection and conflicts |
-| [Layout.Moving.Geometry](../Gamelib/Interaction/Layout/Moving/Geometry.lean) | Check moving frames against the safe area and locate collisions without assignment rules |
-| [Layout.Moving.Validation](../Gamelib/Interaction/Layout/Moving/Validation.lean) | List safe options and diagnose proposed moving placements without loading the solver |
+| [Layout.Notice](../Gamelib/Interaction/Layout/Notice.lean) | Notices that stand still or follow a path. Unsafe intervals, collisions, placement and conflicts |
+| [Layout.Notice.Geometry](../Gamelib/Interaction/Layout/Notice/Geometry.lean) | Check frames against the safe area and locate collisions without assignment rules |
+| [Layout.Notice.Validation](../Gamelib/Interaction/Layout/Notice/Validation.lean) | List safe options and diagnose proposed placements without loading the solver |
 | [LaneChart](../Gamelib/Interaction/LaneChart.lean) | All modules for notes that come down in lanes |
-| [LaneChart.Chart](../Gamelib/Interaction/LaneChart/Chart.lean) | Taps, flicks, holds and slides on exact beats. Find faults, compare the notes with accents and strain of the song, find pauses, check a menu loop, swap hands and make a version for one finger |
+| [LaneChart.Chart](../Gamelib/Interaction/LaneChart/Chart.lean) | Taps, flicks, holds and slides on exact beats. Find issues, compare the notes with accents and strain of the song, find pauses, check a menu loop, swap hands and make a version for one finger |
 | [LaneChart.Hands](../Gamelib/Interaction/LaneChart/Hands.lean) | Give each note to a finger on a screen in millimeters. Find a plan with the least load, the first note that nobody reaches, the hardest second and notes under a hand |
 | [LaneChart.Judge](../Gamelib/Interaction/LaneChart/Judge.lean) | Grades of a touch, delay and rates of a device, calibration, notes that claim one touch and a hint for the settings |
 | [LaneChart.Rating](../Gamelib/Interaction/LaneChart/Rating.lean) | Patterns and their first appearance, a difficulty number, shown levels, wrong orders, gaps between charts and rests |
@@ -707,11 +809,10 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 | [StickTuning](../Gamelib/Interaction/StickTuning.lean) | Exact direction margins, nearest valid settings and conflicting transitions |
 | [TapPlan](../Gamelib/Interaction/TapPlan.lean) | All tap planning modules in `Gamelib.InputCue` |
 | [TapPlan.Basic](../Gamelib/Interaction/TapPlan/Basic.lean) | Timing parameters, trace construction and feasibility conditions |
-| [TapPlan.Held](../Gamelib/Interaction/TapPlan/Held.lean) | Hold and recovery planning, `planHeld`, `planHeldChecked`, `heldConflict?` and `greatestHold` |
+| [TapPlan.Held](../Gamelib/Interaction/TapPlan/Held.lean) | Plans under hold, recovery and gap rules, the first blocking row, [conflicting rows and every single deletion that repairs a chart](../manual/Guide/Modeling/Taps.lean) |
 | [TapPlan.Instant](../Gamelib/Interaction/TapPlan/Instant.lean) | Earliest available taps with `plan`, failing row indices and feasibility proofs |
 | [TapPlan.Repair](../Gamelib/Interaction/TapPlan/Repair.lean) | [Repair tick charts](../manual/Guide/Modeling/Taps.lean) by deleting editable presses and rests at minimum cost |
-| [TapPlan.Spaced](../Gamelib/Interaction/TapPlan/Spaced.lean) | Per-key tap spacing, the first blocking row with `planSpacedChecked` and the maximum feasible gap |
-| [TapPlan.Spaced.Diagnosis](../Gamelib/Interaction/TapPlan/Spaced/Diagnosis.lean) | [Find conflicting taps and rests](../manual/Guide/Modeling/Taps.lean) and every single deletion that repairs a chart |
+| [TapPlan.Spaced](../Gamelib/Interaction/TapPlan/Spaced.lean) | Taps under a minimum gap per key and the maximum feasible gap |
 | [TapPlan.Spaced.Search](../Gamelib/Interaction/TapPlan/Spaced/Search.lean) | Search candidate ticks for out-of-order prompts on a key |
 | [TapReplay](../Gamelib/Interaction/TapReplay.lean) | Replay proofs for planned taps, closed rests and press consumption |
 | [TextFade](../Gamelib/Interaction/TextFade.lean) | Readable intervals, missed ticks and panel diagnostics for scheduled text |
@@ -721,85 +822,109 @@ Use `Gamelib.Core.FirstHit` for all first-hit calculations. `CompletionCost` imp
 
 #### Interaction imports
 
-Use `Gamelib.Interaction.Heading` for the eight directions and their scores. Spatial focus and beam navigation import this module. Add `Gamelib.Interaction.Stick` for stick calibration. It still includes all heading operations.
+**Menus, panels and layout**
 
-Use `Gamelib.Interaction.Menu` for a game interface with slanted, cut or torn plates. `Interface`, `Layout` and `Focus` stay the right modules for upright widgets that handle real input. `Menu` describes pictures, pages and motion as data, and it draws nothing.
+| You need | Import |
+|---|---|
+| Pictures, pages and motion of a game menu | `Gamelib.Interaction.Menu` |
+| Notes in lanes for a music game | `Gamelib.Interaction.LaneChart` |
+| Panels and hit testing | `Gamelib.Interaction.Interface` |
+| All layout operations | `Gamelib.Interaction.Layout` |
+| Safe margins | `Gamelib.Interaction.Layout.Frame` |
+| Notices that stand still or move | `Gamelib.Interaction.Layout.Notice` |
+| Bounds and collisions of notices | `Gamelib.Interaction.Layout.Notice.Geometry` |
+| Checks of proposed notices without the solver | `Gamelib.Interaction.Layout.Notice.Validation` |
+| Contrast from linear light | `Gamelib.Interaction.Contrast.Basic` |
+| Contrast of the widgets of a panel | `Gamelib.Interaction.Contrast` |
+| Byte colors | `Gamelib.Presentation.RGB` |
+| Byte colors with the sRGB decoder | `Gamelib.Interaction.SRGB` |
 
-- `Screen.faults` reads only the screens that it gets. Build one for each language, width, text size and state, with the longest names. Its answers are exact for the given corners and font widths. The widths are upper bounds that you must measure. It can reject a text that lies over the seam of two pieces, because one convex piece must hold the whole text.
-- `Look.clear` decides contrast from exact bounds of the luminance. An undecided case counts as a fault. The check knows the listed colors of a pattern and no painted picture.
-- `Vision` uses rounded matrices for an average observer. `Screen.pull` is a rough number from size, contrast and motion. It cannot tell where a player looks.
-- `Change.faults` builds each tick as a screen. Plates slide or pop up. They do not fade, turn or grow. For a flying cut, `share` moves the plate only at whole ticks.
-- `Flash.general` and `Flash.red` follow WCAG 2.1, criterion 2.3.1, at sample points. They do not replace a test of the finished video. `Flash.paced_apart` proves the distance between two pictures.
-- `Nav.way_back` and `Desk.same_end` hold for all states and all input times. `Nav.quickest` returns a shortest way, or `none` if it finds none within its limit of states.
-- `Player.seconds` is a keystroke model of Card, Moran and Newell (1980) for a desktop keyboard. Its two numbers are assumptions for a gamepad. Measure real players.
+**Pointer and access**
 
-Use `Gamelib.Interaction.LaneChart` for a music game with notes that come down in lanes. `Rhythm` checks when a key is down. `LaneChart` checks which finger plays a note, how hard a chart is and what a player scores.
+| You need | Import |
+|---|---|
+| All checks of panel access | `Gamelib.Interaction.Access` |
+| The widget at one point | `Gamelib.Interaction.Access.Target` |
+| Unobstructed frames, `pointerGapTest` | `Gamelib.Interaction.Access.Exposure` |
+| One action over a rectangle | `Gamelib.Interaction.Access.ActionArea` |
+| The largest scale of a target | `Gamelib.Interaction.Access.LargestExposure` |
+| The game step after a click | `Gamelib.Interaction.Access.Action` |
+| A replay that leads to a failed click | `Gamelib.Interaction.Access.Search` |
+| The focus order of live widgets | `Gamelib.Interaction.Access.Focus` |
+| All pointer checks | `Gamelib.Interaction.Pointer` |
+| Expectations for a click on one screen | `Gamelib.Interaction.Pointer.Outcome` |
+| `RegionPanel`, `pointerInputs` | `Gamelib.Interaction.Pointer.Sampling` |
+| Shared and reachable rectangles | `Gamelib.Interaction.Pointer.Areas` |
 
-- `plan?` finds a least load for the numbers in `Hands`. `plan?_least`, `plan?_none` and `stuck?_sound` hold for this model of points with a speed, a reach and a distance. They say nothing about real hands. Supply the hits in the order of time.
-- `Plan.hidden` draws a finger as a straight band on parallel lanes and looks each 20 milliseconds. It knows no palm and no perspective.
-- `Chart.rate` and `Scale.mislabeled` compare charts with a load model. Use `Lab.agree` to compare the order with real clear rates.
-- `Chart.onAccent` and `Chart.against` read the accents and the strain that you state. They hear no music.
-- `Player.perform` judges the start of each note and not the end of a held note. Its numbers are assumptions until you replace them with records.
-- `Ground.mean` needs one cue for each card, and `ground` needs the length of each skill. A missing length counts without a bonus.
+**Focus**
 
-After importing `Rebinding` or `Chord`, add `Gamelib.Interaction.Binding` for `Binding.controller`. For scan helpers alongside `Layout.Search`, import `Gamelib.Interaction.Layout.Scan`. For panel contrast checks alongside `TextFade`, import `Gamelib.Interaction.Contrast`.
+| You need | Import |
+|---|---|
+| All focus controllers | `Gamelib.Interaction.Focus` |
+| Expectations for a key on one screen | `Gamelib.Interaction.Focus.Outcome` |
+| `preferFocusMoves` for shortcuts | `Gamelib.Interaction.Focus.Priority` |
+| `addFocusMoves` for free keys | `Gamelib.Interaction.Focus.Extension` |
+| `reserveNavigation` for direction keys | `Gamelib.Interaction.Focus.Navigation` |
+| Focus after a row is deleted | `Gamelib.Interaction.Focus.Restore` |
+| The eight directions and their scores | `Gamelib.Interaction.Heading` |
+| Stick calibration, with the directions | `Gamelib.Interaction.Stick` |
+| `directionalPlan`, `directionalMoves`, `focusFrames` | `Gamelib.Interaction.SpatialFocus.Basic` |
+| The targets `cone` and `wrapped` | `Gamelib.Interaction.SpatialFocus` |
+| `inBeam`, `beamGap` for two rectangles | `Gamelib.Interaction.SpatialFocus.Beam` |
+| The target `beam` | `Gamelib.Interaction.BeamFocus` |
 
-Import `Gamelib.Interaction.Focus.Priority` to override controls with `panel.preferFocusMoves plan preferred`. On each screen, supply shortcuts in priority order. For each source and key, `preferredFocusTarget` picks the first row with both widgets visible, enabled and in scope. A match changes only focus and emits no signals. If no shortcut qualifies, `preferFocusMoves_step` preserves the original outcome, including blocked moves, activation and focus restoration.
+**Input and timing**
 
-To give `high` priority over `low`, apply `low` to the base plan first, then apply `high`. By `panel.preferFocusMoves_append plan high low`, this gives the same plan in every state as supplying `fun s => high s ++ low s` in one call.
+| You need | Import |
+|---|---|
+| Input, bindings, feedback and timed replay together | `Gamelib.Interaction.Basic` |
+| `KeyChange`, `during` | `Gamelib.Interaction.Input` |
+| `Input` | `Gamelib.Interaction.Controls` |
+| `Binding.controller` | `Gamelib.Interaction.Binding` |
+| `withFeedback`, `withPresentation` | `Gamelib.Interaction.Feedback` |
+| `runFrom_timed_iff` | `Gamelib.Interaction.TimedRun` |
+| Levels of a trigger or stick against two thresholds | `Gamelib.Interaction.Analog` |
+| All hold controls | `Gamelib.Interaction.Hold` |
+| The controller for holds without the rest | `Gamelib.Interaction.Hold.Controller` |
+| The compaction of hold recordings | `Gamelib.Interaction.Hold.Recording` |
+| All double tap tools | `Gamelib.Interaction.DoubleTap` |
+| The fit of double tap times, without a controller | `Gamelib.Interaction.DoubleTapTuning.Trials` |
+| The projection of a recording on one key | `Gamelib.Interaction.DoubleTap.Isolation` |
+| The compaction of double tap recordings | `Gamelib.Interaction.DoubleTap.Recording` |
+| The score of a press | `Gamelib.Interaction.Prompt` |
+| Rest checks for one key | `Gamelib.Interaction.Rest` |
+| Presses, rests and exclusive input together | `Gamelib.Interaction.Consumption` |
+| Several charts or ticks with the same held keys | `Gamelib.Interaction.ChartIndex` |
+| Transitions that depend on a judged input | `Gamelib.Interaction.Rhythm.Cues` |
+| All tap plans | `Gamelib.Interaction.TapPlan` |
+| `plan` for taps | `Gamelib.Interaction.TapPlan.Instant` |
+| `planSpaced` | `Gamelib.Interaction.TapPlan.Spaced` |
+| `planHeld`, `planHeldChecked` | `Gamelib.Interaction.TapPlan.Held` |
+| `HeldFits`, `heldTrace` | `Gamelib.Interaction.TapPlan.Basic` |
+| The review of a recording, `InputCue.review` | `Gamelib.Interaction.Review` |
+| Proofs about planned traces, `reviewEnd_bounds` | `Gamelib.Interaction.HeldReplay` |
+| One recording for several charts and rest queries | `Gamelib.Interaction.InputIndex` |
 
-For example, if a shortcut points to a disabled button, the next shortcut for that key can win. In the original plan, a blocked first move still consumes the key. Use `addFocusMoves` to fill keys with no movement or activation binding on one screen. Use `reserveNavigation` to consume a navigation key with a self-loop wherever a live widget lacks a move, even if that key would activate the widget.
+#### Focus replays
+Import `Gamelib.Space.Transitions.Priority` for `Transitions.prioritize preferred fallback`. Keep the first preferred row per source and action, then append all fallback rows for the remaining pairs. Both groups retain declaration order, including duplicates in the remaining fallback rows. A deterministic fallback guarantees a deterministic result. Sources and actions need a hash function. Compiled code looks up each pair in a set.
 
-`Gamelib.Interaction.Pointer.Bindings` uses the pointer coverage definitions. Import `Gamelib.Interaction.Pointer.Sampling` for sampling or `Gamelib.Interaction.Pointer` for both.
+`Panel.preferFocusMoves` indexes the live IDs and preferred bindings each time it computes a screen’s moves. Looking up an individual move still scans the resulting table.
 
-Import `Gamelib.Interaction.SpatialFocus.Basic` for heading projections, opposite directions, center distances and `Panel.focusFrames`.
-Supply a target selector to `Panel.directionalMoves` or `Panel.directionalPlan`.
-For a successful move, `Panel.directionalMoves_step` gives the binding, source frame and selected destination.
-The selector determines whether the destination stays in scope.
+Use `Panel.replayFocus game plan start keys` from `Gamelib.Interaction.Focus.Replay` to process a recording from a game state and focused widget. It stops at the first rejection. `FocusFailure.index` starts at zero and `before` contains the state, focus and ordered signals after all accepted keys. An empty recording succeeds with no signals, even at an unavailable widget. To validate the panel and starting widget, build a controller first. For a valid controller, `replayFocus_controller` proves agreement with its replay after discarding the error details.
 
-Add `Gamelib.Interaction.Focus.Navigation` to reserve direction keys.
-Add `Gamelib.Interaction.Focus.Restore` to keep the position of a deleted row.
-Use `Gamelib.Interaction.Focus` for all controller operations.
+To resume from a successful prefix, pass the prefix length, resulting state and focus pair, reversed signals and remaining keys to `Panel.replayFocusFrom`. The theorem `Panel.replayFocus_append` preserves the absolute error index and the signal order across that boundary.
 
-Import `Gamelib.Interaction.SpatialFocus.Beam` to test two rectangles with `heading.inBeam src dst`. Both need positive area. Along the heading, the destination must start at or beyond the far edge of the source. Across the heading, their projected spans must overlap by a positive length. For a move east, the widgets can share a vertical edge. A single shared corner falls outside the beam.
+If you import `Gamelib.Interaction.Focus.Indexed`, compiled `replayFocus` builds one index per uninterrupted sequence of movement keys and reuses it for the next activation. After any successful activation it discards that index. `replayFocus` needs hashable widget IDs and keys, with no equality requirement on game states.
 
-Use `beamGap` to compare candidates along one heading. It doubles the forward gap and clamps negative values to zero. Diagonals use sums or differences of coordinates without normalization, so a diagonal gap is in projection units. For Euclidean center distance comparisons, use `Rect.focusDistance`, which returns four times the squared distance. By `inBeam_nodup`, a sequence of valid moves along one fixed heading cannot revisit a rectangle.
+For keys interleaved with clicks, import `Gamelib.Interaction.Focus.MixedReplay`. `Panel.replayMixed` stops at the first failure and returns its zero-based position, the rejected input, the preceding state and signals, and a `MixedIssue`. A click can restore focus even when the starting widget is unavailable. Replay discards cached bindings after a successful click or key activation. It performs a fresh hit test on each click. `Panel.replayMixed_keys` relates key-only recordings to `replayFocus`, including failures.
 
-Import `Gamelib.Interaction.BeamFocus` for `Panel.beamTarget`, `beamMoves` and `beamPlan`. Use the content frames of visible, enabled widgets in scope before scroll clipping. Prefer the smallest forward gap, then the nearest center. `Panel.beamTarget_first` proves that the first eligible widget in declaration order wins a tie on both values. For cone navigation, `Panel.spatialTarget_first` gives the same guarantee for equal center distances. With no candidate, focus neither wraps nor falls back to another row. The key has no movement edge and can still activate the current widget.
+For recordings that arrive in chunks, bind `cursor := panel.beginMixed game plan start` and use `cursor.feed inputs`. On success pass the returned cursor to the next chunk. It retains the key index across chunk boundaries and shares earlier signals. Read `position` and `current` without traversing the signal history. Call `finish` to return the state, focus and signals in order. The cursor captures its game, panel and plan, so start a new recording if any of them change.
 
-To compare beam moves with nearest-center or cyclic moves, import both `Gamelib.Interaction.BeamFocus` and `Gamelib.Interaction.SpatialFocus`. Give each widget a distinct ID and each direction binding a distinct key. Under these assumptions, `beamPlan_step` and `spatialPlan_step` prove that pressing a bound key at an eligible widget moves focus to the selected target when one exists. Activation is skipped, the game state stays unchanged and the move emits no signals.
+Use `cursor.feedUntil inputs` when you need to correct a rejected event. On failure it returns the cursor immediately before that event and its diagnostic. Feed the replacement followed by the remaining events to that cursor. The failure index counts inputs since the beginning of the recording. Subtract the original chunk cursor’s position to locate the rejected event in the chunk. `Panel.MixedCursor.feedUntil_retry` proves agreement with replaying the accepted prefix and replacement. `Panel.MixedCursor.feed_flatten` covers any number of chunks, including empty ones.
 
-`Gamelib.Interaction.Basic` exports the input, binding, feedback and timed replay APIs. Modules that use only part of this API import that part directly. For example, `Hold.Input`, `Rest` and `Prompt` no longer import `Simulation.Dynamics`. Add `Gamelib.Interaction.Input` for `KeyChange` or `during`, `Gamelib.Interaction.Controls` for `Input`, `Gamelib.Interaction.Binding` for controllers, `Gamelib.Interaction.Feedback` for `withFeedback` or `withPresentation`, and `Gamelib.Interaction.TimedRun` for `System.runFrom_timed_iff`.
+For one event, `Panel.mixedStepChecked` in `Gamelib.Interaction.Focus.Mixed` preserves keyboard errors under `.key`. Clicks check for a front widget, enablement, scope, a binding, acceptance by the game and a live restore target, in that order. A disabled front widget blocks widgets behind it. The `.lostFocus` error identifies both the clicked widget and the intended target.
 
-Import `Gamelib.Presentation.RGB` for byte colors or `Gamelib.Interaction.Contrast.Basic` for linear-light calculations. Both work independently. `Gamelib.Interaction.SRGB` combines them with the sRGB decoder. If you used `SRGB` or `Palette` for panel checks, add `Gamelib.Interaction.Contrast`. For asset types previously available through `Contrast`, `SRGB` or `Palette`, add `Gamelib.Presentation.Representation`.
-
-Import `Gamelib.Interaction.Interface` for panels and hit testing. It imports only `Gamelib.Interaction.Controls` and `Gamelib.Space.Rect`. Add `Gamelib.Interaction.Binding` for `Binding.controller`, `Gamelib.Interaction.Input` for timed key changes, `Gamelib.Space.Basic` for grids and zones, or `Gamelib.Presentation.Representation` for assets and colors. The `Binding` module exports `Controls`. The `Space.Basic` import includes `Space.Rect`.
-
-Import `Gamelib.Interaction.Access` for all panel access checks. For a single screen, choose `Access.Target` to diagnose a point, `Access.Exposure` to find unobstructed frames or `Access.ActionArea` to check a handler over a rectangle. For the maximum scale of a target, import `Access.LargestExposure`. These screen checks do not import the game simulator. Use `Access.Action` to test a game step, `Access.Search` to find a failing replay and `Access.Focus` to audit keyboard navigation. `Pointer.Sampling` imports `Access.Search` and `Space.Clearance.Region`. Add `Access.Exposure` for `pointerGapTest`.
-
-Use `Gamelib.Interaction.Pointer` for all pointer checks. For one screen, use `Gamelib.Interaction.Pointer.Outcome` for click expectations or `Gamelib.Interaction.Focus.Outcome` for key expectations. Add `Gamelib.Interaction.Pointer.Sampling` for `RegionPanel` or `pointerInputs`. `Gamelib.Interaction.PointerArea` imports the sampler. Add `Gamelib.Interaction.Pointer.Areas` for shared and reachable rectangles.
-
-For many distinct actions or keys, use `InputBuffer.Bounds.tuneIndexed`, `Hold.tuneIndexed`, `DoubleTap.tuneIndexed` or `DoubleTap.KeyTrack.fitIndexed` from the corresponding `.Indexed` modules above. Each requires `Hashable` in addition to `DecidableEq`. Hash tables group restrictions and cache fitted values. Keys without restrictions keep their current values. The `tuneIndexed_eq` and `fitIndexed_eq` theorems preserve the selected settings and the first conflict, even with hash collisions. The original functions still work with equality alone.
-
-For conflicting lifetime or timing constraints, see [range fitting](#range-fitting) and the [input examples](../manual/Guide/Controls.lean).
-
-Use `Gamelib.Interaction.DoubleTap` for recognition and recording tools. Import `Gamelib.Interaction.DoubleTapTuning.Trials` to fit timing constraints without a controller. `DoubleTapTuning` includes the trials and `DoubleTap.Replay`. Compiled calls to `DoubleTap.Group.inputs`, `recording` and `forecast` process long recordings without a recursive call stack per group. The forecast preserves the order of gestures and the final clock. Recording reports the first invalid press in release order. If you used its indirect imports, add `Gamelib.Interaction.DoubleTap.Isolation` for key projections, `Gamelib.Interaction.DoubleTap.Recording` for compaction or `Gamelib.Simulation.Dynamics.Audit` for replay diagnostics.
-
-Import `Gamelib.Interaction.Analog` to check a nonnegative reading against two thresholds. Both gate functions activate at or above `press`. For a held gate, `Analog.Gate.active` releases at or below `release`. `Analog.Gate.activeStrict` releases only below it. A strict gate with `release = 0` stays active once pressed. `Analog.system` uses `active`.
-
-Import `Gamelib.Interaction.Hold` for all hold controls. `Analog` imports `Hold.Input`, `HoldConfirm` imports `Hold.Timing` and `HoldTuning` imports `Hold.Controller`. To feed analog changes into `Hold.system` with `System.pipe`, import `Gamelib.Interaction.Analog`, `Gamelib.Interaction.Hold.Controller` and `Gamelib.Simulation.Dynamics.Pipe`. Add `Gamelib.Interaction.Hold.Recording` for replay compaction.
-
-Use `Hold.observed` to count hold and repeat events for one isolated press. The count includes an event due on the release tick and excludes taps. Compiled calls use `Hold.count` without allocating a list of signals. The theorem `Hold.observed_eq` relates the count to replay for any start tick and duration.
-
-Import `Gamelib.Interaction.Layout` for all layout operations. `Interaction.Pagination` imports only `Interaction.Layout.Stack`. Add `Gamelib.Interaction.Layout.Frame` for safe margins, `Gamelib.Interaction.Layout.Timed` for fixed notices or `Gamelib.Interaction.Layout.Moving` for paths. Append `.Geometry` to either notice module for bounds and collisions, or `.Validation` for checking proposed choices without importing the solver. Both full imports still include placement and conflict search. Use `firstIssue?` for the first failure in booking order or `issues` for all failures at that stage. Both use zero-based positions. See the [layout examples](../manual/Guide/Layout.lean).
-
-`Rhythm.Transition` and `Rhythm.Resources` include `Rhythm.Tempo`. Import `Rhythm.Cues` as well when a transition depends on a judged input.
-
-For press scoring alone, import `Gamelib.Interaction.Prompt`. For single-key rest checks, import `Gamelib.Interaction.Rest`. The `Gamelib.Interaction.Consumption` import includes both. Use `Gamelib.Interaction.ChartIndex` to judge several charts or ticks with the same initial key state.
-
-`Gamelib.Interaction.TapReplay` and `Gamelib.Interaction.HeldReplay` now use `TapPlan.Basic` for feasibility and trace definitions. Import `Gamelib.Interaction.TapPlan.Instant` for `plan`, `Gamelib.Interaction.TapPlan.Spaced` for `planSpaced` or `Gamelib.Interaction.TapPlan.Held` for `planHeld`. Import `Gamelib.Interaction.TapPlan` for all three. Proofs about the result of `planHeldChecked` can use `planHeldChecked_toOption` or `planHeldChecked_spec` without unfolding the prefix search.
-
-`Gamelib.Interaction.TimingAudit` imports `Rest` and `Timing`. If you relied on its indirect imports, add `Gamelib.Interaction.Consumption` for chart judgments, `Gamelib.Interaction.TapPlan.Basic` for `HeldFits` and `heldTrace`, or `Gamelib.Interaction.TapPlan` for planning. Import `Gamelib.Interaction.Review` for `InputCue.review` and `review_passed_iff`. The `Gamelib.Interaction.HeldReplay` import also includes the review API, `reviewEnd_bounds` and proofs about planned traces. Use `Gamelib.Interaction.InputIndex` to reuse one recording across charts, timing rules and rest queries. Proofs that unfold `Press.edges` or `KeyChange.quiet` to rewrite a merge sort now need to unfold `TimeOrder.sort` as well.
+For repeated queries on one state, import `Gamelib.Interaction.Focus.Indexed` and bind `screen := panel.prepareFocus game plan state`. Each `screen.step id key` or `screen.keyOutcome id key` starts from that state. For a custom input loop, `screen.advance id key` returns the change and an optional index on success. Use the retained index after movement. If the index is absent, prepare a new one from the resulting state before the next key. The index stores live IDs and the first move per source and key. A blocked first move still consumes the key. Activation checks restored focus against the resulting state’s scope. `screen.keyOutcomeBy observe id key` passes a successful action and its change to the observer.
 
 ### Logic modules
 
@@ -810,8 +935,8 @@ For press scoring alone, import `Gamelib.Interaction.Prompt`. For single-key res
 | [Bands.Basic](../Gamelib/Logic/Bands/Basic.lean) | Intersect ranges, find the closest accepted value and identify conflicting rows |
 | [Bands.Coverage](../Gamelib/Logic/Bands/Coverage.lean) | Find the least natural number maximizing the count or total weight of covering ranges |
 | [Bands.Diff](../Gamelib/Logic/Bands/Diff.lean) | Compare the selected outputs of two tables over all natural numbers |
-| [Bands.Fitting](../Gamelib/Logic/Bands/Fitting.lean) | List legal ranges and fit independent settings using key equality |
-| [Bands.Indexed](../Gamelib/Logic/Bands/Indexed.lean) | Find the first infeasible prefix, list legal ranges and cache fitted values by hashable key |
+| [Bands.Fitting](../Gamelib/Logic/Bands/Fitting.lean) | List legal ranges and fit independent settings by hashable key |
+| [Bands.Conflict](../Gamelib/Logic/Bands/Conflict.lean) | Find the first row that makes simultaneous fitting impossible |
 | [Bands.Optimal](../Gamelib/Logic/Bands/Optimal.lean) | Choose settings that reject the fewest rows and bound every feasible sublist |
 | [Bands.Priority](../Gamelib/Logic/Bands/Priority.lean) | Keep required restrictions and maximize the count or total weight of satisfied optional rows |
 | [Bands.Repair](../Gamelib/Logic/Bands/Repair.lean) | Find every single row whose deletion restores feasible settings for all keys |
@@ -844,7 +969,7 @@ Import `Gamelib.Logic.Bands` for the full API. For a smaller import, append the 
 
 | Suffix | Task |
 |---|---|
-| `Indexed` | Find the first failing row with `Band.firstConflict?`. Use `Band.fitIndexed` to fit legal settings near a target. |
+| `Conflict` | Find the first failing row with `Band.firstConflict?`. |
 | `Repair` | Find all single deletions that restore feasibility with `Band.singleRemovals`. An empty result can mean the original table already works. |
 | `Optimal` | Keep a longest feasible sublist with `Band.maximumFeasible` or get the original zero-based positions to remove with `Band.minimumRemovals`. Apply them together with `eraseIndices`. |
 | `Restrict.Basic` | Intersect candidates with required ranges using `Band.restrictBy`. Empty ranges keep their labels and outputs. |
@@ -877,8 +1002,8 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Flight](../Gamelib/Physics/Flight.lean) | Solid obstacles along a jump path and clearance before touchdown |
 | [Frame](../Gamelib/Physics/Frame.lean) | Integer coordinates, quarter turns and conversions between local and world points |
 | [Friction](../Gamelib/Physics/Friction.lean) | Tangential impulses, moving surfaces and simultaneous face limits |
-| [Impact](../Gamelib/Physics/Impact.lean) | Frictionless response against a translating box and separation after impact |
-| [JointImpact](../Gamelib/Physics/JointImpact.lean) | Joint velocity bounds for simultaneous contacts and incompatible constraints |
+| [Impact](../Gamelib/Physics/Impact.lean) | Restitution, and the time, the offset and the velocities at the first impact with a translating box |
+| [JointImpact](../Gamelib/Physics/JointImpact.lean) | Frictionless response of one contact or of simultaneous contacts, separation after impact and incompatible constraints |
 | [Jump](../Gamelib/Physics/Jump.lean) | Discrete jump height, ceiling clearance and landing speeds |
 | [Landing](../Gamelib/Physics/Landing.lean) | Horizontal steering, end-of-tick and interpolated landings |
 | [Motion](../Gamelib/Physics/Motion.lean) | Box overlap on integer coordinates and axis-aligned movement between waypoints |
@@ -893,9 +1018,13 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 
 #### Physics imports
 
-Use `Box.sweepEntry` with the center offset at time zero and a relative velocity. The boxes must overlap for a positive interval. A touch at the final instant does not count. Use `Box.sweepClosed` to include tangency and both time limits. Use `EntryAxis.reflect` to reverse both components at a corner. Resolve an existing overlap separately.
+**Motion**
 
-`Gamelib.Physics.Motion` defines `Body`. Add `Gamelib.Physics.Sweep.Basic` for continuous overlap tests when using `Contact`. Both `Trajectory` and `Gamelib.Space.Traffic` include the basic sweeps. Import `Gamelib.Physics.Sweep` for frame transforms or spatial indexing.
+| You need | Import |
+|---|---|
+| `Body` and discrete motion | `Gamelib.Physics.Motion` |
+| `Box.sweepEntry`, `Box.sweepClosed`, `EntryAxis.reflect` | `Gamelib.Physics.Sweep.Basic` |
+| Sweeps with frame transforms or a spatial index | `Gamelib.Physics.Sweep` |
 
 ### Presentation modules
 
@@ -1129,58 +1258,98 @@ Use `Box.sweepEntry` with the center offset at time zero and a relative velocity
 
 `Puppet` describes figures that move by bending flat pictures. Use `Puppet.Model` for a portrait with parameters and `Puppet.Skeleton` for a figure with bones. It draws nothing and reads no project files, and it does not repeat the exact math of any animation product.
 
-- `Keyed.faults` covers every blend between the forms of one layer or deformer. It uses exact fractions of the given numbers. The checks of nested deformers, gaps, skeletons and mixes cover only the poses that you pass or that `Model.samples` draws. Add the corners of the parameters that meet, and repeat random checks with other seeds.
+- `Keyed.issues` covers every blend between the forms of one layer or deformer. It uses exact fractions of the given numbers. The checks of nested deformers, gaps, skeletons and mixes cover only the poses that you pass or that `Model.samples` draws. Add the corners of the parameters that meet, and repeat random checks with other seeds.
 - `Picture.audit` reads a grid and treats a layer as solid over its whole mesh. It can miss a gap that is smaller than `Demands.step`, and it does not see transparent pixels.
 - `margins` lists the paint that a layer needs under its neighbors in the given poses. Add a reserve.
 - `Hang` chains move only by sideways motion and lean of their root, and they do not push back on the body.
-- `Skeleton` has no path constraint, and clips hold no free deformation of a mesh. `Way.short` can still turn over if both clips move during the mix. `Motion.mixFaults` reports that as a snap.
+- `Skeleton` has no path constraint, and clips hold no free deformation of a mesh. `Way.short` can still turn over if both clips move during the mix. `Motion.mixIssues` reports that as a snap.
 - Limits such as the smallest share of a triangle, the latest time to rest or the delay of the lips are choices of the designer. No check judges appeal, style or expression.
 
 #### Presentation imports
 
-For counters, `CounterFormat.nearest?` rejects a zero unit and rounds half units up. `fmt.scientific?` returns a coefficient and exponent only when `fmt.render` would use compact notation. Use `fmt.render` to display either form.
+**Assets and assembly**
 
-Use `Gamelib.Presentation.Representation.Basic` for assets with your own color type. Assembly, animation feedback, selection, sequences and spatial gain use this narrower import. Add `Gamelib.Presentation.RGB` for the built-in color type. Use `Gamelib.Presentation.Representation.Color` to repair colors under several visual rules. Add `Gamelib.Presentation.Representation.ColorConflict` to diagnose impossible edits. For shared assets, import `Gamelib.Presentation.ContentRepair.Colors` directly. For structural and spatial requirements as well, import `Gamelib.Presentation.Representation`. Image and mesh inspection imports RGB directly.
+| You need | Import |
+|---|---|
+| Assets with your own color type | `Gamelib.Presentation.Representation.Basic` |
+| Assets with structure and space | `Gamelib.Presentation.Representation` |
+| The repair of colors under several rules | `Gamelib.Presentation.Representation.Color` |
+| The reason why a color edit is impossible | `Gamelib.Presentation.Representation.ColorConflict` |
+| The repair of colors on shared assets | `Gamelib.Presentation.ContentRepair.Colors` |
+| Waivers for the review of a state | `Gamelib.Presentation.ContentRepair.Waivers` |
+| All content repair | `Gamelib.Presentation.ContentRepair` |
+| A catalog and its filters, `AssetPlan.missed` | `Gamelib.Presentation.Selection.Model` |
+| The selection of assets | `Gamelib.Presentation.Selection.Basic` |
+| Selection with counts, budgets and preferences | `Gamelib.Presentation.Selection` |
+| Paths in nested assets | `Gamelib.Presentation.Hierarchy.Paths` |
+| Instances from supplied bindings | `Gamelib.Presentation.Hierarchy.Bindings` |
+| The check of an existing assembly | `Gamelib.Presentation.Hierarchy.Audit` |
+| Automatic assembly, `assembleTree_audit` | `Gamelib.Presentation.Hierarchy.Basic` |
+| Labels on existing parts | `Gamelib.Presentation.Hierarchy.Diagnosis.Rules` |
+| Audits and comparisons of rules | `Gamelib.Presentation.Hierarchy.Diagnosis` |
+| `changes`, `removals`, `retains` | `Gamelib.Presentation.Hierarchy.Changes` |
+| The cost of edits | `Gamelib.Presentation.Hierarchy.EditCost` |
+| Nested assets with optimization and rebuilding | `Gamelib.Presentation.Hierarchy` |
+| `Assembly.mountedItems` | `Gamelib.Presentation.Assembly.Attachments` |
 
-Use `Gamelib.Presentation.Selection.Model` to define a catalog and filter candidates without loading assignment search. Add `Gamelib.Presentation.Selection.Basic` for selection, viable IDs and direct attachments. The full `Gamelib.Presentation.Selection` import includes the count, budget and preference modules. These modules use `Gamelib.AssetPlan`.
+**Captions**
 
-For nested assets, `import Gamelib.Presentation.Hierarchy.Paths` loads path operations without the catalog or assignment solver. Use `Gamelib.Presentation.Hierarchy.Bindings` to build instances from supplied bindings and read them back. Use `Gamelib.Presentation.Hierarchy.Audit` to check an existing assembly. Neither import loads assignment search. Use `Gamelib.Presentation.Hierarchy.Basic` for automatic assembly and `assembleTree_audit`. Use `Gamelib.Presentation.Hierarchy.Diagnosis.Rules` to check labels on existing parts. The repair module imports `Hierarchy.Diagnosis.Search`. If you used repair to import rule audits or comparisons indirectly, add `Gamelib.Presentation.Hierarchy.Diagnosis`. The full `Gamelib.Presentation.Hierarchy` import includes optimization, rebuilding and the complete selection API.
+| You need | Import |
+|---|---|
+| `Caption.slots`, `Caption.firstTimingDifference?`, reading checks | `Gamelib.Presentation.Captions.Basic` |
+| Rows with a wrong duration | `Gamelib.Presentation.Captions.Durations` |
+| Missing and extra ticks, `timingRuns`, `timingByBooking` | `Gamelib.Presentation.Captions.Intervals` |
+| `auditTrace`, `audit` against playback | `Gamelib.Presentation.Captions.Playback` |
+| All four and `missing_playing_iff` | `Gamelib.Presentation.Captions` |
+| Gain thresholds, coverage and first gaps | `Gamelib.Presentation.CaptionGain.Audit` |
+| Captions and playback of a supplied trace | `Gamelib.Presentation.CaptionGain.Playback` |
+| The number of voices for captions | `Gamelib.Presentation.CaptionGain.Planning` |
+| All gain checks, `mixLimits` | `Gamelib.Presentation.CaptionGain` |
+| `Within`, `Retimed` | `Gamelib.Presentation.CaptionSchedule.Timing` |
+| The least allowances or the first wrong row | `Gamelib.Presentation.CaptionSchedule.Audit` |
+| The content of a panel at a tick | `Gamelib.Presentation.CaptionSchedule.Basic` |
+| `checkMandatory`, `checkMandatoryWhere` | `Gamelib.Presentation.CaptionSchedule.Bounds` |
+| `retime`, `retimeTogether`, `retimeWhere`, `CanRetime`, `CanSynchronize` | `Gamelib.Presentation.CaptionSchedule.Retime` |
+| The least width, such as `minimumRetimed` | `Gamelib.Presentation.CaptionSchedule.Solver` |
+| `CanShare` for locales with their own times | `Gamelib.Presentation.CaptionSchedule.Locales` |
+| All caption scheduling | `Gamelib.Presentation.CaptionSchedule` |
+| `Caption.translate`, `Caption.translationErrors` | `Gamelib.Presentation.CaptionLocale.Translation` |
+| `translate_audit_ok` | `Gamelib.Presentation.CaptionLocale` |
+| `Fits`, `FitsAll` | `Gamelib.Presentation.CaptionPanel` |
+| Captions on uniform backgrounds | `Gamelib.Presentation.CaptionLayers.Style` |
+| Captions on rectangular effects | `Gamelib.Presentation.CaptionLayers.Area` |
+| Captions on glyph patches | `Gamelib.Presentation.CaptionLayers.Mask` |
+| Panels without pixel geometry | `Gamelib.Presentation.CaptionLayers.Panel` |
+| All caption layers | `Gamelib.Presentation.CaptionLayers` |
+| Timestamped masks | `Gamelib.Presentation.CaptionMotion.Basic` |
+| Masks from paths | `Gamelib.Presentation.CaptionMotion` |
+| The format of a text | `Gamelib.Presentation.Text` |
+| Checks of cues | `Gamelib.Presentation.Feedback` |
 
-Import `Gamelib.Presentation.Hierarchy.Changes` for `changes`, `removals` and `retains`. Add `Gamelib.Presentation.Hierarchy.EditCost` for cost objectives. Both work without assignment search. The existing `Gamelib.Presentation.Hierarchy.Rebuild` import includes both modules. For a list of bindings and a preference predicate alone, `Gamelib.Presentation.Selection.Model` provides `AssetPlan.missed`.
+**Cues, loops and particles**
 
-Use `Gamelib.Presentation.CaptionGain.Playback` for playback and caption checks on a supplied trace. `Gamelib.Presentation.CaptionGain.Planning` adds voice count selection. The full `Gamelib.Presentation.CaptionGain` import includes `mixLimits`.
-
-Use `Gamelib.Presentation.CaptionGain.Audit` for gain thresholds, coverage and first gaps. Both `CaptionTiming` and `CaptionSchedule.Gain` import it. `CaptionDucking` imports `Captions.Basic` for row data. If you relied on these modules to load playback minimums, mix audits or voice limits, add `Gamelib.Presentation.CaptionGain`. For voice replacement during playback, import `Gamelib.Time.VoiceStealing.Playback`.
-
-Use `Gamelib.Presentation.CaptionSchedule.Timing` for `decide` on `Within` and `Retimed`. Add `CaptionSchedule.Audit` to find the least allowances or the first incompatible row. Neither module loads the wrapping or scheduling solver. `CaptionSchedule.Gain` now imports `Timing`. Add `CaptionSchedule.Basic` for panel content lookups or `Gamelib.Presentation.CaptionPanel` for `Fits` and `FitsAll`.
-
-Import `Gamelib.Presentation.CaptionSchedule.Bounds` for `checkMandatory` and `checkMandatoryWhere`. A failure rules out every placement. A pass can leave conflicts between flexible rows. To decide feasibility, use `CanRetime`, `CanSynchronize` or `CanRetimeWhere` from `CaptionSchedule.Retime`. Use `CanShare` from `CaptionSchedule.Locales` when each locale can choose its own times.
-
-Use `Gamelib.Presentation.CaptionLocale.Translation` for `Caption.translate` and `Caption.translationErrors` without playback or layout checks. Both `CaptionSync` and `CaptionLocaleRepair` import it. Add `Gamelib.Presentation.CaptionLocale` for `translate_audit_ok`. For text formatting alone, import `Gamelib.Presentation.Text`. If you relied on `Localization` for cue checks, import `Gamelib.Presentation.Feedback` directly.
-
-Use `Gamelib.Presentation.Captions.Basic` for `Caption.slots`, `Caption.firstTimingDifference?` and reading checks. Both this module and `Gamelib.Core.TicketSource` use `Gamelib.Core.FirstDifference` to compare rows in order. With durations in hand, import `Captions.Durations` to flag whole rows or `Captions.Intervals` to measure missing and extra ticks. Neither import loads voice scheduling. Use `Captions.Playback` for `auditTrace` and `audit`. The existing `Gamelib.Presentation.Captions` import includes all four modules and `missing_playing_iff`.
-
-`CaptionGain.Audit`, `CaptionLocale` and `CaptionRepair` now import `Captions.Playback`. If you used `timingRuns` or `timingByBooking` through them, add `Gamelib.Presentation.Captions.Intervals`. Import `Gamelib.Time.Runs.Index` directly for indexed clipping, gaps or subtraction.
-
-For caption layout, `Gamelib.Presentation.CaptionPanel` imports `Captions.Basic`. Import `Gamelib.Presentation.CaptionLayers.Style` for uniform backgrounds, `CaptionLayers.Area` for rectangular effects or `CaptionLayers.Mask` for glyph patches. Use `CaptionLayers.Panel` for panel checks without pixel geometry. `CaptionLayers` still includes all four modules.
-
-`CaptionAlpha` and `CaptionMotion` use `CaptionLayers.Mask`. If you used either import to access panel checks, add `Gamelib.Presentation.CaptionLayers.Panel`. Use `Gamelib.Presentation.CaptionMotion.Basic` for timestamped masks or `CaptionMotion` to build them from paths.
-
-Import `Gamelib.Presentation.CaptionSchedule.Retime` for `retime`, `retimeTogether` or `retimeWhere`. The locale module now imports `Retime` directly. Add `Gamelib.Presentation.CaptionSchedule.Solver` for minimum-width queries such as `minimumRetimed` or `minimumWhere`. The fade and synchronization modules include this solver. Add `Gamelib.Presentation.CaptionSchedule` for the full scheduling API, including gain checks and locale tracks.
-
-`Gamelib.Presentation.CuePool.Choice` now imports only `CueCompletion.Bounds` from the completion modules. `Gamelib.Presentation.CueConflict` imports `CueCompletion.Search`, which includes the bounds. For labeled assignments alongside `CueConflict`, add `Gamelib.Presentation.Attribution.Labeled`. Import `Gamelib.Presentation.CueCompletion.Timing` directly for latest starts or `Gamelib.Presentation.CueCompletion.Curve` for budget changes. The full `Gamelib.Presentation.CueCompletion` import includes all four modules.
-
-Use `Gamelib.Presentation.LoopPlayback.Basic` for a single playback snapshot or `Gamelib.Presentation.LoopPlayback.History` for command replay and indexed branches. Neither imports marker queries. Use `LoopPlayback.Events` for markers on a single snapshot or `LoopPlayback.HistoryEvents` for markers across a history. The full `Gamelib.Presentation.LoopPlayback` import still covers all four.
-
-Loop and particle playback use `Markers.Loop` for marker queries. Import `Gamelib.Presentation.Markers.Layer` for animation events or `Gamelib.Presentation.Markers.Track` for crossfades.
-
-`ParticlePlayback` now uses `Particles.Emitter` and `Particles.Playback`. Import `Gamelib.Presentation.Particles.Schedule` for bookings or `Gamelib.Presentation.Particles.Peak` for peak demand and `firstOverload`. The full APIs remain available through `Gamelib.Presentation.Markers` and `Gamelib.Presentation.Particles`.
-
-`Gamelib.Verification.MountWaivers` imports `Mounts.Basic`. Add `Gamelib.Verification.Mounts.Replay` for `MountPlan.findIssue` or `Gamelib.Verification.Mounts.Ledger` for inventory audits. Import `Gamelib.Verification.Mounts` to keep the full API. For `Assembly.mountedItems` alone, import `Gamelib.Presentation.Assembly.Attachments`.
-
-`Gamelib.Verification.MountWaivers` imports `Gamelib.Presentation.ContentRepair.Waivers` for state reviews. Import `Gamelib.Presentation.ContentRepair` directly if you also use repair, conflict or alternative selection APIs. For repeated queries on the same assembly, call `Assembly.resolvedSpecs` once and pass the rows to `Assembly.rulesForAsset`. Unresolved paths have no rows. Use `Assembly.audit` to report missing paths, structural errors and unexpected children.
-
-Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add `CuePool.Choice` to search offered cues, `CuePool.Sizing` to minimize capacity or `CuePool.Diagnosis` to isolate conflicting limits. `Gamelib.Presentation.CuePricing` imports `CuePool.Choice`. If you also call `minimumPool?`, import `Gamelib.Presentation.CuePool.Sizing` directly. The full `Gamelib.Presentation.CuePool` import includes all four modules and `Gamelib.Time.Capacity.Limits`.
+| You need | Import |
+|---|---|
+| Demand in a recorded timeline | `Gamelib.Presentation.CuePool.Basic` |
+| A search over offered cues | `Gamelib.Presentation.CuePool.Choice` |
+| `minimumPool?` | `Gamelib.Presentation.CuePool.Sizing` |
+| Limits in conflict | `Gamelib.Presentation.CuePool.Diagnosis` |
+| All cue pools | `Gamelib.Presentation.CuePool` |
+| The latest starts of cues | `Gamelib.Presentation.CueCompletion.Timing` |
+| Changes of the cue budget | `Gamelib.Presentation.CueCompletion.Curve` |
+| All cue completion | `Gamelib.Presentation.CueCompletion` |
+| Assignments with labels | `Gamelib.Presentation.Attribution.Labeled` |
+| One snapshot of a loop | `Gamelib.Presentation.LoopPlayback.Basic` |
+| The replay of loop commands and branches | `Gamelib.Presentation.LoopPlayback.History` |
+| Markers on one snapshot | `Gamelib.Presentation.LoopPlayback.Events` |
+| Markers across a history | `Gamelib.Presentation.LoopPlayback.HistoryEvents` |
+| All loop playback | `Gamelib.Presentation.LoopPlayback` |
+| Animation events | `Gamelib.Presentation.Markers.Layer` |
+| Markers of crossfades | `Gamelib.Presentation.Markers.Track` |
+| All markers | `Gamelib.Presentation.Markers` |
+| Bookings of particles | `Gamelib.Presentation.Particles.Schedule` |
+| Peak demand of particles, `firstOverload` | `Gamelib.Presentation.Particles.Peak` |
+| All particle checks | `Gamelib.Presentation.Particles` |
 
 ### Simulation modules
 
@@ -1207,19 +1376,23 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Clock](../Gamelib/Simulation/Clock.lean) | Silent state changes, countdowns with optional refills, pause modes and pairs of clocks |
 | [ClockCues](../Gamelib/Simulation/ClockCues.lean) | Countdown, serial and parallel recharge, and bounded resource signals with composable forecasts |
 | [Checked](../Gamelib/Simulation/Checked.lean) | Typed refusals, conditional mode changes and replay policies |
-| [EconomyStability](../Gamelib/Simulation/EconomyStability.lean) | Check whether simultaneous conversions and minting preserve a shared value cap for all nonnegative portfolios |
-| [CurrencyNetwork](../Gamelib/Simulation/CurrencyNetwork.lean) | Certify a shared cap over any finite list of currencies with fixed conversion rates and new issues |
+| [CurrencyNetwork](../Gamelib/Simulation/CurrencyNetwork.lean) | Certify a shared cap over any finite list of currencies with fixed conversion rates and new issues. The check is exact for nonnegative rates |
 | [Population](../Gamelib/Simulation/Population.lean) | Round a two-strategy forecast to whole players and reuse cycles within a transition budget. This is not the population of a town |
 | [StrategyConvergence](../Gamelib/Simulation/StrategyConvergence.lean) | Check convergence for all openings or stop at a limit. Report the first opening that misses the deadline |
 | [MarketDynamics](../Gamelib/Simulation/MarketDynamics.lean) | Bound convergence by tolerance-specific progress, certify drift or detect an exact cycle |
 | [RoundEconomy](../Gamelib/Simulation/RoundEconomy.lean) | Rewards, bonuses for lost rounds, prices and buying rules of two teams. Measure how much the first round decides and how long a team plays without the best kit |
 | [Workshop.Basic](../Gamelib/Simulation/Workshop/Basic.lean) | Describe a team that works against the clock: items, steps at stations, orders with tips and a floor that changes. Find wrong data and measure how long the orders leave out a dish |
 | [Workshop.Round](../Gamelib/Simulation/Workshop/Round.lean) | Play rounds with workers who hold one item, share the work, pass items on, block each other and let food burn. Get the score, the use of each worker and a list of all jobs |
+| [Workshop.Engine](../Gamelib/Simulation/Workshop/Engine.lean) | Number the items and stations of a workshop, and compute the ticks between all cells and stations of each floor |
+| [Workshop.Jobs](../Gamelib/Simulation/Workshop/Jobs.lean) | Choose the jobs that open orders give to simulated workers |
 | [Workshop.Limits](../Gamelib/Simulation/Workshop/Limits.lean) | Compute an upper limit for the score from hands, ways, stations and returning plates, and the shortest time for each dish |
 | [Workshop.Audit](../Gamelib/Simulation/Workshop/Audit.lean) | Set and check star scores for each size of a team. Find bottlenecks, workers without a use, crowded cells, fixed roles and levels with too many new things |
 | [BoardBattle](../Gamelib/Simulation/BoardBattle.lean) | Turn-based battles on cells for tactics games, strategy role-playing games and skirmish board games: hit chance and exact damage, strike back, ready shots (overwatch), groups that wake, goals, reinforcements with a warning, turn order by side or by speed (initiative), enemy intent and mission mistakes |
 | [BoardBattle.Classes](../Gamelib/Simulation/BoardBattle/Classes.lean) | Squad tactics as data: classes, range, cover, flanks, ammunition, healing, a readable enemy rule, the threatened area (danger zone), weak points of a map, and captains with different plans for win rates |
-| [Siege](../Gamelib/Simulation/Siege.lean) | Play a tower defense in whole numbers, one tick at a time: enemies, towers with upgrade trees and auras, waves, money, skills and leaks. Prove that pauses and double speed change nothing, and explain each coin |
+| [Siege](../Gamelib/Simulation/Siege.lean) | Import all `Siege` modules. Play a tower defense in whole numbers, one tick at a time: enemies, towers with upgrade trees and auras, waves, money, skills and leaks. Prove that pauses and double speed change nothing, and explain each coin |
+| [Siege.Basic](../Gamelib/Simulation/Siege/Basic.lean) | Describe the enemies, towers, skills, waves and maps of a tower defense, and the state of a game |
+| [Siege.Tick](../Gamelib/Simulation/Siege/Tick.lean) | Play one tick of a tower defense: orders with their money, enemies that enter, walk and strike, skills and shots |
+| [Siege.Run](../Gamelib/Simulation/Siege/Run.lean) | Play a whole tower defense with a player and report each wave. Theorems cover pauses, double speed and each coin |
 | [Siege.Ways](../Gamelib/Simulation/Siege/Ways.lean) | Rules for the ways of enemies: fixed roads, walls that change the way, and enemies without a road that hunt towers |
 | [Siege.Players](../Gamelib/Simulation/Siege/Players.lean) | Players of a tower defense who follow a list of orders, a sensible player, a careless player and win rates |
 | [Siege.Site](../Gamelib/Simulation/Siege/Site.lean) | A tower defense map with real sizes: free ground around the places for towers, the range over the roads, walking times, the power of a stage and the health of each wave |
@@ -1237,13 +1410,13 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Dynamics.Audit](../Gamelib/Simulation/Dynamics/Audit.lean) | Records computed from inputs, event audits and receipt histories |
 | [Dynamics.Inspection](../Gamelib/Simulation/Dynamics/Inspection.lean) | Inspect the last transition of an accepted path |
 | [Dynamics.Pipe](../Gamelib/Simulation/Dynamics/Pipe.lean) | Feed signals to the next system and preserve rejection |
-| [Dynamics.Reachability](../Gamelib/Simulation/Dynamics/Reachability.lean) | Reachable states, invariants, induction on successful runs and [replay histories](../manual/Guide/Verification.lean) |
+| [Dynamics.Reachability](../Gamelib/Simulation/Dynamics/Reachability.lean) | Reachable states, invariants, induction on successful runs and [replay histories](../manual/Guide/Recordings.lean) |
 | [Dynamics.Signals](../Gamelib/Simulation/Dynamics/Signals.lean) | Translate states, actions and event streams across systems |
 | [Equilibrium](../Gamelib/Simulation/Equilibrium.lean) | Best-response vertices for finite two-player games and payoff checks at equilibrium |
 | [Exchange](../Gamelib/Simulation/Exchange.lean) | Sequential exchanges, missing ingredients, minimum opening stock and participant submission checks |
-| [Exchange.Basic](../Gamelib/Simulation/Exchange/Basic.lean) | Pay exchange costs, replay transactions and calculate opening stock. `openingShortfalls` lists missing units once per kind in first cost order for a fixed sequence |
-| [Exchange.Batch](../Gamelib/Simulation/Exchange/Batch.lean) | Share a balance index across an ordered batch and report the first unpaid exchange |
+| [Exchange.Basic](../Gamelib/Simulation/Exchange/Basic.lean) | Pay the costs of one exchange, transfer items between owners and list the missing units |
 | [Exchange.Indexed](../Gamelib/Simulation/Exchange/Indexed.lean) | Debit and credit individual rows against a hash map of stock quantities |
+| [Exchange.Sequence](../Gamelib/Simulation/Exchange/Sequence.lean) | Replay ordered exchanges, find the first unpaid one and calculate the opening stock. `openingShortfalls` lists missing units once per kind in first cost order |
 | [Expansion](../Gamelib/Simulation/Expansion.lean) | Growth by purchases in a factory, a farm or an idle (incremental, clicker) game. It has no places, no people and no roads: income, prices that rise, build order, technology tree, upgrades, seasons and payback. Find the longest wait and offers that nobody can reach |
 | [Knockout](../Gamelib/Simulation/Knockout.lean) | Choose who advances after each round with three rules for ties. Find rounds that remove nobody or everybody |
 | [LagCompensation](../Gamelib/Simulation/LagCompensation.lean) | Check command sequence numbers and evaluate inputs against authoritative snapshots within a rewind limit |
@@ -1267,16 +1440,21 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [SlotCraft.Preview](../Gamelib/Simulation/SlotCraft/Preview.lean) | Distinguish invalid locked cells, missing ingredients and impossible layouts |
 | [Belts](../Gamelib/Simulation/Belts.lean) | Conveyor belts, splitters, sorters, bridges, machines, stores and power with back-pressure. Find the exact steady rate of a layout, a deadlock, the bottleneck and the reason why a machine stands still. Place machines and route belts by search |
 | [CardFight](../Gamelib/Simulation/CardFight.lean) | Play fights with a deck, energy, relics and enemies that announce their moves. Search each turn, find cards that feed themselves and check the tables |
-| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Describe cards, rules and the state of a duel between two players with own decks. Cards are data |
+| [CardDuel.Cards](../Gamelib/Simulation/CardDuel/Cards.lean) | Describe cards and rules of a duel as data. Find, list and change cards by their names |
+| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Hold the state of a duel between two players with own decks, and what each effect and each cost does to it |
 | [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Play a duel by legal moves with attacks, waiting effects, a chain of answers and limits for each turn |
 | [CardDuel.Pilot](../Gamelib/Simulation/CardDuel/Pilot.lean) | Computer players that search their turn and see no hidden card |
 | [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card |
 | [CardDuel.Design](../Gamelib/Simulation/CardDuel/Design.lean) | Hold a whole game with its decks, starting decks, new cards and seeds in one value, so that a faulty version runs through the same checks. Compare skill with cards |
+| [CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) | Answer the usual questions of a card duel with your limits: legal lists, fair pairs, a fair start, long turns, cards against skill and moved results. Run the same checks on faulty versions |
 | [CardDuel.Text](../Gamelib/Simulation/CardDuel/Text.lean) | Write the text of a card from its data. Count words and lines, find equal words with different effects and count new ideas in each lesson |
 | [CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) | Find broken card tables, a limit for the moves of a turn and cards that can feed each other |
 | [DeckRun](../Gamelib/Simulation/DeckRun.lean) | Play a run over a branching map with card fights, rewards, shops, rests and events. Compare players with different routes and card ratings |
 | [RecipeBook](../Gamelib/Simulation/RecipeBook.lean) | Recipe ratios: how many machines a production goal needs, with by-products, loops, raw demand and power. Find items without a maker or a use |
 | [RangeDuel](../Gamelib/Simulation/RangeDuel.lean) | Play battles of up to three characters with hidden action cards, a distance, skills and dice. Record the exact mean of each roll next to its result |
+| [RangeDuel.Basic](../Gamelib/Simulation/RangeDuel/Basic.lean) | Cards, characters, the state, what a player can see and the exact chances of the rules. `Rules.issues` lists wrong rules and teams |
+| [RangeDuel.Pilot](../Gamelib/Simulation/RangeDuel/Pilot.lean) | Computer players with simple rules. They are no model of real people |
+| [RangeDuel.Play](../Gamelib/Simulation/RangeDuel/Play.lean) | The parts of a round and whole battles |
 | [Bout.Basic](../Gamelib/Simulation/Bout/Basic.lean) | Rules for a 2D fighting game, a platform fighter or a duel with one button. Two fighters on one line act at the same time with frame data, hit boxes, guards, throws, projectiles, jumps, walls, meter and knockdowns. The proofs show that both sides and both directions are alike |
 | [Bout.Frames](../Gamelib/Simulation/Bout/Frames.lean) | Read frame data from the engine: advantage on hit and on guard, unsafe moves, who can punish at which distance, holes in the reach, and the payoff table of a wake up or another guess |
 | [Bout.Combo](../Gamelib/Simulation/Bout/Combo.lean) | Find the strongest combo and an endless combo (infinite) of a fighting game. Check cancels, links, damage scaling, stun decay and the spare ticks for each input |
@@ -1288,6 +1466,9 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [Racing.Race](../Gamelib/Simulation/Racing/Race.lean) | Race many vehicles with items, traps, collisions and help at the back. Compare drivers, vehicles and rules on the same seeds |
 | [Racing.Sight](../Gamelib/Simulation/Racing/Sight.lean) | Turn a course into solids. Measure the warning before each corner and search for a way out through a hole in the rail |
 | [ClockDuel](../Gamelib/Simulation/ClockDuel.lean) | Play battles of two decks with levels, colors, a clock and climax cards that cancel damage. An attacker can choose half the points that no card stops. Record the exact chance of each attack next to its result |
+| [ClockDuel.Basic](../Gamelib/Simulation/ClockDuel/Basic.lean) | Cards, decks, the state and what a player can see. `Rules.issues` lists wrong cards and decks |
+| [ClockDuel.Pilot](../Gamelib/Simulation/ClockDuel/Pilot.lean) | Computer players with simple rules that see only their own `View` |
+| [ClockDuel.Play](../Gamelib/Simulation/ClockDuel/Play.lean) | The parts of a turn and whole battles |
 | [Showdown](../Gamelib/Simulation/Showdown.lean) | Solve rounds in which both players choose at the same time. Each answer has a proved lower and upper limit |
 | [Combat](../Gamelib/Simulation/Combat.lean) | Resolve attack phases (startup, active ticks and recovery), legal cancellations and first contact per target. For stun, guards and two fighters, use `Bout.Basic` |
 | [Combat.Feedback](../Gamelib/Simulation/Combat/Feedback.lean) | Update the HUD and schedule channel-specific cues with distinct causes across attacks |
@@ -1313,62 +1494,84 @@ Use `Gamelib.Presentation.CuePool.Basic` for demand in a recorded timeline. Add 
 | [StandingIndex](../Gamelib/Simulation/StandingIndex.lean) | All indexed relationship operations and proofs |
 | [StandingIndex.Basic](../Gamelib/Simulation/StandingIndex/Basic.lean) | Update relationships by key and rebuild the index from a scene log |
 | [StandingIndex.Save](../Gamelib/Simulation/StandingIndex/Save.lean) | Save rows, sort checkpoints, validate entries with `load?` and resume replay |
-| [StandingIndex.Checked](../Gamelib/Simulation/StandingIndex/Checked.lean) | Load hashable cause histories with `loadIndexed?` or report the first invalid row with `loadChecked` |
+| [StandingIndex.Checked](../Gamelib/Simulation/StandingIndex/Checked.lean) | Load hashable cause histories and report the first invalid row with `loadChecked` |
 | [StockAttempt](../Gamelib/Simulation/StockAttempt.lean) | Success probabilities, minimum opening stock and grants with fixed refunds, final balances and ticket replay with outcome-specific payouts |
 | [Strategy](../Gamelib/Simulation/Strategy.lean) | Nash checks, pure equilibria, interior mixtures and private observations |
 | [Prediction.Snapshot](../Gamelib/Simulation/Prediction/Snapshot.lean) | Replace a lost prefix with an authoritative state and replay later provisional inputs. Earlier signals are discarded |
 | [StreamRecovery](../Gamelib/Simulation/StreamRecovery.lean) | Reject future packets, retire missing serials after a timeout and filter retries after reconnect |
 | [Submission](../Gamelib/Simulation/Submission.lean) | Validate simultaneous orders and collect one choice per participant in roster order |
 | [TeamRoster](../Gamelib/Simulation/TeamRoster.lean) | Check a single party or exact sizes or seat limits by team. Sum scores in team order. |
-| [TileMatch](../Gamelib/Simulation/TileMatch.lean) | Import `TileMatch.Basic` and `TileMatch.Play` |
-| [TileMatch.Basic](../Gamelib/Simulation/TileMatch/Basic.lean) | Play boards of tiles that disappear in lines or groups while the others fall: swap, tap, draw or drop, with powers, pairs of powers, crates, clamps, layers and pieces that must reach the bottom |
+| [TileMatch](../Gamelib/Simulation/TileMatch.lean) | Import all `TileMatch` modules |
+| [TileMatch.Act](../Gamelib/Simulation/TileMatch/Act.lean) | List the acts of a player and play one to its end: swap, tap, draw or drop. Make start boards and shuffles |
+| [TileMatch.Basic](../Gamelib/Simulation/TileMatch/Basic.lean) | Describe levels, powers, pairs of powers, blockers and goals, and find the matches on a board |
+| [TileMatch.Cascade](../Gamelib/Simulation/TileMatch/Cascade.lean) | Clear matches, make powers and let the tiles fall until the board is calm |
+| [TileMatch.Fall](../Gamelib/Simulation/TileMatch/Fall.lean) | List the motions of falling tiles. A theorem counts each kind of tile |
 | [TileMatch.Play](../Gamelib/Simulation/TileMatch/Play.lean) | Play levels with simple players. Find mistakes in a level, goals out of reach, the worth of powers and boosters, and a list of moves that wins |
 | [Undo](../Gamelib/Simulation/Undo.lean) | Limit saved edits, undo and redo changes, and discard a branch after a new edit |
 | [Workflow](../Gamelib/Simulation/Workflow.lean) | Route selection, retry limits, atomic batches and effects on part of the state |
 
 #### Simulation imports
 
-Import `Gamelib.Simulation.Undo` for a [bounded edit history](../manual/Guide/Modeling/Sessions.lean). Give `Undo.start` a limit and an initial value. The limit counts past and future snapshots together. It excludes the current value. A zero limit keeps only the current value.
+For the limits of whole games, see [game simulations](#game-simulations).
 
-Use `Undo.record` to count repeated values as edits. Use `Undo.recordIfChanged` to skip a value equal to the current one. This check needs decidable equality on the snapshot type. An equal value preserves both stacks. A recorded edit clears the redo history and drops the oldest snapshot if necessary.
+**Scores, teams and votes**
 
-`Undo.undo?` and `Undo.redo?` return `none` at their respective ends. The history stores the values you supply. It cannot reverse external effects.
+| You need | Import |
+|---|---|
+| A bounded edit history | `Gamelib.Simulation.Undo` |
+| Scores of two sides | `Gamelib.Simulation.ScoreRace` |
+| Rosters, parties and substitutes | `Gamelib.Simulation.TeamRoster` |
+| Choices of a round within a time span | `Gamelib.Simulation.Submission` |
+| Votes where the last accepted one wins | `Gamelib.Simulation.ReadyCheck` |
+| Delayed votes with serials | `Gamelib.Simulation.ReadyCheck.Sequenced` |
+| The replay of a batch of votes | `Gamelib.Simulation.ReadyCheck.Delivery` |
+| Updates of relationships | `Gamelib.Simulation.StandingIndex.Basic` |
+| Checkpoints of relationships | `Gamelib.Simulation.StandingIndex.Save` |
+| Relationship histories with diagnostics | `Gamelib.Simulation.StandingIndex.Checked` |
+| All relationship indexes | `Gamelib.Simulation.StandingIndex` |
 
-Import `Gamelib.Simulation.ScoreRace` for two sides. Set a positive target and a positive margin. The default margin is one. `ScoreRace.winner` checks a score pair without checking how the score arose. Use `ScoreRace.game` to replay one point per input from zero.
+**Clocks and systems**
 
-Use `ScoreRace.award` to add several points in one step. Use `ScoreRace.weightedGame` to replay pairs of sides and positive amounts. The score keeps the full award even if it exceeds the target. A zero award fails. Both systems reject further scoring after a win.
+| You need | Import |
+|---|---|
+| All operations on systems | `Gamelib.Simulation.Dynamics` |
+| Two systems in a row | `Gamelib.Simulation.Dynamics.Pipe` |
+| The projection of signals | `Gamelib.Simulation.Dynamics.Signals` |
+| Replay diagnostics | `Gamelib.Simulation.Dynamics.Audit` |
+| Clocks without a recording | `Gamelib.Simulation.Clock` |
+| Recorded inputs, queries of states and branches | `Gamelib.Simulation.Recording.Basic` |
+| `signalsAt`, `signalReader`, `Forecast`, `sparseReader` | `Gamelib.Simulation.Recording` |
+| Built-in forecasts | `Gamelib.Simulation.ClockCues` |
 
-Use `ScoreRace.series matchRule setRule` to count set wins. Each input lists the sides that scored in one set. Each set starts at zero. Reject an unfinished set, extra points after a set win and extra sets after a match win. A valid sequence can stop before the match ends. Check `matchRule.winner` on the final pair of set counts to see if the match has a winner.
+**Attempts and policies**
 
-Import `Gamelib.Simulation.TeamRoster` for `TeamRoster.partyFits minimum maximum ids`. The module imports `Gamelib.Core.Grouping.Distinct`. The check requires a positive minimum and distinct player IDs. Both limits are inclusive. With lawful equality and a compatible hash, `TeamRoster.partyFits_iff` gives the exact conditions. Use `TeamRoster.partyFits_iff_fitsWithin` to compare a party with a single team and a lower bound.
+| You need | Import |
+|---|---|
+| All success and resource queries | `Gamelib.Simulation.AttemptMenu` |
+| One decision | `Gamelib.Simulation.AttemptMenu.Basic` |
+| `solve`, `solveMany`, `reaches` | `Gamelib.Simulation.AttemptMenu.Cache` |
+| `minimumBudget` | `Gamelib.Simulation.AttemptMenu.Budget` |
+| `resourceFrontier` | `Gamelib.Simulation.AttemptMenu.Frontier` |
+| `startWith?` | `Gamelib.Simulation.AttemptMenu.Actions` |
+| The least mean spending at equal success | `Gamelib.Simulation.AttemptEfficiency` |
+| `PolicyValue` | `Gamelib.Simulation.Policy.Value` |
+| `Process.optimize`, `System.balances`, `difficultyViolations` | `Gamelib.Simulation.Policy` |
 
-Use `TeamRoster.substitute? ids outgoing incoming` to [replace one player](../manual/Guide/Modeling/Sessions.lean) in seat order. A repeated ID in the original party, a missing outgoing ID or an incoming ID already in the party gives `none`. The incoming and outgoing IDs must differ. The game decides when to allow the change.
+#### Exchanges of items
 
-Use `Gamelib.Simulation.TeamRoster` for a fixed set of active players. Give `TeamRoster.fits` the expected team sizes and player IDs in any order. Teams must have distinct IDs and at least one seat each. A valid roster seats each player exactly once. Check the roster before calling `TeamRoster.totals`. The function counts every seat, including repeats.
+Use `Gamelib.Simulation.Exchange.Basic` for one inventory transaction, `Gamelib.Simulation.Exchange.Sequence` for ordered transactions and `Gamelib.Simulation.Submission` for simultaneous orders. `Gamelib.Simulation.Exchange` imports them. `Session` imports only `Submission`. The bag uses `Exchange.Basic`. The stock attempt, ledger inventory and production modules use `Exchange.Sequence`.
 
-Use `TeamRoster.fitsWithin` for teams with spare seats. Supply all team IDs, positive limits and the expected participants. Each participant uses one seat by default. Supply a positive cost per participant to count larger units. An empty team must still appear. The check accepts a full team and rejects any excess. `TeamRoster.sum_totals_of_fitsWithin` proves that grouping preserves the total score even when costs differ.
+After a successful `Exchange.transfer`, `Exchange.transfer_total` proves that the sum of both endpoint counts stays constant. For a transfer to the same owner, each sum counts that owner twice. Use `Exchange.transfer_other` to check an owner and item pair that differs from both endpoints.
 
-Import `Gamelib.Simulation.Submission` for `collectRoundWithin`. Supply one tick function on choices and a maximum span. The check accepts the endpoint. It rejects a missing, extra, duplicate or stale submission. Use one clock for all players. It does not estimate network delay.
+Use `Exchange.transferVia sender recipient stops item quantity` for a shipment through intermediate owners. An empty list gives one direct transfer. Repeated owners stay in the list. Each stop forwards the full amount. Under these conditions, `Exchange.run_transferVia` proves that the final balance and funding requirement match a direct transfer.
 
-Use `Gamelib.Simulation.ReadyCheck` when the last accepted vote wins. For delayed votes, import `Gamelib.Simulation.ReadyCheck.Sequenced` and supply increasing serials per player and round. A withdrawal consumes a serial. Advancing clears all votes and serials. The caller supplies the authenticated identity and decides when to open voting.
+`Exchange.canPay costs stock` tests the combined debit for each kind before crediting outputs. It requires only decidable equality. With n rows and d distinct cost kinds, the check takes at most O(n × d) equality tests. The compiled `Exchange.amount` sums matching entries without constructing intermediate lists.
 
-Import `Gamelib.Simulation.ReadyCheck.Delivery` to replay a batch within one round. Rejected packets leave the state unchanged. Among eligible votes from a player, the first arrival with the highest serial wins. Starting with an empty serial table, `deliver_valid` and `tracked_length` bound the number of stored serials by the roster size.
+Use `Exchange.runChecked stock steps` for the first unpaid index or the final stock. The compiled checker, `affordablePrefix` and `FirstHit.replayStock` keep one balance per changed resource and look up untouched resources in the opening stock. They move each updated balance to the front of the list. Searches can take time proportional to the number of distinct resources. `Exchange.run` stores earlier exchanges and folds over them when a resource is queried. This avoids computing balances for unused outputs. Repeated charges for the same resource can take quadratic time with `run`. `runChecked_eq` relates both results to `affordablePrefix`.
 
-Use `Gamelib.Simulation.Clock` for `System.Clock` without a recording. Choose `Clock.countdown` to subtract elapsed ticks, `Clock.byTick` to repeat a state update or `Clock.pair` to advance two states together. Both `Recording.Basic` and `ClockCues` include these definitions.
+Use `Gamelib.Simulation.Exchange.Indexed` for a custom loop with hashable keys. To retain the updated balances between calls, start with an empty `Exchange.Balances` map and call `settleInto`. Pass the same opening stock to every call and to `readStock`. A missing key falls back to the opening stock. A shortfall returns `none` without exposing partially paid balances.
 
-Use `Clock.countdownWithRefills? cap initial events` for a timer with bonuses. Start with one to `cap` ticks. Supply pairs of elapsed ticks and bonus ticks. Each delay must leave at least one tick before the bonus. The timer discards any excess after each bonus. An invalid start or an expired timer gives `none`.
-
-Import `Gamelib.Simulation.Recording.Basic` to record inputs, query states and branch. Keep the value returned by `Recording.prepare` to share a frame index across queries. Use `Reader.resume` to update the index as new inputs arrive and `Reader.forkIndexed?` to keep an index on a branch. The existing `Gamelib.Simulation.Recording` import includes these operations and the signal readers. Add `Gamelib.Simulation.ClockCues` for built-in forecasts.
-
-`Recording.resume_history` proves that a successful batch appends every input in timestamp order, including ties. On failure, `Recording.resume_error_iff` identifies the accepted prefix and the first failing input. Subtract the starting count from the stop index to locate that input within the batch. `Recording.resume_error_input` proves this lookup succeeds.
-
-`Gamelib.Simulation.Checked` now imports `Recording.Basic`. If you used `Checked` to import `signalsAt`, `signalReader`, `Forecast` or `sparseReader` indirectly, add `Gamelib.Simulation.Recording`.
-
-Import `Gamelib.Simulation.AttemptMenu` for all success and resource queries. Use `AttemptMenu.Basic` for direct decisions and `AttemptMenu.Cache` for `solve` or `solveMany`. Compiled `bestStep` scans actions from left to right and replaces the current choice only for a strictly higher score. The scan uses constant stack space in the number of actions. Evaluating future draws can still recurse on the remaining attempt count. For minimum mean spending among equally successful policies, import `Gamelib.Simulation.AttemptEfficiency`. It now imports `AttemptMenu.Cache`. Add `AttemptMenu.Budget` for `minimumBudgetCached`, `AttemptMenu.Frontier` for `resourceFrontier` or `AttemptMenu.Actions` for `startWith?`.
-
-The attempt modules use `Gamelib.Simulation.Policy.Value` for `PolicyValue`. Import `Gamelib.Simulation.Policy` directly for `Process.optimize`, `System.balances` or `difficultyViolations`.
-
-Import `Gamelib.Simulation.Dynamics` for all system operations and the shared checks from `Core.Foundation`. Modules that run a system import the operations they use. For example, add `Gamelib.Simulation.Dynamics.Pipe` to compose analog or hold controllers, and `Gamelib.Simulation.Dynamics.Signals` to project their output. `System.inspectLast` stops at the first rejection and reads only the last accepted transition of a successful path. Empty paths return the supplied base value.
+Compiled `Exchange.runChecked` performs one lookup and at most one insertion per row, using one map across the sequence. It needs hashable keys. Hash collisions can increase the cost of each operation. `Exchange.run` needs equality alone and returns no failure index.
 
 ### Space modules
 
@@ -1378,6 +1581,7 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [AreaMap.Crew](../Gamelib/Space/AreaMap/Crew.lean) | Connect places for several players who hold doors for each other or act together. Search all orders of moves exactly, for a solution, for fewer players and for dead ends |
 | [AreaMap.Hint](../Gamelib/Space/AreaMap/Hint.lean) | Tell a stuck player the next useful step that is open now and keeps the goal in reach. Remove a clue or a key and ask what its loss does |
 | [AreaMap.Roam](../Gamelib/Space/AreaMap/Roam.lean) | Decide goals and dead ends of a map with many free things, such as clues or collectibles, without a search through every order of pickups |
+| [AreaMap.Roam.Tour](../Gamelib/Space/AreaMap/Roam/Tour.lean) | Hold the search behind `AreaMap.Roam` without its proofs |
 | [AreaMap.Vital](../Gamelib/Space/AreaMap/Vital.lean) | Add health, damage and cures to an area map. Find moves that leave the player alive but unable to finish |
 | [Ascent](../Gamelib/Space/Ascent.lean) | Prove the greatest height that jumps, climbs with stamina and winds can reach |
 | [Basic](../Gamelib/Space/Basic.lean) | Rectangle subtraction, grid points, region selection and alignment |
@@ -1389,9 +1593,17 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Itinerary](../Gamelib/Space/Itinerary.lean) | Verify every combination of listed routes by checking each branch to its shared exit |
 | [Road](../Gamelib/Space/Road.lean) | Lay roads, rails and walking ways from straight pieces and arcs with height, bank and width. Ask for places, near points, travel times, crossings and solids |
 | [Blockout.Basic](../Gamelib/Space/Blockout/Basic.lean) | Build a level from solids that turn, swing, follow a path, tilt under players or roll by their weight. Add items, doors with keys, doors with plates, clouds, vines, water, breaking solids, conveyors, warps, portals, flight and animals to ride. Move a player with a real size |
+| [Blockout.Bodies](../Gamelib/Space/Blockout/Bodies.lean) | Move free, hinged and pressed solids by one tick |
 | [Blockout.Brawl](../Gamelib/Space/Blockout/Brawl.lean) | Fight waves of enemies in a room with announced attacks, dashes with safe time, pits, pushes, traps and curses. Find attacks that nobody can leave and enemies without a way |
+| [Blockout.Brawl.Ground](../Gamelib/Space/Blockout/Brawl/Ground.lean) | Read the floor, the pits, the shortest ways and the lines of sight of a room from its solids |
+| [Blockout.Brawl.Rules](../Gamelib/Space/Blockout/Brawl/Rules.lean) | Describe attacks, curses, enemies, waves, traps and the result of a fight |
+| [Blockout.Contact](../Gamelib/Space/Blockout/Contact.lean) | Place solids at a time. Find contacts, lines of sight, floors and portals |
 | [Blockout.Crew](../Gamelib/Space/Blockout/Crew.lean) | Let several players share one level. They stand on each other, push together, hold plates and use own powers that stop, show or hide a solid |
 | [Blockout.Crew.Bound](../Gamelib/Space/Blockout/Crew/Bound.lean) | Prove on a finite map that a smaller crew never finishes. Answer impossible, possible with a play, or undecided |
+| [Blockout.Crew.Bound.Chart](../Gamelib/Space/Blockout/Crew/Bound/Chart.lean) | Turn a level into the finite map behind `Crew.bound` |
+| [Blockout.Crew.Bound.Ground](../Gamelib/Space/Blockout/Crew/Bound/Ground.lean) | Find the ground of each part and the flights between two grounds |
+| [Blockout.Crew.Bound.Model](../Gamelib/Space/Blockout/Crew/Bound/Model.lean) | Hold the parts, grounds and cells of this map, with two theorems about flights and strips |
+| [Blockout.Crew.Bound.Site](../Gamelib/Space/Blockout/Crew/Bound/Site.lean) | Cut a level into cells and rooms with doors and presses as borders |
 | [Blockout.Crew.Compare](../Gamelib/Space/Blockout/Crew/Compare.lean) | Compare the exact map of a crew with the walks that the physics allows |
 | [Blockout.Crew.Search](../Gamelib/Space/Blockout/Crew/Search.lean) | Follow a plan of walks and powers, or search all orders of walks between named places. List players and powers that the crew can spare, and states without a found way to the finish |
 | [Blockout.Crew.Timing](../Gamelib/Space/Blockout/Crew/Timing.lean) | Replay a solution with all players at the same time. Measure the acts and the waits of each player, how late each walk can begin, and how far repeated runs move a heavy solid |
@@ -1399,16 +1611,21 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Blockout.Limits](../Gamelib/Space/Blockout/Limits.lean) | Compute the limits of a level. Prove that no input leads past a gap, a wall or a storm, and compare the limits with random runs |
 | [Blockout.Plan](../Gamelib/Space/Blockout/Plan.lean) | Build a house from rooms and doors in meters. The same data gives walls, shut doors and the links of an area map. Add windows for sight without a way. Test with a walker which rooms are open |
 | [Blockout.Play](../Gamelib/Space/Blockout/Play.lean) | Search, replay and time a run, and test checkpoints. Let many players race, survive, carry items or push a ball for a team |
+| [Blockout.Player](../Gamelib/Space/Blockout/Player.lean) | Move a player by one tick on solids, ice, belts, vines and in water |
 | [Blockout.Rig](../Gamelib/Space/Blockout/Rig.lean) | Join free solids with balls, hinges, slides, ropes and pulleys. Move a soft body that grips with two hands of limited strength |
 | [Blockout.Rig.Act](../Gamelib/Space/Blockout/Rig/Act.lean) | Write the planned way as acts of the body and the hands. Replay it, and count how often clumsy players succeed |
 | [Blockout.Rig.Explore](../Gamelib/Space/Blockout/Rig/Explore.lean) | Search for other ways, with one hand or without a pull. Test each place of a shaft for a way out, and find out whether a thing can leave its zone |
+| [Blockout.Rig.Model](../Gamelib/Space/Blockout/Rig/Model.lean) | Describe joints, the soft body, its hands and the state of a level with joints |
 | [Blockout.Rig.Power](../Gamelib/Space/Blockout/Rig/Power.lean) | Measure the highest ledge, the widest gap and the heaviest thing to push, lift or tip |
+| [Blockout.Rig.Solver](../Gamelib/Space/Blockout/Rig/Solver.lean) | Build the rows of the solver for contacts, joints and muscles |
 | [Blockout.Rumble](../Gamelib/Space/Blockout/Rumble.lean) | Let everybody fight everybody, or teams, on moving solids. Hit, knock out, grab, carry and throw bodies with mass. Use weapons, storms, wind and items |
 | [Blockout.Rumble.Contest](../Gamelib/Space/Blockout/Rumble/Contest.lean) | Play matches of several brawls with random arenas and starts. Players can look for the leader |
 | [Blockout.Rumble.Review](../Gamelib/Space/Blockout/Rumble/Review.lean) | Read places, waits, chains of knockouts, ways to leave and the worth of weapons. Find rounds without an end before the first run |
+| [Blockout.Rumble.Rules](../Gamelib/Space/Blockout/Rumble/Rules.lean) | Describe fighters, blows, weapons, storms, wind and goals, and compute pushes and sleep without a round |
 | [Blockout.Scout](../Gamelib/Space/Blockout/Scout.lean) | Walk through the rooms of a plan: walk times, views from room to room, and things that a player cannot see or sees too small |
 | [Blockout.Shape](../Gamelib/Space/Blockout/Shape.lean) | Boxes, cylinders, capsules, balls and curved ground at any angle |
 | [Blockout.Skirmish](../Gamelib/Space/Blockout/Skirmish.lean) | Compare the arrival times of two teams, find their first contact and play rounds with guns, smokes and a charge. Search for places of the defenders that hold against all listed plans |
+| [Blockout.Solid](../Gamelib/Space/Blockout/Solid.lean) | Describe solids, players, levels and worlds, and list the issues of a level |
 | [Blockout.Trek](../Gamelib/Space/Blockout/Trek.lean) | Climb, glide, swim and ride the wind over curved land with stamina. Search for journeys, test sightlines and find when a guard sees the player. `Scene.clear` tests the line of sight between two points of any map of solids |
 | [Blockout.Workplace](../Gamelib/Space/Blockout/Workplace.lean) | Read the floor, the ways and the stations of a workshop from solids in meters, with moving counters, rafts and floors that vanish |
 | [Viewpoint](../Gamelib/Space/Viewpoint.lean) | Place a camera in a 3D space. Check what is in the picture, how large it is and what a wall hides. Follow a target, find cuts over the line between two speakers and measure the turn of the camera |
@@ -1419,7 +1636,7 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [CameraShake.Offsets](../Gamelib/Space/CameraShake/Offsets.lean) | Signed screen offsets, fixed layers, peak displacement and first radius violation |
 | [CameraShake.Settings](../Gamelib/Space/CameraShake/Settings.lean) | Disable and restore scheduled shake at absolute ticks |
 | [CameraShake.Visibility](../Gamelib/Space/CameraShake/Visibility.lean) | Check one displacement against subject windows and fixed panels or list every issue |
-| [ShakeTransition](../Gamelib/Space/ShakeTransition.lean) | Panel overlaps, subject windows and map coverage during camera moves with shake |
+| [ShakeTransition](../Gamelib/Space/ShakeTransition.lean) | Panel overlaps, subject windows and map coverage during camera moves with shake. `Crossing` and `Breach` extend `HoldSpan` |
 | [ShakeReview](../Gamelib/Space/ShakeReview.lean) | Check a move with `checkMove` or collect movement, endpoint and visibility errors with `review` |
 | [ShakeReview.Basic](../Gamelib/Space/ShakeReview/Basic.lean) | Check an authored move with and without shake, including both endpoints |
 | [ShakeReview.Settings](../Gamelib/Space/ShakeReview/Settings.lean) | Check a camera move across every schedule of immediate shake toggles |
@@ -1458,7 +1675,7 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Region](../Gamelib/Space/Region.lean) | Point predicates, coordinate transforms, camera projections and layout bounds |
 | [Reverse](../Gamelib/Space/Reverse.lean) | Search backward from all listed goals and keep nodes with no escape in input order |
 | [Rigid](../Gamelib/Space/Rigid.lean) | Rigid transforms, socket alignment, relative poses, distance preservation, interpolation bounds, closest points and segment clipping against closed boxes |
-| [Rotation](../Gamelib/Space/Rotation.lean) | Rational quaternion rotations, composition, inversion and sign-aligned interpolation |
+| [Rotation](../Gamelib/Space/Rotation.lean) | The products of rational vectors, quaternion rotations, composition, inversion and sign-aligned interpolation |
 | [UnitDirection](../Gamelib/Space/UnitDirection.lean) | Rotate directions and compare signed cosines without rounding square roots |
 | [Route](../Gamelib/Space/Route.lean) | Find a shortest route, locate the first blocked move and check shared capacity on directed edges |
 | [ScreenBox](../Gamelib/Space/ScreenBox.lean) | Unrounded screen edges and positive-area overlap in rational pixels |
@@ -1469,198 +1686,66 @@ Import `Gamelib.Simulation.Dynamics` for all system operations and the shared ch
 | [Zoom](../Gamelib/Space/Zoom.lean) | Rational scales, HUD clearance and minimum camera movement across zoom changes |
 | [Zoom.Projection](../Gamelib/Space/Zoom/Projection.lean) | Project world points and rectangles and validate a fixed shot at a rational zoom |
 
-#### Maps with real sizes
-
-See the [map guide](../manual/Guide/Maps.lean) for an example of each module.
-
-`Plan` builds rooms in the form of boxes on the axes of the world. Rooms that share a wall touch without an overlap. Run `Plan.issues` first. It lists overlaps and doors that do not lie in the shared wall of exactly two rooms. It also lists two doors that share a part of one wall, because the shut one would block the open one. `Plan.links` gives links in both directions, or in one direction if the door has `into`. `Plan.solids` takes the facts that the player holds and shuts all other doors. A door with `into` stays open in these solids. `Plan.reached` walks through the house in steps of one meter, so make a door about two meters wide. Compare its result with the links.
-
-`AreaMap` facts are permanent. Use `without` for a door that a fact closes. Two doors with the same ends act as alternatives. If the second one adds other facts, a route names it with `Act.via` and its number in `doors`. Add a case for `via` where your code matches on `Act`. These types have new cases too: `Flow.Issue`, `Flow.Clash`, `Brief.Doubt`, `Brief.Pulse` and `Plan.Issue`. `walkthrough` counts moves and pickups. Its `unreachable` result covers sequences of every length, and `cutoff` means that the limit was too small. `softlock` gives `trapped` with the moves that lead to the trap. Counted resources and timers are outside this model.
-
-`walkthrough` and `softlock` visit each set of facts. Each more free thing doubles their time: 13 things in one room need seconds, and 30 make a billion positions, which is more than a computer can hold. For a map with a way back through each door use `AreaMap.reaches?` and `AreaMap.alwaysReaches?` from `Gamelib.Space.AreaMap.Roam`. They take a `Goal` of facts and places and need milliseconds for 30 things. `none` means that they give no answer: a door shuts or leads one way (see `roams`), or the goal asks for a place or a free fact although a final fact ends the game (see `Goal.clear`). `reaches_agrees` and `alwaysReaches_agrees` prove that they never disagree with the full search. They give no route. The time still grows with each real choice, that is a fact that forbids another one.
-
-`Find.needsOf 2 clues` asks for two of the clues, and `Find.lacksOf` asks that facts are missing. Each gives a list of finds, one for each choice. `Find.anywhere` offers a conclusion in each place. `AreaMap.ending` stops all finds after one of the given facts.
-
-`AreaMap.hint?` from `Gamelib.Space.AreaMap.Hint` gives the next useful step. `hint_sound` proves that the step is open now, that its fact is new and that the goal stays in reach. `none` can also mean that no step passed the check, so test `AreaMap.unguided` for your map. The test covers the first open room of each position between two choices, after all free finds. `AreaMap.losing` removes facts. A hint can still tell too much, so read the hints.
-
-`CaseFile` compares claims with a timetable. `contradicts` covers one person in two places and ways that take too long. The time of a way from `Plan.paces` can be 1.42 times the real one, so do not build a contradiction on one minute. `knows` asks whether the speaker could see, hear or learn a claim. It does not ask how a person who tells it knew it. `onlookers` finds people who could watch the deed. `holds_agree` proves that two true claims never contradict each other, and `chance_of_present` proves that true evidence never frees a person who had the time.
-
-The theorems of `Needed` ask for a `Monotone` rule: more things never hurt. Without it `smallest` can miss sets. `Disclosure.settles_monotone` proves the condition for clues. The number of smallest sets can double with each pair of substitutes.
-
-`Script.plays?` lists every way and gives `none` for a loop. For a large script use `Script.tally?`, which needs no list, or `Script.randomPlays`. Word counts split at spaces, so give another weight for a language without spaces. `Script.idleChoices?` finds replies with the same later texts. It does not read the signals of effects, so a reply that only gives an item counts as idle.
-
-`Blockout.clueFaults` and `Stage.faults?` test lines of view and sizes. They say nothing about light, contrast or attention. A place on foot comes from a grid of one meter.
-
-`Plan.solidsWith` cuts windows into the walls. Check them with `Plan.badWindows`. A window makes no link. Its opening must be lower than a standing player. The walker of `nav` does not crawl.
-
-`AreaMap.Vital` adds one counter for health. Damage applies before a cure, and an action that leaves no health is not possible. The damage of an action is fixed. The model does not play the fight or the trap that causes it. Each health value multiplies the number of positions. All doors between two places have the same cost.
-
-`Blockout` uses meters, seconds, kilograms and degrees in floating-point numbers. A solid with `Drive.spin`, `Drive.swing` or `Drive.path` follows its movement and nothing stops it. A solid with `Drive.hinge` or `Drive.free` reacts to contacts, friction and players. Two boxes touch with their faces and edges. Other free solids touch with a row of balls. A box touches a cylinder or land with its corners, with points on its edges and with points of the cylinder or the peaks of the land. A solid with its own movement cannot press a body or a player into a still one. The moving solid then passes through them and does not push them until it has left them. It gives a player no more speed than its own, unless it has `launch`. Walls that hold a player who falls are no ground, so the player cannot climb between them by jumps. A free body returns to its start after each period. The player is an upright capsule. Two balls test its contacts, or three if it is tall. A fast player and a fast free solid move in several parts in one step, so they do not fall through a thin floor. A fast thin solid takes the bodies and players on its way along. `World.pushes` keeps the impulses of the last step, so a stack at rest needs little time. Compiled code is much faster than the interpreter. Use `lake build` or `lake lean`, because `lake env lean` runs the interpreter.
-
-Set `hurts` for spikes and enemies. With `launch` the top of the solid is safe, and a stomp throws the player straight up. In the air, speed above `Runner.speed` fades. A stomp removes the enemy for the rest of the run. Set `gone` for a floor that disappears and `wait` for a device that starts later. For a side-view course, set `Hunt.angles` to 0 and 180 degrees.
-
-`Trail.run?` keeps only some runs, so `stuck` does not prove that a level is impossible, and a result is not the fastest run. `Trail.confirms` replays a result with the same physics. The bots of `Trail.race` look ahead but do not foresee other players. Compare the places in `falls`, `hits` and `places` before you compare times. `Trail.play` runs a race, a survival round or a team round. A grab slows two players for half a second. In a team round it takes the item. Rigid bodies in an engine can take other paths after a contact. The tests compare rolling, jumps and turns with their formulas.
-
-A player jumps up through a solid with `Kind.cloud` and stands on it. Only its top holds the player, and other bodies fall through it. In a zone of `pools` and on a `Kind.vine` the jump input lifts the player at `Runner.fly`. Without this input the player sinks slowly. Water has no breath limit and no current. All searches of movement are samples of runs. `Trail.bars` and `AreaMap.softlock` are different. `Trail.bars` covers all inputs, and `AreaMap.softlock` covers every order of moves between places.
-
-An item, a stomp or a breaking solid removes the solid for the rest of the run and for all players. `Solid.needs` lists the solids that must disappear before a door does. A solid whose `gone` time has passed counts too. For `Trail.takes` such an item is lost and not taken. The same applies to an item that disappears with its own needs. `Trail.takes` lists items that a run must take. Put a mark at each of them. A mark ignores the height of the player. Set `Trail.high` if the player must come down to it, for example to a portal in the floor. In a race, an item that one player takes counts for all players, and nobody finishes before. A bot leaves its lane for an item near the mark. A player carries a free solid with `toss` while the input has `hold`. A carried solid touches nothing until the throw, and only one player can hold it. Set `Hunt.carry` to search for runs with throws. A bot with `throws` throws the solid at an enemy or a solid that breaks within nine meters. Bots fly if a flight brings them nearer to the next mark. A bot with `keeper` guards its goal. In tests it halved the goals of one attacker, but a second bot that ran to the ball stopped more. `rise` and `calm` make the floor rise like slime. Armor absorbs a touch of a solid with `hurts` and does not protect against a fast solid. `nav`, `sees` and `overlaps` ignore items, warps and portals. `Blockout.without` gives the level behind an open door.
-
-`Solid.portal` places an opening that leads to another one. A player or a free solid whose center enters from the front leaves the other opening at once. The speed keeps its size and turns with the openings, so a deep fall becomes a long flight. A warp in contrast stops the player. The player stays upright and leaves from the middle of the opening. Set `Runner.drag` to a small number for such a level. Its default is `airAccel`, which soon removes the extra speed in the air. Keep the place in front of an exit free, because the engine does not test it. `Trail.bars` answers `unbounded` for a level with a portal, because a player who falls again and again gets any speed. It gives the same answer if `drag` or `airAccel` is zero. To prove that a room needs its portals, ask about the level without them.
-
-A solid with `pressed` is away while each solid named there carries a player or a free solid. `needs` in contrast opens a door for the rest of the run. The door does not shut on a player or a free solid in the doorway. `nav` and `Trail.bars` treat it like other doors that can open.
-
-A player can touch one free solid at two or three heights in the same step. Each of these contacts now pushes the solid, so it gains the momentum that the player loses. Earlier versions kept only the last push. Check levels with a heavy crate again, also for one player, because a crate that stood still can move now.
-
-A steady push moves a free solid if `mass*accel` of the player times the grip of the player's ground is more than `0.6*grip*gravity` times the weight in kilograms. This `grip` belongs to the still ground below the solid, and the own grip of the solid does not count there. With the default runner of 60 kilograms, `accel` 50, gravity 18 and grip 1 on flat ground, the limit is 278 kilograms. In runs of three seconds from a stand, one player moved a crate of 264 kilograms by about two meters and a crate of 300 kilograms by less than a millimeter. Crates of 0.95 times the limit moved more than two meters in four seconds for one, two and three players in a row, and crates of 1.25 times the limit less than 0.3 meters. Repeated runs also move a crate above the limit. One player moved a crate of 450 kilograms by five meters in less than two minutes. `Stage.creep` tries steady pushes and runs in several rhythms and gives the greatest way. Use it for each solid whose weight must need more players. A belt under the crate that runs back slowly is a brake. A small result is no proof, because the test uses only its list of rhythms.
-
-`Trek` adds stamina, water and wind to `Blockout`. The player climbs every steep surface unless its solid is in `smooth`. `Trek.search` follows your marks, so add a mark for each detour and each place to rest. Set `glider := false` for a player who has not found the glider yet. Set a small `near` if the player must stand on a mark. A result of `stuck` shows the best try and is not a proof. Compare it with the climb time and the stamina, or prove the height with `Trek.sealed`. A climb gives no upward speed, so a player who lets go again and again does not save stamina. `Shape.ground` makes land from a formula with smooth cells, so use boxes and cylinders for cliffs and caves. `Trek.seen` tests guards that keep to their path. Set `Guard.facing` for a guard with one stop. `sees` looks at the ground eight times in each cell, so it can miss a peak that is narrower. Use `Trek.clash` for enemies that react.
-
-`Envelope.survey` searches all movements within limits: the greatest speed, the upward speed at each place and the gravity. `Envelope.survey_proved` states that `proved` covers every such movement. A start without support gives `unsupported`, because no movement begins there. The answer `found` gives a cell that the limits allow. It does not mean that a player can get there.
-
-`Trail.bars` computes these limits from the solids and gives `proved`, `open_`, `unbounded` or `cutoff`. The answer `unbounded` names the reason, such as a solid with a size of zero, a number that is not finite or a speed that passes too many cells in one tick. The limits come from floating-point numbers at sample points with a margin, so they can be wrong. `Guarded.run` makes this harmless: it compares each tick of the engine with the limits and sends a player who breaks them back to the start. `Guarded.never_escapes` then states for every list of inputs that the player never stands in the finish. It holds for every physics and every rounding. Build the same guard into your game to get the same guarantee there. Without the guard, the proof covers only runs that keep the limits. `Trail.barred` therefore also plays 100 random runs and the best try of a search. It fails if the guard acts, so in these runs the game with the guard and the game without it are the same. The proof covers hits, warps, animals and solids that turn or tilt. A hit adds upward speed once, and gravity counts less until the next support. This covers every later hit, because a player is safe for `Runner.down` seconds. Solids that move, break or open are places to jump from and never walls. Use `Trail.shut` to keep a door closed. Items that give flight are `unbounded`. So are solids with weight, because a player can push them to any speed and to any place. Set `Solid.cap` and `Solid.pen` to give such a solid a greatest speed and an area that it cannot leave. Then the proof covers it. `cap` also gives a seesaw smaller limits. Solids that players carry with `toss` need neither. A solid with `toss` never blocks a player. The limits are two or three meters wider than a jump, so an obstacle near the limit stays `open_`. Make the obstacle larger or the cells smaller. Small cells take much more time. A movement that leaves the `Region` counts as a success, so include the land around the start. Increase `drop` if players fall far onto an edge.
-
-`Trek.sealed` proves that nobody gets over a smooth wall on open land. A wall that can open is not sealed. Use `Trek.shut` to ask about the time before it opens. `Ascent.below_ceiling` covers every order of climbs, jumps, falls and winds. `Trek.ascent` computes its numbers from the highest solid, the stamina and the winds. `Trek.obeys` compares them with random acts. The check of the ground below the wall uses points around it. `Trek.steep?` proves that nobody without a glider gets onto a solid. It follows every chain of flights to the solids and the ground around it. The longest flight, the greatest climb and the highest place in this area give the limit. The target of a warp counts as such a place. It answers `none` for a level with a glider or with solids that move, launch or tilt.
-
-`Trek.clash` gives each fighter a basic attack, skills with pauses and weak points for elements. An enemy runs straight to a player whom it sees. Behind a wall it takes the shortest way over the ground. `nav` finds this ground from the still solids, one meter apart, so it misses gaps that are narrow or lie between two points. Enemies ignore moving platforms and know the place of the player until they give up. Enemies give up after `lose` seconds or at `leash` meters. Fighters do not block each other. A script of `Stance.follow` does not react to an attack. `combo` and `heal` belong to each fighter, a skill ends the row of `combo`, and `allies` attack the nearest enemy. Partners do not help each other in other ways. Walls stop attacks of both sides. `Reaction` changes the damage of one element after another. `stops` freezes the target for some seconds. A fighter with `shot` sends missiles that stop at walls. `drop` gives them gravity and `lead` aims ahead of a moving target. Use `Stance.visit` for scenes in rooms: the player walks to each place and waits. `hides` lists places where nobody finds a player who entered unseen. `dodgeNeeded` compares fights by difficulty and does not predict how real players do.
-
-`Belts.rate?`, `Belts.stuck?` and `Belts.round?` are exact for one layout and one start, because the line repeats itself. `none` means that the search ended before. `Belts.bottlenecks` compares the rates with one kind of machine at twice the speed, so two kinds that hold the line back together give an empty list. A part that is no obstacle for a belt in the real game needs its own `Belts.Part`.
-
-`Expansion` plays rules and no people. A tick does the income, then the work and then the purchases. If a rule wants an offer that it cannot pay, it saves and buys nothing else, unless `Rule.first` has another wish. Do not call `Expansion.run` directly in `Lab.sweep` or as the loss of `PlanSpace.climb` with a rule that you write there. The interpreter then builds the game again on each call. Write a definition that plays one whole game, and pass it.
-
-`Placement.Rules.arrange?`, `Belts.wire?`, `Belts.design?` and `Deposit.Land.make?` return only answers without a fault. Their `none` proves nothing, because each search has a limit. `Placement.route?` finds a shortest way within its limit and crosses nothing. Use `Network.unreachable` to prove that no way exists.
-
-`Orbit.scan` stores each state and tells why a game stops. `Orbit.firstRepeat?` stores two states and gives only a repeat. Use it for large states.
-
-`Skirmish.play` compares plans and maps. It is not a model of skilled players. Everybody looks in all directions, shoots at the nearest visible enemy and follows a fixed list of stops. `scatter` moves each stop at random, so that a rate does not depend on one meter. There is no recoil, no grenade damage and no sound. All soldiers use the walking speed of the level. The map holds only places that the first attacker can reach by steps of one meter, so ladders, jumps and moving solids do not count. `Skirmish.posts` is a random search. Its answer is a good defense and not the best one. If it fails, the map can still be fair. `Skirmish.contact?` tests each second place, so the real contact can be a little earlier. `RoundEconomy` gives all players of a team the same money. It has no gifts and no reward for a plant or a kill.
-
-`Nav.links` gives the steps from a place of `nav`. A thin wall or a high edge between two known places now stops a step. `Nav.field`, `Nav.next` and the enemies of `Trek.clash` follow these links. Earlier versions let them pass a thin wall if both sides had another connection.
-
-Import `Gamelib.Simulation.BoardBattle.Classes` for squad tactics with the usual rules, and only `Gamelib.Simulation.BoardBattle` if the attack, the turn order and the skills are your own. `Rules.obey?` refuses each order against the rules, and `refused` counts refused orders. The first side has the number zero, and `Task.judge` reads the goals from its side. A computer player sees the whole battle. `Rules.dangers` holds each cell on which an enemy hits the unit next turn, unless another unit of its side falls first. It can hold a few more cells, because enemies can block each other. The captains look at one unit at a time, and a captain with several plans tries each plan for one round with other dice. `Site.game` and `Site.model` give the mission to the players of `Gamelib.Verification.Balance.Players`: one step is one round, and the move is the captain who leads it. A better player can win more often.
-
-`Board.range` gives one shortest way. `Range.exact` tests an answer, and `exact_real` and `exact_least` prove what a pass means. `Board.line` treats both ends alike, and a line through a corner takes one of the two cells. `Layout.ground` looks at the middle of each cell only, so a thin wall between two middles blocks sight but not a step. Give each parallel task its own `Site.copy`, as `Site.games` does.
-
-Import `Gamelib.Simulation.Siege.Site` for a tower defense. Enemies, towers, skills, waves and maps are data, so `Lab.Knob` can change them. `Siege.Rules` holds the parts that need a function: the way of an enemy, the damage that passes, how two slows join and which enemy a tower takes. `lanes`, `Maze.rules` and `hunt` give rules for fixed roads, for walls and for enemies without a road. An order that closes the last way is refused. `run_append` and `run_frames` prove that the number of ticks in a picture does not matter if the player gives the same commands in the same ticks. `account` proves that prices, sales and rewards explain the gold. `pace_pos` proves that no slow stops an enemy. Damage arrives in the tick of the shot, enemies do not push each other, and no unit of the player walks. A way in a maze has steps to four neighbors only.
-
-`learner` and `careless` are rules and not records of people. Give `play` enough ticks: a game that has not ended counts as no win. Slow towers can make games very long, and a small limit then hides a plan that wins.
-
-`Road` measures along the middle line on the ground. Lines and arcs use exact formulas, `time` and `crossings` use steps. `nearest` can jump between two parts of a road at a loop or a bridge. Give it the last distance as `hint`. `rounded` makes a corner tighter if its neighbor is too near, so read `radius?`. `closing` closes a round course with two straight pieces, or tells which turn, height or length is missing. There is no transition curve between a line and an arc.
-
-Import `Gamelib.Simulation.Workshop.Audit` and `Gamelib.Space.Blockout.Workplace` for a team that works against the clock, for example in a kitchen. `Workplace.fit` reads the ways and the stations from the solids. Call `Workplace.issues` and `Workshop.issues` first. `Workshop.engine` prepares fast tables. Call it once for each workshop. The floor has cells of one meter, counted from the first start. Put the sides of counters halfway between two cells. The level is read every half second, so faster changes can get lost.
-
-`Engine.rounds` plays a team that follows simple rules. Its score is a lower limit for the best team, and it does not predict real players. The workers see the whole floor, never talk and plan only for open orders and for the number of further orders in `ahead`. A stronger rule can change which design looks better, so compare more than one `Crew`. `Engine.bound` is an upper limit for all plans of the model. `most_sound` proves only the last step: no numbers of dishes within the limits are worth more. No theorem shows that each limit is right, so also check that simulated rounds stay below it. The bound can be several times higher than the best known score. `Engine.bestSplit` tests all fixed splits for a few rounds and the best ones again. It can take minutes for three workers. `fitStars` sets stars after the result, so mark them as `.fitted` and check them with other seeds and `starMisses`. Use `MapTopic.workshops` with `guardBriefMap`.
-
-`Viewpoint` uses meters, degrees and a picture from -1 to 1. `Viewpoint.place?` gives the same place as `RenderLens.project?` with exact fractions, if you set the angle with `Viewpoint.lensAngle`. Compute the solids once with `Blockout.Scene.blocks` and test many lines of sight with `Blockout.Scene.clear`, `Viewpoint.sees` or `Viewpoint.faults`. A subject is one point, so a wall can hide the rest of a body. `Viewpoint.warning` and `Viewpoint.swing` look only at the moments that you give. No number in this module says which turn of a camera is comfortable for a person.
-
-`Blockout.Crew` moves two to four players in one `World`. A fall of one player ends the run. A crouch, a carried player and a rope do not exist. The players are upright capsules with a flat head. A head holds a friend only while its owner stands, so nobody jumps from a friend in the air. A push does not move a player into a wall or faster than the own run. `Crew.pushLimit` gives the weight that some players can push over flat still ground. Keep a margin of a quarter. A power answers within `reach` of the nearest solid, also through a wall.
-
-`Crew.Stage.explore` moves one player or one group at a time from place to place. It gives an `Atlas` of the found states. The search uses a finite set of inputs, so an empty `wins`, `spare` or `unused` says that the search finds no way. It does not prove that no way exists. Run `Quest.issues` first. Two places that overlap can hide a walk. Look at `short`, which counts walks that a limit stopped. Add places for each idea of a player, because the search never stops at a place without a name. Each time in `Quest.waits` multiplies the work for a power that stops a moving solid.
-
-`Atlas.dead` lists the states from which the search finds no way to the finish. For an exact answer, write an `AreaMap.Crew` and run `softlock`. `walkthrough_unreachable` proves that the answer `unreachable` covers every order of moves on the map. The map can still differ from the level, so run `Stage.compare`. It lists found walks that the map does not allow. For one player who is alone, `Crew.alone` gives a `Trail` for `Trail.bars`, which covers all inputs. For several players use `Crew.bound`.
-
-`Crew.bound` builds a finite map that allows each move of the engine and often more. It searches the whole map. `impossible` means that the map has no way to the finish, and `bound_impossible` proves this statement about the map. The step from the engine to the map uses floating-point lengths with margins and is not a Lean proof. Random plays in `GamelibTest.BlockoutCrewBound` compare both. `open_` means only that the map has a way. The bound covers plays in which nobody is hit. It does not cover a heavy solid that players move a little with many runs, so use `Stage.creep` for that. It also does not cover errors of the contacts, for example a way through a wall. It gives `unknown` for turned solids, solids that carry players, portals, water, launches and maps above the limits. Move a level away from the limits if the answer is `open_` and you expect `impossible`: the bound for one jump lies up to 1.6 meters above the longest gap and up to 0.4 meters above the highest ledge that test players reached.
-
-`Crew.verdict` asks the bound first and then the search. `possible` holds a play that the engine confirms. `undecided` means that the bound allows a way and the search finds none. Treat it as an open question. A common cause is a player in a doorway: a door with plates stays open while somebody stands in it, so the players can pass one after the other.
-
-A power without `walks` acts only while its owner stands still on the ground. If the owner uses it in a run, the owner stops first.
-
-`Stage.tighten` lets the players of a found solution act at the same time. The result is a replay and not the fastest run. `Stage.slack` delays one player while the others do not wait. Real players look at each other, so they have more time. `Stage.windows` counts the moments at which a power can start.
-
-Import `Gamelib.Space.Blockout.Rig` for a soft body with two hands and for joints between free solids. The body is a torso, a foot and two hands. Its arms are muscles with a limited force, so a body that is heavier than the force of one arm needs both hands to pull itself up. Elbows, knees and a body that goes limp are not simulated, and an outside force keeps the torso upright. `Joint` gives balls, hinges, slides, ropes and pulleys. `Rig.issues` reports each feature of a solid that this module does not support, such as items, solids that hurt, portals and pools of water.
-
-`Rig.step` has its own solver. `Blockout.step` moves one capsule and solves contacts only. `Rig.step` solves contacts, joints, muscles and grips together in `parts` short steps for each tick. The two solvers give different answers for the same level, so do not use the limits of `Blockout.Limits` for this body. No limit is proved for it. `Rig.drift` measures the error of the joints and `Rig.energy` the energy. Check both when a joint carries much more than its own mass.
-
-`Rig.play` runs a list of `Act` and `Rig.replay` repeats its input. `Rig.tally` counts how many runs with the faults of `Clumsy` succeed. `Rig.way?` searches for a way with one hand or without a pull. An empty answer means only that the search found nothing. Rare tricks need many seeds: in one room only one of 80 searches found the way. Run the same search in a room that has a way, count how many seeds find it and state this rate.
-
-Prefer the systematic checks where they fit. `Rig.leak` moves a thing over a grid as if a hand could carry it anywhere, with all doors open. The answer `closed` means that the thing cannot leave its zones, apart from rounding errors and solids that the solver presses into a wall. `Rig.traps` drops the body at each place of a zone where it fits and searches for a way out of each. `Survey.lost` looks only at the places of one random search, so it can miss a loss. A game engine has other physics. Measure the body there again, and test the feel with people.
-
-Import `Gamelib.Space.Blockout.Brawl` for action rooms with one hero. `Trek.clash` gives each attack a reach. `Brawl` also gives it an area and a place, so a step or a dash can leave it. Call `brawl.ground` once and give the result to `Brawl.issues` and to each `Brawl.fight`. The ground holds the floor around the start and the enemies of this room. Compute it again if one of them moves to another island. The ground has cells of one meter and ignores heights. Make passages and pits at least two meters wide. A narrower pit counts as floor, and nobody jumps. `Strike.slack` compares the warning with the way out on foot over free floor. It does not look at walls, at other enemies or at a dash. The hero of the simulation follows simple rules: it goes to the nearest enemy, strikes and leaves the attacks that it sees. It does not plan, hide or lead enemies into traps. Use the results to compare rooms and versions. They do not predict real players. The start of a fight can decide its result, so repeat each check with starts one meter away.
-
-Import `Gamelib.Space.Blockout.Rumble.Contest` for brawls of many players. `Rumble` moves the bodies with the physics of `Blockout.stepPlayer`, so ice, belts, vanishing floors, swinging decks and solids with `hurts` act on them. `Brawl` has a flat ground and one hero. A push has the speed `push/mass`. `Blow.shoves` estimates the way of a pushed body, and in the tests a body goes 55 to 90 percent of it. A fighter sleeps after its `wits` are gone. `Sleep` makes each further sleep longer up to `most` and protects the fighter after it wakes up. A fighter can lift a body up to its `strength` in kilograms. The bodies are upright and have no limbs. Nobody holds a ledge or climbs back. Blows pass thin walls, a held body ignores ceilings, and the storm does not count while somebody is held. `Exit.beaten` names the last opponent who touched the fighter within `credit` seconds. `Exit.danger` and `Exit.slip` name the other falls.
-
-`Rumble.issues` reports `endless` if no storm closes to zero, no floor disappears and no liquid rises. This is a check of the data. A wind or a train can end a round too, so play a round of peaceful fighters to confirm the result. `Rumble.play` starts each seed with its own dice, so the number of tasks does not change a result. The computer players go to the nearest opponent and throw at the nearest edge. They know no routes and do not dodge, bluff or make pacts. Use the rates to compare versions. They do not predict real players, and they do not show whether a wobbly body is fun. Repeat each check with other seeds, starts one meter away and half of the `tick`.
-
-`Lab.outlast` gives the chance to leave later than another label. A tie counts one half, and labels that never meet also give one half, so check `Lab.unmet` first. `Lab.uneven` compares first places with a band. `PointMatch.settled_sound` proves that nobody reaches a player who is `settled`. `PointMatch.hopeless_sound` proves that a player who is not `hopeful` cannot win alone. `countback` breaks equal totals by the last round, then by the round before it.
-
-`Knockout.cut` ranks lower numbers first. `cut_fair` proves that nobody leaves with a better result than a player who advances. `keep` can advance more players than planned, and `drop` can advance nobody. `counts` and `issues` assume a round without such ties. Give `cut` one row for each player and `teamCut` one score for each team. `play` ignores results of players who are out and needs `DecidableEq` for the players.
-
-`guardBriefMap` checks that each topic has a row, a sample and a link to the required type. A link counts if the declaration has one of these types or gives a value with one of them. It also counts if a field holds such a value, up to three levels deep, as in a list of records with a map each. A library function does not count. The check cannot tell whether the sample tests the topic. Use `MapTopic.blockout`, `MapTopic.rooms`, `MapTopic.expedition`, `MapTopic.arenas`, `MapTopic.scene`, `MapTopic.ragdoll`, `MapTopic.chambers`, `MapTopic.rivalry`, `MapTopic.deckRun`, `MapTopic.delve`, `MapTopic.brawlParty` or `MapTopic.workshops`, or supply your own list. Use `MapTopic.together` for a level that players solve together, and add `MapTopic.powers` if their powers differ. Add `MapTopic.direction` to each list. `PuppetTopic.portrait` and `PuppetTopic.figure` from `Brief.Puppets` serve for flat figures. Add `PuppetTopic.fighter` if the figure hits others. `InterfaceTopic.menus` from `Brief.Interfaces` serves for game interfaces. Add `InterfaceTopic.battle` for commands in a fight and `InterfaceTopic.talk` for text boxes. `RacingTopic.circuits` from `Brief.Racing` serves for racing games. Add `RacingTopic.karts` for slides and items, and `RacingTopic.cup`, `RacingTopic.splitScreen` or `RacingTopic.online` if the game has them. `DuelTopic.cards` from `Brief.Duels` serves for card duels. Add `DuelTopic.answers` if a player can answer in the turn of the other one.
-
-`Flow` holds the expected order of play. `Flow.issues` compares the beats with the limits `quiet`, `push` and `rise`. Seconds and strain are estimates of the designer until a person plays. `Flow.clashes` compares them with a simulation. It needs a different name for each beat and one measure for each beat. It reports a time that nobody can reach, a time above `slack` times the usual time and a time below half of it. It also reports a beat that no weak computer player finishes and an easy beat with more trouble than a hard one. `Trail.measure` uses patient bots. Set its `time` above twice the seconds of the beat. Otherwise it stops too early to find a slow beat, and `clashes` reports `cut`. A `Bot` with `patient` waits at an edge for a ferry and avoids falls that it foresees. After a dead end it returns to the last mark. Do not put a mark on a solid that moves, because a player can return there and find nothing below. Computer players do not read, explore or learn, so this check finds contradictions and confirms nothing. The check finds a missing reward and cannot tell whether a reward is good. `guardBriefFlow` stops a brief whose aim does not list these problems as gaps. In `guardBriefAims`, a sample without a basis and a review without a play entry keep their row unconfirmed.
-
 #### Space imports
 
-Use `Gamelib.Space.Passage.Basic` to replay a supplied route. `Gamelib.Space.Passage.Dash` imports it for movement and clearance. Import `Gamelib.Space.Passage` for route search and the reachability definitions previously available through `Dash`.
+For the limits of level checks, see [maps and levels](#maps-and-levels).
 
-Use `FloorPlan.dashHeading` for eight directions. North decreases y. A diagonal step moves one cell on each axis. Set `allowCornerCut` to false to require both side positions to fit. An invalid start gives `none`.
+**Routes and tables**
 
-Use `Rows.clear?` with a bottom-left origin. It rejects zero dimensions, repeated positions and cells outside the board. It returns the original row numbers in ascending order. Surviving cells keep their input order.
+| You need | Import |
+|---|---|
+| The replay of a supplied route | `Gamelib.Space.Passage.Basic` |
+| Dashes, such as `FloorPlan.dash` | `Gamelib.Space.Passage.Dash` |
+| `FloorPlan.dashHeading` for eight directions | `Gamelib.Space.Passage.Heading` |
+| Route search and reachability | `Gamelib.Space.Passage` |
+| `Rows.clear?` for full rows of a board | `Gamelib.Space.Rows` |
+| Tables of moves, `follow`, `actionsAt` | `Gamelib.Space.Transitions` |
+| `prioritize` for preferred rows | `Gamelib.Space.Transitions.Priority` |
+| `Transitions.network`, path search, stimuli and gates | `Gamelib.Space.Navigation` |
+| Grids and zones | `Gamelib.Space.Basic` |
+| All searches for free rectangles | `Gamelib.Space.Clearance` |
+| Sample grids for regions | `Gamelib.Space.Clearance.Region` |
 
-Import `Gamelib.Space.Transitions.Priority` for `Transitions.prioritize preferred fallback`. Keep the first preferred row per source and action, then append all fallback rows for the remaining pairs. Both groups retain declaration order, including duplicates in the remaining fallback rows. A deterministic fallback guarantees a deterministic result. The compiled scan uses a reverse accumulator. Comparing distinct preferred pairs still takes quadratic time. With hashable sources and actions, use `Transitions.prioritizeIndexed` to look up each pair in a set. `Transitions.prioritizeIndexed_eq` proves equality of the ordered lists, including repeated fallback rows.
+**Crossings**
 
-For hashable widget IDs and keys, `Panel.preferFocusMovesIndexed` indexes the live IDs and preferred bindings each time it computes a screen’s moves. The resulting plan is equal to `Panel.preferFocusMoves`. Looking up an individual move still scans the resulting table.
+| You need | Import |
+|---|---|
+| One trigger, `Crossing.reach`, `Crossing.exceed` | `Gamelib.Space.Crossing.Basic` |
+| Several triggers in one step, `sweep` | `Gamelib.Space.Crossing` |
+| Gates with two ends, `sweepGates` | `Gamelib.Space.Crossing.Gate` |
+| Absolute times for one leg, `sweepLeg` | `Gamelib.Space.Crossing.Leg` |
+| A path with several legs, `sweepPath` | `Gamelib.Space.Crossing.Path` |
 
-Use `Panel.replayFocus game plan start keys` from `Gamelib.Interaction.Focus.Replay` to process a recording from a game state and focused widget. It stops at the first rejection. `FocusFailure.index` starts at zero and `before` contains the state, focus and ordered signals after all accepted keys. An empty recording succeeds with no signals, even at an unavailable widget. To validate the panel and starting widget, build a controller first. For a valid controller, `replayFocus_controller` proves agreement with its replay after discarding the error details.
+**Cameras and shake**
 
-To resume from a successful prefix, pass the prefix length, resulting state and focus pair, reversed signals and remaining keys to `Panel.replayFocusFrom`. The theorem `Panel.replayFocus_append` preserves the absolute error index and the signal order across that boundary.
+| You need | Import |
+|---|---|
+| All interpolation and the choice of a zoom | `Gamelib.Space.Interpolation` |
+| The check of a supplied camera path | `Gamelib.Space.CameraRoute.Check` |
+| The search for a camera path | `Gamelib.Space.CameraRoute` |
+| Shake without camera geometry | `Gamelib.Space.CameraShake.Offsets` |
+| `isClear`, `issues` for one displacement | `Gamelib.Space.CameraShake.Visibility` |
+| The first failing tick of a fixed shot | `Gamelib.Space.CameraShake.Audit` |
+| Shake settings of a player | `Gamelib.Space.CameraShake.Settings` |
+| All shake checks of a fixed shot | `Gamelib.Space.CameraShake` |
+| A moving camera with shake on and off | `Gamelib.Space.ShakeReview.Basic` |
+| `checkAllSettings`, `review_withSettings` | `Gamelib.Space.ShakeReview.Settings` |
+| All shake checks with route search | `Gamelib.Space.ShakeReview` |
 
-`Panel.replayFocusIndexed` in `Gamelib.Interaction.Focus.Indexed` builds one index per uninterrupted sequence of movement keys and reuses it for the next activation. After any successful activation it discards that index. It needs hashable widget IDs and keys, with no equality requirement on game states.
+These modules do not load each other. Add the ones that you need.
 
-For keys interleaved with clicks, import `Gamelib.Interaction.Focus.MixedReplay`. `Panel.replayMixed` and `Panel.replayMixedIndexed` stop at the first failure and return its zero-based position, the rejected input, the preceding state and signals, and a `MixedIssue`. A click can restore focus even when the starting widget is unavailable. The indexed replay discards cached bindings after a successful click or key activation. It performs a fresh hit test on each click. `Panel.replayMixed_keys` relates key-only recordings to `replayFocus`, including failures.
-
-For recordings that arrive in chunks, bind `cursor := panel.beginMixed game plan start` and use `cursor.feed inputs`. On success pass the returned cursor to the next chunk. It retains the key index across chunk boundaries and shares earlier signals. Read `position` and `current` without traversing the signal history. Call `finish` to return the state, focus and signals in order. The cursor captures its game, panel and plan, so start a new recording if any of them change.
-
-Use `cursor.feedUntil inputs` when you need to correct a rejected event. On failure it returns the cursor immediately before that event and its diagnostic. Feed the replacement followed by the remaining events to that cursor. The failure index counts inputs since the beginning of the recording. Subtract the original chunk cursor’s position to locate the rejected event in the chunk. `Panel.MixedCursor.feedUntil_retry` proves agreement with replaying the accepted prefix and replacement. `Panel.MixedCursor.feed_flatten` covers any number of chunks, including empty ones.
-
-For one event, `Panel.mixedStepChecked` in `Gamelib.Interaction.Focus.Mixed` preserves keyboard errors under `.key`. Clicks check for a front widget, enablement, scope, a binding, acceptance by the game and a live restore target, in that order. A disabled front widget blocks widgets behind it. The `.lostFocus` error identifies both the clicked widget and the intended target.
-
-For repeated queries on one state, import `Gamelib.Interaction.Focus.Indexed` and bind `screen := panel.prepareFocus game plan state`. Each `screen.step id key` or `screen.keyOutcome id key` starts from that state. For a custom input loop, `screen.advance id key` returns the change and an optional index on success. Use the retained index after movement. If the index is absent, prepare a new one from the resulting state before the next key. The index stores live IDs and the first move per source and key. A blocked first move still consumes the key. Activation checks restored focus against the resulting state’s scope. `screen.keyOutcomeBy observe id key` passes a successful action and its change to the observer.
-
-By `Transitions.prioritize_append high low fallback`, merging `high ++ low` over `fallback` gives the same rows in the same order as `prioritize high (prioritize low fallback)`.
-
-With `Transitions.restrictTo`, if the first matching row points outside the live set, you lose all rows for that source and action. For focus shortcuts, `Panel.preferFocusMoves` filters preferred rows by both endpoints before choosing the first match.
-
-For a trigger with linearly changing signed distance, use `Gamelib.Space.Crossing.Basic`. Orient the distance so it increases during forward travel. `Crossing.reach` counts arrival at zero and `Crossing.exceed` counts departure from zero. Both ignore stationary and backward steps. Split curved or reversing motion into linear segments. For finite gates, import `Gamelib.Space.Crossing.Gate`. `mode.sweepGates` checks a moving point against each directed segment. Travel from right to left relative to the segment counts, and the intersection may lie at either endpoint. Zero-length gates never fire.
-
-Import `Gamelib.Space.Crossing` for `mode.sweep triggers cutoff`. The result uses exact fractions of the step. Earlier times come first. Smaller priority numbers win ties, then input order breaks any remaining ties. A cutoff excludes simultaneous and later events. Use `none` to keep all hits, including arrivals at fraction one.
-
-Import `Gamelib.Space.Crossing.Leg` for `mode.sweepLeg a b gates`. Supply two `Crossing.Sample` positions with increasing rational times. You get absolute crossing times in `(a.atTime, b.atTime]` for `reach` and `[a.atTime, b.atTime)` for `exceed`. If the mover waits on a gate before continuing forward, use `reach` for the arrival time or `exceed` for the departure time.
-
-Import `Gamelib.Space.Crossing.Path` for `mode.sweepPath start rest gates cutoff`. Include a sample whenever the mover turns, changes speed, stops or starts again. Between samples, the mover travels in a straight line at constant velocity. Use an absolute cutoff to keep hits strictly before that time. Repeated or decreasing sample times give `none`, even past the cutoff. A valid path with no hits gives `some []`.
-
-To split a path, start the second part at the last sample of the first and keep the same mode, gates and cutoff. By `sweepPath_append`, you can concatenate the two hit lists in order to recover the full result. If either part fails, the full path fails.
-
-`Gamelib.Space.ShakeTransition` imports shake offsets and visibility. Add `Gamelib.Space.CameraShake` for player settings and fixed-shot audits. `Gamelib.Space.ShakeReview` still includes both.
-
-Import `Gamelib.Space.Interpolation` for all four interpolation modules and zoom selection. The compiled `checkTransition` stops at the first obstruction after checking both endpoints. Use `Shot.obstructions` for the full list.
-
-Import `Gamelib.Space.CameraShake.Offsets` for shake schedules without camera geometry. `mix` sums both coordinates in one pass. For one displacement, `Gamelib.Space.CameraShake.Visibility` provides `isClear` and `issues`. Use `Gamelib.Space.CameraShake.Audit` to find the first failing tick in a fixed shot. Use `Gamelib.Space.CameraShake.Settings` to apply a player's settings to a schedule. The full `Gamelib.Space.CameraShake` import includes both.
-
-For a fixed shot, `CameraShake.firstIssue?` follows the supplied plan. Pass `withSettings plan initial changes` to check one sequence of toggles. Use `CameraShake.firstSettingIssue?` for the earliest tick at which some sequence could hide a subject. If the unshaken view fails, disabling shake at tick zero exposes the problem immediately. Otherwise the enabled plan determines the result. By `firstSettingIssue_none_iff`, `none` guarantees visibility at every tick under either initial setting and every finite sequence of immediate toggles.
-
-Import `Gamelib.Space.CameraRoute.Check` to check a supplied path without loading route search. Pass the initial and final shots, then the list of arrivals. An empty path succeeds only if the two shots coincide and the view is valid. `Gamelib.Space.CameraRoute` also includes route search.
-
-Use `Gamelib.Space.ShakeReview.Basic` to check a moving camera with shake on and off. Import `Gamelib.Space.ShakeReview.Settings` for `CameraShake.checkAllSettings` and `review_withSettings`. The checker tests the move with shake off and on. By `checkAllSettings_iff`, those checks pass exactly when every finite schedule of immediate toggles passes, including a toggle at the last tick. The shake clock keeps running while disabled. The full `Gamelib.Space.ShakeReview` import also includes route search and fixed-shot audits. `CameraShake.checkMove_iff` relates the Boolean result to `SafeMove`. The check stops at the first failure. The full `review` shares indexed displacements across panel and edge reports. Both checks include the offset at the final tick, even if it differs from the last interior hold.
-
-For code that relied on indirect imports, add the following modules as needed.
-
-| Previous import under `Gamelib.Space` | API | Add |
+| Import under `Gamelib.Space` | You need | Add |
 |---|---|---|
 | `CameraShake` | `Shot.transition`, `Shot.obstructions`, `checkTransition` | `Gamelib.Space.Interpolation.Camera` |
 | `CameraRoute`, `CameraShake` | `Tween.overlapAt`, `Tween.phase`, `Tween.stamp` | `Gamelib.Space.Interpolation.Timed` |
 | `CameraRoute`, `CameraShake`, `ShakeTransition`, `ShakeReview` | `Tween.collisionTime?`, `Tween.firstCollision?`, `Tween.collisions` | `Gamelib.Space.Interpolation.Collisions` |
 | `CameraShake`, `ShakeTransition`, `Interpolation.Camera` | `autoZoom`, `trackZoom` | `Gamelib.Space.Zoom` |
 
-`Gamelib.Space.Navigation` re-exports `Space.Network`. Compiled `perceive` checks each signal by directed distance and keeps the best reachable candidate. `perceive_eq_bestBy?` relates the result to the single-pass ranking in `Logic.Ranking`. For hashable nodes, `perceiveIndexed` shares one `distanceIndexed` search among all signals at an origin and applies each signal’s radius separately. It stores one distance result per distinct origin, including failed searches. See the [guard and sentry examples](../manual/Guide/Planning.lean) for tie handling.
-
-`Gamelib.Interaction.Focus` and `Gamelib.Presentation.Lifecycle` import `Gamelib.Space.Transitions` for table lookups. Use `Gamelib.Space.Transitions` for `follow` and `actionsAt` without graph search. Add `Gamelib.Space.Navigation` for `Transitions.network`, path search, stimuli or gates.
-
-Use `Gamelib.Space.Clearance` for all rectangle searches. `Space.Passage` and `Tactic.Space` import `Clearance.Free`. `DragArea` and `CaptionLayers.Area` import `Clearance.Region`. If you relied on indirect imports, add `Gamelib.Space.Basic` for grids and zones or `Gamelib.Space.Clearance.Region` for sample grids after importing `Interaction.Access`.
-
 ### Tactic modules
 
 Import one or more groups to choose the rules available to `simp only [game_simps]`. For example, `Gamelib.Tactic.Logic` suffices for a proof about composed specifications. Import `Gamelib.Tactic` for the full set.
 
-`Gamelib.Tactic` and `Gamelib.Verification.Cover` now use `Gamelib.Physics.Frame` for coordinate transforms. If you relied on either import for collision tests or spatial indexing, import `Gamelib.Physics.Sweep` directly. It includes the frame API.
+`Gamelib.Tactic` and `Gamelib.Verification.Cover` use `Gamelib.Physics.Frame` for coordinate transforms. For collision tests or spatial indexing, import `Gamelib.Physics.Sweep`. It includes the frame API.
 
 | Module | Features |
 |---|---|
@@ -1669,6 +1754,8 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Core](../Gamelib/Tactic/Core.lean) | Inventory limits, validation, rate composition and budget solvency |
 | [Brief](../Gamelib/Tactic/Brief.lean) | Match source keys to Lean declarations. Keep manual checks, alternatives and conflicts visible |
 | [Brief.Probe](../Gamelib/Tactic/Brief/Probe.lean) | Change the design in many small ways and reject samples that pass every time |
+| [Brief.Probe.Edit](../Gamelib/Tactic/Brief/Probe/Edit.lean) | Change one place of a definition and build a sample again with the changed copy |
+| [Brief.Probe.Run](../Gamelib/Tactic/Brief/Probe/Run.lean) | Run changed samples in their own threads with a processor clock and a memory limit |
 | [Brief.Trace](../Gamelib/Tactic/Brief/Trace.lean) | Track the brief definition, linked local names and their dependencies |
 | [Brief.Aims](../Gamelib/Tactic/Brief/Aims.lean) | State what each row is for, give a basis for each limit and record play tests. Keep AI opinions apart from other evidence. Reject a brief that hides an unconfirmed row |
 | [Brief.CardBattles](../Gamelib/Tactic/Brief/CardBattles.lean) | Topics for the brief of a card battle with dice and a distance, or with damage that a climax card cancels |
@@ -1677,7 +1764,8 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Brief.Factories](../Gamelib/Tactic/Brief/Factories.lean) | Topics for the brief of a factory game, an idle game or another game of growth, with power and with random maps |
 | [Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) | Write the beats of play as data. Find skills without a lesson, sudden strain, long stretches without a reward or a rest, and missing story or art |
 | [Brief.Interfaces](../Gamelib/Tactic/Brief/Interfaces.lean) | Topics for the brief of a game interface with a style of its own |
-| [Brief.Maps](../Gamelib/Tactic/Brief/Maps.lean) | Require map topics in a brief. Reject a brief that links no solids, links or travel rules |
+| [Brief.Maps](../Gamelib/Tactic/Brief/Maps.lean) | Topic lists for games with a map, by kind of game |
+| [Brief.Topic](../Gamelib/Tactic/Brief/Topic.lean) | Require topics in a brief with `guardBriefTopics`. Reject a brief that links no solids, links or travel rules |
 | [Brief.Mysteries](../Gamelib/Tactic/Brief/Mysteries.lean) | Topics for the brief of a detective story, a story with branches or a visual novel |
 | [Brief.Puppets](../Gamelib/Tactic/Brief/Puppets.lean) | Topics for the brief of a portrait with parameters or of a figure with bones |
 | [Brief.Puzzles](../Gamelib/Tactic/Brief/Puzzles.lean) | Topics for the brief of a puzzle game with levels, lives and coins |
@@ -1687,7 +1775,7 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Brief.Tactics](../Gamelib/Tactic/Brief/Tactics.lean) | Topics for the brief of a turn-based tactics game, with a roster that stays |
 | [Brief.Village](../Gamelib/Tactic/Brief/Village.lean) | Topics for the brief of a farm game or a village life game: days, people, a collection, a home and fishing |
 | [Brief.Measure](../Gamelib/Tactic/Brief/Measure.lean) | Measure the time and the falls of a beat with a search and with computer players |
-| [Capture](../Gamelib/Tactic/Capture.lean) | Capture elaborated declarations in selected namespaces, with the bodies of `partial` definitions and `implemented_by` targets. It does not see code behind `extern` or `csimp`. `DesignTrace` still imports this module. |
+| [Capture](../Gamelib/Tactic/Capture.lean) | Capture elaborated declarations in selected namespaces, with the bodies of `partial` definitions and `implemented_by` targets. It does not see code behind `extern` or `csimp`. `DesignTrace` imports this module. |
 | [DesignTrace](../Gamelib/Tactic/DesignTrace.lean) | Capture dependencies, track rules with shared samples and find declarations by signature |
 | [Logic](../Gamelib/Tactic/Logic.lean) | Graph acceptance, design requirements and rulebook audits |
 | [Presentation](../Gamelib/Tactic/Presentation.lean) | Template edits, cue plan issues and assembly mounts |
@@ -1788,7 +1876,6 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [RechargeTuning](../Gamelib/Time/RechargeTuning.lean) | Shared periods and capacities for required successes, rejections and first failures |
 | [Routing](../Gamelib/Time/Routing.lean) | Eligible channels, stable placement across gaps, fixed pins, conflicts and minimum-cost routing |
 | [Routing.Audit](../Gamelib/Time/Routing/Audit.lean) | Check channel assignments with or without a report of ineligible slots, overlaps and moves |
-| [Routing.Indexed](../Gamelib/Time/Routing/Indexed.lean) | Check channel consistency by hashable key or collect a report that agrees with the direct audit |
 | [Routing.Minimum](../Gamelib/Time/Routing/Minimum.lean) | Find the smallest pool that keeps returning keys on their assigned channels |
 | [Routing.Pool](../Gamelib/Time/Routing/Pool.lean) | Find peak occupancy, size interchangeable pools and assign numbered or named channels |
 | [Routing.Search](../Gamelib/Time/Routing/Search.lean) | Solve channel assignments, list options under fixed pins and price reassignments |
@@ -1812,12 +1899,11 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Schedule](../Gamelib/Time/Schedule.lean) | Active tasks by owner, half-open windows, periods, scheduling conflicts, rolling quotas, cooldowns and continuous durations |
 | [Schedule.Window](../Gamelib/Time/Schedule/Window.lean) | Test activity and overlap on half-open tick intervals. `Window.strictlyBefore?` compares all pairs of ticks from two windows. A tie fails the strict test. The result is `none` if some pairs pass and others fail. For `Window.mk`, the default proof tries `decide` and then `omega`. If the bound contains a condition, the proof can split once and try `omega` on each branch. Use `Window.firstBurst?` to find the earliest tick that completes a required count. |
 | [Schedule.Distinct](../Gamelib/Time/Schedule/Distinct.lean) | Find the first tick with enough distinct labels. Use `Window.firstDistinctBurst?` for a fixed duration or `Window.firstDistinctOverlap?` for individual intervals. |
-| [Schedule.DateWindow](../Gamelib/Time/Schedule/DateWindow.lean) | [Check a reward period](../manual/Guide/Planning.lean) with `Window.ofYmd?` and `Window.activeYmd?`. Use YYYYMMDD dates and minutes 0 through 1439 in UTC or one fixed offset. Include the start and exclude the stop. Invalid inputs and equal or reversed bounds give `none`. A valid time outside the period gives `some false`. |
+| [Schedule.DateWindow](../Gamelib/Time/Schedule/DateWindow.lean) | [Check a reward period](../manual/Guide/Timetables.lean) with `Window.ofYmd?` and `Window.activeYmd?`. Use YYYYMMDD dates and minutes 0 through 1439 in UTC or one fixed offset. Include the start and exclude the stop. Invalid inputs and equal or reversed bounds give `none`. A valid time outside the period gives `some false`. |
 | [Schedule.Streak](../Gamelib/Time/Schedule/Streak.lean) | Find the first tick when consecutive successes meet a time limit. A failure breaks the run. |
 | [Schedule.Booking](../Gamelib/Time/Schedule/Booking.lean) | Assign windows to owners, collect active tasks and check conflicts |
 | [Schedule.Debounce](../Gamelib/Time/Schedule/Debounce.lean) | Sort triggers by tick and keep a cooldown per key |
 | [Schedule.Debounce.Bounded](../Gamelib/Time/Schedule/Debounce/Bounded.lean) | Vary the cooldown per batch and keep enough history for the maximum gap |
-| [Schedule.Debounce.Indexed](../Gamelib/Time/Schedule/Debounce/Indexed.lean) | Track the same cooldowns with a hash table |
 | [Schedule.Debounce.Spacing](../Gamelib/Time/Schedule/Debounce/Spacing.lean) | Prove output order, per-key spacing and idempotence |
 | [Schedule.Debounce.Stream](../Gamelib/Time/Schedule/Debounce/Stream.lean) | Carry accepted ticks across batches and reject backward timestamps |
 | [Schedule.Loop](../Gamelib/Time/Schedule/Loop.lean) | Play an introduction once and wrap subsequent ticks into a window |
@@ -1837,7 +1923,6 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Spacetime](../Gamelib/Time/Spacetime.lean) | Timestamped events, filtered chronological merges and coordinate transforms |
 | [Spacetime.Basic](../Gamelib/Time/Spacetime/Basic.lean) | Timestamped events, timelines and the timestamp comparator |
 | [Spacetime.Order](../Gamelib/Time/Spacetime/Order.lean) | Stable sorting, filtering, merging and equality by tick |
-| [Spacetime.Delivery](../Gamelib/Time/Spacetime/Delivery.lean) | Event windows and queue delivery through an inclusive tick |
 | [TimedModifier](../Gamelib/Time/TimedModifier.lean) | Overlapping effects, admission logs, replacement, stack limits and first stat violations |
 | [TimedModifier.Admission](../Gamelib/Time/TimedModifier/Admission.lean) | Clip replaced bookings and compile requests in stable start order |
 | [TimedModifier.Audit](../Gamelib/Time/TimedModifier/Audit.lean) | Look up decisions by input index and find the first rejection in start order |
@@ -1887,10 +1972,9 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [VoiceLimits.Repair](../Gamelib/Time/VoiceLimits/Repair.lean) | Minimize failed scene checks while honoring mandatory limits and a recording |
 | [VoicePlan](../Gamelib/Time/VoicePlan.lean) | Mandatory playback and weighted priority selection across scenes |
 | [VoiceStealing](../Gamelib/Time/VoiceStealing.lean) | Many sounds at the same time: choose which sound stops, with a limit for all or for each group (`VoicePool.Grouped`). Size a pool under a replacement policy and find the least capacity satisfying a duration check |
-| [VoiceStealing.Group](../Gamelib/Time/VoiceStealing/Group.lean) | Admit one voice under shared and per-group limits while protecting incumbents |
-| [VoiceStealing.Grouped](../Gamelib/Time/VoiceStealing/Grouped.lean) | Schedule a bus with group limits, check snapshots and measure uninterrupted playback |
+| [VoiceStealing.Grouped](../Gamelib/Time/VoiceStealing/Grouped.lean) | Shared and per-group limits with protected incumbents, checked at each tick |
 | [VoiceStealing.GroupedLimits](../Gamelib/Time/VoiceStealing/GroupedLimits.lean) | Size a shared bus while keeping group limits and replacement scores fixed |
-| [VoiceStealing.Playback](../Gamelib/Time/VoiceStealing/Playback.lean) | Sequential arrivals, protected voices, oldest-first replacement, durations and shortfalls |
+| [VoiceStealing.Playback](../Gamelib/Time/VoiceStealing/Playback.lean) | Sequential arrivals, protected voices, oldest-first replacement and proofs about the survivors |
 | [Voices](../Gamelib/Time/Voices.lean) | Priority admission, interruption, playback durations and snapshots on a shared bus. Start here for sounds with priorities. Use `VoiceStealing` to choose which sound stops, and `VoiceLimits` to find which numbers of voices pass a test |
 | [Voices.Accounting](../Gamelib/Time/Voices/Accounting.lean) | Group starts and track every survivor and loss across frames |
 | [Voices.Admission](../Gamelib/Time/Voices/Admission.lean) | Process one arrival at a time and prove frame invariants for a custom admission rule |
@@ -1910,99 +1994,90 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 
 #### Time imports
 
-Import `Gamelib.Time.TickGrid.Basic` for a single timestamp. Set `origin` to the absolute time of tick zero and `rate` to a positive number of ticks per time unit. Use `grid.timeAt n` to recover the time of tick `n`. You get `none` from `grid.tick? t` if `t` precedes the origin or falls between ticks.
+**Clocks and records**
 
-Import `Gamelib.Time.TickGrid` for a timeline. Use `grid.ticks? events` to preserve input order and duplicates, even if timestamps decrease. One invalid timestamp rejects the list. To pass a frame to `State.advance`, use `grid.frame? stop events` for the duration and offsets. Supply an absolute stop time on a tick, even for an empty frame. Events must follow nondecreasing time order from the origin through the stop time. Ties and both endpoints count, including in a zero-duration frame.
+| You need | Import |
+|---|---|
+| One timestamp as a tick | `Gamelib.Time.TickGrid.Basic` |
+| A timeline in ticks, `frame?` | `Gamelib.Time.TickGrid` |
+| The clock rate for a recording, `minimumRate?` | `Gamelib.Time.TickGrid.Rate` |
+| Marks within a frame, `State.advance`, `State.sweep` | `Gamelib.Time.TimeTrial.Step` |
+| `Timed`, `Timeline` | `Gamelib.Time.Spacetime.Basic` |
+| Order proofs | `Gamelib.Time.Spacetime.Order` |
+| Repeated queries on records, `TimeOrder.prepare` | `Gamelib.Time.Order.Index` |
+| Records in order without an index, `TimeOrder.drain` | `Gamelib.Time.Order.Delivery` |
+| Stored states and forks | `Gamelib.Time.SnapshotLog.Basic` |
+| Repeated seeks in stored states | `Gamelib.Time.SnapshotLog.Index` |
+| Stored states with interval events | `Gamelib.Time.SnapshotLog` |
 
-Import `Gamelib.Time.TickGrid.Rate` to choose a clock for a finite recording. Use `TickGrid.minimumRate? origin timestamps` for the least positive integer rate or `TickGrid.fit?` for the grid at that rate. Include the absolute stop time if you plan to call `frame?`. Neither function sorts the input. Duplicates and order leave the rate unchanged. An empty list gives rate 1. Any time before the origin gives `none`.
+**Schedules and cycles**
 
-Compute the rate from the reduced denominators of the offsets `t - origin`. Their least common multiple can be large, especially for coprime denominators. By `minimumRate?_dvd_iff`, a positive integer rate represents all the timestamps exactly if and only if the minimum divides it. A rational rate can be smaller. For an offset of 2/3, the least integer rate is 3, while a rate of 3/2 puts the event at tick 1.
+| You need | Import |
+|---|---|
+| The full scheduling API | `Gamelib.Time.Schedule` |
+| Rolling counts in a window | `Gamelib.Time.Schedule.Quota` |
+| One cycle | `Gamelib.Time.CycleIndices` |
+| Tracks and cadence | `Gamelib.Time.Tracks` |
+| All scene changes | `Gamelib.Time.Transition` |
+| `ValidPlan`, `Buffered` | `Gamelib.Time.Transition.Timing` |
+| `tolerate` | `Gamelib.Time.Transition.Delay` |
+| Rolling load limits of scene changes | `Gamelib.Time.Transition.Budget` |
+| All preparation queries | `Gamelib.Time.Preparation` |
+| `Fits` for preparations | `Gamelib.Time.Preparation.Demand` |
+| `peakReport` | `Gamelib.Time.Preparation.Peak` |
+| `firstFailure?`, `firstOverload?` for preparations | `Gamelib.Time.Preparation.Audit` |
 
-Use `TickGrid.minimumRateWithin? origin timestamps limit` to cap the rate. You get the same result as filtering `minimumRate?` to keep rates at or below `limit`. The scan stops as soon as the running least common multiple exceeds the limit.
+**Capacity and rates**
 
-Use `Gamelib.Time.TimeTrial.Step` to pass offsets from the beginning of a frame to `State.advance`. Offsets can range from zero through the active duration and must never decrease. Invalid offsets reject the frame even after the final mark. `State.sweep` converts exact fractions to offsets with the supplied clock. `sweep_isSome` guarantees success for a nondecreasing clock on the unit interval whose endpoint fits the duration. A collision cutoff removes marks without shortening the clock. Supply the active duration separately.
+| You need | Import |
+|---|---|
+| All capacity checks | `Gamelib.Time.Capacity` |
+| `firstFailureAfter?`, `firstFailureDuring?` | `Gamelib.Time.Capacity.Audit` |
+| Repeated checks on the same bookings, `auditIndex` | `Gamelib.Time.Capacity.AuditIndex` |
+| All peak queries | `Gamelib.Time.Capacity.Peak` |
+| The peak of a whole schedule | `Gamelib.Time.Capacity.Peak.Basic` |
+| The peak after a cut | `Gamelib.Time.Capacity.Peak.After` |
+| Custom scores, `sharedPeak_le_iff` | `Gamelib.Time.Capacity.Peak.Score` |
+| `sharedOverloadWindows`, `peak_le_iff` | `Gamelib.Time.Capacity.Limits` |
+| The calendar index | `Gamelib.Time.Capacity.Calendar` |
+| The first strict excess | `Gamelib.Time.Capacity.Excess` |
+| Signed rate totals | `Gamelib.Time.Capacity.Integral` |
+| `FirstAt` | `Gamelib.Time.FirstAt` |
+| `Capacity.delay?` at a fixed rate | `Gamelib.Time.RateTarget.Basic` |
+| `Capacity.firstTotal?` | `Gamelib.Time.RateTarget` |
+| A level with limits | `Gamelib.Time.BoundedRate.Basic` |
+| `Level.evolve`, `TimedEffect.balance` | `Gamelib.Time.BoundedRate` |
+| Modifiers at one tick | `Gamelib.Time.TimedModifier.Value` |
+| Totals, uptime and first violations, `timeTo?` | `Gamelib.Time.TimedModifier.Stats` |
+| An empty load index | `Gamelib.Time.LoadIndex.Basic` |
+| Weighted bookings in a load index | `Gamelib.Time.LoadIndex.Bookings` |
+| Indexed and calendar excess together | `Gamelib.Time.LoadIndex` |
 
-Use `Gamelib.Time.Schedule` for the full scheduling API, including `prioritize`, `Timeline.debounce` and `continuousHold`. Modules that work with windows, cycles, loops or bookings now import those definitions separately. If you relied on an indirect import, add the relevant `Schedule` module listed above. Use `Gamelib.Time.Spacetime.Basic` for `Timed` and `Timeline`.
+**Settings and coverage**
 
-Use `Timeline.debounce` for keys with decidable equality. `Timeline.debounceIndexed` also requires a hash function and stores one timestamp per key. Both sort by tick, preserve input order on ties and measure the gap from the last accepted event for that key. A zero gap keeps all events. `Timeline.debounce_eq_self_iff` characterizes inputs that already satisfy both ordering and spacing.
-
-Start a live stream with an empty `Timeline.Debouncer`. Pass each chronological batch to `push` and keep the returned state. A backward timestamp rejects the batch, even when the previous input was suppressed. A new batch can start at the preceding batch's last tick. With the same key function and gap, `push_append` proves that splitting a batch preserves the output and final state. The lower-level `Timeline.debounceFrom` processes input order without checking timestamps.
-
-For a variable cooldown, call `Timeline.Debouncer.Bounded.start` with the largest gap the game will request. The limit counts ticks. Many keys may share one tick. Each successful `push` applies the current gap to the last accepted tick per key, then drops a timestamp when its age reaches the limit. A gap above the limit returns `.overLimit` before checking timestamps, even for an empty batch. A timestamp regression returns `.backward`. Retry either failure from the previous state. `Bounded.push_matches` proves that successful batches within the limit match a stream that keeps every key, including after a gap increase.
-
-Use `state.prune gap` between batches to rebuild the table with active cooldowns. A key expires when its last accepted tick plus the gap reaches the last input tick or falls before it. `lastAccepted?` returns `none` for a discarded key. `push_prune` proves that the next batch produces the same output with an equal or shorter gap. Keep the original state if a future gap might be longer.
-
-`pushBatches` scans and rebuilds the table after every batch, even an empty one. An empty list of batches skips cleanup. With a fixed gap, `pushBatches_resume` proves that the emitted events and any subsequent batch agree with a single pass. Use `push` and prune less frequently if most keys stay active.
-
-`Gamelib.Time.Schedule.Quota` checks complete windows against a closed interval of allowed counts. `violations` advances one observation at a time. `blocks` advances by the window width. Both return zero-based starts in increasing order. Use `Quota.violation_iff` and `Quota.block_iff` to prove membership for each stride. Compiled calls maintain a rolling count and evaluate the predicate at most twice per observation. The Lean definitions still specify the result by counting each slice.
-
-Use `Gamelib.Time.Order.Index` for repeated queries on records with a natural-number tick. Build `TimeOrder.prepare tick records` once. The field `(idx.lookup t).latest?` gives the last record through `t`. Its `remaining` list excludes every record at `t`. Use `idx.fromTick t` to include them or `idx.range start stop` to exclude records at or after `stop`. Equal and reversed bounds return an empty list.
-
-Use `idx.atTick t` for every record at exactly `t` in input order. The theorem `TimeOrder.prepare_range_append` proves that splitting a range at a tick puts all ties in the second batch. When reading forward, use `cur.advance tick through` with the same timestamp function you passed to `TimeOrder.prepare`. From a lookup at `a`, advancing to `b ≥ a` returns the records in `(a,b]` and a cursor equal to the lookup at `b`. For settings, call `cur.advance through` on a `Timed.Cursor`. Use a fresh lookup to rewind either cursor.
-
-To play records from the beginning, import `Gamelib.Time.Order.Delivery` and call `TimeOrder.Cursor.start tick records`. For settings, import `Gamelib.Time.Settings.Cursor` and call `Timed.Cursor.start initial changes`. Both sort the input once and leave all records pending, including ties at tick zero. Neither builds a search index. If you already have a `TimeOrder.Index`, use `idx.start` to share its sorted list. A lookup at zero applies all tick-zero records.
-
-Use `Cursor.advance_append` in either namespace to combine consecutive batches. Advancing through `a`, then through `b`, gives the same records and final cursor as advancing once through `max a b`. When `b ≤ a`, `Cursor.advance_idle` proves that the second batch is empty and the cursor stays in place. The indexed modules still expose the cursor APIs and provide `start_advance` for agreement with a fresh lookup.
-
-For an existing chronological queue, import `Gamelib.Time.Order.Delivery`. The function `TimeOrder.drain tick xs through` stops at the first future record. It leaves any later entries behind that record in the queue, even if their timestamps are earlier. Use `TimeOrder.check` to check order or `TimeOrder.sort` to sort first.
-
-`Gamelib.Time.Settings.Index` and `Gamelib.Time.Capacity.AuditIndex` share this index. If you relied on the latter to import `Timed.prepare` or `Timed.valueAt`, add `Gamelib.Time.Settings.Index`. The same applies to the full `Gamelib.Time.Capacity` import.
-
-Use `Gamelib.Time.Capacity.AuditIndex` for repeated checks on the same bookings. Bind `let reader := Capacity.auditIndex owner bookings` once. Call `reader.lookup tick`, `reader.firstFailure? ok`, `reader.firstFailureAfter? ok cut` or `reader.firstFailureDuring? ok window`. The full `Gamelib.Time.Capacity` import also exposes this API. A change to the owner or bookings requires a new index. A change to the predicate or time interval does not.
-
-Import `Gamelib.Time.Capacity.Audit` for `Capacity.firstFailureAfter? owner bookings ok cut` or `Capacity.firstFailureDuring? owner bookings ok window`. Both return absolute ticks and check the active tasks at the start, including tasks that began earlier. The window excludes its stop. An empty task list can fail, even after the final booking expires.
-
-`Gamelib.Time.Capacity.Peak.Score` includes both queries. Its `firstFailure?` agrees with `firstFailureAfter?` at cut zero. Compiled code checks the starting tick before building an index. If that tick passes, it collects distinct boundaries inside the remaining interval. It builds an index only when candidates remain. Boundaries follow booking order. Once a check fails at tick `t`, the scan skips checks at or after `t` and still examines earlier candidates.
-
-Import `Gamelib.Time.FirstAt` for `Capacity.FirstAt` alone. The original `Gamelib.Time.RateTarget.Basic` import still includes it. Given a proof `h : Capacity.FirstAt P result`, use `h.by_deadline n` to include tick `n` or `h.before n` to exclude it. Both checks start at zero. The predicate determines whether ticks are absolute or elapsed. Use `h.merge other` to prove that `Option.merge min` selects the first tick at which either predicate holds.
-
-`Capacity.firstFailure_first`, `CameraShake.firstIssue_first` and `CameraShake.firstExcess_first` use absolute ticks. For a preparation report, map `Failure.tick` over the result. The proofs `Resources.firstFailure_first` and `Resources.firstOverload_first` cover all allowed preparation durations when the longest preparation finishes by the cut.
-
-`Gamelib.Time.Schedule` provides `Capacity.activeAt` and `activeAt_sublist`. The query keeps duplicates in booking order. A booking includes its start tick and excludes its stop tick. `Gamelib.Time.TimedModifier.Basic` now imports `Schedule`. If you relied on the calendar index through this module or its admission helpers, add `Gamelib.Time.Capacity.Calendar`.
-
-Use `Gamelib.Time.TimedModifier.Value` for a single tick. Use `Gamelib.Time.TimedModifier.Stats` for totals, uptime and first violations. Import `Stats` directly if you previously used those operations through `Gamelib.Time.BoundedRate`. The full `Gamelib.Time.TimedModifier` import includes both modules.
-
-Use `Gamelib.Time.RateTarget.Basic` for `Capacity.delay?` at a fixed rate. Use `Gamelib.Time.BoundedRate.Basic` for a level with upper and lower limits. Both return elapsed ticks for threshold queries. A result of `some 0` means the starting value qualifies. A result of `none` rules out every finite delay.
-
-`Gamelib.Simulation.ClockCues` now imports `BoundedRate.Basic`. If you used it to bring in scheduled rates, import `Gamelib.Time.BoundedRate` for `Level.evolve` and `TimedEffect.balance`, `Gamelib.Time.RateTarget` for `Capacity.firstTotal?` or `Gamelib.Time.TimedModifier.Stats` for `TimedEffect.timeTo?`.
-
-Use `Gamelib.Time.SnapshotLog.Basic` to store states, look up a tick or fork a history. Add `Gamelib.Time.SnapshotLog.Index` for repeated seeks. The original `Gamelib.Time.SnapshotLog` import includes both modules and interval events.
-
-`Gamelib.Simulation.Recording.Basic` and `Gamelib.Simulation.Checked` now import only the indexed history and basic timeline operations from this group. If you relied on their transitive imports, import `Gamelib.Time.SnapshotLog` for interval events or `Gamelib.Time.Spacetime.Order` for ordering proofs. `Gamelib.Simulation.Recording` still includes both.
-
-Use `Gamelib.Time.CycleIndices` for a single cycle. `Gamelib.Presentation.Markers` and `Gamelib.Time.Transition.Cycles` use it for event indices. Import `Gamelib.Time.Tracks` for shared track timing and cadence constraints. It includes `CycleIndices`.
-
-`Cycle.indexAt?` requires an exact event tick. `Cycle.currentIndex?` returns the zero-based period from one event tick up to the next, excluding the next tick. Both return `none` before the first event. Pass the last paid index to `Cycle.claimIndex?`, or `none` for a new account. Only a later period can pay again. Skipped periods give no extra rewards. Save the new index only if delivery succeeds. The caller supplies the clock and stores the result.
-
-Use `Cycle.unpaidCount size paid t` when missed installments remain due. Supply the plan size and the number of consecutive payments delivered from the start. The count includes payments due at tick `t` and stops at the plan size. Add only successful deliveries to `paid`. A clock rollback cannot repeat a payment. This count cannot represent gaps in the payment history.
-
-Import `Gamelib.Time.Transition.Timing` to check a fixed plan with `decide` on `ValidPlan` or `Buffered`. Add `Gamelib.Time.Preparation.Demand` for `Fits`. Use `Gamelib.Time.Preparation` for the full set of preparation queries.
-
-`Gamelib.Interaction.Rhythm.Resources` imports the planning, demand and minimum capacity modules. Add `Gamelib.Time.Preparation.Peak` for `peakReport` or `Gamelib.Time.Preparation.Audit` for `firstFailure?` and `firstOverload?`. Both the rhythm and preparation modules now get `sharedPeak_le_iff` from `Gamelib.Time.Capacity.Peak.Score`. Import `Gamelib.Time.Capacity.Limits` directly for `sharedOverloadWindows` or `peak_le_iff`.
-
-Use `Gamelib.Time.Transition` for all scene changes. `Gamelib.Verification.Residency.Transitions` imports `Transition.Basic` for conflict checks. Use `Residency.Memory` for shared memory or `Residency.Loading` for acquisition costs. The full `Gamelib.Verification.Residency` import still includes `Gamelib.Time.Capacity.Limits`. `Interaction.Rhythm.Transition` imports `Transition.Plan` for beat alignment. Add `Gamelib.Time.Transition.Delay` for `tolerate` or `Gamelib.Time.Transition.Budget` for rolling load limits. Add the budget module when combining load limits with `Gamelib.Time.Preparation` or `Gamelib.Interaction.Rhythm.Resources`. Both `LoadBudget.earliestTransition?` and the original `LoadBudget.earliestTransition` return `none` when no cut fits the inclusive range.
-
-Use `Gamelib.Time.Settings.Basic` for a single read or `Gamelib.Time.Settings.Index` for repeated seeks. Use `Settings.Sampling` for a batch of reads or to combine and compare tracks. Use `Settings.Compact` to drop redundant writes. The existing `Settings.Replay` import provides both. Pixel paths and caption motion now import only `Settings.Sampling`. Import `Settings.Compact` directly if you used `Timed.compact` through either module. Use `Settings.Windows` for interval checks and `Settings.Bookings` to filter sustained tasks. The full `Gamelib.Time.Settings` import includes all setting operations.
-
-Use `Booking.selectBy` for one plan. To filter several plans against the same history, call `Timed.prepare` once and pass each predicate and booking list to `index.selectBy`. The compiled scan accumulates fragments across bookings and reverses the result once. It preserves input order, duplicate bookings and every distinct interior cut, even when the setting value stays the same. At a tied tick the last assignment wins.
-
-`Timed.firstFailure?` takes the minimum of all reported ticks. With a proof that each hit belongs to its own half-open window, `Timed.firstFailureWithin?` stops at the first hit after preparing the index and partition. `Window.partition_ordered` rules out an earlier hit in any later piece. The two searches agree by `Timed.firstFailureWithin?_eq`.
-
-`Threshold.find?_le` bounds any reported input by the search limit. `GainMix.firstAbove_active` places a reported tick inside the query. These bounds hold without the monotonicity and concavity hypotheses needed to prove that a search finds the first crossing.
-
-Use `Gamelib.Time.Runs.Merge` to merge coverage or find onset ticks. Use `Runs.Duration` to measure coverage and `Runs.Sampling` to classify windows. For a review window `w`, use `Runs.Intersection` for `w.clipRuns xs`, `Runs.Gaps` for `w.gaps xs` or `Runs.Difference` for `w.subtractRuns xs ys`. The last operation keeps ticks covered by `xs` alone and excludes the stop of `w`. The existing `Gamelib.Time.Runs.Basic` import includes all six modules. Both `Partition` and `Runs.Merge` use `TimeOrder.sort` to skip sorting when cuts or window starts already occur in chronological order.
-
-For repeated coverage queries, import `Gamelib.Time.Runs.Seek` and build `Window.prepareRuns xs` once. Add `Gamelib.Time.Runs.Index` for clipping, gaps and subtraction. Use `idx.runAt? t` to find the merged run active at a tick, `idx.overlapping w` for whole runs or `idx.clipRuns w` to trim the result to the review window. The index also supports `coveredUntil`, `gaps` and `subtractRuns`. Import `Runs.Basic` for list operations alone.
-
-Import `Gamelib.Time.Runs.Enclosure` when a single input must contain the whole query. Build `Window.prepareEnclosures xs` once and call `idx.lookup? w`. Adjacent inputs stay separate. The captions module imports both `Runs.Enclosure` and `Runs.Index` for repeated playback records with the same booking index.
-
-Import `Runs.Bookings` for keyed bookings or `Runs.Onsets` for rolling onset limits. Both now import `Runs.Merge`. Settings, live mixing, captions, capacity reports and light layers also import only the run operations they use. If you relied on an indirect import, add the module that defines the operation. For example, add `Gamelib.Time.Runs.Duration` to call `Window.totalTicks` on a caption report. The full `Gamelib.Time.Runs` import includes all of these modules.
-
-Import `Gamelib.Time.LoadIndex.Basic` to start from an empty index or `Gamelib.Time.LoadIndex.Bookings` to add weighted bookings. `Gamelib.Presentation.ParticleBudget` imports `Gamelib.Time.LoadIndex.Peak`. Add `Gamelib.Time.LoadIndex` for the comparisons between indexed and calendar excess queries.
-
-`Gamelib.Time.Capacity.Limits` no longer imports `Gamelib.Time.Capacity.Peak.Score`. Import the latter directly for `sharedPeak_le_iff` or custom scores.
-
-Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Peak` for all peak queries. `Capacity.Runs` now includes `Capacity.Overload` and `Capacity.Peak.Window`. Add `Gamelib.Time.Capacity.Peak.Basic` for whole-schedule peaks, `Gamelib.Time.Capacity.Peak.After` for a cut or `Gamelib.Time.Capacity.Peak.Score` for custom scores. `peakPoint`, `peakPointDuring`, `peakPointAfter` and `peakPointBy` return the earliest tick and its value together. Import `Gamelib.Time.Capacity.Excess` for the earliest strict excess. It is also available through `Gamelib.Time.LoadIndex`. For signed rate totals, import `Gamelib.Time.Capacity.Integral`. The [audio examples](../manual/Guide/Audio.lean) compare window queries with and without a fixed index horizon.
+| You need | Import |
+|---|---|
+| One read of a setting | `Gamelib.Time.Settings.Basic` |
+| Repeated seeks, `Timed.prepare` | `Gamelib.Time.Settings.Index` |
+| Settings in play order, `Timed.Cursor` | `Gamelib.Time.Settings.Cursor` |
+| A batch of reads, two tracks together | `Gamelib.Time.Settings.Sampling` |
+| `Timed.compact` | `Gamelib.Time.Settings.Compact` |
+| Checks in windows, `firstFailureWithin?` | `Gamelib.Time.Settings.Windows` |
+| `selectBy` for held tasks | `Gamelib.Time.Settings.Bookings` |
+| All setting operations | `Gamelib.Time.Settings` |
+| Merged coverage and onsets | `Gamelib.Time.Runs.Merge` |
+| The length of coverage, `totalTicks` | `Gamelib.Time.Runs.Duration` |
+| The class of a window | `Gamelib.Time.Runs.Sampling` |
+| `clipRuns` | `Gamelib.Time.Runs.Intersection` |
+| `gaps` | `Gamelib.Time.Runs.Gaps` |
+| `subtractRuns` | `Gamelib.Time.Runs.Difference` |
+| All list operations on coverage | `Gamelib.Time.Runs.Basic` |
+| Repeated coverage queries, `prepareRuns` | `Gamelib.Time.Runs.Seek` |
+| Repeated clipping, gaps and subtraction | `Gamelib.Time.Runs.Index` |
+| One input that contains the query, `prepareEnclosures` | `Gamelib.Time.Runs.Enclosure` |
+| Coverage of keyed bookings | `Gamelib.Time.Runs.Bookings` |
+| Rolling limits of onsets | `Gamelib.Time.Runs.Onsets` |
+| All coverage modules | `Gamelib.Time.Runs` |
 
 ### Verification modules
 
@@ -2045,6 +2120,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Balance.Campaign](../Gamelib/Verification/Balance/Campaign.lean) | Follow players through stages in an order over days: tries, stars and gates, lives, coins, help that they buy, and the stage at which they stop |
 | [Balance.Career](../Gamelib/Verification/Balance/Career.lean) | Spend the income of many runs on permanent upgrades. Measure wins by run number, runs without a purchase and stretches without progress |
 | [Balance.Dial](../Gamelib/Verification/Balance/Dial.lean) | Judge a choice of an amount from measured results and their noise: best at an end, best inside the range, without effect or undecided. Compare the best amount between situations |
+| [Balance.Draw](../Gamelib/Verification/Balance/Draw.lean) | Draw entries of a list by their weights with `Lab.Dice.pick` and `Lab.Dice.several` |
 | [Balance.Edge](../Gamelib/Verification/Balance/Edge.lean) | Results of players with different cards, weapons or levels, cases in which a weaker player passes a better one, and the shares of skill and equipment |
 | [Balance.Field](../Gamelib/Verification/Balance/Field.lean) | Compare characters, starts and items in rounds of everybody against everybody by their places |
 | [Balance.Growth](../Gamelib/Verification/Balance/Growth.lean) | First step of a list of rewards at which the reward falls, or rises above a limit |
@@ -2053,7 +2129,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) | Review a list of levels: new things, threats before their answer, win rates against targets, missing rests, skill, luck, near losses and every limit of moves from one set of games |
 | [Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) | Turn the rate of one game into the rate of a series, split it into luck and skill, find early decisions and comebacks, and compare a simulation with exact chances (`Lab.Forecast`) |
 | [Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) | Find cycles, shares of an equilibrium and choices that rule a field from a table of win rates |
-| [Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) | Play many seeds in parallel, mix a list by chance and count shares, means and win rates with draws |
+| [Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) | Play many seeds in parallel, mix a list by chance and count shares, means and win rates with draws. Stop a slow count as soon as its answer is certain |
 | [Balance.Match](../Gamelib/Verification/Balance/Match.lean) | Compare the records of games between two sides: rate, first player, both seats of a pair and tables of all pairs |
 | [Balance.Players](../Gamelib/Verification/Balance/Players.lean) | Computer players (bots, AI opponents, pilots) for any game in steps or ticks: by chance, greedy, one simple idea, look ahead with samples, choice of a plan, mistakes, unsteady aim and reaction delay. Hidden information through a view, two sides at the same time, games for one player, win rates, tables, stopped games, and the simple strategies that beat a sensible player. For exact answers in small games, use the solvers for finite games |
 | [Balance.Stages](../Gamelib/Verification/Balance/Stages.lean) | Find stages that end too many runs, lengths outside a range and choices that no plan or every plan wants |
@@ -2115,11 +2191,10 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Evaluation.Brief](../Gamelib/Verification/Evaluation/Brief.lean) | Turn each review in a source brief into a separate prediction. Turn weak limits into short questions with decoys |
 | [Evaluation.Json](../Gamelib/Verification/Evaluation/Json.lean) | Decode requests and responses and generate JSON schemas |
 | [Evaluation.Policy](../Gamelib/Verification/Evaluation/Policy.lean) | Apply a quorum and prove when observations pass, fail or conflict |
-| [Flow](../Gamelib/Verification/Flow.lean) | First-match replay, reachable states, duplicate actions and undeclared states. An empty stranded list proves that accepted traces can reach a goal |
+| [Flow](../Gamelib/Verification/Flow.lean) | First-match replay, reachable states, duplicate actions, undeclared states and shortest inputs into traps. An empty stranded list proves that accepted traces can reach a goal |
+| [Flow.Basic](../Gamelib/Verification/Flow/Basic.lean) | Definitions and proofs of the transition audit without the index that `Flow` gives to compiled code |
 | [FlowRepair](../Gamelib/Verification/FlowRepair.lean) | Least-cost additional transitions that preserve accepted traces and restore a route to a goal from every reachable state |
-| [FlowRepair.Indexed](../Gamelib/Verification/FlowRepair/Indexed.lean) | Identify states with no affordable escape even under optimistic assumptions, then search for a minimum-cost repair |
 | [FlowRoute](../Gamelib/Verification/FlowRoute.lean) | Shortest destination and trap traces, button availability via `Gamelib.Verification.Observation` and minimal button changes across reachable screens |
-| [FlowRoute.Audit](../Gamelib/Verification/FlowRoute/Audit.lean) | Index transition audits, find shortest inputs into traps and report reachable states after entry |
 | [FlowRoute.Buttons](../Gamelib/Verification/FlowRoute/Buttons.lean) | Apply, retry and batch button edits without a transition table |
 | [FlowRoute.Indexed](../Gamelib/Verification/FlowRoute/Indexed.lean) | Index state and input bindings for repeated replays and shortest input searches |
 | [FlowRoute.Search](../Gamelib/Verification/FlowRoute/Search.lean) | Shortest inputs to a destination or trap and all states reachable after entry |
@@ -2145,11 +2220,10 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Inspection.Placement](../Gamelib/Verification/Inspection/Placement.lean) | Find the target ticks that satisfy one or more signed lag intervals and suggest the nearest tick |
 | [Inspection](../Gamelib/Verification/Inspection.lean) | Checks on image and mesh measurements |
 | [Ledger](../Gamelib/Verification/Ledger.lean) | Ordered exchanges, unexplained item counts and replay balances |
-| [Ledger.Indexed](../Gamelib/Verification/Ledger/Indexed.lean) | Count inventory items in a hash map. Report the first missing kind and amount or compare a full exchange log with the list check |
 | [Ledger.Inventory](../Gamelib/Verification/Ledger/Inventory.lean) | Compare stock before and after ordered exchanges and identify the first unpaid exchange or mismatched count |
 | [LinearTime](../Gamelib/Verification/LinearTime.lean) | LTL counterexamples over finite models with optional fairness assumptions |
 | [LoopRoute](../Gamelib/Verification/LoopRoute.lean) | Endless combos, endless turns and other chains without an end: find a loop that can repeat, the longest run of steps, or prove a limit. Check recorded runs |
-| [LoopRoute.Basic](../Gamelib/Verification/LoopRoute/Basic.lean) | [Check a recorded loop or run](../manual/Guide/Planning.lean) and prove that a loop yields runs of any exact length |
+| [LoopRoute.Basic](../Gamelib/Verification/LoopRoute/Basic.lean) | [Check a recorded loop or run](../manual/Guide/Search.lean) and prove that a loop yields runs of any exact length |
 | [LoopRoute.Limit](../Gamelib/Verification/LoopRoute/Limit.lean) | Find a shortest replay exceeding a consecutive input cap |
 | [LoopRoute.Longest](../Gamelib/Verification/LoopRoute/Longest.lean) | Find a longest qualifying run or a repeatable loop during state discovery, such as the longest combo, an endless combo or an endless turn |
 | [LoopRoute.Search](../Gamelib/Verification/LoopRoute/Search.lean) | Minimize the combined length of a setup and one nonempty loop |
@@ -2229,6 +2303,7 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 | [Recovery.Analysis](../Gamelib/Verification/Recovery/Analysis.lean) | Find traps or certify recovery from all reachable states or selected triggers |
 | [Recovery.Budget](../Gamelib/Verification/Recovery/Budget.lean) | Find a shortest setup that exceeds a state-dependent return budget |
 | [Recovery.Certificate](../Gamelib/Verification/Recovery/Certificate.lean) | Check distance tables and extract shortest paths and first actions |
+| [Recovery.FromState](../Gamelib/Verification/Recovery/FromState.lean) | Use the answers of `System.recovery` for each state that a run can reach from a given state |
 | [Recovery.Paths](../Gamelib/Verification/Recovery/Paths.lean) | Restrict return moves and replay both legs in signal order |
 | [Recovery.Worst](../Gamelib/Verification/Recovery/Worst.lean) | Find the longest minimum return and a shortest setup that requires it |
 | [Recurrence](../Gamelib/Verification/Recurrence.lean) | Rank certificates that exclude infinite counterexamples |
@@ -2296,85 +2371,100 @@ Use `Gamelib.Time.Capacity` for all capacity checks or `Gamelib.Time.Capacity.Pe
 
 #### Verification imports
 
-`Gamelib.Verification.DialogueText` now imports `Gamelib.Core.Grouping.FirstConflict` for label comparisons. If you used `keyConflict?` or `groupByKey` through that import, add `Gamelib.Core.Grouping.Ordered`. The label check returns the same pair of replies.
+**Search and models**
 
-Use `Gamelib.Verification.Search.Trace` for bounded counterexamples and replay proofs. `game.frontier choices n` lists accepted histories of exactly `n` inputs in choice order. Repeated choices can produce duplicate traces. Compiled code shares prefixes during expansion and stops when a layer is empty. If the system accepts every input, the result still contains `choices.length ^ n` traces.
+| You need | Import |
+|---|---|
+| Bounded search for a counterexample | `Gamelib.Verification.Search.Trace` |
+| Search with contracts and shortest breaches | `Gamelib.Verification.Search` |
+| Paths without temporal formulas | `Gamelib.Verification.Model.Shortest` |
+| `Model.holds`, `Model.satisfying`, `Model.playable` | `Gamelib.Verification.Model.CTL` |
+| Infinite runs | `Gamelib.Verification.Model.Lasso` |
+| Trap witnesses | `Gamelib.Verification.Model.Softlock` |
+| The full API for finite models | `Gamelib.Verification.Model` |
+| Witnesses for avoidance | `Gamelib.Verification.Witness` |
+| The audit of generated content | `Gamelib.Verification.Generation` |
+| Weighted checks of generated content | `Gamelib.Verification.Generation.Screen` |
+| Profit cycles, growth and strategy dominance | `Gamelib.Verification.Balance` |
+| Simulated games | `Gamelib.Verification.Balance.Lab` |
 
-`System.findTraceResult` retains the first successful evaluation with its trace. `findTraceResult_eq` proves that it chooses the same trace as a counterexample search for an evaluation that succeeds. The full `Gamelib.Verification.Search` import adds contract monitoring and shortest breach search.
+**Routes, recordings and recovery**
 
-`Gamelib.Verification.Economy` uses `Balance.Cash` for profitable cycles. `Gamelib.Tactic.Verification` uses `Balance.Growth` for reward limits. Import `Gamelib.Verification.Balance` to get both, strategy dominance and the full search API. Import `Gamelib.Verification.Balance.Lab` separately for simulations. For standard collection helpers beyond lookup and updates, import the relevant `Std.Data.HashMap` or `Std.Data.HashSet` module directly.
+| You need | Import |
+|---|---|
+| All route queries | `Gamelib.Verification.Reachability` |
+| `findRoute`, `findRouteBy` | `Gamelib.Verification.Reachability.Search` |
+| `System.peak` | `Gamelib.Verification.Reachability.Peak` |
+| All transition queries | `Gamelib.Verification.Branch` |
+| Decision rows | `Gamelib.Verification.Branch.Decision` |
+| All loop and run checks | `Gamelib.Verification.LoopRoute` |
+| `findLoop` | `Gamelib.Verification.LoopRoute.Search` |
+| `findRunOver` | `Gamelib.Verification.LoopRoute.Limit` |
+| `longestRun` | `Gamelib.Verification.LoopRoute.Longest` |
+| `cheapest`, `cheapestBy` | `Gamelib.Verification.CostRoute.Search` |
+| Searches with a second resource limit | `Gamelib.Verification.CostRoute` |
+| All recovery checks | `Gamelib.Verification.Recovery` |
+| The longest minimum return | `Gamelib.Verification.Recovery.Worst` |
+| A budget for the return | `Gamelib.Verification.Recovery.Budget` |
+| State queries of a routine | `Gamelib.Verification.Orbit.Basic` |
+| Cumulative changes of a routine | `Gamelib.Verification.Orbit.Totals` |
+| All orbit checks | `Gamelib.Verification.Orbit` |
 
-`Balance.Lab` plays the function that you supply, so its answers are only as good as your rules and your plans for the player. `Band.judge` answers `unsure` if the runs do not separate the rate from an end of the target. The other answers can still be wrong for a small share of samples. `tune_le` proves that a search never returns a larger loss than its start. The search can stop at a poor design, and it fits the seeds of the loss. Test its result with other seeds through the `first` argument of `trial`. `stress` tries each knob at both ends, then all low ends and all high ends. It does not try other mixtures. `mistimed` measures only the moments that you list. `shared` answers `[]` for no set, so check the number of sets too. `misplaced` tests one small step of one knob at a time. The default limits of `Health` and `combos` are starting points, not laws. Set your own. `Knob.fit` tries the value of the design first. `Health.check` reports a snowball only if the stock grows. `mutate` always changes a knob that can change, so older seeds of `tune` give other results.
+**Inputs and focus**
 
-`moved` lists results that changed, results that disappeared and new results without a mark. `trap` finds a choice that is worse than chance in a single situation, which `dead` misses. `agree` and `drift` compare a prediction with records of real players. In [the comparison with eight real fights](../GamelibTest/Balance/OpeningFights.lean) a player with a plan put 24 of 28 pairs of fights into the right order. The exact values were off by 1.7 points of health on average. A player who chose by chance lost more than twice as much health as real players. Trust the order more than the values, and do not take a random player for a new player.
+| You need | Import |
+|---|---|
+| All recording and input checks | `Gamelib.Verification.Observation` |
+| `InputReport.map` | `Gamelib.Verification.Observation.Reports` |
+| Proofs of availability | `Gamelib.Verification.Observation.Coverage` |
+| Displayed buttons, `diagnoseAvailabilityByIndexed` | `Gamelib.Verification.Observation.Availability` |
+| Inputs from a recording | `Gamelib.Verification.Observation.Reconstruction` |
+| The difference of two games, `findDifference` | `Gamelib.Verification.Observation.Difference` |
+| A key and a click at one position | `Gamelib.Verification.InputParity.Basic` |
+| Mixed replay and exposed pixels | `Gamelib.Verification.InputParity` |
+| Click mismatches | `Gamelib.Interaction.Pointer.Click` |
+| Keyboard searches and action logs | `Gamelib.Verification.Activation` |
+| All stranded widgets | `Gamelib.Verification.Focus.Audit` |
+| One focus trap | `Gamelib.Verification.Focus.Trap` |
+| `focusPaths`, `findFocusReturnIssue` | `Gamelib.Verification.Focus` |
+| Nested dialogs | `Gamelib.Verification.Modal` |
+| Clicks and keys in one replay | `Gamelib.Interaction.Focus.Mixed` |
+| `followTickets` for ticket logs | `Gamelib.Verification.AttemptPatch.Search` |
+| Ticket logs with seeds | `Gamelib.Verification.AttemptPatch` |
 
-`Balance.Timed` works with exact numbers. `Visitor.need?_least` proves that one minute less does not suffice, and `Banner.worst_sure` proves that the worst price always gives the card. The income of a visitor is a statement, so measure or simulate it.
+**Items, production and mounts**
 
-`Balance.Edge` compares the players and the kits that you list. `Ladder.overtakes_nil` proves that without an entry no listed kit moves a player up by more than the given number of places. `Ladder.split` depends on the listed players: a wider range of players gives skill a larger share. Check `Ladder.worth` too, because kits without any effect pass `overtakes`.
+| You need | Import |
+|---|---|
+| `firstMissingItem?`, `Exchange.discrepancy?` | `Gamelib.Verification.Ledger.Inventory` |
+| Ledgers with replay | `Gamelib.Verification.Ledger` |
+| All crafting checks | `Gamelib.Verification.Production` |
+| Bounds of the inventory and growth cycles | `Gamelib.Verification.Production.Audit` |
+| `MountPlan.findIssue` | `Gamelib.Verification.Mounts.Replay` |
+| Inventory audits of mounts | `Gamelib.Verification.Mounts.Ledger` |
+| All mount checks | `Gamelib.Verification.Mounts` |
 
-`Balance.Dial` judges the amounts that you list and nothing between them. Use the same seeds for all amounts with `Dial.paired`, and use other seeds for each dial of `Dial.mix`. `Dial.apart` takes amounts that share no runs. `verdict_inside` and `shift_moves` prove what the measured means say. They do not prove the true means, because noise can still give a false answer. Before you trust a check, measure its true value once with many more runs. If it lies less than three standard deviations from the limit, change the design or play more games. `exact_decides` proves that exact results never give `unsure`. A best amount for a computer player with fixed rules can differ from the best one for a person.
+**Assignments and covers**
 
-`Climb.span` and `Climb.often` bound the rooms on every route of one map, and `Climb.span_bounds` proves it. They do not play the rooms. `Climb.choices` does not count a fork into equal rooms. `Climb.Spec.draw` keeps the rules `fixed`, `after` and `apart`, except that a fixed floor, the base room and the top room can repeat. Put all other wishes into `drawWith`, and check how many drawn maps pass.
+| You need | Import |
+|---|---|
+| The full assignment API | `Gamelib.Verification.Assignment` |
+| `solve` | `Gamelib.Verification.Assignment.Basic` |
+| `solveAt` | `Gamelib.Verification.Assignment.Constraints` |
+| The costs of a selection | `Gamelib.Verification.Assignment.Optimization.Costs` |
+| `minimizeWithin`, `minimizeWith` | `Gamelib.Verification.Assignment.Optimization.Minimum` |
+| `optimalSupport`, `classifyMinimumBy` | `Gamelib.Verification.Assignment.Optimization.Alternatives` |
+| All optimization modules | `Gamelib.Verification.Assignment.Optimization` |
+| The check of a proposed cover | `Gamelib.Verification.Cover.Basic` |
+| Rotations | `Gamelib.Verification.Cover.Placements` |
+| The reason why no cover exists | `Gamelib.Verification.Cover.Conflict` |
+| All cover checks | `Gamelib.Verification.Cover` |
 
-`CardFight` knows the effects in `Effect` and the marks in `Aura`. Another effect needs a new constructor. The draw pile has no order, and a played card is in the discard pile before its draw. The computer player searches one turn at a time and does not know the next cards. Its `worth` is a guess, so tune `price` for your game first. A weak computer player makes good cards look bad. A fight without a winner ends after `turns`, and `DeckRun` counts it as `stalled` and as a loss. `DeckRun` joins one act with fixed kinds of rooms. It has no potions, no upgrade in a shop and no change of the route during a floor. A relic can appear only once.
+#### Saves
 
-`TurnPlay.most_sound` holds for the model of energy and cards in the hand. `Card.turnPlay` reads the energy and the draws of a card and of relics with `every`. It does not see a card that another card adds during the fight. `TurnPlay.bound?` searches small weights only, so `none` does not prove a loop. `TurnPlay.loops` lists suspects. Play a deck with these cards to confirm a turn without an end.
+Use `Gamelib.Verification.Migration.Basic` to check a state with `diagnose` or prove that a compatible update supports a translated continuation. `Gamelib.Verification.Save.Migration` imports this smaller module. Add `Gamelib.Verification.Migration` for `findFailure` or `compatible_of_unreachable`. The full `Gamelib.Verification.Save` import includes the search.
 
-`Pool`, `Deck.Mix` and `Deck.Reveal` give exact numbers for a known pool, deck or pile. A player in a battle knows less. `Deck.Mix.ready` holds for a hand from the full deck, so cards that stay in the hand change the chance later. `Reveal.through` holds if the attack does not empty the deck. `Reveal.hit` also covers a new deck during the attack. `Reveal.Race` sends all cards of the hand to the used cards at once and uses a fixed list of attacks, so it compares rules and does not predict the length of a battle. Its table grows quickly. Keep it to about eight turns with a deck of fifty cards.
-
-`Showdown.solve` proves limits for each state that you list and gives equal limits if the small search of `Contest.equilibria` finds a solution. A state that is not in the list counts by its score. Enter every reachable state, or the limits belong to another game. The two sides choose at the same time and no side can hide a card from an earlier round.
-
-`Vehicle` is a point with a direction and a speed. It has no wheels and no suspension, and it never spins by bad driving. `Vehicle.step` moves on a `Road.Lane`, and `Vehicle.cruise` moves on an open plane. A smaller `World.tick` gives nearly the same result for speed, turns and jumps. A driver with slides makes choices at the ticks, so a round can change by some tenths of a second. Test a claim with the tick of the game. `Vehicle.snake` measures one driver who slides from side to side on a straight. Test many beats, because one beat proves nothing.
-
-`Road.Lane.racing` finds the fastest line among a few lanes at each node. It ignores gas, brakes and slides, so it is not the best possible line. `Racing.race` repeats exactly on one machine. `exp`, `sin`, `cos` and `atan` can differ in the last digits between two systems, so two machines can get two results. Do not use the model as proof of an equal simulation over a network. The drivers use items by simple rules. A person can find a use that they do not know. After a fall, `World.over` decides whether the crane puts the vehicle behind the gap. Without it, a weak driver can fall again and again. Look at `Heat.complete` before you read places.
-
-`Course.escape` gives a search with a round body. A search without a result is no proof that nobody leaves the course. Show that the search finds a hole that you make on purpose.
-
-`Bout.Rules.step` plays one tick of a fighting game. All lengths are whole numbers in your unit. Each move has one blow and hits once, each fighter has at most one projectile, and there are no platforms above the ground. `step_swap` and `step_mirror` prove that no side and no direction has an advantage. The frame data of `Bout.Rules.frame` belongs to one scene, so ask for each distance that matters. An empty `punish` list also comes from a move that does not touch: read `touch` first. `Bout.Rules.best?` and `Bout.Rules.endless` search only the links that you list. Add links with a later `wait` or a walk if a combo needs them. If a combo search reaches its depth, the answer is `cutoff` or `none` and no result.
-
-`Bout.Pilot` guards moves that it can see and punishes a rival who cannot act. All other choices come from your weights in `mix`. Compare it with players who know only one idea, because a pilot that loses to one of them makes each win rate meaningless.
-
-`CommandInput.found_iff` proves that the recognizer misses no input. The first command of the table wins, so put long commands first and check the table with `CommandInput.mistaken`. `Rating.elo` uses floating-point numbers and rounds to thousandths. A model player has a fixed strength, so the results say nothing about a player who learns.
-
-`RangeDuel` and `ClockDuel` play fixed rules with the effects in `Effect` and `Act`. Another effect needs a new constructor. The computer players see only `view`, and `view_hidden` proves that hidden cards do not change it. They follow simple rules, so a rate holds for these players and does not predict real players. `Forecast.fits` compares results with the exact chances that belong to them. It needs independent battles: give each pair of teams or decks its own seeds. It accepts a small fault if there are few battles, so also show that it finds a planted fault. In `Course`, a tie is no lead.
-
-In `ClockDuel`, `Rules.steady` gives each attack two versions: all points, which a climax card can stop, or half the points for sure. Then many climax cards bring attackers to the steady attack, so more of them protect less. The trigger `drag` lets a climax card weaken an attack of its own player. Without such rules, more climax cards were always better in our example. `Side.dealt` counts the open cards since the last new deck, and `Odds.seen` uses only this public number.
-
-`Lab.trial`, `Lab.sweep`, `Lab.parallel` and `Lab.tune` use at most eight workers, and `tasks` changes this number. `sweep_eq`, `parallel_eq` and `trial_wins` prove that the results are the same as with one thread. If `loss` in `Lab.tune` also plays with `trial`, the workers multiply. Then give one of both a smaller number.
-
-All simulations of games use `Balance.Sample` for seeds, shares and means. A record of a game between two sides needs only an instance of `Lab.Match`. Then `Lab.rate`, `Lab.openers`, `Lab.bothSeats` and `Lab.Pairs` read it. A game without a winner counts one half for each side. Without a game, `Lab.rate` is one half, but `Lab.share`, `Lab.mean`, `Trial.rate` and `Skirmish.rate` are zero. So an empty list can look like a fair game. Use `Pairs.thin` or `Band.judgeWins` to find it. `Band.judge` knows only wins and losses. If you give it the number of wins and the number of all games, each draw counts as a loss. `Pairs.of` gives each pair its own seeds. If one player of a pair changes and the seeds stay the same, the comparison is more exact, but two such rates are not independent.
-
-`CardDuel` plays two families of rules. Without `chain`, effects resolve at once in the order in which they wait. With `chain`, the other player can answer an arrival, an attack or an effect, and the last answer resolves first. The effects, moments and costs in `CardDuel.Basic` are the whole vocabulary, and another one needs a new constructor. A player cannot answer an own event. A card has one text for its play. The rules pay a cost with the card of the lowest `worth`, so set this number for cards that a player wants to keep. `legal_pass` proves that a duel without a result always has a legal move. An effect without an end stops after 300 steps, and the duel is marked `endless`.
-
-The computer players of `CardDuel.Pilot` see no hidden card, but they follow simple rules. Their win rates compare versions of a design. They do not predict a field of real players. `improve` and `slotIn` search near the list that you give them and miss small gains. Real players find decks that these searches do not. `knockouts` keeps a limited number of plans, so an empty answer does not prove that no such hand exists. `drawnWorth` needs no extra duels, but cards of long duels appear more often. Confirm a surprise with `cardWorth`. Before you trust an empty answer, give the same check a faulty version of your cards. Write the check as a function of a `CardDuel.Design`, change the design with `Design.change`, and use `Design.again` for other seeds. Then count on how many seed sets the check finds the fault. `Design.skilled` and `Design.ladders` compare careful players who have starting decks with careless players who have full decks. A careless player is a player with random moves, and a real beginner makes other mistakes. `Design.gains` tries each card of the pool once with `refit` before `improve` changes cards by chance. `Design.dials` plays one deck with several amounts, such as a number of answers. `Design.dialBeside` and `Design.dialField` take the results of the unchanged decks from the table `duels`, so the table serves many checks. `Design.gainOf` does the same for a changed list. `Style.save` keeps an answer for a greater danger.
-
-`TurnFlow.most_sound` proves its limit for each order of the given flows. `CardDuel.Rules.turnLimit?` translates cards into such flows. No theorem says that the engine keeps these flows, so compare the limit with simulated turns too. The answer `none` does not prove a loop. `Rules.loops` names suspects, and a duel with these cards confirms them. `Lab.shares` returns one equilibrium. If several decks are about equal, small changes of the rates change the shares a lot.
-
-`Balance.Audit` compares the numbers that you give it. `deadEnds` lists an upgrade if another one is never worse and sometimes better. `dead` asks for a loss in every case, so one case without a difference silences it. It has no built-in limits, because a good limit depends on the game. `Taste.check` needs picks of real players. Picks of simulated players only repeat your own rule. `pace` compares times in one unit. Hours of play and days give different answers for a player with little time. `Use.sink` includes all money that the game takes, also for looks. `luck` shows the distance between unlucky and lucky players that a win rate hides.
-
-`spikes` ignores stages with few arrivals. Check `rarely` too. `idle` and `staples` compare the plans that you list, so a card without a plan looks useless.
-
-`Lab.sweep` runs many seeds in parallel tasks. The interpreter can evaluate a large value again in each task. Give such a value to a function as an argument and call `sweep` inside that function. If all tasks read one large table often, use `Lab.sweepWith` from `Gamelib.Verification.Balance.Sample` and give each task its own copy.
-
-Import `Gamelib.Verification.Balance.Roster` if people stay between missions. `Roster.run` calls your function for each mission with the team, the levels of the upgrades and dice. If the money does not cover the pay, the player pays what is there and nobody leaves. `Roster.rob` takes the best members away before one mission, and `sting` compares the finished campaigns.
-
-Import `Gamelib.Verification.Balance.Career` for growth between runs. `Career.play` calls your function for each run and then buys permanent upgrades. Your function receives the owned levels and all earlier results, so a player can learn and the difficulty can rise. `play_account` proves that no coin gets lost. `Shop.stuck` finds items that no player can ever buy. `walls` lists stretches without progress. `walls_nil` proves that an empty answer means progress after each stretch below the goal. This holds for the means that you supply, so use many careers. One shop holds one currency.
-
-Import `Gamelib.Verification.Balance.Levels` and `Gamelib.Verification.Balance.Campaign` for a game with levels in an order. `debuts` and `unanswered` read lists of names, so they work for enemies, tiles or tools. `offTarget` needs won and played games. A level with too few games is `unsure` and appears in the list. `rateIn` gives the rate for any limit from one set of games. This is right only if the player does not look at the limit. `Campaign.Road.travels` calls your function for each try. `travel_fair` proves that no coin gets lost. A cost above the coins counts as `unpaid`, which shows a mistake in your function. The habits and the chance to stop are guesses until you measure real players.
-
-Import `Gamelib.Verification.Balance.Plans` for searches. `beam_sound` proves that a found list of moves reaches the goal. `PlanSpace.seek` changes, exchanges, inserts and removes entries, and `seek_le` proves that the result is not worse than the start. Give `enough := some 0` to stop at the first plan with a loss of zero. An empty answer of a search proves nothing. Use `absence` with a faulty version of the design to measure the power of the search.
-
-Import `Gamelib.Simulation.TileMatch` for a puzzle of falling tiles. `Rules` sets the control, the matches, the powers and their pairs. A `Level` sets the board, the blockers, the goals and the limit of moves. Call `Engine.faults` first. `fall_keeps` proves that a fall neither loses nor doubles a tile. `play?_calm` proves that no match is left if the cascade came to its end. `play?_ends` proves that each cascade ends if no new tiles come. With new tiles nothing proves it, so read `calm`. `shuffle?` answers `none` if it finds no order, and this does not prove that none exists. `Engine.acts` lists all legal swaps, taps and drops, but only some of the lines that a player can draw. The module does not play hexagons, gravity that turns, tiles that move during a long drag, matching squares of two by two, blockers that grow, or tiles with a countdown. The computer players see one step or a few acts. Compare their rates with real players.
-
-Import `Gamelib.Simulation.Perk` for the upgrades of one run. `Perk.offer_open` proves that an offer holds only upgrades that the player can take. `Perk.issues` searches for an order that leads to each upgrade. `issues_nil` proves that each order works. The search is limited, so an `unreachable` upgrade is a warning and no proof. Slots and prerequisites count, and the chances of the offers do not. A `Perk` cannot be sold or replaced.
-
-`Gamelib.Verification.LinearTime` now uses `Model.Shortest` for paths. Add `Gamelib.Verification.Model.CTL` for `Model.holds` and `Model.satisfying`, or `Gamelib.Verification.Witness` for avoidance witnesses.
-
-`Gamelib.Verification.Stream` imports `Gamelib.Verification.Model.Lasso` for infinite runs. Add `Gamelib.Verification.Model` for the full finite-model API, including CTL and system certificates.
-
-Use `Gamelib.Verification.Migration.Basic` to check a state with `diagnose` or prove that a compatible update supports a translated continuation. `Gamelib.Verification.Save.Migration` imports this smaller module. Add `Gamelib.Verification.Migration` for `findFailure` or `compatible_of_unreachable`. The full `Gamelib.Verification.Save` import still includes the search.
-
-`Gamelib.Verification.Save.Repair` imports `Gamelib.Verification.Observation.Diagnosis` for single-trace comparisons. Add `Gamelib.Verification.Observation.Difference` to restore the previous imports, including `findDifference`, `RouteResult`, `Check` and `Std.HashMap`. The full `Gamelib.Verification.Save` import includes both.
+`Gamelib.Verification.Save.Repair` imports `Gamelib.Verification.Observation.Diagnosis` for single-trace comparisons. Add `Gamelib.Verification.Observation.Difference` for `findDifference`, `RouteResult`, `Check` and `Std.HashMap`. The full `Gamelib.Verification.Save` import includes both.
 
 Use `Save.Storage` to model one save slot. Use `SaveSlot.checkWrite` with a loader and a predicate on the outcome and both reads. Each outcome starts from the same slot. Supply the outcome of each write. A `.sessionOnly` write takes precedence over the durable record until a restart or a `.persisted` write. A `.failed` write leaves both records intact. For any finite write history, `read_restart_writes` gives the last durable value or the initial durable record if no write persisted. The model performs no storage I/O.
 
@@ -2394,7 +2484,7 @@ For long streams of individual writes and reads, start with `slots.index` before
 
 For a plain codec, `codec.readChecked` returns the decoded state or the unreadable record. Use `Save.Recovery` to validate a slot with a function such as `codec.readEnvelope version digest`. A fallback returns the session error and the durable state. Rejection reports an error for each present record. Recovery leaves both records intact, so `slot.read` still selects a corrupt session copy until restart or replacement.
 
-Given stored data, use `Save.Conversion` for `migration.checkedConvert source target data`. It reports the first failure in this order. The source decoder must read the record and the loader must accept the state. The progress check must pass, and the target decoder must recover the migrated state exactly. Use `checkedWrite` if you already have the decoded state. The older `convertSave` stops after encoding and can return a record the new decoder rejects.
+Given stored data, use `Save.Conversion` for `migration.checkedConvert source target data`. It reports the first failure in this order. The source decoder must read the record and the loader must accept the state. The progress check must pass, and the target decoder must recover the migrated state exactly. Use `checkedWrite` if you already have the decoded state. `convertSave` stops after encoding and can return a record the new decoder rejects.
 
 Given the original state, use `Save.Upgrade` for `migration.checkpointIssue? source target state`. It checks the old format first, so a lost item in the old save cannot pass unnoticed. `resume_checked` requires a reachable checkpoint and compatible game rules in addition to a clean report. It covers every continuation accepted from that checkpoint and preserves translated signal order.
 
@@ -2408,121 +2498,22 @@ Import `Gamelib.Verification.Save.Restore` to test which state changes a game pe
 
 Use `Save.Envelope` for stored records with a version, payload and checksum. `codec.readEnvelope version digest record` reports the first failure in that order, checking the payload checksum before decoding. `codec.enveloped version digest` turns this reader into a codec whose decoder returns `none` on any failure. A matching checksum can miss edits when the supplied digest maps different payloads to the same value.
 
-Use `Save.Checkpoints` to test each permitted save point in a recording. `firstRestoreIssue?` reports an initial failure separately and counts input positions from zero. The check continues from the original state. Use `Save.Commands` to continue from the restored state with `withReload` instead. Its `withReload_invariant` theorem covers accepted commands, including any number of successful reloads. `Save.Reload` still imports `Save.Commands` and provides `firstLoss`, which counts commands from one.
-
-Import `Gamelib.Verification.InputParity.Basic` to compare a key and a click at one position. The full `Gamelib.Verification.InputParity` adds mixed replay, search and exposed pixel checks. It now imports the two outcome modules directly. If you relied on its previous imports, add `Gamelib.Interaction.Pointer.Click` for click mismatch searches or `Gamelib.Verification.Activation` for keyboard searches and action logs.
-
-`Verification.Activation` imports `Verification.Focus.Basic` for movement. Use `Gamelib.Verification.Focus.Audit` for the full list of stranded widgets or `Gamelib.Verification.Focus.Trap` to reproduce one trap. Add `Gamelib.Verification.Focus` for `focusPaths` or `findFocusReturnIssue`. Use `Gamelib.Verification.Modal` for these queries and dialog nesting. Add `Gamelib.Interaction.Focus.Mixed` for click replay alongside dialog checks. `Verification.InputParity` includes the mixed controller.
-
-`Gamelib.AI.Routine` imports `Gamelib.Verification.Orbit.Basic` for state queries. Add `Gamelib.Verification.Orbit.Totals` for cumulative changes. The reserve and shortage modules each import the totals module. Import `Gamelib.Verification.Orbit` for all four modules and the proof that both funding decisions agree.
-
-Use `Gamelib.Simulation.Exchange.Basic` for inventory transactions and `Gamelib.Simulation.Submission` for simultaneous orders. `Gamelib.Simulation.Exchange` imports both and adds `Gamelib.Simulation.Exchange.Batch` for indexed settlement. `Session` imports only `Submission`. The bag, stock attempt, ledger inventory and production modules use `Exchange.Basic`.
-
-After a successful `Exchange.transfer`, `Exchange.transfer_total` proves that the sum of both endpoint counts stays constant. For a transfer to the same owner, each sum counts that owner twice. Use `Exchange.transfer_other` to check an owner and item pair that differs from both endpoints.
-
-Use `Exchange.transferVia sender recipient stops item quantity` for a shipment through intermediate owners. An empty list gives one direct transfer. Repeated owners stay in the list. Each stop forwards the full amount. Under these conditions, `Exchange.run_transferVia` proves that the final balance and funding requirement match a direct transfer.
-
-`Exchange.canPay costs stock` tests the combined debit for each kind before crediting outputs. It requires only decidable equality. With n rows and d distinct cost kinds, the check takes at most O(n × d) equality tests. The compiled `Exchange.amount` sums matching entries without constructing intermediate lists.
-
-Use `Exchange.runChecked stock steps` for the first unpaid index or the final stock. The compiled checker, `affordablePrefix` and `FirstHit.replayStock` keep one balance per changed resource and look up untouched resources in the opening stock. They move each updated balance to the front of the list. Searches can take time proportional to the number of distinct resources. `Exchange.run` stores earlier exchanges and folds over them when a resource is queried. This avoids computing balances for unused outputs. Repeated charges for the same resource can take quadratic time with `run`. `runChecked_eq` relates both results to `affordablePrefix`.
-
-Use `Gamelib.Simulation.Exchange.Indexed` for `settleIndexed` with hashable keys. To retain the updated balances between calls, start with an empty `Exchange.Balances` map and call `settleInto`. Pass the same opening stock to every call and to `readStock`. A missing key falls back to the opening stock. A shortfall returns `none` without exposing partially paid balances.
-
-`Gamelib.Simulation.Exchange.Batch` adds `runIndexed`. It performs one lookup and at most one insertion per row, using one map across the batch. Hash collisions can increase the cost of each operation. `runIndexed_eq` proves that the result agrees with `runChecked`, including the zero-based failure index.
-
-Import `Gamelib.Verification.AttemptPatch.Search` for ticket logs and policy comparisons without a seeded generator. `followTickets` reads tickets in chronological order and stops at the first invalid ticket or extra draw after a stop. `followTickets_snoc` describes the result of appending one ticket. `AttemptPatch.Replay` adds the seeded compatibility proofs. The original `Gamelib.Verification.AttemptPatch` import includes both modules.
-
-Use `Exchange.firstMissingItem? required available` from `Gamelib.Verification.Ledger.Indexed` for unit lists. The check counts every copy before it selects the first kind in requirement order with a deficit. It returns the kind and the full missing quantity. Extra items are allowed. An empty requirement list passes. Use `Exchange.canPay` for explicit costs and a stock function.
-
-Import `Gamelib.Verification.Ledger.Inventory` for `Exchange.discrepancy?` or `Gamelib.Verification.Ledger.Indexed` for both checks. The full `Gamelib.Verification.Ledger` import adds replay audits. For many distinct item kinds, `Exchange.discrepancyIndexed?` and `Ledger.auditIndexed` use hash maps to avoid repeated list counts. The list check can finish sooner when the first item differs or most items share a key. To reuse counts across queries, bind `let counts := Exchange.inventoryCounts items` and read each quantity with `Exchange.readStock (fun _ => 0) counts kind`.
-
-`MountPlan.attachmentAuditIndexed`, `ownerAuditIndexed` and `placementAuditIndexed` keep the same arguments and error order as their list counterparts. All three require hashable item keys. Owner and placement audits also hash owner IDs. The placement audit uses the `Hashable (MountPath I K)` instance from `Assembly.Basic`, which requires hashable owner IDs and slot keys. Remove any redundant local derivation when upgrading. Each indexed audit has an `_eq` theorem for reusing replay and balance proofs.
-
-Use `Gamelib.Verification.Production` for all crafting checks. `RecipeCost` imports `Production.Planning`. Add `Production.Audit` for inventory bounds and growth cycles. Crafting plans use `Reachability.Result`. If you also call the general route search, import `Gamelib.Verification.Reachability.Search` directly.
-
-`Gamelib.Verification.Tradeoffs` imports only `CostRoute.Replay` from the cost modules. Import `Gamelib.Verification.CostRoute.Search` for `cheapest` and `cheapestBy`, or `Gamelib.Verification.CostRoute` for searches with a second resource limit.
-
-Import `Gamelib.Verification.LoopRoute` for all loop and run checks. For a recorded path, `LoopRoute.Basic` only imports `Simulation.Dynamics.Basic`. Use `LoopRoute.Search` for `findLoop`, `LoopRoute.Limit` for `findRunOver` or `LoopRoute.Longest` for `longestRun`. The last uses state discovery without the shortest-route checker.
-
-Import `Gamelib.Verification.Reachability` for all route queries and `Gamelib.Verification.Branch` for all transition queries. If you relied on indirect imports, add the module that defines the query. Import `Gamelib.Verification.Reachability.Search` explicitly for `findRoute` and `findRouteBy`. The route dependency of `AI.Planning`, `AI.Routine`, `Physics.Sweep` and `Verification.Response` is now `Reachability.Explore`. `Verification.CostRoute` and `Verification.Branch.Measurement` use `Reachability.Path`. `Reachability.Peak` and `Verification.StateSet` use `Reachability.Explore` and `Reachability.Exclusion`.
-
-Add `Gamelib.Verification.Reachability.Peak` for `System.peak`. The keymap module imports `Branch.Transition` and the checkpoint verifier imports `Branch.Issues`. Add `Gamelib.Verification.Branch.Decision` to check decision rows.
-
-For screens with many buttons, import `Gamelib.Verification.Observation.Availability` and call `System.diagnoseAvailabilityByIndexed buttons candidates states limit` on the system. Both states and actions must support hashing. The search prepares each listed menu on first use and still checks unlisted screens. For a cached menu with at most four entries across both lists before deduplication, it scans the displayed buttons directly. Larger menus use a hash set for membership. Both paths try displayed buttons first and keep the first occurrence of each input. The cache lasts for one search. `diagnoseAvailabilityByIndexed_eq` proves that any state list preserves the entire report. The same candidate coverage condition applies when interpreting the result as a guarantee about unrestricted play.
-
-Use `Gamelib.Verification.Observation` for all recording and input checks. For one trace, `Observation.Recording` and `Observation.Attempts` depend only on `Gamelib.Simulation.Dynamics.Basic`. Use `Gamelib.Verification.Observation.Reports` for `InputReport.map` and `Gamelib.Verification.Observation.Coverage` for availability proofs. Use `Gamelib.Verification.Observation.Availability` to check displayed buttons and additional inputs together. Search, ledger, cue and replay audits import the input checks they use. Add `Observation.Reconstruction` to recover inputs from a recording or `Observation.Difference` to compare two games. See the [reward button example](../manual/Guide/Verification.lean).
-
-Use `Gamelib.Verification.Recovery` for all recovery checks. `DialogueEndings` imports `Recovery.Analysis`. Add `Gamelib.Verification.Recovery.Worst` for the longest minimum return or `Gamelib.Verification.Recovery.Budget` to check a specific budget. The [planning examples](../manual/Guide/Planning.lean) distinguish an unreachable trigger from a trigger that already satisfies the goal.
-
-For assignment problems, `import Gamelib.Verification.Assignment` still exposes the complete API. To load a smaller set, use a submodule such as `Gamelib.Verification.Assignment.Path`. The submodules use the `Gamelib.Assignment` namespace.
-
-Use `Gamelib.Verification.Assignment.Optimization.Costs` to inspect a selection without loading a solver. Import `Gamelib.Verification.Assignment.Optimization.Minimum` for `minimizeWithin` or `minimizeWith` alongside residency or shared resource checks. These modules import just the cost definitions. Add `Gamelib.Verification.Assignment.Optimization.Alternatives` for `optimalSupport` and `classifyMinimumBy`. The parent `Gamelib.Verification.Assignment.Optimization` includes every optimization module.
-
-Use `Gamelib.Verification.Cover.Basic` to check a proposed layout without importing search or geometry. `Gamelib.Tactic.Verification` now imports `Cover.Basic` and `Cover.Search`. Add `Gamelib.Verification.Cover.Placements` for rotations or `Gamelib.Verification.Cover.Conflict` for conflict isolation. `Gamelib.Verification.Cover` still includes both.
-
-Modules that isolate failing requests, such as `Gamelib.Verification.Cover`, import `Gamelib.Verification.Assignment.Isolation`. Add `Gamelib.Verification.Assignment.Basic` for `solve` or `Gamelib.Verification.Assignment.Constraints` for `solveAt`.
+Use `Save.Checkpoints` to test each permitted save point in a recording. `firstRestoreIssue?` reports an initial failure separately and counts input positions from zero. The check continues from the original state. Use `Save.Commands` to continue from the restored state with `withReload` instead. Its `withReload_invariant` theorem covers accepted commands, including any number of successful reloads. `Save.Reload` imports `Save.Commands` and provides `firstLoss`, which counts commands from one.
 
 ## API behavior and limits
 
 | Task | Limits and checks |
 |---|---|
-| Update a dependency | [Import changes](#other-import-changes) · [Units and identifiers](#units-and-identifiers) · [Rounding and motion](#rounding-and-motion) |
-| Handle input | [Time and space boundaries](#time-space-and-input) · [Clocks and sessions](#clocks-and-sessions) · [Pointer and keyboard checks](#pointer-and-keyboard-checks) |
+| Update a dependency | [Missing imports](#find-a-missing-import) · [Units and identifiers](#units-and-identifiers) · [Rounding and motion](#rounding-and-motion) · [Hash tables](#hash-tables-and-equality) |
+| Handle input | [Time and space boundaries](#time-space-and-input) · [Clocks and sessions](#clocks-and-sessions) · [Pointer and keyboard checks](#pointer-and-keyboard-checks) · [Game menus](#game-menus) · [Lane charts](#lane-charts) · [Focus](#focus-shortcuts-and-directions) · [Range fitting](#range-fitting) · [Queries by tick](#queries-by-tick) |
+| Build a map or level | [Rooms](#rooms-and-houses) · [Keys and facts](#area-maps-keys-and-facts) · [Solids](#solids-and-contacts) · [Open land](#open-land) · [Proofs](#proofs-that-nobody-gets-past) · [Several players](#levels-for-several-players) · [Fights](#rooms-with-waves-of-enemies) · [All](#maps-and-levels) |
+| Simulate a game | [Rates and seeds](#seeds-rates-and-records) · [Choices and luck](#choices-numbers-and-luck) · [Cards](#decks-and-card-duels) · [Factories](#factories-workshops-and-growth) · [Vehicles](#roads-and-vehicles) · [All](#game-simulations) |
 | Check a design | [Source briefs](#source-briefs) · [Revisions and dependencies](#revisions-and-dependencies) · [External observations](#external-observations) |
-| Verify a game | [Input rejection](#search-and-transitions) · [Search results](#search-results) · [Assignments](#assignments-and-repairs) · [Replay](#replay-diagnostics) |
-| Check routes | [Paths and distances](#paths-and-distances) · [Traps and repairs](#transition-tables-and-traps) · [Button changes](#button-changes) |
-| Plan resources | [Payments and inventory](#economy-and-timing) · [Probability and deadlines](#probability-and-deadlines) · [Bookings](#bookings-and-routing) · [Capacity](#timestamps-and-capacity) |
+| Verify a game | [Input rejection](#search-and-transitions) · [Search results](#search-results) · [Bounded searches](#bounded-searches) · [Votes and scores](#votes-scores-and-submissions) · [Assignments](#assignments-and-repairs) · [Replay](#replay-diagnostics) |
+| Check routes | [Paths and distances](#paths-and-distances) · [Crossings and shake](#crossings-and-camera-shake) · [Traps and repairs](#transition-tables-and-traps) · [Button changes](#button-changes) |
+| Plan resources | [Payments and inventory](#economy-and-timing) · [Probability tables](#probability-tables-and-labels) · [Payments and relationships](#payments-and-relationships) · [Probability and deadlines](#probability-and-deadlines) · [Bookings](#bookings-and-routing) · [Capacity](#timestamps-and-capacity) |
 | Plan feedback | [Cue timing](#feedback-and-presentation) · [Animation](#animation-and-playback) · [Audio channels](#voice-scheduling) · [Voice limits](#voice-limits-and-repairs) · [Spatial audio](#spatial-audio) |
 | Inspect assets | [File metadata](#asset-checks) · [Evidence](#measurement-evidence) · [Assembly](#assembly-and-slots) · [Contact](#contact-and-sliding) · [Markers](#marker-alignment) |
-
-### Other import changes
-
-If a declaration disappears after an update, add the import in the second column. Prefix both paths with `Gamelib.`
-The full `import Gamelib` still includes these modules.
-
-| Current import | Add for the indicated API |
-|---|---|
-| `Interaction.Input` | `Interaction.Controls` |
-| `Space.PixelSlide` | `Space.Basic` |
-| `Time.TimedModifier.Limits` | `Time.TimedModifier.Compilation` |
-| `Verification.Assignment.Path` | `Verification.Assignment.Basic` |
-| `Verification.Rig` | `Verification.Inspection` |
-| `Core.ModifierFrontier` | `Core.Modifier` for modifier tuning |
-| `Logic.BandImpact` | `Core.Tickets.Count` for ticket counts and `Core.Variation` for variation bounds |
-| `Time.Playback`, `Time.Settings.Bookings`, `Time.Preparation.Bookings` | `Time.Capacity.Calendar` for calendar admission |
-| `Time.WeightedAdmission` | `Time.Admission.Map` for `Window.select_map`. `Time.Admission` still includes selection and mapping |
-| `Verification.CueWindow.Timing`, `Verification.ReplayAudit.Stops` | `Verification.ReplayAudit.Basic` for `ReplayAudit.findIssue` |
-| `Verification.Save.Repair` | `Verification.Save.Reload` for reload checks |
-| `Verification.DialogueKnowledge` | `Core.Memo` for cached functions |
-| `Verification.FlowRoute.Search` | `Simulation.Dynamics.Reachability` for reachable states |
-| `Simulation.Knockout`, `Verification.Cover.Placements` | `Core.Foundation.Types` for keys, quantities and intervals |
-| `Presentation.ContentRepair.Conflicts`, `Verification.Disclosure.Observations`, `Verification.Observation.Availability`, `Verification.Ledger.Inventory` | `Core.Foundation.Lists` for list lemmas |
-| `Verification.Activation.Path` | `Core.Foundation.Checks` for requirements and checks |
-
-Import `Gamelib.Core.Foundation` for all shared declarations. For a smaller import, choose a module below.
-Both `Time.Spacetime` and `Verification.Search` expose intervals and checks.
-
-| Import | Declarations |
-|---|---|
-| `Gamelib.Core.Foundation.Types` | `Key`, `Quantity`, `Interval` |
-| `Gamelib.Core.Foundation.Checks` | `Property`, `Requirement`, `Check` |
-| `Gamelib.Core.Foundation.Lists` | List lemmas |
-
-`Gamelib.Physics.UnitDynamics` now imports `Gamelib.Physics.TensorDynamics`. `Gamelib.Tactic.RuleSuite` imports `Gamelib.Tactic.DesignTrace` for incremental checks.
-
-`Gamelib.Time.TrackPeak.Copies`, `Mix` and `Phases` use `Gamelib.Time.Pulse.Basic`. When importing these modules individually, add `Gamelib.Time.Pulse.Search` for `firstCommon` or `nextOverlap`, or `Gamelib.Time.Pulse` for all window operations. `TrackPeak.Overlap` includes `Pulse.Overlap` and needs a separate `Pulse.Search` import for common ticks. The full `Gamelib.Time.TrackPeak` import retains both.
-
-For a single recording, use `Gamelib.Verification.Cues.Recording`. The full `Gamelib.Verification.Cues` import adds replay search. For infinite goal avoidance, use `Gamelib.Verification.Witness.Search`. Import `Gamelib.Verification.Witness` to include softlock detection and input reconstruction.
-
-Import `Gamelib.Interaction.FocusScroll` explicitly for `diagnose`, `findIssue` and `findIssueReport`. The narrower `Gamelib.Interaction.ScrollMotion` now imports only `FocusScroll.Basic` for layout. The report includes the final state and the reason a shortest route fails. Its route projection agrees with `findIssue`.
-
-`Gamelib.Space.Region` defines `Camera` and `Layout` alongside `Region` and `Transform`. Both `Space.Basic` and `Presentation.Representation` expose these types. If you used `Space.Basic` for assets, visuals, colors, audio or animation, import `Gamelib.Presentation.Representation` directly. `Verification.Inspection` imports `Space.Rect` for image bounds. Add `Gamelib.Space.Basic` for grids and zones.
-
-Import `Gamelib.Time.Spacetime` for the full timeline API and coordinate transforms. `Time.Schedule` imports `Time.Spacetime.Basic` for timed events. If you used an indirect import, add `Gamelib.Time.Spacetime.Order` for sorting proofs, `Gamelib.Time.Spacetime.Delivery` for queues or `Gamelib.Space.Region` for transforms. `Physics.Drag` and `Space.Space3` no longer import timeline definitions.
-
-Import `Gamelib.Logic.Bands` for all range operations. If you used indirect imports through tuning, cadence, framing, rewards, cue pricing or band impact, import the range module you use directly. For example, `Time.Cadence` imports `Bands.Basic`. Add `Gamelib.Logic.Bands.Table` for `Band.partitioned` or `Gamelib.Logic.Bands.Diff` for `Band.diff`.
-
-Import `Gamelib.Verification.Repair` for all preference solvers. Repair, routing, attribution, remapping and residency no longer import the full `Gamelib.Verification.Assignment` module. Import the assignment modules you use directly. For example, add `Gamelib.Verification.Assignment.Limits` for `Assignment.diagnoseLimits` alongside residency checks.
 
 ### Units and identifiers
 
@@ -2550,7 +2541,7 @@ Use `TensorBody.audit?` to measure translation drift across a fixed sequence of 
 
 Use `MovingPart.earliest` for two groups of boxes. Supply a displacement for each box. The result includes all pairs at the earliest contact time in declaration order. For an animation transition, use `BlendMachine.checkTransition`. Supply a bone inventory and local anchor limits. The check samples integer ticks during the fade.
 
-`OrbitContact.clearThrough` treats negative times as an empty prefix and clamps times above one to the end of the frame. `FluidGrid.valid` and `FluidVolume.valid` now reject malformed source grids and invalid dye. Volume projection bounds the sum of squared open-face speeds. The integer correction can damp circulation.
+`OrbitContact.clearThrough` treats negative times as an empty prefix and clamps times above one to the end of the frame. `FluidGrid.valid` and `FluidVolume.valid` reject malformed source grids and invalid dye. Volume projection bounds the sum of squared open-face speeds. The integer correction can damp circulation.
 
 `Gamelib.Motion.RotationSearch.Internal.Range.reciprocal?` accepts an interval only when its lower bound is positive and does not exceed its upper bound.
 
@@ -2573,6 +2564,43 @@ Import `Gamelib.Core.Foundation.Sum` for `sumBy value xs`. It computes `(xs.map 
 Use `Gamelib.Core.Minimum` for score comparisons. `minOn?_spec` proves membership and minimality. `minOn?_filter_spec` restricts the comparison to eligible items. `minOn?_first` identifies the first item with the winning score. For a linear order, `minOn?_eq_some_iff` proves that minimality and first occurrence suffice to identify the winner. A preorder can give distinct scores equal priority, so the converse can fail.
 
 Use `rankByTies` to compute secondary scores in a fixed group. With `LawfulBEq` on primary keys, each row sees all rows with the same primary key. Include a final key if the design requires a unique order. For example, use a player ID after the win count. Both keys sort in ascending order.
+
+#### Hash tables and equality
+
+- Theorems that compare a hash-based function with its list definition need lawful equality and a compatible hash. Examples are `countDistinctWhere_eq` and `sumByKey_lookup`. The result stays correct when hashes collide, but the calculation can become slow.
+- A hash table gives no order of its keys. Use a function with an ordered result, such as `Standing.Index.saveSorted`, to store reproducible rows.
+- Compiled `Distribution.compact` scans a list for the first eight different outcomes. If more rows follow, it moves the weights to a hash table. The outcomes keep the order of their first rows, also for rows with zero weight.
+- Compiled `Distribution.plusCost` and `FirstHit.Streak.advance` use the index when a merge has more than 64 input rows.
+- `MountPlan.attachmentAudit`, `ownerAudit` and `placementAudit` need hashable item keys. Owner and placement audits also hash the owner IDs. The placement audit hashes the slot keys too.
+- `InputBuffer.Bounds.tune`, `Hold.tune`, `DoubleTap.tune` and `DoubleTap.KeyTrack.fit` need `Hashable` in addition to `DecidableEq`. Hash collisions do not change the selected settings or the first conflict. Keys without restrictions keep their current values.
+
+These theorems give the exact result of a function:
+
+| Theorem | Guarantee |
+|---|---|
+| `countByKey_lookup` | The count of each key, with zero for a missing key |
+| `valuesFor_eq` | Agreement with a filter and a map |
+| `uniqueRowsBy_eq_filter` | Agreement with a filter on the counts of the keys |
+| `System.findTraceResult_eq` | The same trace as a counterexample search for a successful evaluation |
+| `Hold.observed_eq` | The count of hold and repeat events in a replay, for any start tick and duration |
+| `Quota.violation_iff` | The start of each window that breaks the allowed counts |
+| `CameraShake.checkMove_iff` | The Boolean check passes exactly for a `SafeMove` |
+| `ReadyCheck.Sequenced.tracked_length` | At most one stored serial for each player in the roster |
+
+#### Probability tables and labels
+
+- `Distribution.auditRates` adds the rates as you state them. Rounded rates can give a total other than one.
+- For a rounded label, give `RateLabel.rounded` a count and a positive scale. A display of 9.5% uses 95 and 1000. The lower midpoint belongs to the label, and the upper midpoint belongs to the next label. A match does not identify the table that the game draws from.
+- If only labels are missing, `ProbabilityText.audit` reports one of them in the order of its hash table. `ProbabilityText.auditOrdered` reports the first one in label order.
+- `expectation_evolve_project` and `probability_evolve_project` replace detailed states with a summary. Prove that one transition preserves the expected value of every score on the summary. They say nothing about ticket numbers or the order of rows. The [ownership example](../manual/Guide/Attempts.lean) uses one flag.
+- When rewards depend on the inventory, the summary must also determine the selected table. Both policies must start with the same capped count of misses.
+- A distribution of complete histories can need exponentially many states, also with an index.
+
+#### Payments and relationships
+
+- `Budget.statement?` counts every positive change as a receipt, also a refund. Every negative change counts as spending. The opening balance is in neither total.
+- `Standing.Index.load?` compares the causes of one history with each other, so a long history takes quadratic time. `Standing.Index.loadChecked` uses a hash set for each history and gives the same result by `loadChecked_toOption`.
+- No load check finds a row that is missing from the file. This needs a trusted reference. A stored starting entry stays different from an absent key, even when both give the same reading.
 
 ### Time, space and input
 
@@ -2599,7 +2627,7 @@ Use [one active clock](../manual/Guide/Platforming.lean) for player inputs and p
 
 Use `ScreenFlow.session` to keep the screen and viewport when the input device changes. Use one clock for all devices. Submit simultaneous actions in the order of execution. Use `firstSessionIssue?` to find the first rejection or layout error.
 
-Import `Gamelib.Time.Schedule.Window` for both tick conventions. This module now imports `Gamelib.Core.Foundation.Types`. Convert a closed `Interval Nat` with `Interval.toWindow`. The stop tick is one past the last included tick. Use `Window.toInterval` for the reverse conversion. Both conversions preserve membership and each round trip returns the original value. Use `Window.ofBounds?` to validate a start tick and an exclusive stop tick. It returns `none` for equal or reversed bounds.
+Import `Gamelib.Time.Schedule.Window` for both tick conventions. This module imports `Gamelib.Core.Foundation.Types`. Convert a closed `Interval Nat` with `Interval.toWindow`. The stop tick is one past the last included tick. Use `Window.toInterval` for the reverse conversion. Both conversions preserve membership and each round trip returns the original value. Use `Window.ofBounds?` to validate a start tick and an exclusive stop tick. It returns `none` for equal or reversed bounds.
 
 Import `Gamelib.Time.Schedule.Streak` for `Window.firstStreak? width count events`. Give each event a tick and a Boolean result. A failure ends the current run. The check sorts by tick and keeps input order for ties. The first and last hits must be less than `width` ticks apart. Use width 61 to allow a difference of 60 whole seconds when one tick is one second. A zero width or count gives `none`.
 
@@ -2634,29 +2662,82 @@ If the audio stops, call `InputCue.judge` through the last audible tick. Apply `
 
 #### Pointer and keyboard checks
 
-Use `Panel.diagnoseMixedMismatch` with `Panel.pointerInputs` or `RegionPanel.pointerInputs` to search all viewport clicks and the listed keys. The setup can alternate devices. The destination checks use only the specified key and click pairs. See the [mixed dialog example](../manual/Guide/Controls.lean).
+Use `Panel.diagnoseMixedMismatch` with `Panel.pointerInputs` or `RegionPanel.pointerInputs` to search all viewport clicks and the listed keys. The setup can alternate devices. The destination checks use only the specified key and click pairs. See the [mixed dialog example](../manual/Guide/Focus.lean).
 
-Use `Panel.firstHitIssue` with `System.findStateIssue` to check every exposed pixel of the focused widget. Supply a hit cover for the destination controls and another for setup. A required key with no exposed click produces `.noHit`. An exposed but unbound pixel produces `.mismatch`. See the [button edge example](../manual/Guide/Controls.lean).
+Use `Panel.firstHitIssue` with `System.findStateIssue` to check every exposed pixel of the focused widget. Supply a hit cover for the destination controls and another for setup. A required key with no exposed click produces `.noHit`. An exposed but unbound pixel produces `.mismatch`. See the [button edge example](../manual/Guide/Focus.lean).
 
 For other state diagnostics, combine `PanelInput.choices` with `System.findStateIssue`. Apply `Panel.HitCover.mixed` to obtain a `System.InputCover` for the mixed controller. Its `replay` theorem preserves length, rejection, final state and signals. Its `findStateIssue_sound` theorem extends shortest routes and exclusion bounds to the covered inputs. A `Panel.PointerCover` alone need only preserve action bindings. Mixed replay also depends on which widget receives the click.
 
-Use `Panel.diagnoseKeyMismatchBy` to compare a controller activation with the expected game response. The callback receives the action and the change for that press. Include the action to catch swapped bindings and the ordered signal list to catch missing or reordered cues. The search depth counts setup keys. See the [sound preview example](../manual/Guide/Controls.lean).
+Use `Panel.diagnoseKeyMismatchBy` to compare a controller activation with the expected game response. The callback receives the action and the change for that press. Include the action to catch swapped bindings and the ordered signal list to catch missing or reordered cues. The search depth counts setup keys. See the [sound preview example](../manual/Guide/Focus.lean).
 
-Use `Panel.diagnoseClickMismatch` for expectations at specific pointer coordinates. It compares widget IDs and actions even when they produce identical game changes. A pointer cover extends the shortest setup guarantee to all viewport coordinates for the chosen controls. Destination checks cover only the listed inputs. See the [chest example](../manual/Guide/Controls.lean).
+Use `Panel.diagnoseClickMismatch` for expectations at specific pointer coordinates. It compares widget IDs and actions even when they produce identical game changes. A pointer cover extends the shortest setup guarantee to all viewport coordinates for the chosen controls. Destination checks cover only the listed inputs. See the [chest example](../manual/Guide/Pointer.lean).
 
 - `Panel.prepareExposures state` returns `none` for an invalid panel. On a valid panel, reuse the index for several sizes in the same state. `idx.exposed size` and `idx.largestExposed base` keep a row for every focus candidate, including `none` for failures. `idx.pointerGaps size` rejects zero dimensions. Use `Access.LargestExposure` for the maximum-scale query.
 - `Panel.prepareExposure state id` returns a size query exactly when the panel is valid and the ID appears in the focus order. A covered target still has a query, but every size fails. Rebuild it after changing the panel, state or target. `Panel.largestExposed state id base` reuses the visible blockers across scales. It returns the same rectangle as `exposed` at the winning size. A missing target, invalid panel, zero dimension or no fit at the base size yields `none`.
 - `Rect.largestSpace blockers base` returns the largest positive integer scale and a rectangle at that scale. Zero base dimensions and failure to fit one copy give `none`. Ties follow `findSpace` order. For `largestPatchWith`, supply a finder that succeeds exactly when the given size fits the same pixel test. The theorem `largestPatchWith_spec` requires this guarantee at every size.
 
+#### Game menus
+
+Use `Gamelib.Interaction.Menu` for a game interface with slanted, cut or torn plates. `Interface`, `Layout` and `Focus` stay the right modules for upright widgets that handle real input. `Menu` describes pictures, pages and motion as data, and it draws nothing.
+
+- `Screen.issues` reads only the screens that it gets. Build one for each language, width, text size and state, with the longest names. Its answers are exact for the given corners and font widths. The widths are upper bounds that you must measure. It can reject a text that lies over the seam of two pieces, because one convex piece must hold the whole text.
+- `Look.clear` decides contrast from exact bounds of the luminance. An undecided case counts as an issue. The check knows the listed colors of a pattern and no painted picture.
+- `Vision` uses rounded matrices for an average observer. `Screen.pull` is a rough number from size, contrast and motion. It cannot tell where a player looks.
+- `Change.issues` builds each tick as a screen. Plates slide or pop up. They do not fade, turn or grow. For a flying cut, `share` moves the plate only at whole ticks.
+- `Flash.general` and `Flash.red` follow WCAG 2.1, criterion 2.3.1, at sample points. They do not replace a test of the finished video. `Flash.paced_apart` proves the distance between two pictures.
+- `Nav.way_back` and `Desk.same_end` hold for all states and all input times. `Nav.quickest` returns a shortest way, or `none` if it finds none within its limit of states.
+- `Player.seconds` is a keystroke model of Card, Moran and Newell (1980) for a desktop keyboard. Its two numbers are assumptions for a gamepad. Measure real players.
+
+#### Lane charts
+
+Use `Gamelib.Interaction.LaneChart` for a music game with notes that come down in lanes. `Rhythm` checks when a key is down. `LaneChart` checks which finger plays a note, how hard a chart is and what a player scores.
+
+- `plan?` finds a least load for the numbers in `Hands`. `plan?_least`, `plan?_none` and `stuck?_sound` hold for this model of points with a speed, a reach and a distance. They say nothing about real hands. Supply the hits in the order of time.
+- `Plan.hidden` draws a finger as a straight band on parallel lanes and looks each 20 milliseconds. It knows no palm and no perspective.
+- `Chart.rate` and `Scale.mislabeled` compare charts with a load model. Use `Lab.agree` to compare the order with real clear rates.
+- `Chart.onAccent` and `Chart.against` read the accents and the strain that you state. They hear no music.
+- `Player.perform` judges the start of each note and not the end of a held note. Its numbers are assumptions until you replace them with records.
+- `Ground.mean` needs one cue for each card, and `ground` needs the length of each skill. A missing length counts without a bonus.
+
+#### Focus shortcuts and directions
+
+- `panel.preferFocusMoves` takes the first shortcut whose two widgets are visible, enabled and in scope. If a shortcut points to a disabled button, the next one for that key can win. In the original plan, a blocked first move still consumes the key.
+- `reserveNavigation` also consumes a key that would activate the widget.
+- If no widget lies in the beam or cone, the key has no movement edge. It can still activate the current widget. Focus does not wrap or change to another row.
+- For `inBeam`, two widgets can share an edge. One shared corner is not enough.
+- `beamGap` doubles the forward gap. On a diagonal it adds or subtracts coordinates without normalization, so compare gaps only along one heading.
+- `Panel.directionalPlan_step` needs a different ID for each widget and a different key for each direction. Then a bound key moves focus to the selected target, changes no game state and emits no signals.
+
 #### Bookings and routing
 
 `Booking.Segment.compile` validates segments in order and reports the first late start. A segment with no bookings still advances the start time and segment index. The compiled traversal keeps one pending placement per nonempty segment until validation finishes.
 
-`Booking.Compatible` lives in `Gamelib.Time.Schedule.Booking`. The existing playback import still exposes it. Import `Gamelib.Time.Routing.Audit` for direct checks or `Gamelib.Time.Routing.Indexed` for hashable keys. Neither import loads assignment search. Import `Gamelib.Time.Routing` for all routing operations.
+`Booking.Compatible` lives in `Gamelib.Time.Schedule.Booking`. The playback import exposes it. Import `Gamelib.Time.Routing.Audit` for checks. It does not load assignment search. Import `Gamelib.Time.Routing` for all routing operations.
 
 `Gamelib.Time.Routing.Minimum` imports `Routing.Search.Basic` for ordinary and stable channel assignments. Add `Gamelib.Time.Routing.Search` for fixed pins, supported alternatives or preference costs. `Booking.channelChoices` keeps the first occurrence of each eligible channel. `Booking.coexistStable` requires one channel per key and rejects overlapping uses of the same channel.
 
 `Booking.channelOptionsWith allowed items fixed i` and `Booking.stableOptions allowed key items fixed i` return `none` for a missing booking. At an existing booking they return `some []` if no assignment honors all pins, including when a pin refers to a missing booking. With no pins, `channelOptionsWith` agrees with `channelOptions`.
+
+#### Crossings and camera shake
+
+- `Crossing.reach` counts the arrival at zero, and `Crossing.exceed` counts the departure from zero. If the mover waits on a gate, `reach` gives the arrival time and `exceed` the time when it continues.
+- The crossing functions assume motion in a straight line at constant velocity. Split curves and changes of speed. For `sweepPath`, add a sample at each turn, change of speed, stop and start.
+- To continue a path, start the second part at the last sample of the first one. Keep the mode, the gates and the cutoff. Then `sweepPath_append` joins the two lists of hits.
+- A cutoff excludes hits at the same time as well as later hits.
+- `CameraShake.firstIssue?` checks one plan. `CameraShake.firstSettingIssue?` covers every finite sequence of immediate changes of the shake setting for a fixed shot. `CameraShake.checkAllSettings` does the same for a moving camera.
+- The shake clock continues while shake is off. The checks of a move include the offset at the final tick, even if it differs from the last hold before it.
+- `Box.sweepEntry` does not resolve an overlap that exists at the start. Resolve it separately.
+
+#### Queries by tick
+
+- `minimumRate?` gives the least integer rate. A rational rate can be smaller. For an offset of 2/3 the least integer rate is 3, while a rate of 3/2 puts the event at tick 1. The least integer rate can be large for coprime denominators, so use `minimumRateWithin?` to cap it.
+- `Capacity.delay?` and the threshold queries for a bounded level return elapsed ticks. `some 0` means that the starting value qualifies. `none` rules out every finite delay.
+- `Capacity.firstFailure_first`, `CameraShake.firstIssue_first` and `CameraShake.firstExcess_first` use absolute ticks. The proofs `Resources.firstFailure_first` and `Resources.firstOverload_first` cover all allowed preparation durations when the longest preparation finishes by the cut.
+- Build a new `Capacity.auditIndex` after a change of the owner or the bookings. A change of the predicate or the time interval does not need one.
+- A window excludes its stop. An empty list of tasks can fail a check, even after the last booking ends.
+- `Threshold.find?_le` and `GainMix.firstAbove_active` hold without monotonicity or concavity. The proof that a search finds the first crossing needs these conditions.
+- `Timeline.debounce` measures the gap from the last accepted event of the key. After `state.prune gap`, only an equal or shorter gap gives the same output. Keep the original state if a later gap can be longer.
+- `TimeOrder.drain` stops at the first future record. It leaves earlier records behind it in the queue. Check or sort the queue first.
 
 ### Search and transitions
 
@@ -2665,6 +2746,14 @@ Use `System.recordOnce K seen` from `Gamelib.Simulation.StepCheck` to [record a 
 Use `System.ofPartial initial update` for an update of type `S → A → Option S`. The adapter emits no signals. Its endpoint equals the result of `List.foldlM`. Use `System.rejectsAt inputs index` to require a specific rejection. All inputs before the zero-based index must succeed. The check ignores later inputs. It returns false for a missing input. Use `rejectsAtFrom` for a saved state or `rejectsLast` for the final input from the initial state. An empty path fails all three checks.
 
 Use `System.checkSteps` with a list of source keys, inputs and expected observations. A row with `none` requires rejection. The next row starts from the same state. The first mismatch includes the zero-based index and actual response. An empty table returns the starting state. Use `System.checkStepsFrom` to test several branches from one saved state. Each branch starts at index zero. Import `Gamelib.Tactic.RuleSuite` for `System.guardSteps`. This command rejects empty tables.
+
+#### Votes, scores and submissions
+
+- `ScoreRace.winner` checks a pair of scores. It does not check how the score arose. `ScoreRace.game` and `ScoreRace.weightedGame` replay the points and reject points after a win.
+- `ScoreRace.series` accepts a sequence that stops before the match ends. Use `matchRule.winner` on the final pair of set counts to see if there is a winner.
+- `collectRoundWithin` needs one clock for all players. It does not estimate the network delay.
+- A ready check does not authenticate a player. The caller supplies the identity and decides when a vote opens.
+- `Undo` stores values. It cannot reverse external effects.
 
 #### Turn order and dialogue
 
@@ -2730,23 +2819,31 @@ Repeated values keep separate positions.
 `Booking.auditRouting` reports ineligible assignments by position in `items.zip slots`.
 Only paired entries can appear in `ineligible`. Compare `expected` and `supplied` to detect missing or extra slots.
 
+#### Bounded searches
+
+- `game.frontier choices n` lists each accepted history of exactly `n` inputs. If the system accepts every input, the list has `choices.length ^ n` traces. Repeated choices can give equal traces.
+- `findTraceResult_none` covers only the supplied choices and the limit.
+- `System.diagnoseAvailabilityByIndexed` gives the same report for any list of cached states, by `diagnoseAvailabilityByIndexed_eq`. The same condition on the candidates applies as without an index when you use the result as a guarantee for all play.
+- Evaluating future draws in `AttemptMenu` recurses on the number of remaining attempts.
+
 #### Source briefs
+
+The [guide for briefs](../manual/Guide/Briefs.lean) gives the order of the steps and an example of each command. This section holds the limits.
 
 Pass an independent, ordered list of source keys to `DesignDoc.guardBrief`.
 Each nonblank key needs one row with a title, at least one declaration and at least one finding.
 Give each sample a distinct label within its row.
-The command checks declaration names and Boolean samples. A reviewer must check the source intent.
+The command checks declaration names and Boolean samples. One error lists all problems. A reviewer must check the source intent.
 
 | Task | API | Limit |
 |---|---|---|
 | List rows without executable samples | `Brief.unsampled` | A sample can still omit cases. |
-| Check a design against a topic list | `Brief.auditTopics` | Assign one or more topics per row. An empty key list identifies a missing topic. Each report keeps rows without samples and outstanding findings in brief order. |
-| Require topic coverage | `guardBriefTopics` | Supply a nonempty checklist and assignments in brief order. Each topic needs a row. Each row needs a sample. Use `guardBrief` to check sample results and links. It lists the failed samples of all rows in one error. |
+| Require topic coverage | `guardBriefTopics` | Supply a nonempty topic list and the row keys of each topic. Each topic needs a row and a sample. A topic with types also needs a link to the design. Use `guardBrief` to check sample results and links. |
 | List failed samples, manual checks, alternatives and conflicts | `Brief.outstanding` | Results follow source order. Set `requireSamplesOnly` on the guard to reject all these entries. |
 | Export rows | `Lean.toJson` | The output includes declaration names and results. It excludes test code. |
-| Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. Keep the same ordered keys and titles. Preserve all sample labels. |
-| Add rows to a brief | `guardBriefExtension` | Supply a nonempty baseline and the full new key list. Keep old keys in relative order with their titles and sample labels. |
-| Correct a sample label | `guardBriefCorrections` | Give the row key, old label, new label and reason. Each change replaces one label in the same row. Other saved labels must stay. The check cannot verify the reason or compare expressions. |
+| Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. The check needs the same titles, the same order of the saved rows and all saved sample labels. |
+| Add rows to a brief | `guardBriefRevision` with `keys` | Give the full new list of keys. The new rows can stand anywhere between the saved ones. |
+| Correct a sample label | `guardBriefRevision` with `changes` | Give the row key, old label, new label and reason. Each change replaces one label in the same row. Other saved labels must stay. The check cannot verify the reason or compare expressions. |
 | Reject samples that test nothing | `guardBriefSamples` | Write the samples in the named brief. Name definitions with test settings in `tools`. For a sample that needs a special change, give the statement about a broken version in `broken`, with `Brief.fails` for each entry, or a reason in `fixed`. The check reads one file. It reports a sample as not decided if the sample also reads a recursive definition or a part that it cannot rebuild. Use each label once. It tries a limited number of changes. A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a constant such as `Color.red`. A sample that fails once can still be weak. If a changed list is too short for a read such as `a[i]!`, the check keeps the message quiet. A sample that fails only in this way is not decided. The check waits `patience` seconds, or three times the time of the unchanged sample if that is longer. It counts time on a processor, so a busy computer does not change the result. It stops when the changes need more than `room` gigabytes on Linux, or when eight changes still run. Then it reports the sample as not decided, never as empty. A sample that takes longer than `loud` seconds appears on the error stream at once. |
 | State aims and record play tests | `guardBriefAims` | Supply one `Brief.Aim` per row. Each sample needs a limit with a `Brief.Basis`, and each review needs a play entry. List the unconfirmed rows in `admitted`. The check rejects a list that hides a row or keeps a confirmed one, and it rejects a failed play test. It cannot read an aim or judge a reason. |
 | List what is not confirmed | `Brief.unconfirmed` | Each row gives its assumed, advised and fitted limits. It also gives missing or outdated play tests and known gaps. |
@@ -2755,14 +2852,27 @@ The command checks declaration names and Boolean samples. A reviewer must check 
 | Find uncited sections | `Brief.auditCitations` | Supply source IDs and one list of references per row in brief order. The result lists uncited IDs in source order. |
 | Separate statements from assumptions | `Brief.auditNotes` | Give each source an ID and a nonblank location. Supply one list of notes per brief row in order. The result lists unused IDs. |
 | Find rows with conflicts | `Brief.conflictKeys` | After `Brief.auditNotes`, list each row with a conflict finding or an undecided dispute once in brief order. Different issues can share a row. A decision closes only the associated dispute. |
-| Require a citation for each source | `guardBriefNotes` | Run after `guardBrief`. Report the first note error or all unused IDs in catalog order. Note indices start at zero. |
+| Require a citation for each source | `guardBriefNotes` | Run after `guardBrief`. Report the first note error or all unused sources in catalog order. Note indices start at zero. |
 | Find rows that cite only selected sources | `Brief.rowsCitingOnly` | After `Brief.auditNotes`, pass a predicate on the source ID and locator. The filter returns each row key in input order if at least one report exists and all reports match. Other notes do not affect the result. It does not check the claims. |
 | Find citations to specific sections | `Brief.rowsByLocation` | After `Brief.auditNotes`, pass the notes and a list of source ID and locator pairs. Each pair keeps its position and lists matching rows in brief order. Repeated statements in one row count once per pair. An empty list marks an uncited location. |
 | Find rows that cite several sections together | `Brief.rowsByReportGroup` | After `Brief.auditNotes`, map each source and locator to an optional key. Each nonempty group needs all its keys in the same row. Empty groups match no rows. Results keep group order, repeated groups and row order. A repeated key needs one report. |
 | Check required citations by row | `Brief.missingReports` | After `Brief.auditNotes`, pass the notes and a list of row, source and locator triples. Missing reports keep request order and repeats. One matching report covers repeated requests. The check ignores changes to statement text. |
 | Find extra citations | `Brief.unexpectedReports` | After `Brief.auditNotes`, supply one source ID and the allowed pairs of row key and locator. Results keep note order and repeats. The check ignores other sources and statement text. |
-| Require related citations | `Brief.missingRelatedReports` | After `Brief.auditNotes`, pass pairs of locations. For each pair, every row that cites the first location must also cite the second. Missing reports follow pair order and then row order. Repeated pairs repeat the result. Check uncited first locations separately with `Brief.rowsByLocation`. |
-| Require both citations | `Brief.missingCitationPairs` | After `Brief.auditNotes`, pass pairs of locations. Expect `(none, pair)` when the first location has no citation. Expect `(some key, pair)` for each row that cites the first location and omits the second. Results keep pair order, repeats and row order. The check ignores statement text. |
+| Require both citations | `Brief.missingCitationPairs` | After `Brief.auditNotes`, pass pairs of locations. Expect `(none, pair)` when the first location has no citation. Expect `(some key, pair)` for each row that cites the first location and omits the second. Results keep pair order, repeats and row order. Skip the results without a key if the first location can be absent. The check ignores statement text. |
+
+`guardBriefTopics` checks that each topic has a row, a sample and a link to the required type. A link counts if the declaration has one of these types or gives a value with one of them. It also counts if a field holds such a value, up to three levels deep, as in a list of records with a map each. A library function does not count. The check cannot tell whether the sample tests the topic. The [guide for briefs](../manual/Guide/Briefs.lean) has a table with the topic lists for each kind of game.
+
+`Flow` holds the expected order of play. `Flow.issues` compares the beats with the limits `quiet`, `push` and `rise`. Seconds and strain are estimates of the designer until a person plays. `Flow.clashes` compares them with a simulation.
+
+It needs a different name for each beat and one measure for each beat. It reports a time that nobody can reach, a time above `slack` times the usual time and a time below half of it. It also reports a beat that no weak computer player finishes and an easy beat with more trouble than a hard one.
+
+`Trail.measure` uses patient bots. Set its `time` above twice the seconds of the beat. Otherwise it stops too early to find a slow beat, and `clashes` reports `cut`. A `Bot` with `patient` waits at an edge for a ferry and avoids falls that it foresees. After a dead end it returns to the last mark. Do not put a mark on a solid that moves, because a player can return there and find nothing below.
+
+Computer players do not read, explore or learn, so this check finds contradictions and confirms nothing. The check finds a missing reward and cannot tell whether a reward is good.
+
+`guardBriefFlow` stops a brief whose aim does not list these problems as gaps.
+
+In `guardBriefAims`, a sample without a basis and a review without a play entry keep their row unconfirmed.
 
 A revision can add or reorder labels. Duplicate labels within a row fail the check.
 Review changes to test expressions, links and manual instructions separately.
@@ -2795,8 +2905,7 @@ Reverse the comparison to detect new rejections.
 
 | Snapshot | Input | What Lean checks |
 |---|---|---|
-| `Brief.snapshotOf` | Quoted definition name with explicit type `List (Brief K)` and no type alias | Lean reads the rows and links from the same definition. |
-| `Brief.snapshot` | Separate rows and name, with `Lean.ToExpr K` | Lean checks the exact key type. Another definition with that type can pass. |
+| `Brief.snapshot` | Quoted definition name with explicit type `List (Brief K)` and no type alias | Lean reads the rows and links from the same definition. |
 | `Review.snapshot` and `Review.guardChanges` | Closed domain type or `[Lean.ToExpr D]` for a generic helper | Named rules and labeled samples must use the declared domain. Lean cannot establish equality of runtime values. |
 
 Include all local helper namespaces. The brief snapshot follows the definition and local links.
@@ -2874,7 +2983,7 @@ Use `Assignment.supportWith` to list distinct keys that extend to a complete sol
 
 #### Matching and capacity certificates
 
-Use `decide` on `Assignment.Picks` for one choice per row or `Assignment.Valid` for pairwise compatibility as well. Both require decidable equality on choices. Import `Gamelib.Verification.Matching.Basic` to check a fixed list of owners. Add `Matching.Solve` for count bounds, `Matching.Pairs` for pair constraints or `Matching.Minimum` for costs. The full `Gamelib.Verification.Matching` import includes all three. `Verification.Cover.Overload` now imports only the count solver.
+Use `decide` on `Assignment.Picks` for one choice per row or `Assignment.Valid` for pairwise compatibility as well. Both require decidable equality on choices. Import `Gamelib.Verification.Matching.Basic` to check a fixed list of owners. Add `Matching.Solve` for count bounds, `Matching.Pairs` for pair constraints or `Matching.Minimum` for costs. The full `Gamelib.Verification.Matching` import includes all three. `Verification.Cover.Overload` imports only the count solver.
 
 Use `Matching.accepts` to check a proposed assignment. It counts owners once and checks each bin against its bounds. Both `Matching.shortage` and `Matching.overload` reject repeated or out-of-range bin indices.
 
@@ -2892,7 +3001,7 @@ Use `Gamelib.Simulation.StateAudit` to check the starting state and each accepte
 
 Import `Gamelib.Verification.ReplayAudit` for all replay checks. Cue and ledger modules import `ReplayAudit.Basic`. Mount checks import `ReplayAudit.Timeline`. Add `ReplayAudit.Stops` to search by stop type or `ReplayAudit.Changes` to track warning counts.
 
-For two snapshots, import `Gamelib.Verification.ReplayAudit.Delta`. Pass the key, earlier list and later list to `IssueDelta.betweenBy` or `indexedBy` for both additions and removals. Use `addedBy` or `indexedAddedBy` for additions alone. Each call cancels the earliest matching occurrences and returns original records in input order. Only the indexed versions require hashable keys.
+For two snapshots, import `Gamelib.Verification.ReplayAudit.Delta`. Pass the key, earlier list and later list to `IssueDelta.betweenBy` for both additions and removals. Use `addedBy` for additions alone. Each call cancels the earliest matching occurrences and returns original records in input order. The key must be hashable. For a record without a hash function, use a text such as `reprStr issue` as the key.
 
 #### Paths and distances
 
@@ -2903,7 +3012,7 @@ If the network is closed over a finite list that includes the start, use its len
 Then `Network.mem_unreachable` identifies all unreachable targets.
 For first-match tables, `Transitions.stranded_eq_nil_iff` relates the audit to reachability.
 The audit reports no stranded states exactly when every reachable state has a path to a goal.
-See the [cave example](../manual/Guide/Planning.lean).
+See the [cave example](../manual/Guide/Traps.lean).
 
 - `Network.distance` includes paths whose length equals the limit. Use `Network.distance_eq_some_iff` to obtain a `Network.Walk` of the returned length and a lower bound on every walk to the same destination. `Network.Walk.pathTo` forgets the length. By `Network.distance_eq_none_iff`, a result of `none` rules out exactly the walks within the limit. These results require no finite list of nodes.
 - Import `Gamelib.Space.Route` to get the actual steps. `Network.route` accepts a goal predicate and an inclusive edge limit. It breaks ties by neighbor order and omits the start. The search scans each neighbor list in turn and stores a path only when it first discovers a node. Use `Network.follow` to replay the result. For one destination, `Network.route_length_eq_distance` relates the step count to `Network.distance`, including failure. `Model.shortest` uses the same search after checking the model and start.
@@ -2912,7 +3021,7 @@ See the [cave example](../manual/Guide/Planning.lean).
 - To compare proposed routes in the same module, supply a fixed natural number cost for each directed edge. `Network.routeCost?` counts repeated crossings and returns `none` at a missing edge. `Network.cheapestRoute?` checks only the supplied routes. It skips blocked routes and routes that end outside the target set. The first minimum wins. An empty route costs zero and ends at the start.
 - Use `Network.failedEdges` from `Gamelib.Space.Route` for a fixed list of routes in one period. It requires hashable node IDs. Count repeated visits separately. Each directed edge appears once in the result if it is missing or its load exceeds capacity. A missing edge fails even at zero load. The result follows first traversal order. Use `Network.edgeLoad` to inspect an edge.
 - To check a saved route against a changed map, call `Network.followChecked`. A `Network.BlockedEdge` records the first missing edge and its zero-based index. `Network.followChecked_error_iff` shows that the preceding moves reach its source. Keep those moves and use `Network.follow_replace` to check a detour from that source. The guarantee applies to a single map. If earlier doors have also closed, start from the current room and check only the remaining moves.
-- For multiple destinations, `Network.unreachable` runs one breadth-first search and returns the destinations it missed in input order, including duplicates. For hashable nodes, `Network.distanceIndexed` and `Network.unreachableIndexed` use hash sets. The theorems `distanceIndexed_eq` and `unreachableIndexed_eq` prove that both searches agree with their list versions.
+- For multiple destinations, `Network.unreachable` runs one breadth-first search and returns the destinations it missed in input order, including duplicates. Nodes need a hash function.
 
 #### Transition tables and traps
 
@@ -2920,15 +3029,12 @@ See the [cave example](../manual/Guide/Planning.lean).
 - `Transitions.network` includes every declared edge. If several rows match the same state and action, `Transitions.step` executes the first. Use `Transitions.effective` to follow the first matching row for each action. The theorem `mem_effective` connects each edge to a successful `step`. In `Transitions.audit`, undeclared nodes still participate in the search. A stranded node must be reachable from the start and have no path to any goal.
 
 - Import `Gamelib.Verification.FlowRoute.Indexed` to reuse `edges.index` across queries. The index needs hashable states and actions. Building it scans the table, so a single lookup on a small table can cost less with `edges.step`. Rebuild after editing the table. The index preserves the first binding, action order and exact route result. Use `Transitions.index_system` to transfer proofs about the original system.
-- For large tables with hashable states and inputs, import `Gamelib.Verification.FlowRoute.Audit` and use `Transitions.auditIndexed`. It searches forward from the start and backward from all goals. `auditIndexed_eq` proves equality with `audit`, including list order. For small tables, building the index can take longer than scanning the rows.
 
-- Use `Transitions.findStrandedIndexed` for the shortest input sequence into a trap. `diagnoseStrandedIndexed` also reports the endpoint and reuses the same index to list every state reachable from it. The input limit applies only to entry. A cutoff means no trace within the limit reached a trap. An unreachable result rules out every entry trace. `reachableStatesIndexed` lists the starting state first, then reachable states in order of first mention in the table.
+- Import `Gamelib.Verification.Flow` for `Transitions.audit`. It indexes the table and searches forward from the start and backward from all goals. States and inputs must be hashable. Use `Transitions.findStranded` for the shortest input sequence into a trap. `diagnoseStranded` also reports the endpoint and reuses the same index to list every state reachable from it. The input limit applies only to entry. A cutoff means no trace within the limit reached a trap. An unreachable result rules out every entry trace. `reachableStates` lists the starting state first, then reachable states in order of first mention in the table.
 
-Import `Gamelib.Verification.FlowRepair.Indexed` for `Transitions.repairEscapesIndexed?`.
+Import `Gamelib.Verification.FlowRepair` for `Transitions.repairEscapes?`.
 The search checks the unchanged table first. It skips proposals over budget or with an existing binding.
 The remaining proposals can still yield exponentially many subsequences.
-`repairEscapesIndexed_eq` proves agreement with `repairEscapes?`, including ties.
-On small tables the original search can cost less.
 
 `blockedEscapes` combines all individually affordable proposals for unbound inputs.
 It lists originally reachable states that still cannot reach any goal.
@@ -2937,9 +3043,9 @@ A route can exceed the combined budget or require conflicting choices.
 
 #### Button changes
 
-- Import `Gamelib.Verification.FlowRoute` for button checks. `Transitions.diagnoseAvailabilityIndexed` counts the final attempted input toward the limit. It caches menus on demand for the start and table destinations. For short menus the cache can cost more than scanning buttons directly. `buttonChangesIndexed` checks every reachable screen, including screens behind missing buttons. For repeated queries on one table, reuse `edges.index` with `Index.buttonChangesAt`.
-- Import `Gamelib.Verification.FlowRoute.Buttons` to apply saved or hand-written edits without importing route search. `Gamelib.Verification.FlowRoute` still exposes these declarations under `Gamelib.Transitions`.
-- Bind `let layout := Transitions.prepareButtonChanges buttons changes` once, then call `layout.lookup` for each screen. The first edit wins. Every occurrence of a disabled action disappears. Other buttons retain their order and duplicates, and newly enabled actions come last. Applying a complete report to the original layout clears all reachable mismatches by `apply_buttonChangesIndexed`.
+- Import `Gamelib.Verification.FlowRoute` for button checks. `Transitions.diagnoseAvailability` counts the final attempted input toward the limit. It caches menus on demand for the start and table destinations. `buttonChanges` checks every reachable screen, including screens behind missing buttons. For repeated queries on one table, reuse `edges.index` with `Index.buttonChangesAt`.
+- Import `Gamelib.Verification.FlowRoute.Buttons` to apply saved or hand-written edits without importing route search. `Gamelib.Verification.FlowRoute` exposes these declarations under `Gamelib.Transitions`.
+- Bind `let layout := Transitions.prepareButtonChanges buttons changes` once, then call `layout.lookup` for each screen. The first edit wins. Every occurrence of a disabled action disappears. Other buttons retain their order and duplicates, and newly enabled actions come last. Applying a complete report to the original layout clears all reachable mismatches by `apply_prepareButtonChanges`.
 - To reuse a saved report, convert it once with `Transitions.repeatableButtonChanges`. Applying the converted report twice gives the same lists as applying it once. On the original layout, the first application matches the generated report exactly. For hand-written edits, `ButtonChanges.repeatable` moves already enabled actions to the end and preserves duplicates in the requested list.
 - For a sequence of edits, use `Transitions.prepareButtonBatches buttons batches`. Each batch uses its first edit per screen. Later batches see the earlier results. The layout stores the final lists for edited screens and reads other screens from `buttons`. This avoids nesting a lookup function for each batch. The theorem `prepareButtonBatches_eq` gives the same result as `batches.foldl Transitions.applyButtonChanges buttons`.
 
@@ -2953,29 +3059,29 @@ Use `Budget.cover` to pay from several funds. Put the funds in debit order. Each
 
 - Pass signed changes to `Budget.required` in settlement order. The opening balance and every intermediate balance must stay nonnegative. The model assumes no overdraft, interest or storage cap. The compiled scan tracks the largest deficit so far. Use `Budget.required_append` to combine reserves and `Budget.closing_append` to chain final balances. Both are available from `Gamelib.Core.Resources` along with `Budget.solvent_append`.
 
-Import `Gamelib.Simulation.StackBag.Batch` for `bag.applyPickups items offers` or `bag.applyPickupsIndexed items offers`. The first offer checks the opening bag and drops rows with zero remaining units. Each later offer uses the preceding inventory. An empty batch returns the original rows and no reports, even for an invalid bag. The indexed version updates only the offered kind’s balance and stack contribution between offers. It packs all accepted additions together at the end.
+Import `Gamelib.Simulation.StackBag.Batch` for `bag.applyPickups items offers`. The first offer checks the opening bag and drops rows with zero remaining units. Each later offer uses the preceding inventory. An empty batch returns the original rows and no reports, even for an invalid bag. Compiled code updates only the offered kind’s balance and stack contribution between offers. It packs all accepted additions together at the end.
 
-`StackBag.occupancy` rounds stacks up separately for each kind before summing the slots. The compiled sum uses a left fold. Ordinary packing scans the inventory for each distinct kind.
+`StackBag.occupancy` rounds stacks up separately for each kind before summing the slots. The compiled sum uses a left fold.
 
-Import `Gamelib.Simulation.StackBag.Pickup` for `roomForIndexed`, `pickupIndexed` and `applyPickupIndexed`. The last function checks the opening bag and packs the updated rows, even when the accepted count is zero.
+Import `Gamelib.Simulation.StackBag.Pickup` for `roomFor`, `pickup` and `applyPickup`. The last function checks the opening bag and packs the updated rows, even when the accepted count is zero.
 
-For hashable kinds, `StackBag.packIndexed`, `occupancyIndexed` and `settleIndexed` build a balance map and keep first-occurrence order separately. A zero row reserves the position of a kind that later gains units. Settlement debits all costs before crediting outputs and checks capacity last. The indexed functions return the same ordered rows and the same first fault as their list counterparts. Each scan performs a bounded number of hash operations per row. Hash collisions can increase lookup time.
+`StackBag.pack`, `occupancy` and `settle` need hashable kinds. Compiled code builds a balance map and keeps first-occurrence order separately. A zero row reserves the position of a kind that later gains units. Settlement debits all costs before crediting outputs and checks capacity last. Each scan performs a bounded number of hash operations per row. Hash collisions can increase lookup time.
 
 For repeated quantity queries, bind `balances := Exchange.indexAmounts items` once. Read a kind with `Exchange.readStock (fun _ => 0) balances kind`. The theorem `Exchange.readStock_indexAmounts` identifies this stock with `Exchange.amount items`.
 
 #### Probability and deadlines
 
-Import `Gamelib.Core.Threshold` for all searches. Modules that use a single search import its submodule. If you relied on an indirect import, add the submodule listed above. For an upward-closed test, `Threshold.leastFrom test lo hi` requires a passing upper bound and no hits below the lower bound. `Threshold.probeUpper test cap` tries zero and powers of two below the cap. It returns the cap if every probe fails, even when the cap fails too.
+Import `Gamelib.Core.Threshold` for all searches. Modules that use a single search import its submodule. If Lean does not find a name, add the submodule listed above. For an upward-closed test, `Threshold.leastFrom test lo hi` requires a passing upper bound and no hits below the lower bound. `Threshold.probeUpper test cap` tries zero and powers of two below the cap. It returns the cap if every probe fails, even when the cap fails too.
 
 `FirstHit.draw` stops at the first hit or exhaustion.
 `Gamelib.Core.FirstHit` imports `Gamelib.Core.Threshold.Basic` for minimum draw counts.
 Use `FirstHit.Streak` to reset a schedule after each reward and force a hit after the last allowed miss.
-See the [repeated reward example](../manual/Guide/Finite.lean).
+See the [repeated reward example](../manual/Guide/Attempts.lean).
 
 - `FirstHit.Streak.rewards` records every draw, including misses.
 - `Guaranteed.check` validates the weighted table after the miss limit.
-  The [inventory example](../manual/Guide/Finite.lean) distinguishes a guaranteed reward class from a specific item.
-- `FirstHit.Streak` imports `Probability.Indexed` to merge counters.
+  The [inventory example](../manual/Guide/Attempts.lean) distinguishes a guaranteed reward class from a specific item.
+- `FirstHit.Streak` imports `Probability.Compact` to merge counters.
   It uses `FirstHit.Reach` and `FirstHit.Schedule` for the first-reward probability.
   See `FirstHit.Comparison` for expected step comparisons.
 
@@ -2988,7 +3094,7 @@ The deadline search reuses the remaining states at each step.
 Lean checks both implementations against the definitions based on `runUntil`.
 Import `Gamelib.Verification.Markov.Deadline` for `Chain.within_eq_reached` to relate the two deadline calculations.
 
-For a goal that can disappear, use `FirstHit.reached_project` to compare a full state with a summary. Both states must identify success. Their transitions need to agree on the summary only before success. See the [first key example](../manual/Guide/Finite.lean). Compiled `expectedSteps` and `minimumDeadline` stop scanning when the ordered distribution of pending states and success weight repeats. A constant visit rate alone cannot rule out a later success.
+For a goal that can disappear, use `FirstHit.reached_project` to compare a full state with a summary. Both states must identify success. Their transitions need to agree on the summary only before success. See the [first key example](../manual/Guide/Attempts.lean). Compiled `expectedSteps` and `minimumDeadline` stop scanning when the ordered distribution of pending states and success weight repeats. A constant visit rate alone cannot rule out a later success.
 
 Import `Gamelib.Verification.Markov` for all five chain modules.
 `Markov.Power` computes transition distributions and inclusive first-hit probabilities by repeated squaring.
@@ -3032,8 +3138,8 @@ Use `TimingSample.offsets?` for recorded ticks paired with closed target windows
 
 - `Growth.value` starts at index zero. After the opening list, the first value is the base, followed by the base times successive powers of the factor. `Ramp.sample` uses exact rational time and holds the endpoints outside the interpolation interval. For whole-tick durations, `Ramp.sample_ticks` and `Cursor.sample_ticks` express interpolation in terms of `Ramp.fraction`.
 - `Gamelib.Core.Modifier.Basic` provides ordered stat changes without choice tables or policies. `Modifier.runGroups base changes sources` applies the changes in source order without flattening the lists. Both `Modifier.round` and `Rounding.scale` use `Rounding.apply`.
-- `Gamelib.Time.TimedModifier.Admission` provides `admit` and `compile`. `clipAt?` cuts one booking at a replacement tick. `TimedModifier.Audit` adds `audit` and `decisionsFrom`. The latter processes an indexed list in the supplied order from an existing plan. `TimedModifier.Counts` adds proofs about limits. For large inputs, import `Gamelib.Time.TimedModifier.Sweep` to enable the compiler rewrites for `compile` and `audit`. The existing `Gamelib.Time.TimedModifier.Compilation` import includes all four modules.
-- `Gamelib.Time.TimedModifier.Stats` now imports `Gamelib.Core.Modifier.Basic`. Import `Gamelib.Core.Modifier.Choices` for choices or `Gamelib.Core.Modifier.Policy` for budget rules. Use `Modifier.Endpoints` for attainable extremes under a policy and `Modifier.Tuning` to check them against a tuning row. The full `Gamelib.Core.Modifier` import still includes these operations. `TimedEffect.firstRangeFailure?` checks inclusive base and output ranges over the full schedule.
+- `Gamelib.Time.TimedModifier.Admission` provides `admit` and `compile`. `clipAt?` cuts one booking at a replacement tick. `TimedModifier.Audit` adds `audit` and `decisionsFrom`. The latter processes an indexed list in the supplied order from an existing plan. `TimedModifier.Counts` adds proofs about limits. For large inputs, import `Gamelib.Time.TimedModifier.Sweep` to enable the compiler rewrites for `compile` and `audit`. The `Gamelib.Time.TimedModifier.Compilation` import includes all four modules.
+- `Gamelib.Time.TimedModifier.Stats` imports `Gamelib.Core.Modifier.Basic`. Import `Gamelib.Core.Modifier.Choices` for choices or `Gamelib.Core.Modifier.Policy` for budget rules. Use `Modifier.Endpoints` for attainable extremes under a policy and `Modifier.Tuning` to check them against a tuning row. The full `Gamelib.Core.Modifier` import includes these operations. `TimedEffect.firstRangeFailure?` checks inclusive base and output ranges over the full schedule.
 - `proportion? part total` returns the exact share as a rational number. It returns `none` if the total is zero or the part exceeds the total.
 - `Ramp.fraction duration elapsed` clamps progress at one for positive durations. At duration zero it returns zero, so `Assembly.slideFraction` keeps the starting pose. `Fade.progress` returns one for an instant fade. `HoldConfirm.progress_pending` uses the positive delay of the captured widget.
 - `Gamelib.Time.Clock` imports `Gamelib.Core.Ramp`. Import `Gamelib.Core.Growth` for growth schedules or `Gamelib.Core.Rate` for rates. For voice queries alongside animation, loop mixing, light layers or text fades, import `Gamelib.Time.Fade.Voices` directly. The full `Gamelib.Time.Fade` import includes all fade modules.
@@ -3043,7 +3149,7 @@ Use `TimingSample.offsets?` for recorded ticks paired with closed target windows
 ### Feedback and presentation
 
 `Gamelib.Presentation.Feedback` includes text, animation, audio loop and cue checks.
-If you relied on indirect imports through `Animation`, `Template`, `Lifecycle`, cue analysis, verification or tactics, add this import.
+`Animation`, `Template`, `Lifecycle`, cue analysis, verification and tactics do not load it.
 For repeated asset lookups, use `Feedback.CatalogIndex` or `CueIndex`.
 
 | Task | Import |
@@ -3106,23 +3212,23 @@ For `textFits`, choose a measurement function that matches the budget. `String.l
 
 The compiled `Animation.fits` and `Animation.pulses` checks scan keys in input order without building lists of adjacent pairs. `fits` rejects an empty clip. `pulses` counts the first visible pose and each later transition from hidden to visible, even if the timestamps fail `fits`.
 
-`Gamelib.Presentation.Lifecycle` imports `Gamelib.Presentation.Feedback.CatalogIndex` for the asset index. Add `Gamelib.Presentation.CueIndex` for indexed recording checks. Use `Presentation.prepare` once per design to share it across transitions. The direct checks still work without an order on asset IDs.
+`Gamelib.Presentation.Lifecycle` imports `Gamelib.Presentation.Feedback.CatalogIndex` for the asset index. Add `Gamelib.Presentation.CueIndex` for indexed recording checks. Use `Presentation.prepare` once per design to share it across transitions. The direct checks work without an order on asset IDs.
 
 `Localization.issues` reports each repeated locale and key after its first occurrence. It lists duplicate locales before duplicate keys and preserves declaration order within each group. Compiled code collects duplicates with a tail-recursive scan.
 
 #### Attribution
 
-Use `Gamelib.Presentation.Attribution.Eligibility` to check one labeled cue with `decide` on `Admissible` or inspect `causeChoices` for a missing ID. Import `Attribution.Evidence` for `Explains` or `Attribution.Linked` for `ExplainsWith`. Both check a supplied assignment in recording order. Import `Attribution.Search` to find assignments and `Attribution.Completion` to fill IDs shared by every assignment. `Attribution.Basic` still includes all these operations.
+Use `Gamelib.Presentation.Attribution.Eligibility` to check one labeled cue with `decide` on `Admissible` or inspect `causeChoices` for a missing ID. Import `Attribution.Evidence` for `Explains` or `Attribution.Linked` for `ExplainsWith`. Both check a supplied assignment in recording order. Import `Attribution.Search` to find assignments and `Attribution.Completion` to fill IDs shared by every assignment. `Attribution.Basic` includes all these operations.
 
-`Attribution.Adjustment` now imports `Attribution.Linked`. Add `Attribution.Labeled` for `synchronize` or `Attribution.Search` for `explainWith?`. If you used `fillCauses` through `Adjustment`, `Slack`, `Diagnosis` or `Cost`, import `Attribution.Completion` directly. `Attribution.Labeled` uses `Matching.Pairs`. Add `Gamelib.Verification.Matching.Minimum` for `minimizePairsWith`.
+`Attribution.Adjustment` imports `Attribution.Linked`. Add `Attribution.Labeled` for `synchronize` or `Attribution.Search` for `explain?`. `Adjustment`, `Slack`, `Diagnosis` and `Cost` do not load `fillCauses`. For it, import `Attribution.Completion`. `Attribution.Labeled` uses `Matching.Pairs`. Add `Gamelib.Verification.Matching.Minimum` for `minimizePairsWith`.
 
 #### Voice scheduling
 
-Use `Gamelib.Time.Fade.Samples` for per-voice samples from an existing trace. Import `Gamelib.Time.GainMix.Playback` for indexed totals. Compiled `GainMix.total` and `PlaybackIndex.totalGain` accumulate exact rational gains in one pass over the durations or snapshot without building a list of samples. `LiveMix` and `MixBalance` now use `Gamelib.Time.GainMix.Peak` for duration calculations. If you relied on either for voice scheduling or volume sliders, import `Gamelib.Time.GainMix` directly.
+Use `Gamelib.Time.Fade.Samples` for per-voice samples from an existing trace. Import `Gamelib.Time.GainMix.Playback` for indexed totals. Compiled `GainMix.total` and `PlaybackIndex.totalGain` accumulate exact rational gains in one pass over the durations or snapshot without building a list of samples. `LiveMix` and `MixBalance` use `Gamelib.Time.GainMix.Peak` for duration calculations. For voice scheduling or volume sliders, import `Gamelib.Time.GainMix`.
 
 Import `Gamelib.Time.Voices` for priority scheduling, playback, validation and capacity inference. Use `Gamelib.Time.VoiceStealing.Playback` for sequential admission without capacity searches. The full `Gamelib.Time.VoiceStealing` import adds `Stealing.minimumFor` and `Stealing.leastForDurations`. Use `Gamelib.Time.Voices.Allocation` to choose between the two policies, `Gamelib.Time.Voices.Inference` to infer capacity from a recording or `Gamelib.Time.VoiceLimits` to simulate a range of pool sizes.
 
-Import `Gamelib.Time.Voices.Admission` for the shared scheduler behind `Stealing.frames` and `Grouped.frames`. Existing `Stealing` behavior stays the same. At each start tick, expire old voices first, then process arrivals in booking order. A later arrival at the same tick can displace an earlier one before it plays. For a custom rule, return the surviving voices and at most one loss per arrival.
+`VoicePool.Admission` in `Gamelib.Time.Voices.Admission` is the one form of a rule for arrivals. `Stealing.rule` and `Grouped.rule` give it. Write `policy.rule.frames`, `policy.rule.durations` and `policy.rule.shortfalls` for both. At each start tick, expire old voices first, then process arrivals in booking order. A later arrival at the same tick can displace an earlier one before it plays. For a custom rule, return the surviving voices and at most one loss per arrival, and prove `perm`: no voice is lost without a report.
 
 `VoicePool.bestAcross` accumulates scene scores in input order and stops scoring a policy at the first rejected scene. Both direct and prepared scoring sum missed bookings with a left fold.
 
@@ -3143,9 +3249,9 @@ Fade and caption playback import `Voices.Measurement`. Add the imports above for
 Frame equality preserves list order. `traceIssue` checks membership with multiplicity across both lists.
 `allocationIssue` compares the two groups separately against reference frames.
 
-Import `Gamelib.Time.VoiceStealing.Group` for `Grouped.admit`. Assign each task to one group on the bus. If the incoming group is full, choose a replacement only within that group. Otherwise use the shared pool, which can replace a voice from any group when full. A score of `none` protects a voice. Replace the voice with the lowest eligible score, breaking ties by oldest arrival. If no candidate can yield, reject the request. A group limit can cause a loss while the bus still has room.
+Import `Gamelib.Time.VoiceStealing.Grouped` for shared and per-group limits. Assign each task to one group on the bus. If the incoming group is full, choose a replacement only within that group. Otherwise use the shared pool, which can replace a voice from any group when full. A score of `none` protects a voice. Replace the voice with the lowest eligible score, breaking ties by oldest arrival. If no candidate can yield, reject the request. A group limit can cause a loss while the bus still has room.
 
-Import `Gamelib.Time.VoiceStealing.Grouped` to run this policy on one bus. `frames_valid` and `snapshot_valid` guarantee both limits at recorded starts and at any tick. Use `Grouped.durations` for uninterrupted playback in booking order. A voice lost on arrival gets zero ticks. Interrupted voices never resume.
+`Grouped.frames_valid` and `snapshot_valid` guarantee both limits at recorded starts and at any tick. Use `rule.durations` for uninterrupted playback in booking order. A voice lost on arrival gets zero ticks. Interrupted voices never resume.
 
 Import `Gamelib.Time.VoiceStealing.GroupedLimits` to vary the shared capacity with `policy.withCapacity k`. A larger pool can keep a protected voice that blocks a later request in its group. A duration check can therefore pass at one capacity and fail at the next. Use `Grouped.leastForDurations` for a custom check or `Grouped.minimumFor` for per-voice minimums. A result of `none` means no shared capacity works under the current group limits and scores.
 
@@ -3155,7 +3261,7 @@ Both tables cover capacities from zero through peak demand. The `atPeak` field s
 
 #### Voice limits and repairs
 
-For previously computed results, `Gamelib.Time.Voices.CapacityMatch` combines recorded constraints and `Gamelib.Time.VoiceLimits.Basic` also checks a table of passing sizes. Neither imports the voice scheduler. The full `Voices.Inference` and `VoiceLimits` imports still expose their original declarations.
+For previously computed results, `Gamelib.Time.Voices.CapacityMatch` combines recorded constraints and `Gamelib.Time.VoiceLimits.Basic` also checks a table of passing sizes. Neither imports the voice scheduler. The full `Voices.Inference` and `VoiceLimits` imports expose the declarations of all their parts.
 
 Import `Gamelib.Time.VoiceLimits.Conflict` to diagnose a list of `Limits` tables. Each table gives a verdict at index `k` in `below` for capacity `k`, then uses `atPeak` for every size from `below.size` onward. Use `Limits.feasible? checks recorded` for the smallest size that passes every table. Keep the recording constraint fixed throughout diagnosis. Use `.exact k` for a known size, `.atLeast k` for a lower bound or omit it to allow any size.
 
@@ -3184,19 +3290,439 @@ Only the winning capacity needs a list of failed indices. `failedAt` collects th
 
 #### Spatial audio
 
-Use `Audio.spatial` to scale clip gain by distance. `DistanceGain` interpolates in squared distance between two radii. `SpatialAudio.peak` returns the peak multiplier and a time that attains it for a linear joint slide. The [tram example](../manual/Guide/Audio.lean) applies the multiplier to the clip before mixing.
+Use `Audio.spatial` to scale clip gain by distance. `DistanceGain` interpolates in squared distance between two radii. `SpatialAudio.peak` returns the peak multiplier and a time that attains it for a linear joint slide. The [tram example](../manual/Guide/SpatialAudio.lean) applies the multiplier to the clip before mixing.
 
-`Gamelib.Presentation.SpatialAudio.Window` imports `Gamelib.Time.Schedule.Window` for `SpatialAudio.gainWindow`. The result uses playback ticks with an exclusive stop. Compare the distance multiplier against a level before applying clip gain. Use strict comparison at zero to exclude silence. See the [tram cue example](../manual/Guide/Audio.lean).
+`Gamelib.Presentation.SpatialAudio.Window` imports `Gamelib.Time.Schedule.Window` for `SpatialAudio.gainWindow`. The result uses playback ticks with an exclusive stop. Compare the distance multiplier against a level before applying clip gain. Use strict comparison at zero to exclude silence. See the [tram cue example](../manual/Guide/SpatialAudio.lean).
 
-`Gamelib.Space.Rigid` imports `Gamelib.Core.LinearLimit` for `Box3.clipSegment`. `SpatialAudio.through` multiplies distance gain by the transmission of each world-space box that intersects the direct path. A single touching point counts. Repeated entries stack. See the [door example](../manual/Guide/Audio.lean).
+`Gamelib.Space.Rigid` imports `Gamelib.Core.LinearLimit` for `Box3.clipSegment`. `SpatialAudio.through` multiplies distance gain by the transmission of each world-space box that intersects the direct path. A single touching point counts. Repeated entries stack. See the [door example](../manual/Guide/SpatialAudio.lean).
 
-`SpatialAudio.stereo` splits the attenuated multiplier along the listener’s local X axis. Positive offsets pan right. The channels sum to the mono multiplier. Set `StereoPan.width` to the lateral distance at which a single channel receives the full signal. See the [listener rotation example](../manual/Guide/Audio.lean).
+`SpatialAudio.stereo` splits the attenuated multiplier along the listener’s local X axis. Positive offsets pan right. The channels sum to the mono multiplier. Set `StereoPan.width` to the lateral distance at which a single channel receives the full signal. See the [listener rotation example](../manual/Guide/SpatialAudio.lean).
 
-`Gamelib.Presentation.SpatialAudio` uses `Gamelib.Core.Threshold.Basic` for `SoundTravel.delay`. Supply distance per tick and a nonnegative offset from the listening point to each ear. `SpatialAudio.arrivals` returns absolute ticks for the direct path with both poses fixed at emission, independently of attenuation. See the [chime example](../manual/Guide/Audio.lean).
+`Gamelib.Presentation.SpatialAudio` uses `Gamelib.Core.Threshold.Basic` for `SoundTravel.delay`. Supply distance per tick and a nonnegative offset from the listening point to each ear. `SpatialAudio.arrivals` returns absolute ticks for the direct path with both poses fixed at emission, independently of attenuation. See the [chime example](../manual/Guide/SpatialAudio.lean).
 
-`Gamelib.Space.Rigid` and `Gamelib.Presentation.SpatialAudio` import `Gamelib.Core.Quadratic` for closest points and wave arrival times. `SoundTravel.movingDelay` returns an elapsed tick and a rational time in range. `SpatialAudio.movingArrivals` takes a world-space listener velocity and returns absolute ticks for each ear through an inclusive elapsed deadline. See the [moving listener example](../manual/Guide/Audio.lean).
+`Gamelib.Space.Rigid` and `Gamelib.Presentation.SpatialAudio` import `Gamelib.Core.Quadratic` for closest points and wave arrival times. `SoundTravel.movingDelay` returns an elapsed tick and a rational time in range. `SpatialAudio.movingArrivals` takes a world-space listener velocity and returns absolute ticks for each ear through an inclusive elapsed deadline. See the [moving listener example](../manual/Guide/SpatialAudio.lean).
 
 `GainMix.firstExcessWithValue` and `Duck.firstExcessWithValue` return the first tick strictly above the limit and the exact value there. Equality passes. The original `firstExcess` functions return just the tick.
+
+### Maps and levels
+
+The [map guide](../manual/Guide/Maps.lean) has an example of each module.
+
+#### Rooms and houses
+
+`Plan` builds rooms in the form of boxes on the axes of the world. Rooms that share a wall touch without an overlap. Run `Plan.issues` first. It lists overlaps and doors that do not lie in the shared wall of exactly two rooms. It also lists two doors that share a part of one wall, because the shut one would block the open one.
+
+`Plan.links` gives links in both directions, or in one direction if the door has `into`. `Plan.solids` takes the facts that the player holds and shuts all other doors. A door with `into` stays open in these solids.
+
+`Plan.reached` walks through the house in steps of one meter, so make a door about two meters wide. Compare its result with the links.
+
+`Plan.solidsWith` cuts windows into the walls. Check them with `Plan.badWindows`. A window makes no link. Its opening must be lower than a standing player. The walker of `nav` does not crawl.
+
+#### Area maps, keys and facts
+
+`AreaMap` facts are permanent. Use `without` for a door that a fact closes. Two doors with the same ends act as alternatives. If the second one adds other facts, a route names it with `Act.via` and its number in `doors`.
+
+`walkthrough` counts moves and pickups. Its `unreachable` result covers sequences of every length, and `cutoff` means that the limit was too small. `softlock` gives `trapped` with the moves that lead to the trap. Counted resources and timers are outside this model.
+
+`walkthrough` and `softlock` visit each set of facts. Each more free thing doubles their time: 13 things in one room need seconds, and 30 make a billion positions, which is more than a computer can hold.
+
+For a map with a way back through each door use `AreaMap.reaches?` and `AreaMap.alwaysReaches?` from `Gamelib.Space.AreaMap.Roam`. They take a `Goal` of facts and places and need milliseconds for 30 things.
+
+`none` means that they give no answer: a door shuts or leads one way (see `roams`), or the goal asks for a place or a free fact although a final fact ends the game (see `Goal.clear`). `reaches_agrees` and `alwaysReaches_agrees` prove that they never disagree with the full search. They give no route. The time still grows with each real choice, that is a fact that forbids another one.
+
+`Find.needsOf 2 clues` asks for two of the clues, and `Find.lacksOf` asks that facts are missing. Each gives a list of finds, one for each choice. `Find.anywhere` offers a conclusion in each place. `AreaMap.ending` stops all finds after one of the given facts.
+
+`AreaMap.hint?` from `Gamelib.Space.AreaMap.Hint` gives the next useful step. `hint_sound` proves that the step is open now, that its fact is new and that the goal stays in reach. `none` can also mean that no step passed the check, so test `AreaMap.unguided` for your map. The test covers the first open room of each position between two choices, after all free finds. `AreaMap.losing` removes facts. A hint can still tell too much, so read the hints.
+
+`AreaMap.Vital` adds one counter for health. Damage applies before a cure, and an action that leaves no health is not possible. The damage of an action is fixed. The model does not play the fight or the trap that causes it. Each health value multiplies the number of positions. All doors between two places have the same cost.
+
+#### Cases, clues and scripts
+
+`CaseFile` compares claims with a timetable. `contradicts` covers one person in two places and ways that take too long. The time of a way from `Plan.paces` can be 1.42 times the real one, so do not build a contradiction on one minute.
+
+`knows` asks whether the speaker could see, hear or learn a claim. It does not ask how a person who tells it knew it. `onlookers` finds people who could watch the deed.
+
+`holds_agree` proves that two true claims never contradict each other, and `chance_of_present` proves that true evidence never frees a person who had the time.
+
+The theorems of `Needed` ask for a `Monotone` rule: more things never hurt. Without it `smallest` can miss sets. `Disclosure.settles_monotone` proves the condition for clues. The number of smallest sets can double with each pair of substitutes.
+
+`Script.plays?` lists every way and gives `none` for a loop. For a large script use `Script.tally?`, which needs no list, or `Script.randomPlays`. Word counts split at spaces, so give another weight for a language without spaces. `Script.idleChoices?` finds replies with the same later texts. It does not read the signals of effects, so a reply that only gives an item counts as idle.
+
+`Blockout.clueIssues` and `Stage.issues?` test lines of view and sizes. They say nothing about light, contrast or attention. A place on foot comes from a grid of one meter.
+
+#### Solids and contacts
+
+`Solid.box` takes the middle and the size of a box. `Solid.slab` takes its ends along the three axes, and without heights it is a floor of one meter whose top lies at zero.
+
+`Blockout` uses meters, seconds, kilograms and degrees in floating-point numbers. A solid with `Drive.spin`, `Drive.swing` or `Drive.path` follows its movement and nothing stops it. A solid with `Drive.hinge` or `Drive.free` reacts to contacts, friction and players.
+
+Two boxes touch with their faces and edges. Other free solids touch with a row of balls. A box touches a cylinder or land with its corners, with points on its edges and with points of the cylinder or the peaks of the land.
+
+A solid with its own movement cannot press a body or a player into a still one. The moving solid then passes through them and does not push them until it has left them. It gives a player no more speed than its own, unless it has `launch`. Walls that hold a player who falls are no ground, so the player cannot climb between them by jumps. A free body returns to its start after each period.
+
+The player is an upright capsule. Two balls test its contacts, or three if it is tall. A fast player and a fast free solid move in several parts in one step, so they do not fall through a thin floor. A fast thin solid takes the bodies and players on its way along. `World.pushes` keeps the impulses of the last step, so a stack at rest needs little time.
+
+Compiled code is much faster than the interpreter. Use `lake build` or `lake lean`, because `lake env lean` runs the interpreter.
+
+Set `hurts` for spikes and enemies. With `launch` the top of the solid is safe, and a stomp throws the player straight up. In the air, speed above `Runner.speed` fades. A stomp removes the enemy for the rest of the run. Set `gone` for a floor that disappears and `wait` for a device that starts later.
+
+For a side-view course, set `Hunt.angles` to 0 and 180 degrees.
+
+A player jumps up through a solid with `Kind.cloud` and stands on it. Only its top holds the player, and other bodies fall through it. In a zone of `pools` and on a `Kind.vine` the jump input lifts the player at `Runner.fly`. Without this input the player sinks slowly. Water has no breath limit and no current.
+
+All searches of movement are samples of runs. `Trail.bars` and `AreaMap.softlock` are different. `Trail.bars` covers all inputs, and `AreaMap.softlock` covers every order of moves between places.
+
+#### Items, doors and portals
+
+An item, a stomp or a breaking solid removes the solid for the rest of the run and for all players. `Solid.needs` lists the solids that must disappear before a door does. A solid whose `gone` time has passed counts too. For `Trail.takes` such an item is lost and not taken. The same applies to an item that disappears with its own needs.
+
+`Trail.takes` lists items that a run must take. Put a mark at each of them. A mark ignores the height of the player. Set `Trail.high` if the player must come down to it, for example to a portal in the floor. In a race, an item that one player takes counts for all players, and nobody finishes before. A bot leaves its lane for an item near the mark.
+
+A player carries a free solid with `toss` while the input has `hold`. A carried solid touches nothing until the throw, and only one player can hold it. Set `Hunt.carry` to search for runs with throws.
+
+A bot with `throws` throws the solid at an enemy or a solid that breaks within nine meters. Bots fly if a flight brings them nearer to the next mark. A bot with `keeper` guards its goal. In tests it halved the goals of one attacker, but a second bot that ran to the ball stopped more.
+
+`rise` and `calm` make the floor rise like slime. Armor absorbs a touch of a solid with `hurts` and does not protect against a fast solid. `nav`, `sees` and `overlaps` ignore items, warps and portals. `Blockout.without` gives the level behind an open door.
+
+A solid with `pressed` is away while each solid named there carries a player or a free solid. `needs` in contrast opens a door for the rest of the run. The door does not shut on a player or a free solid in the doorway. `nav` and `Trail.bars` treat it like other doors that can open.
+
+`Solid.portal` places an opening that leads to another one. A player or a free solid whose center enters from the front leaves the other opening at once. The speed keeps its size and turns with the openings, so a deep fall becomes a long flight. A warp in contrast stops the player. The player stays upright and leaves from the middle of the opening.
+
+Set `Runner.drag` to a small number for such a level. Its default is `airAccel`, which soon removes the extra speed in the air. Keep the place in front of an exit free, because the engine does not test it.
+
+`Trail.bars` answers `unbounded` for a level with a portal, because a player who falls again and again gets any speed. It gives the same answer if `drag` or `airAccel` is zero. To prove that a room needs its portals, ask about the level without them.
+
+#### Heavy solids
+
+A player can touch one free solid at two or three heights in the same step. Each of these contacts pushes the solid, so it gains the momentum that the player loses. Test levels with a heavy crate also for one player, because the pushes add up.
+
+A steady push moves a free solid if `mass*accel` of the player times the grip of the player's ground is more than `0.6*grip*gravity` times the weight in kilograms. This `grip` belongs to the still ground below the solid, and the own grip of the solid does not count there.
+
+With the default runner of 60 kilograms, `accel` 50, gravity 18 and grip 1 on flat ground, the limit is 278 kilograms. In runs of three seconds from a stand, one player moved a crate of 264 kilograms by about two meters and a crate of 300 kilograms by less than a millimeter. Crates of 0.95 times the limit moved more than two meters in four seconds for one, two and three players in a row, and crates of 1.25 times the limit less than 0.3 meters.
+
+Repeated runs also move a crate above the limit. One player moved a crate of 450 kilograms by five meters in less than two minutes. `Stage.creep` tries steady pushes and runs in several rhythms and gives the greatest way. Use it for each solid whose weight must need more players. A belt under the crate that runs back slowly is a brake. A small result is no proof, because the test uses only its list of rhythms.
+
+#### Runs and bots
+
+`Trail.run?` keeps only some runs, so `stuck` does not prove that a level is impossible, and a result is not the fastest run. `Trail.confirms` replays a result with the same physics.
+
+The bots of `Trail.race` look ahead but do not foresee other players. Compare the places in `falls`, `hits` and `places` before you compare times. `Trail.play` runs a race, a survival round or a team round. A grab slows two players for half a second. In a team round it takes the item.
+
+Rigid bodies in an engine can take other paths after a contact. The tests compare rolling, jumps and turns with their formulas.
+
+#### Open land
+
+`Trek` adds stamina, water and wind to `Blockout`. The player climbs every steep surface unless its solid is in `smooth`. `Trek.search` follows your marks, so add a mark for each detour and each place to rest. Set `glider := false` for a player who has not found the glider yet. Set a small `near` if the player must stand on a mark. A result of `stuck` shows the best try and is not a proof. Compare it with the climb time and the stamina, or prove the height with `Trek.sealed`. A climb gives no upward speed, so a player who lets go again and again does not save stamina.
+
+`Shape.ground` makes land from a formula with smooth cells, so use boxes and cylinders for cliffs and caves.
+
+`Trek.seen` tests guards that keep to their path. Set `Guard.facing` for a guard with one stop. `sees` looks at the ground eight times in each cell, so it can miss a peak that is narrower. Use `Trek.clash` for enemies that react.
+
+`Nav.links` gives the steps from a place of `nav`. A thin wall or a high edge between two known places stops a step. `Nav.field`, `Nav.next` and the enemies of `Trek.clash` follow these links. A thin wall stops them also when both sides have another connection.
+
+#### Proofs that nobody gets past
+
+`Envelope.survey` searches all movements within limits: the greatest speed, the upward speed at each place and the gravity. `Envelope.survey_proved` states that `proved` covers every such movement. A start without support gives `unsupported`, because no movement begins there. The answer `found` gives a cell that the limits allow. It does not mean that a player can get there.
+
+`Trail.bars` computes these limits from the solids and gives `proved`, `open_`, `unbounded` or `cutoff`. The answer `unbounded` names the reason, such as a solid with a size of zero, a number that is not finite or a speed that passes too many cells in one tick.
+
+The limits come from floating-point numbers at sample points with a margin, so they can be wrong. `Guarded.run` makes this harmless: it compares each tick of the engine with the limits and sends a player who breaks them back to the start. `Guarded.never_escapes` then states for every list of inputs that the player never stands in the finish. It holds for every physics and every rounding. Build the same guard into your game to get the same guarantee there. Without the guard, the proof covers only runs that keep the limits. `Trail.barred` therefore also plays 100 random runs and the best try of a search. It fails if the guard acts, so in these runs the game with the guard and the game without it are the same.
+
+The proof covers hits, warps, animals and solids that turn or tilt. A hit adds upward speed once, and gravity counts less until the next support. This covers every later hit, because a player is safe for `Runner.down` seconds.
+
+Solids that move, break or open are places to jump from and never walls. Use `Trail.shut` to keep a door closed. Items that give flight are `unbounded`. So are solids with weight, because a player can push them to any speed and to any place. Set `Solid.cap` and `Solid.pen` to give such a solid a greatest speed and an area that it cannot leave. Then the proof covers it. `cap` also gives a seesaw smaller limits. Solids that players carry with `toss` need neither. A solid with `toss` never blocks a player.
+
+The limits are two or three meters wider than a jump, so an obstacle near the limit stays `open_`. Make the obstacle larger or the cells smaller. Small cells take much more time. A movement that leaves the `Region` counts as a success, so include the land around the start. Increase `drop` if players fall far onto an edge.
+
+`Trek.sealed` proves that nobody gets over a smooth wall on open land. A wall that can open is not sealed. Use `Trek.shut` to ask about the time before it opens. `Ascent.below_ceiling` covers every order of climbs, jumps, falls and winds. `Trek.ascent` computes its numbers from the highest solid, the stamina and the winds. `Trek.obeys` compares them with random acts. The check of the ground below the wall uses points around it.
+
+`Trek.steep?` proves that nobody without a glider gets onto a solid. It follows every chain of flights to the solids and the ground around it. The longest flight, the greatest climb and the highest place in this area give the limit. The target of a warp counts as such a place. It answers `none` for a level with a glider or with solids that move, launch or tilt.
+
+#### Levels for several players
+
+`Blockout.Crew` moves two to four players in one `World`. A fall of one player ends the run. A crouch, a carried player and a rope do not exist. The players are upright capsules with a flat head. A head holds a friend only while its owner stands, so nobody jumps from a friend in the air. A push does not move a player into a wall or faster than the own run.
+
+`Crew.pushLimit` gives the weight that some players can push over flat still ground. Keep a margin of a quarter. A power answers within `reach` of the nearest solid, also through a wall.
+
+`Crew.Stage.explore` moves one player or one group at a time from place to place. It gives an `Atlas` of the found states. The search uses a finite set of inputs, so an empty `wins`, `spare` or `unused` says that the search finds no way. It does not prove that no way exists.
+
+Run `Quest.issues` first. Two places that overlap can hide a walk. Look at `short`, which counts walks that a limit stopped. Add places for each idea of a player, because the search never stops at a place without a name. Each time in `Quest.waits` multiplies the work for a power that stops a moving solid.
+
+`Atlas.dead` lists the states from which the search finds no way to the finish. For an exact answer, write an `AreaMap.Crew` and run `softlock`. `walkthrough_unreachable` proves that the answer `unreachable` covers every order of moves on the map. The map can still differ from the level, so run `Stage.compare`. It lists found walks that the map does not allow.
+
+For one player who is alone, `Crew.alone` gives a `Trail` for `Trail.bars`, which covers all inputs. For several players use `Crew.bound`.
+
+`Crew.bound` builds a finite map that allows each move of the engine and often more. It searches the whole map. `impossible` means that the map has no way to the finish, and `bound_impossible` proves this statement about the map. The step from the engine to the map uses floating-point lengths with margins and is not a Lean proof. Random plays in `GamelibTest.BlockoutCrewBound` compare both. `open_` means only that the map has a way.
+
+The bound covers plays in which nobody is hit. It does not cover a heavy solid that players move a little with many runs, so use `Stage.creep` for that. It also does not cover errors of the contacts, for example a way through a wall.
+
+It gives `unknown` for turned solids, solids that carry players, portals, water, launches and maps above the limits. Move a level away from the limits if the answer is `open_` and you expect `impossible`: the bound for one jump lies up to 1.6 meters above the longest gap and up to 0.4 meters above the highest ledge that test players reached.
+
+`Crew.verdict` asks the bound first and then the search. `possible` holds a play that the engine confirms. `undecided` means that the bound allows a way and the search finds none. Treat it as an open question. A common cause is a player in a doorway: a door with plates stays open while somebody stands in it, so the players can pass one after the other.
+
+A power without `walks` acts only while its owner stands still on the ground. If the owner uses it in a run, the owner stops first.
+
+`Stage.tighten` lets the players of a found solution act at the same time. The result is a replay and not the fastest run. `Stage.slack` delays one player while the others do not wait. Real players look at each other, so they have more time. `Stage.windows` counts the moments at which a power can start.
+
+#### Soft bodies
+
+Import `Gamelib.Space.Blockout.Rig` for a soft body with two hands and for joints between free solids. The body is a torso, a foot and two hands. Its arms are muscles with a limited force, so a body that is heavier than the force of one arm needs both hands to pull itself up. Elbows, knees and a body that goes limp are not simulated, and an outside force keeps the torso upright. `Joint` gives balls, hinges, slides, ropes and pulleys. `Rig.issues` reports each feature of a solid that this module does not support, such as items, solids that hurt, portals and pools of water.
+
+`Rig.step` has its own solver. `Blockout.step` moves one capsule and solves contacts only. `Rig.step` solves contacts, joints, muscles and grips together in `parts` short steps for each tick. The two solvers give different answers for the same level, so do not use the limits of `Blockout.Limits` for this body. No limit is proved for it. `Rig.drift` measures the error of the joints and `Rig.energy` the energy. Check both when a joint carries much more than its own mass.
+
+`Rig.play` runs a list of `Act` and `Rig.replay` repeats its input. `Rig.tally` counts how many runs with the mistakes of `Clumsy` succeed. `Rig.way?` searches for a way with one hand or without a pull. An empty answer means only that the search found nothing. Rare tricks need many seeds: in one room only one of 80 searches found the way. Run the same search in a room that has a way, count how many seeds find it and state this rate.
+
+Prefer the systematic checks where they fit. `Rig.leak` moves a thing over a grid as if a hand could carry it anywhere, with all doors open. The answer `closed` means that the thing cannot leave its zones, apart from rounding errors and solids that the solver presses into a wall. `Rig.traps` drops the body at each place of a zone where it fits and searches for a way out of each. `Survey.lost` looks only at the places of one random search, so it can miss a loss. A game engine has other physics. Measure the body there again, and test the feel with people.
+
+#### Enemies on land
+
+`Trek.clash` gives each fighter a basic attack, skills with pauses and weak points for elements. An enemy runs straight to a player whom it sees. Behind a wall it takes the shortest way over the ground. `nav` finds this ground from the still solids, one meter apart, so it misses gaps that are narrow or lie between two points. Enemies ignore moving platforms and know the place of the player until they give up. Enemies give up after `lose` seconds or at `leash` meters.
+
+Fighters do not block each other. A script of `Stance.follow` does not react to an attack. `combo` and `heal` belong to each fighter, a skill ends the row of `combo`, and `allies` attack the nearest enemy. Partners do not help each other in other ways. Walls stop attacks of both sides.
+
+`Reaction` changes the damage of one element after another. `stops` freezes the target for some seconds. A fighter with `shot` sends missiles that stop at walls. `drop` gives them gravity and `lead` aims ahead of a moving target. Use `Stance.visit` for scenes in rooms: the player walks to each place and waits. `hides` lists places where nobody finds a player who entered unseen.
+
+`dodgeNeeded` compares fights by difficulty and does not predict how real players do.
+
+#### Rooms with waves of enemies
+
+Import `Gamelib.Space.Blockout.Brawl` for action rooms with one hero. `Trek.clash` gives each attack a reach. `Brawl` also gives it an area and a place, so a step or a dash can leave it. Call `brawl.ground` once and give the result to `Brawl.issues` and to each `Brawl.fight`. The ground holds the floor around the start and the enemies of this room. Compute it again if one of them moves to another island.
+
+The ground has cells of one meter and ignores heights. Make passages and pits at least two meters wide. A narrower pit counts as floor, and nobody jumps.
+
+`Strike.slack` compares the warning with the way out on foot over free floor. It does not look at walls, at other enemies or at a dash.
+
+The hero of the simulation follows simple rules: it goes to the nearest enemy, strikes and leaves the attacks that it sees. It does not plan, hide or lead enemies into traps. Use the results to compare rooms and versions. They do not predict real players. The start of a fight can decide its result, so repeat each check with starts one meter away.
+
+#### Brawls of many players
+
+Import `Gamelib.Space.Blockout.Rumble.Contest` for brawls of many players. `Rumble` moves the bodies with the physics of `Blockout.stepPlayer`, so ice, belts, vanishing floors, swinging decks and solids with `hurts` act on them. `Brawl` has a flat ground and one hero. A push has the speed `push/mass`. `Blow.shoves` estimates the way of a pushed body, and in the tests a body goes 55 to 90 percent of it.
+
+A fighter sleeps after its `wits` are gone. `Sleep` makes each further sleep longer up to `most` and protects the fighter after it wakes up. A fighter can lift a body up to its `strength` in kilograms.
+
+The bodies are upright and have no limbs. Nobody holds a ledge or climbs back. Blows pass thin walls, a held body ignores ceilings, and the storm does not count while somebody is held. `Exit.beaten` names the last opponent who touched the fighter within `credit` seconds. `Exit.danger` and `Exit.slip` name the other falls.
+
+`Rumble.issues` reports `endless` if no storm closes to zero, no floor disappears and no liquid rises. This is a check of the data. A wind or a train can end a round too, so play a round of peaceful fighters to confirm the result. `Rumble.play` starts each seed with its own dice, so the number of tasks does not change a result.
+
+The computer players go to the nearest opponent and throw at the nearest edge. They know no routes and do not dodge, bluff or make pacts. Use the rates to compare versions. They do not predict real players, and they do not show whether a wobbly body is fun. Repeat each check with other seeds, starts one meter away and half of the `tick`.
+
+#### Two teams with guns
+
+`Skirmish.play` compares plans and maps. It is not a model of skilled players. Everybody looks in all directions, shoots at the nearest visible enemy and follows a fixed list of stops. `scatter` moves each stop at random, so that a rate does not depend on one meter. There is no recoil, no grenade damage and no sound. All soldiers use the walking speed of the level.
+
+The map holds only places that the first attacker can reach by steps of one meter, so ladders, jumps and moving solids do not count.
+
+`Skirmish.posts` is a random search. Its answer is a good defense and not the best one. If it fails, the map can still be fair. `Skirmish.contact?` tests each second place, so the real contact can be a little earlier.
+
+`RoundEconomy` gives all players of a team the same money. It has no gifts and no reward for a plant or a kill.
+
+#### Camera pictures
+
+`Viewpoint` uses meters, degrees and a picture from -1 to 1. `Viewpoint.place?` gives the same place as `RenderLens.project?` with exact fractions, if you set the angle with `Viewpoint.lensAngle`. Compute the solids once with `Blockout.Scene.blocks` and test many lines of sight with `Blockout.Scene.clear`, `Viewpoint.sees` or `Viewpoint.issues`.
+
+A subject is one point, so a wall can hide the rest of a body. `Viewpoint.warning` and `Viewpoint.swing` look only at the moments that you give. No number in this module says which turn of a camera is comfortable for a person.
+
+### Game simulations
+
+The [balance guide](../manual/Guide/Balance.lean) has examples. A simulated player follows simple rules, so a rate holds for these players and seeds and does not predict people.
+
+#### Seeds, rates and records
+
+`Lab.trial`, `Lab.sweep`, `Lab.parallel` and `Lab.tune` use at most eight workers, and `tasks` changes this number. `sweep_eq`, `parallel_eq` and `trial_wins` prove that the results are the same as with one thread. If `loss` in `Lab.tune` also plays with `trial`, the workers multiply. Then give one of both a smaller number.
+
+All simulations of games use `Balance.Sample` for seeds, shares and means. A record of a game between two sides needs only an instance of `Lab.Match`. Then `Lab.rate`, `Lab.openers`, `Lab.bothSeats` and `Lab.Pairs` read it. A game without a winner counts one half for each side.
+
+Without a game, `Lab.rate` is one half, but `Lab.share`, `Lab.mean`, `Trial.rate` and `Skirmish.rate` are zero. So an empty list can look like a fair game. Use `Pairs.thin` or `Band.judgeWins` to find it.
+
+`Band.judge` knows only wins and losses. If you give it the number of wins and the number of all games, each draw counts as a loss.
+
+`Pairs.of` gives each pair its own seeds. If one player of a pair changes and the seeds stay the same, the comparison is more exact, but two such rates are not independent.
+
+`Lab.sweep` runs many seeds in parallel tasks. The interpreter can evaluate a large value again in each task. Give such a value to a function as an argument and call `sweep` inside that function. If all tasks read one large table often, use `Lab.sweepWith` from `Gamelib.Verification.Balance.Sample` and give each task its own copy.
+
+#### Choices, numbers and luck
+
+`Balance.Lab` plays the function that you supply, so its answers are only as good as your rules and your plans for the player. `Band.judge` answers `unsure` if the runs do not separate the rate from an end of the target. The other answers can still be wrong for a small share of samples.
+
+`tune_le` proves that a search never returns a larger loss than its start. The search can stop at a poor design, and it fits the seeds of the loss. Test its result with other seeds through the `first` argument of `trial`.
+
+`stress` tries each knob at both ends, then all low ends and all high ends. It does not try other mixtures.
+
+`mistimed` measures only the moments that you list. `shared` answers `[]` for no set, so check the number of sets too. `misplaced` tests one small step of one knob at a time. The default limits of `Health` and `combos` are starting points, not laws. Set your own.
+
+`Knob.fit` tries the value of the design first. `Health.check` reports a snowball only if the stock grows. `mutate` always changes a knob that can change.
+
+`moved` lists results that changed, results that disappeared and new results without a mark. `trap` finds a choice that is worse than chance in a single situation, which `dead` misses.
+
+`agree` and `drift` compare a prediction with records of real players. In [the comparison with eight real fights](../GamelibTest/Balance/OpeningFights.lean) a player with a plan put 24 of 28 pairs of fights into the right order. The exact values were off by 1.7 points of health on average. A player who chose by chance lost more than twice as much health as real players. Trust the order more than the values, and do not take a random player for a new player.
+
+`spikes` ignores stages with few arrivals. Check `rarely` too. `idle` and `staples` compare the plans that you list, so a card without a plan looks useless.
+
+`Balance.Audit` compares the numbers that you give it. `deadEnds` lists an upgrade if another one is never worse and sometimes better. `dead` asks for a loss in every case, so one case without a difference silences it.
+
+It has no built-in limits, because a good limit depends on the game. `Taste.check` needs picks of real players. Picks of simulated players only repeat your own rule.
+
+`pace` compares times in one unit. Hours of play and days give different answers for a player with little time. `Use.sink` includes all money that the game takes, also for looks. `luck` shows the distance between unlucky and lucky players that a win rate hides.
+
+`Balance.Dial` judges the amounts that you list and nothing between them. Use the same seeds for all amounts with `Dial.paired`, and use other seeds for each dial of `Dial.mix`. `Dial.apart` takes amounts that share no runs.
+
+`verdict_inside` and `shift_moves` prove what the measured means say. They do not prove the true means, because noise can still give a false answer. Before you trust a check, measure its true value once with many more runs. If it lies less than three standard deviations from the limit, change the design or play more games.
+
+`exact_decides` proves that exact results never give `unsure`. A best amount for a computer player with fixed rules can differ from the best one for a person.
+
+`Balance.Edge` compares the players and the kits that you list. `Ladder.overtakes_nil` proves that without an entry no listed kit moves a player up by more than the given number of places. `Ladder.split` depends on the listed players: a wider range of players gives skill a larger share. Check `Ladder.worth` too, because kits without any effect pass `overtakes`.
+
+`Balance.Timed` works with exact numbers. `Visitor.need?_least` proves that one minute less does not suffice, and `Banner.worst_sure` proves that the worst price always gives the card. The income of a visitor is a statement, so measure or simulate it.
+
+#### Searches for plans
+
+Import `Gamelib.Verification.Balance.Plans` for searches. `beam_sound` proves that a found list of moves reaches the goal. `PlanSpace.seek` changes, exchanges, inserts and removes entries, and `seek_le` proves that the result is not worse than the start. Give `enough := some 0` to stop at the first plan with a loss of zero. An empty answer of a search proves nothing. Use `absence` with a broken version of the design to measure the power of the search.
+
+#### Growth over runs and levels
+
+Import `Gamelib.Verification.Balance.Career` for growth between runs. `Career.play` calls your function for each run and then buys permanent upgrades. Your function receives the owned levels and all earlier results, so a player can learn and the difficulty can rise. `play_account` proves that no coin gets lost.
+
+`Shop.stuck` finds items that no player can ever buy. `walls` lists stretches without progress. `walls_nil` proves that an empty answer means progress after each stretch below the goal. This holds for the means that you supply, so use many careers. One shop holds one currency.
+
+Import `Gamelib.Verification.Balance.Roster` if people stay between missions. `Roster.run` calls your function for each mission with the team, the levels of the upgrades and dice. If the money does not cover the pay, the player pays what is there and nobody leaves. `Roster.rob` takes the best members away before one mission, and `sting` compares the finished campaigns.
+
+Import `Gamelib.Verification.Balance.Levels` and `Gamelib.Verification.Balance.Campaign` for a game with levels in an order. `debuts` and `unanswered` read lists of names, so they work for enemies, tiles or tools. `offTarget` needs won and played games. A level with too few games is `unsure` and appears in the list.
+
+`rateIn` gives the rate for any limit from one set of games. This is right only if the player does not look at the limit.
+
+`Campaign.Road.travels` calls your function for each try. `travel_fair` proves that no coin gets lost. A cost above the coins counts as `unpaid`, which shows a mistake in your function. The habits and the chance to stop are guesses until you measure real players.
+
+Import `Gamelib.Simulation.Perk` for the upgrades of one run. `Perk.offer_open` proves that an offer holds only upgrades that the player can take. `Perk.issues` searches for an order that leads to each upgrade. `issues_nil` proves that each order works. The search is limited, so an `unreachable` upgrade is a warning and no proof. Slots and prerequisites count, and the chances of the offers do not. A `Perk` cannot be sold or replaced.
+
+#### Points and knockouts
+
+`Lab.outlast` gives the chance to leave later than another label. A tie counts one half, and labels that never meet also give one half, so check `Lab.unmet` first. `Lab.uneven` compares first places with a band. `PointMatch.settled_sound` proves that nobody reaches a player who is `settled`. `PointMatch.hopeless_sound` proves that a player who is not `hopeful` cannot win alone. `countback` breaks equal totals by the last round, then by the round before it.
+
+`Knockout.cut` ranks lower numbers first. `cut_fair` proves that nobody leaves with a better result than a player who advances. `keep` can advance more players than planned, and `drop` can advance nobody. `counts` and `issues` assume a round without such ties. Give `cut` one row for each player and `teamCut` one score for each team. `play` ignores results of players who are out and needs `DecidableEq` for the players.
+
+#### Decks and card duels
+
+`Climb.span` and `Climb.often` bound the rooms on every route of one map, and `Climb.span_bounds` proves it. They do not play the rooms. `Climb.choices` does not count a fork into equal rooms. `Climb.Spec.draw` keeps the rules `fixed`, `after` and `apart`, except that a fixed floor, the base room and the top room can repeat. Put all other wishes into `drawWith`, and check how many drawn maps pass.
+
+`CardFight` knows the effects in `Effect` and the marks in `Aura`. Another effect needs a new constructor. The draw pile has no order, and a played card is in the discard pile before its draw. The computer player searches one turn at a time and does not know the next cards. Its `worth` is a guess, so tune `price` for your game first. A weak computer player makes good cards look bad.
+
+A fight without a winner ends after `turns`, and `DeckRun` counts it as `stalled` and as a loss. `DeckRun` joins one act with fixed kinds of rooms. It has no potions, no upgrade in a shop and no change of the route during a floor. A relic can appear only once.
+
+`TurnPlay.most_sound` holds for the model of energy and cards in the hand. `Card.turnPlay` reads the energy and the draws of a card and of relics with `every`. It does not see a card that another card adds during the fight. `TurnPlay.bound?` searches small weights only, so `none` does not prove a loop. `TurnPlay.loops` lists suspects. Play a deck with these cards to confirm a turn without an end.
+
+`Pool`, `Deck.Mix` and `Deck.Reveal` give exact numbers for a known pool, deck or pile. A player in a battle knows less. `Deck.Mix.ready` holds for a hand from the full deck, so cards that stay in the hand change the chance later.
+
+`Reveal.through` holds if the attack does not empty the deck. `Reveal.hit` also covers a new deck during the attack. `Reveal.Race` sends all cards of the hand to the used cards at once and uses a fixed list of attacks, so it compares rules and does not predict the length of a battle. Its table grows quickly. Keep it to about eight turns with a deck of fifty cards.
+
+`CardDuel` plays two families of rules. Without `chain`, effects resolve at once in the order in which they wait. With `chain`, the other player can answer an arrival, an attack or an effect, and the last answer resolves first.
+
+The effects, moments and costs in `CardDuel.Basic` are the whole vocabulary, and another one needs a new constructor. A player cannot answer an own event. A card has one text for its play. The rules pay a cost with the card of the lowest `worth`, so set this number for cards that a player wants to keep.
+
+`legal_pass` proves that a duel without a result always has a legal move. An effect without an end stops after 300 steps, and the duel is marked `endless`.
+
+The computer players of `CardDuel.Pilot` see no hidden card, but they follow simple rules. Their win rates compare versions of a design. They do not predict a field of real players. `improve` and `slotIn` search near the list that you give them and miss small gains. Real players find decks that these searches do not. `knockouts` keeps a limited number of plans, so an empty answer does not prove that no such hand exists. `drawnWorth` needs no extra duels, but cards of long duels appear more often. Confirm a surprise with `cardWorth`.
+
+Before you trust an empty answer, give the same check a broken version of your cards. Write the check as a function of a `CardDuel.Design`, change the design with `Design.change`, and use `Design.again` for other seeds. Then count on how many seed sets the check finds the mistake.
+
+`Design.skilled` and `Design.ladders` compare careful players who have starting decks with careless players who have full decks. A careless player is a player with random moves, and a real beginner makes other mistakes.
+
+`Design.gains` tries each card of the pool once with `refit` before `improve` changes cards by chance.
+
+`Design.dials` plays one deck with several amounts, such as a number of answers. `Design.dialBeside` and `Design.dialField` take the results of the unchanged decks from the table `duels`, so the table serves many checks. `Design.gainOf` does the same for a changed list. `Style.save` keeps an answer for a greater danger.
+
+`TurnFlow.most_sound` proves its limit for each order of the given flows. `CardDuel.Rules.turnLimit?` translates cards into such flows. No theorem says that the engine keeps these flows, so compare the limit with simulated turns too. The answer `none` does not prove a loop. `Rules.loops` names suspects, and a duel with these cards confirms them. `Lab.shares` returns one equilibrium. If several decks are about equal, small changes of the rates change the shares a lot.
+
+`RangeDuel` and `ClockDuel` play fixed rules with the effects in `Effect` and `Act`. Another effect needs a new constructor. The computer players see only `view`, and `view_hidden` proves that hidden cards do not change it. They follow simple rules, so a rate holds for these players and does not predict real players.
+
+`Forecast.fits` compares results with the exact chances that belong to them. It needs independent battles: give each pair of teams or decks its own seeds. It accepts a small error if there are few battles, so also show that it finds an error that you plant. In `Course`, a tie is no lead.
+
+In `ClockDuel`, `Rules.steady` gives each attack two versions: all points, which a climax card can stop, or half the points for sure. Then many climax cards bring attackers to the steady attack, so more of them protect less. The trigger `drag` lets a climax card weaken an attack of its own player. Without such rules, more climax cards were always better in our example. `Side.dealt` counts the open cards since the last new deck, and `Odds.seen` uses only this public number.
+
+#### Fighting games and guesses
+
+`Bout.Rules.step` plays one tick of a fighting game. All lengths are whole numbers in your unit. Each move has one blow and hits once, each fighter has at most one projectile, and there are no platforms above the ground. `step_swap` and `step_mirror` prove that no side and no direction has an advantage.
+
+The frame data of `Bout.Rules.frame` belongs to one scene, so ask for each distance that matters. An empty `punish` list also comes from a move that does not touch: read `touch` first.
+
+`Bout.Rules.best?` and `Bout.Rules.endless` search only the links that you list. Add links with a later `wait` or a walk if a combo needs them. If a combo search reaches its depth, the answer is `cutoff` or `none` and no result.
+
+`Bout.Pilot` guards moves that it can see and punishes a rival who cannot act. All other choices come from your weights in `mix`. Compare it with players who know only one idea, because a pilot that loses to one of them makes each win rate meaningless.
+
+`CommandInput.found_iff` proves that the recognizer misses no input. The first command of the table wins, so put long commands first and check the table with `CommandInput.mistaken`.
+
+`Rating.elo` uses floating-point numbers and rounds to thousandths. A model player has a fixed strength, so the results say nothing about a player who learns.
+
+`Showdown.solve` proves limits for each state that you list and gives equal limits if the small search of `Contest.equilibria` finds a solution. A state that is not in the list counts by its score. Enter every reachable state, or the limits belong to another game. The two sides choose at the same time and no side can hide a card from an earlier round.
+
+#### Squads and boards
+
+Import `Gamelib.Simulation.BoardBattle.Classes` for squad tactics with the usual rules, and only `Gamelib.Simulation.BoardBattle` if the attack, the turn order and the skills are your own. `Rules.obey?` refuses each order against the rules, and `refused` counts refused orders. The first side has the number zero, and `Task.judge` reads the goals from its side.
+
+A computer player sees the whole battle. `Rules.dangers` holds each cell on which an enemy hits the unit next turn, unless another unit of its side falls first. It can hold a few more cells, because enemies can block each other.
+
+The captains look at one unit at a time, and a captain with several plans tries each plan for one round with other dice.
+
+`Site.game` and `Site.model` give the mission to the players of `Gamelib.Verification.Balance.Players`: one step is one round, and the move is the captain who leads it. A better player can win more often.
+
+`Board.range` gives one shortest way. `Range.exact` tests an answer, and `exact_real` and `exact_least` prove what a pass means. `Board.line` treats both ends alike, and a line through a corner takes one of the two cells. `Layout.ground` looks at the middle of each cell only, so a thin wall between two middles blocks sight but not a step. Give each parallel task its own `Site.copy`, as `Site.games` does.
+
+#### Tower defense
+
+Import `Gamelib.Simulation.Siege.Site` for a tower defense. Enemies, towers, skills, waves and maps are data, so `Lab.Knob` can change them. `Siege.Rules` holds the parts that need a function: the way of an enemy, the damage that passes, how two slows join and which enemy a tower takes. `lanes`, `Maze.rules` and `hunt` give rules for fixed roads, for walls and for enemies without a road. An order that closes the last way is refused.
+
+`run_append` and `run_frames` prove that the number of ticks in a picture does not matter if the player gives the same commands in the same ticks. `account` proves that prices, sales and rewards explain the gold. `pace_pos` proves that no slow stops an enemy.
+
+Damage arrives in the tick of the shot, enemies do not push each other, and no unit of the player walks. A way in a maze has steps to four neighbors only.
+
+`learner` and `careless` are rules and not records of people. Give `play` enough ticks: a game that has not ended counts as no win. Slow towers can make games very long, and a small limit then hides a plan that wins.
+
+#### Factories, workshops and growth
+
+`Belts.rate?`, `Belts.stuck?` and `Belts.round?` are exact for one layout and one start, because the line repeats itself. `none` means that the search ended before. `Belts.bottlenecks` compares the rates with one kind of machine at twice the speed, so two kinds that hold the line back together give an empty list. A part that is no obstacle for a belt in the real game needs its own `Belts.Part`.
+
+`Expansion` plays rules and no people. A tick does the income, then the work and then the purchases. If a rule wants an offer that it cannot pay, it saves and buys nothing else, unless `Rule.first` has another wish.
+
+Do not call `Expansion.run` directly in `Lab.sweep` or as the loss of `PlanSpace.climb` with a rule that you write there. The interpreter then builds the game again on each call. Write a definition that plays one whole game, and pass it.
+
+`Placement.Rules.arrange?`, `Belts.wire?`, `Belts.design?` and `Deposit.Land.make?` return only answers without an issue. Their `none` proves nothing, because each search has a limit. `Placement.route?` finds a shortest way within its limit and crosses nothing. Use `Network.unreachable` to prove that no way exists.
+
+`Orbit.scan` stores each state and tells why a game stops. `Orbit.firstRepeat?` stores two states and gives only a repeat. Use it for large states.
+
+Import `Gamelib.Simulation.Workshop.Audit` and `Gamelib.Space.Blockout.Workplace` for a team that works against the clock, for example in a kitchen. `Workplace.fit` reads the ways and the stations from the solids. Call `Workplace.issues` and `Workshop.issues` first. `Workshop.engine` prepares fast tables. Call it once for each workshop.
+
+The floor has cells of one meter, counted from the first start. Put the sides of counters halfway between two cells. The level is read every half second, so faster changes can get lost.
+
+`Engine.rounds` plays a team that follows simple rules. Its score is a lower limit for the best team, and it does not predict real players. The workers see the whole floor, never talk and plan only for open orders and for the number of further orders in `ahead`. A stronger rule can change which design looks better, so compare more than one `Crew`.
+
+`Engine.bound` is an upper limit for all plans of the model. `most_sound` proves only the last step: no numbers of dishes within the limits are worth more. No theorem shows that each limit is right, so also check that simulated rounds stay below it. The bound can be several times higher than the best known score.
+
+`Engine.bestSplit` tests all fixed splits for a few rounds and the best ones again. It can take minutes for three workers. `fitStars` sets stars after the result, so mark them as `.fitted` and check them with other seeds and `starMisses`. Use `MapTopic.workshops` with `guardBriefTopics`.
+
+#### Roads and vehicles
+
+`Road` measures along the middle line on the ground. Lines and arcs use exact formulas, `time` and `crossings` use steps. `nearest` can jump between two parts of a road at a loop or a bridge. Give it the last distance as `hint`. `rounded` makes a corner tighter if its neighbor is too near, so read `radius?`. `closing` closes a round course with two straight pieces, or tells which turn, height or length is missing. There is no transition curve between a line and an arc.
+
+`Vehicle` is a point with a direction and a speed. It has no wheels and no suspension, and it never spins by bad driving. `Vehicle.step` moves on a `Road.Lane`, and `Vehicle.cruise` moves on an open plane.
+
+A smaller `World.tick` gives nearly the same result for speed, turns and jumps. A driver with slides makes choices at the ticks, so a round can change by some tenths of a second. Test a claim with the tick of the game.
+
+`Vehicle.snake` measures one driver who slides from side to side on a straight. Test many beats, because one beat proves nothing.
+
+`Road.Lane.racing` finds the fastest line among a few lanes at each node. It ignores gas, brakes and slides, so it is not the best possible line.
+
+`Racing.race` repeats exactly on one machine. `exp`, `sin`, `cos` and `atan` can differ in the last digits between two systems, so two machines can get two results. Do not use the model as proof of an equal simulation over a network.
+
+The drivers use items by simple rules. A person can find a use that they do not know. After a fall, `World.over` decides whether the crane puts the vehicle behind the gap. Without it, a weak driver can fall again and again. Look at `Heat.complete` before you read places.
+
+`Course.escape` gives a search with a round body. A search without a result is no proof that nobody leaves the course. Show that the search finds a hole that you make on purpose.
+
+#### Tile puzzles
+
+Import `Gamelib.Simulation.TileMatch` for a puzzle of falling tiles. `Rules` sets the control, the matches, the powers and their pairs. A `Level` sets the board, the blockers, the goals and the limit of moves. Call `Engine.issues` first.
+
+`fall_keeps` proves that a fall neither loses nor doubles a tile. `play?_calm` proves that no match is left if the cascade came to its end. `play?_ends` proves that each cascade ends if no new tiles come. With new tiles nothing proves it, so read `calm`. `shuffle?` answers `none` if it finds no order, and this does not prove that none exists.
+
+`Engine.acts` lists all legal swaps, taps and drops, but only some of the lines that a player can draw. The module does not play hexagons, gravity that turns, tiles that move during a long drag, matching squares of two by two, blockers that grow, or tiles with a countdown. The computer players see one step or a few acts. Compare their rates with real players.
 
 ### Asset checks
 
@@ -3230,9 +3756,9 @@ Import `Gamelib.Presentation.Assembly` for the full API. Use `Gamelib.Presentati
 
 Import `Gamelib.Presentation.Revision` for all editing operations. `Revision.Content` and `Revision.Patch` each import `Assembly.Audit`. `Revision.Fork` imports `Revision.Patch` for undo. The theorem `Assembly.applyPatch_keep` covers any selection of unchanged parts whose source passes structural checks and whose target passes the requested audit. The selected order determines the result.
 
-If you used indirect imports through `Lifecycle`, `Placement.Paths`, `Selection.Basic`, `Verification.Rig` or `Assembly.Audit`, import the module that defines each additional operation. `Lifecycle` uses `Assembly.Basic`. Placement, selection and rig checks use `Assembly.Validation`. Mount rules use `Assembly.AuditPlan`. Add `Assembly.Attachments` for `attachmentPaths` and `attachmentPathsFor` or `Assembly.Paths` for `checkOpacity`.
+`Lifecycle`, `Placement.Paths`, `Selection.Basic`, `Verification.Rig` and `Assembly.Audit` load only a part of the assembly modules. For other operations, import the module that defines them. `Lifecycle` uses `Assembly.Basic`. Placement, selection and rig checks use `Assembly.Validation`. Mount rules use `Assembly.AuditPlan`. Add `Assembly.Attachments` for `attachmentPaths` and `attachmentPathsFor` or `Assembly.Paths` for `checkOpacity`.
 
-Code can need an explicit assembly import if it relied on indirect imports. This applies to selection, placement, revisions, lifecycle, merge, content repair, rig checks, mount verification and tactics. For example, add `Gamelib.Presentation.Assembly.Pairs` beside `Gamelib.Presentation.Selection.Basic` to compare the assembled slots.
+For the rest of the assembly, import the assembly modules. This applies to selection, placement, revisions, lifecycle, merge, content repair, rig checks, mount verification and tactics. For example, add `Gamelib.Presentation.Assembly.Pairs` beside `Gamelib.Presentation.Selection.Basic` to compare the assembled slots.
 
 Import `Gamelib.Presentation.Assembly.Slot` for `parts.readSlot parent slot`. The parent path must resolve. A missing final link returns `.ok none`. A link to a missing child returns `.error (.missingPart id)`. Lookup uses the first matching ID and slot. Check `parts.issues` separately with `Assembly.Validation` for duplicate declarations, cycles and broken links outside the selected path.
 

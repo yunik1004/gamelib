@@ -14,7 +14,7 @@ variable (tracks : List (KeyTrack K Id))
 open KeyTrack.Internal (gather)
 
 private def changes (k : K) (xs : Raw K) :=
-  (xs.map (Hold.isolateInput k)).countP nonTick
+  (xs.map (Hold.isolateInput k)).countP Hold.nonTick
 
 private theorem local_shape (t : KeyTrack K Id) {xs : Raw K}
     (ok : Group.recording config gap t.key t.durations t.groups t.start = .ok xs) :
@@ -35,7 +35,7 @@ private theorem local_shape (t : KeyTrack K Id) {xs : Raw K}
     apply List.countP_eq_zero.mpr
     intro i m
     obtain ⟨j,h,rfl⟩ := List.mem_map.mp m
-    rcases (info j h).2 with eq | ⟨_,eq⟩ <;> simp [Hold.isolateInput,eq,Ne.symm ne,nonTick,Hold.nonTick]
+    rcases (info j h).2 with eq | ⟨_,eq⟩ <;> simp [Hold.isolateInput,eq,Ne.symm ne,Hold.nonTick]
 
 private theorem gathered (seen : List K) {raw : Raw K}
     (ok : gather config gap seen tracks = .ok raw) :
@@ -102,10 +102,10 @@ theorem play_track {out : Change (State K) (Output K)}
     have inside : xs.Sublist ys := by
       have h := (preserves_order sub sorted).map (Hold.isolateInput t.key)
       rwa [same] at h
-    have counts : xs.countP nonTick = ys.countP nonTick := by
+    have counts : xs.countP Hold.nonTick = ys.countP Hold.nonTick := by
       unfold changes at count
       rw [same] at count
-      exact count.symm.trans (((permutation all).map project).countP_eq nonTick).symm
+      exact count.symm.trans (((permutation all).map project).countP_eq Hold.nonTick).symm
     have time (i : Timed Nat (Hold.Input K)) : (project i).atTime = i.atTime := by
       unfold project Hold.isolateInput
       split <;> try rfl

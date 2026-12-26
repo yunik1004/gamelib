@@ -65,14 +65,9 @@ distance. Only the two paths and points of the mount rule are used. -/
 def slideDistanceTicks (ticks : Nat) (accept : Rat → Bool)
     (_closed : ∀ {x y : Rat}, x ≤ y → accept y → accept x) :
     Except (ContactIssue I S) (Option (Nat × Nat)) :=
-  match a.mountOffset root c (slideFrames slides 0) with
-  | .error err => .error err
-  | .ok d =>
-    match a.mountOffset root c (slideFrames slides 1) with
-    | .error err => .error err
-    | .ok e =>
-      let phase := contactPhase d e accept (d.closestFraction e)
-      .ok (Threshold.equalRange? (fun n => phase (slideFraction ticks n)) ticks 1)
+  (a.slideOffsets root c slides).map fun (d,e) =>
+    let phase := contactPhase d e accept (d.closestFraction e)
+    Threshold.equalRange? (fun n => phase (slideFraction ticks n)) ticks 1
 
 theorem slideDistanceTicks_spec (ticks : Nat) (accept : Rat → Bool)
     (closed : ∀ {x y : Rat}, x ≤ y → accept y → accept x)
@@ -84,11 +79,12 @@ theorem slideDistanceTicks_spec (ticks : Nat) (accept : Rat → Bool)
     | none => ∀ n, n ≤ ticks → ¬hit n
     | some (lo,hi) => lo ≤ hi ∧ ∀ n, lo ≤ n ∧ n ≤ hi ↔ n ≤ ticks ∧ hit n := by
   unfold slideDistanceTicks at ok
-  split at ok <;> try contradiction
-  rename_i d first
-  split at ok <;> try contradiction
-  rename_i e last
-  cases ok
+  cases ends : a.slideOffsets root c slides <;> rw [ends] at ok
+  · contradiction
+  rename_i pair
+  obtain ⟨d,e⟩ := pair
+  simp only [Except.map,Except.ok.injEq] at ok
+  subst ok
   let phase := fun n => contactPhase d e accept (d.closestFraction e) (slideFraction ticks n)
   have eq (n : Nat) : accept (d.lerp e (slideFraction ticks n)).normSq ↔ phase n = 1 := by
     simp only [phase,contactPhase]
@@ -96,7 +92,7 @@ theorem slideDistanceTicks_spec (ticks : Nat) (accept : Rat → Bool)
   have spec := Threshold.equalRange_spec phase (phase_mono d e accept closed ticks) ticks 1
   have reduce (z : Vector3) : (∃ v, z = v ∧ accept v.normSq) ↔ accept z.normSq := by
     exact ⟨fun ⟨_,h,p⟩ => h.symm ▸ p,fun p => ⟨z,rfl,p⟩⟩
-  simp only [a.mountOffset_slide root c slides first last,Except.ok.injEq,reduce,eq]
+  simp only [a.slideOffsets_spec root c slides ends,Except.ok.injEq,reduce,eq]
   split <;> rename_i h _ <;> simp only [phase] at spec <;> rw [h] at spec <;> exact spec
 
 /-- Inclusive first and last contact ticks on a linear slide, found by two
@@ -141,14 +137,8 @@ entry time. Initial contact belongs to tick zero. Later ticks include their
 right endpoint only. A zero-duration slide tests only its starting pose. -/
 def firstSlideContact (ticks : Nat) : Except (ContactIssue I S) (Option (Nat × Rat)) :=
   if c.maxGap < 0 then .error (.negativeLimit c.maxGap) else
-  match a.mountOffset root c (slideFrames slides 0) with
-  | .error err => .error err
-  | .ok d =>
-    match a.mountOffset root c (slideFrames slides 1) with
-    | .error err => .error err
-    | .ok e =>
-      .ok (Threshold.findWith? (contactThrough d e (c.maxGap*c.maxGap)
-        (d.closestFraction e) ticks) ticks)
+    (a.slideOffsets root c slides).map fun (d,e) =>
+      Threshold.findWith? (contactThrough d e (c.maxGap*c.maxGap) (d.closestFraction e) ticks) ticks
 
 /-- The reported fraction witnesses contact by the earliest possible tick.
 A successful search returning `none` rules out contact throughout the slide. -/
@@ -162,11 +152,12 @@ theorem firstSlideContact_spec (ticks : Nat) {result : Option (Nat × Rat)}
   unfold firstSlideContact at ok
   split at ok <;> try contradiction
   rename_i valid
-  split at ok <;> try contradiction
-  rename_i d first
-  split at ok <;> try contradiction
-  rename_i e last
-  cases ok
+  cases ends : a.slideOffsets root c slides <;> rw [ends] at ok
+  · contradiction
+  rename_i pair
+  obtain ⟨d,e⟩ := pair
+  simp only [Except.map,Except.ok.injEq] at ok
+  subst ok
   let hit := fun n t => 0 ≤ t ∧ t ≤ slideFraction ticks n ∧
     a.MeetsContact root c (slideFrames slides t) world
   let run := contactThrough d e (c.maxGap*c.maxGap) (d.closestFraction e) ticks
@@ -176,7 +167,7 @@ theorem firstSlideContact_spec (ticks : Nat) {result : Option (Nat × Rat)}
     obtain ⟨lo,hi,best⟩ := d.closestPrefix_spec e
       (slideFraction_bounds ticks n).1 (slideFraction_bounds ticks n).2
     have eq (u : Rat) := a.mountOffset_contact root c
-      (a.mountOffset_slide root c slides first last u) world
+      (a.slideOffsets_spec root c slides ends u) world
     by_cases bound : (d.lerp e (min (d.closestFraction e) (slideFraction ticks n))).normSq ≤
         c.maxGap*c.maxGap
     · simp only [run,contactThrough,hit,eq,ite_eq_left bound]

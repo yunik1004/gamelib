@@ -12,6 +12,7 @@ The numbers come from the solver of `Rig`. A game engine has other physics, so m
 -/
 namespace GamelibTest.SleeperMill
 open Gamelib Blockout Blockout.Rig Gamelib.DesignDoc
+open Solid (slab)
 
 /-! ## Body -/
 
@@ -26,12 +27,11 @@ def fresh : Nat := 5000
 
 /-! ## Parts -/
 
-def block (name : String) (x0 x1 y0 y1 z0 z1 : Float) : Solid := .box name ⟨(x0+x1)/2,(y0+y1)/2,(z0+z1)/2⟩ ⟨x1-x0,y1-y0,z1-z0⟩
 /-- Hands do not hold polished stone. -/
 def polished (s : Solid) : Solid := {s with grip := 0.1}
 def loose (s : Solid) (mass : Float) (pen : Option Zone := none) : Solid := {s with drive := .free mass 1e9, pen}
 def walls (x0 x1 z0 z1 wide : Float) : List Solid := [
-  polished (block "north" x0 x1 wide (wide+0.4) z0 z1),polished (block "south" x0 x1 (-wide-0.4) (-wide) z0 z1),polished (block "back" (x0-0.4) x0 (-wide) wide z0 z1)]
+  polished (slab "north" x0 x1 wide (wide+0.4) z0 z1),polished (slab "south" x0 x1 (-wide-0.4) (-wide) z0 z1),polished (slab "back" (x0-0.4) x0 (-wide) wide z0 z1)]
 def area (solids : List Solid) (start : Vec) (joints : List Joint := []) (plates : List (String × Float) := []) : Rig :=
   {level := {solids := solids.toArray, gravity, tick := 0.02, floor := -4}, start, joints, plates, puppet := sleeper}
 def spot (x y z : Float) (on : Option String := none) : Spot := {at_ := ⟨x,y,z⟩, on}
@@ -42,7 +42,7 @@ def go (name : String) (x y : Float) (within : Float := 0.3) : Act := {name, tow
 
 def step : Float := 1.2
 def loft : Float := 3.2
-def yard : Rig := area ([block "ground" (-2) 9 (-2) 2 (-1) 0,block "shelf" 2 5 (-2) 2 0 step,block "loft" 5 9 (-2) 2 0 loft,
+def yard : Rig := area ([slab "ground" (-2) 9 (-2) 2 (-1) 0,slab "shelf" 2 5 (-2) 2 0 step,slab "loft" 5 9 (-2) 2 0 loft,
   loose (.box "crate" ⟨3.2,1.3,step+0.35⟩ ⟨0.7,0.7,0.7⟩) 35] ++ walls (-2) 9 0 7 2) ⟨-1,0,0⟩
 def yardPlan : List Act := mount (spot 2 0 step) ahead ++ mount (spot 5 0 loft) ahead true
 
@@ -50,7 +50,7 @@ def yardPlan : List Act := mount (spot 2 0 step) ahead ++ mount (spot 5 0 loft) 
 
 def gap : Float := 4.8
 def hang : Float := 2.2
-def hook (sack : Bool := true) (gap : Float := gap) : Rig := area ([block "quay" (-4) 0 (-1.5) 1.5 (-1) 0,block "far" gap (gap+3) (-1.5) 1.5 (-1) 0] ++
+def hook (sack : Bool := true) (gap : Float := gap) : Rig := area ([slab "quay" (-4) 0 (-1.5) 1.5 (-1) 0,slab "far" gap (gap+3) (-1.5) 1.5 (-1) 0] ++
     (if sack then [loose (.box "sack" ⟨hang,0,1.1⟩ ⟨0.5,0.5,0.9⟩) 60] else []) ++ walls (-4) (gap+3) (-1) 6 1.5) ⟨-3,0,0⟩
   (if sack then [{a := "sack", link := .rope ⟨hang,0,1.55⟩ ⟨hang,0,6⟩ 4.45}] else [])
 def hookPlan : List Act :=
@@ -64,7 +64,7 @@ def hookPlan : List Act :=
 /-! ## Drawbridge: a tall gate leaf on a hinge that falls over the gap -/
 
 def rust : Float := 300
-def bridge (leaf : Bool := true) (gap : Float := 4) : Rig := area ([block "quay" (-4) (-0.3) (-1.5) 1.5 (-1) 0,block "sill" (-0.3) 0 (-1.5) 1.5 (-1) (-0.15),block "far" gap (gap+3) (-1.5) 1.5 (-1) (-0.1)] ++
+def bridge (leaf : Bool := true) (gap : Float := 4) : Rig := area ([slab "quay" (-4) (-0.3) (-1.5) 1.5 (-1) 0,slab "sill" (-0.3) 0 (-1.5) 1.5 (-1) (-0.15),slab "far" gap (gap+3) (-1.5) 1.5 (-1) (-0.1)] ++
     (if leaf then [loose (.box "bridge" ⟨-0.17,0,2.25⟩ ⟨0.1,1.2,4.7⟩) 70] else []) ++ walls (-4) (gap+3) (-1) 6 1.5) ⟨-3,0,0⟩
   (if leaf then [{a := "bridge", link := .hinge ⟨-0.12,0,-0.1⟩ ⟨0,1,0⟩ 0 100 rust}] else [])
 def bridgePlan : List Act := [
@@ -81,10 +81,10 @@ def track : Zone := ⟨⟨1.4,0,0⟩,⟨4,1.6,6⟩⟩
 /-- A sleeper who jumps on the lift throws the gate up by as much as 1.5 meters. In a draft with the gate 2.4 meters nearer, a search then took hold of it. -/
 def weigh (stone : Bool := true) (pen : Option Zone := some track) (deck : Float := -0.6) (long : Float := 1.4) (door : Float := 7.4) : Rig :=
   let low := deck - 2.4
-  area ([block "floor" (-2) 2 (-2) 2 low 0,block "floor north" 2 (2+long) 0.7 2 low 0,block "floor south" 2 (2+long) (-2) (-0.7) low 0,
-    block "floor east" (2+long) (door+4) (-2) 2 low 0,block "shaft" 2 (2+long) (-0.7) 0.7 low (low+0.6),
-    polished (block "wall north" door (door+0.6) 0.75 2 0 5),polished (block "wall south" door (door+0.6) (-2) (-0.75) 0 5),polished (block "lintel" door (door+0.6) (-0.75) 0.75 1.9 5),
-    polished (loose (.box "gate" ⟨(door-0.12),0,1.02⟩ ⟨0.14,1.9,2⟩) gateMass),loose (block "lift" 2.05 (1.95+long) (-0.65) 0.65 (deck-0.14) deck) liftMass] ++
+  area ([slab "floor" (-2) 2 (-2) 2 low 0,slab "floor north" 2 (2+long) 0.7 2 low 0,slab "floor south" 2 (2+long) (-2) (-0.7) low 0,
+    slab "floor east" (2+long) (door+4) (-2) 2 low 0,slab "shaft" 2 (2+long) (-0.7) 0.7 low (low+0.6),
+    polished (slab "wall north" door (door+0.6) 0.75 2 0 5),polished (slab "wall south" door (door+0.6) (-2) (-0.75) 0 5),polished (slab "lintel" door (door+0.6) (-0.75) 0.75 1.9 5),
+    polished (loose (.box "gate" ⟨(door-0.12),0,1.02⟩ ⟨0.14,1.9,2⟩) gateMass),loose (slab "lift" 2.05 (1.95+long) (-0.65) 0.65 (deck-0.14) deck) liftMass] ++
     (if stone then [loose (.box "stone" ⟨0.8,0,0.45⟩ ⟨0.9,0.9,0.9⟩) stoneMass pen] else []) ++ walls (-2) (door+4) 0 6 2) ⟨-1,0,0⟩
   [{a := "gate", link := .slide ⟨(door-0.12),0,1.02⟩ ⟨0,0,1⟩ 0 2},{a := "lift", link := .slide ⟨2+long/2,0,deck⟩ ⟨0,0,1⟩ (-1.6) 0},
    {a := "gate", b := some "lift", link := .pulley ⟨(door-0.12),0,2.02⟩ ⟨(door-0.12),0,5.5⟩ ⟨2+long/2,0,5.5⟩ ⟨2+long/2,0,deck⟩ (3.48+5.5-deck)}]
@@ -101,9 +101,9 @@ def needs : Float := 250
 /-- The grain returns when it gets into the doorway. A player before a shut door needs it again. -/
 def store : Zone := ⟨⟨1.3,0,1.25⟩,⟨6.6,4,3.5⟩⟩
 /-- The door is so far from the plate that nobody can hold the plate down with a hand and keep a foot in the door. In a draft with half this distance a search did that. -/
-def scale (sack : Bool := true) (pen : Option Zone := some store) (door : Float := 6.2) : Rig := area ([block "floor" (-2) 10 (-2) 2 (-1) 0,block "bench" 2.4 3.8 0.2 2 0 0.4,block "plate" 2.5 3.7 0.4 1.8 0.4 0.45,
-    polished (block "wall north" door (door+0.4) 0.8 2 0 5),polished (block "wall south" door (door+0.4) (-2) (-0.8) 0 5),polished (block "lintel" door (door+0.4) (-0.8) 0.8 2 5),
-    {polished (block "door" (door+0.05) (door+0.35) (-0.79) 0.79 0.02 1.98) with pressed := ["plate"]}] ++
+def scale (sack : Bool := true) (pen : Option Zone := some store) (door : Float := 6.2) : Rig := area ([slab "floor" (-2) 10 (-2) 2 (-1) 0,slab "bench" 2.4 3.8 0.2 2 0 0.4,slab "plate" 2.5 3.7 0.4 1.8 0.4 0.45,
+    polished (slab "wall north" door (door+0.4) 0.8 2 0 5),polished (slab "wall south" door (door+0.4) (-2) (-0.8) 0 5),polished (slab "lintel" door (door+0.4) (-0.8) 0.8 2 5),
+    {polished (slab "door" (door+0.05) (door+0.35) (-0.79) 0.79 0.02 1.98) with pressed := ["plate"]}] ++
     (if sack then [loose (.box "grain" ⟨0.8,0,0.3⟩ ⟨0.4,0.5,0.6⟩) grain pen] else []) ++ walls (-2) 10 0 6 2) ⟨-1,0,0⟩ [] [("plate",needs)]
 def scalePlan : List Act :=
   let hold (y : Float) := some (spot 0.66 y 0.56 "grain")
@@ -282,6 +282,11 @@ def broken : List (String × Bool) :=
    ("The gate falls shut before a sleeper who jumped on the lift can reach it",shuts + 0.2 < runs 5),
    ("A search finds a way through each room without the plan",Stage.shows probe (freely.drop 1) bare_),
    ("At least 30 of 40 drowsy sleepers finish each room at the first try",30 ≤ ({stage "weigh house" with rig := draft}).steady),
+   -- A changed body can make these runs very long.
+   ("A wall that is 0.4 meters higher stops most drowsy sleepers",climbs (loft-step) < 20),
+   ("Almost all drowsy sleepers push the stone and lift the grain",38 ≤ pushes (3*stoneMass)),
+   -- Each beat lasts one second.
+   ("The simulation contradicts no time and no strain",({flow with beats := flow.beats.map fun b => {b with seconds := 1}} : Flow).clashes measures == []),
    ("The search finds no way through a room without its thing",easy.all (!·.found probe 1)),
    ("The search finds such a way when the end is easier",bare.all (·.found probe 1)),
    ("One hand is enough in each room",Stage.shows one (oneHanded.drop 1) bare_),
@@ -296,14 +301,12 @@ def broken : List (String × Bool) :=
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (stages.map (·.rig),stages.map (·.plan))
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees the way out of each room at once and wonders how to get there.",[],[]⟩,
   ⟨2,"Feels the own weight in the arms.",[
     .limit "One arm is weaker than the weight, and two arms are stronger" (.derived [``sleeper] "Two hands must beat one hand at a wall."),
-    .limit "A drowsy sleeper climbs the highest wall of the yard in at least 36 of 40 runs" fit,
-    .limit "A wall that is 0.4 meters higher stops most drowsy sleepers" fit],[]⟩,
+    .limit "A drowsy sleeper climbs the highest wall of the yard in at least 36 of 40 runs" .seen,
+    .limit "A wall that is 0.4 meters higher stops most drowsy sleepers" .seen],[]⟩,
   ⟨3,"Believes in the ropes, the hinge and the stone.",[
     .limit "The stone opens the gate, and the sleeper at rest is too light" (.derived [``weigh,``sleeper] "The heavier side of the rope goes down."),
     .limit "The gate falls shut before a sleeper who jumped on the lift can reach it" (.derived [``weigh] "The stone must be needed."),
@@ -311,16 +314,16 @@ def aims : List (Brief.Aim Nat) := [
   ⟨4,"Has an idea and sees it work.",[
     .limit "A search finds a way through each room without the plan" (.derived [``stages] "A room without a way stops the game.")],[]⟩,
   ⟨5,"Laughs at a fall and tries again.",[
-    .limit "At least 30 of 40 drowsy sleepers finish each room at the first try" fit,
-    .limit "Almost all drowsy sleepers push the stone and lift the grain" fit],[]⟩,
+    .limit "At least 30 of 40 drowsy sleepers finish each room at the first try" .seen,
+    .limit "Almost all drowsy sleepers push the stone and lift the grain" .seen],[]⟩,
   ⟨6,"Finds an own way and feels clever.",[
     .limit "The search finds no way through a room without its thing" (.derived [``bare] "A way that needs nothing skips the room."),
     .limit "The search finds such a way when the end is easier" (.derived [``easy] "A search that finds nothing needs a comparison."),
     .limit "The gap of the hook is wider than each jump that the hands can save" (.derived [``hook,``sleeper] "The sack must be needed."),
     .limit "Nobody can hold the plate with a hand and the door with a foot" (.derived [``scale,``sleeper] "The grain must be needed.")],[]⟩,
   ⟨7,"Can play with one hand.",[
-    .limit "One hand is enough in each room" fit,
-    .limit "The sleeper can swing over the gap without a pull" fit,
+    .limit "One hand is enough in each room" .seen,
+    .limit "The sleeper can swing over the gap without a pull" .seen,
     .limit "The search finds no way through the yard and over the gap without hands" (.derived [``yard,``hook] "The hold is the skill of the first rooms.")],
     ["The ways with one hand through the yard and the scale are hard: one and two of 20 searches find them. Such a player needs help there.",
      "Only the loft wall asks for a pull with both hands, and the crate or a swing can replace it. No room tests this pull alone."]⟩,
@@ -335,7 +338,7 @@ run_cmd do
   let rows := brief
   guardBrief (List.range' 1 10) rows
   guardBriefSamples rows ``brief (tries := 200) (broken := broken) (tools := [``measures,``measure,``climbs,``pushes,``lifts,``fresh])
-  guardBriefMap rows (Brief.MapTopic.ragdoll ++ Brief.MapTopic.direction) [("Solids",[1]),("Body",[2]),("Joints and ropes",[1,3]),("Planned way",[4]),
+  guardBriefTopics rows (Brief.MapTopic.ragdoll ++ Brief.MapTopic.direction) [("Solids",[1]),("Body",[2]),("Joints and ropes",[1,3]),("Planned way",[4]),
     ("Clumsy players",[5]),("Other ways",[6,7]),("One hand",[7]),("Lost things",[8]),("Wedged body",[9]),("Flow of play",[10])]
   guardBriefFlow aims 10 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 10)

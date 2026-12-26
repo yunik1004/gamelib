@@ -19,5 +19,3 @@ attribute [game_simps]
   Gamelib.Cover.validate_iff
   Gamelib.Cover.solve_iff
   Gamelib.Cover.exactFit_iff
-  Gamelib.Model.indexedValid_eq
-  Gamelib.Lasso.followsIndexed_eq

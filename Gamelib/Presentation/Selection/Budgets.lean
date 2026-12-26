@@ -2,6 +2,9 @@ import Gamelib.Verification.Assignment.Optimization.Alternatives
 import Gamelib.Presentation.Selection.Basic
 import Gamelib.Verification.Assignment.Limits
 
+/-! Minimize the cost of a selection under counts and hard limits. List the assets that some
+optimal selection uses, or the least cost with each asset in one slot. -/
+
 namespace Gamelib
 namespace AssetPlan
 
@@ -53,7 +56,7 @@ theorem minimizeWithin_spec (required : List (Assignment.CountRule (S × Asset I
     obtain ⟨⟨valid,counts,bounds,ok⟩,eq,best⟩ := spec
     have fit := (p.fits_iff ..).mp valid
     exact ⟨good,plan.joined_valid good.1 good.2 fit,
-      by simp [Assembly.resolve,Assembly.findPart,joined],ok,
+      plan.joined_root ..,ok,
       ⟨bs,⟨fit,counts,bounds,ok⟩,rfl,eq,plan.joined_resolves good.1 good.2 fit⟩,
       fun other f => best other ⟨(p.fits_iff ..).mpr f.1,f.2⟩⟩
 
@@ -243,7 +246,7 @@ theorem assembliesById_sound {results : List (I × Assembly I S D × Nat)}
     obtain ⟨good,counts,bounds,ok,atId,score,best⟩ := proof
     have fit := (p.fits_iff ..).mp good
     have resolves := plan.joined_resolves valid.1 valid.2.1 fit
-    refine ⟨plan.joined_valid valid.1 valid.2.1 fit,by simp [Assembly.resolve,Assembly.findPart,joined],
+    refine ⟨plan.joined_valid valid.1 valid.2.1 fit,plan.joined_root ..,
       ?_,ok,⟨bs,⟨fit,counts,bounds,ok,atId⟩,rfl,score,resolves⟩,
       fun ys h => best ys ((p.fits_iff ..).mpr h.1) h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2⟩
     rw [List.getElem?_map] at atId
@@ -260,63 +263,12 @@ theorem assembliesById_sound {results : List (I × Assembly I S D × Nat)}
 
 end Alternatives
 
-/-- Minimize a combined cost on direct attachments. -/
-def minimizeWith (required : List (Assignment.CountRule (S × Asset I D)))
-    (objective : Assignment.Objective (S × Asset I D))
-    (accept : Assembly I S D → Bool := fun _ => true) : Option (Assembly I S D × Nat) :=
-  plan.minimizeWithin root slots required [] objective accept
-
-theorem minimizeWith_spec (required : List (Assignment.CountRule (S × Asset I D)))
-    (objective : Assignment.Objective (S × Asset I D)) (accept : Assembly I S D → Bool) :
-    let valid := (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup
-    let fits := fun bs => (plan.forRoot root).Fits slots bs ∧
-      (∀ r ∈ required, r.accepts bs) ∧ accept (plan.joined root bs)
-    match plan.minimizeWith root slots required objective accept with
-    | none => valid → ∀ bs, ¬ fits bs
-    | some (parts,total) =>
-      valid ∧ parts.issues = [] ∧ parts.resolve root.id [] = some root ∧ accept parts ∧
-      (∃ bs, fits bs ∧ parts = plan.joined root bs ∧ total = objective.score bs ∧
-        ∀ b ∈ bs, parts.resolve root.id [b.1] = some b.2) ∧
-      ∀ other, fits other → total ≤ objective.score other := by
-  have spec := plan.minimizeWithin_spec root slots required [] objective accept
-  unfold minimizeWith
-  cases h : plan.minimizeWithin root slots required [] objective accept <;>
-    rw [h] at spec <;> simpa using spec
-
-/-- Minimize per-unit shortage and excess penalties on direct attachments. -/
-def balanceCounts (required : List (Assignment.CountRule (S × Asset I D)))
-    (prefs : List (Assignment.CountCost (S × Asset I D)))
-    (accept : Assembly I S D → Bool := fun _ => true) : Option (Assembly I S D × Nat) :=
-  plan.minimizeWith root slots required (.counts prefs) accept
-
-theorem balanceCounts_spec (required : List (Assignment.CountRule (S × Asset I D)))
-    (prefs : List (Assignment.CountCost (S × Asset I D))) (accept : Assembly I S D → Bool) :
-    let valid := (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup
-    let fits := fun bs => (plan.forRoot root).Fits slots bs ∧
-      (∀ r ∈ required, r.accepts bs) ∧ accept (plan.joined root bs)
-    match plan.balanceCounts root slots required prefs accept with
-    | none => valid → ∀ bs, ¬ fits bs
-    | some (parts,total) =>
-      valid ∧ parts.issues = [] ∧ parts.resolve root.id [] = some root ∧ accept parts ∧
-      (∃ bs, fits bs ∧ parts = plan.joined root bs ∧ total = Assignment.countCost prefs bs ∧
-        ∀ b ∈ bs, parts.resolve root.id [b.1] = some b.2) ∧
-      ∀ other, fits other → total ≤ Assignment.countCost prefs other := by
-  exact plan.minimizeWith_spec root slots required (.counts prefs) accept
-
-inductive LimitDiagnosis (I S D R : Type) where
-  | duplicateIds
-  | duplicateSlots
-  | impossible
-  | assembled (parts : Assembly I S D)
-  | conflict (labels : List R)
-  deriving Repr
-
 variable (counts : List (Assignment.CountRule (S × Asset I D)))
   (limit : R → Assignment.Limit (S × Asset I D))
 
 /-- Identify conflicting limits while keeping the root, counts and final check fixed. -/
 def diagnoseLimits (labels : List R) (accept : Assembly I S D → Bool := fun _ => true) :
-    LimitDiagnosis I S D R :=
+    RuleDiagnosis I S D R :=
   if (plan.catalog.map Asset.id).Nodup then
     if slots.Nodup then
       let p := plan.forRoot root
@@ -360,7 +312,7 @@ theorem diagnoseLimits_spec (labels : List R) (accept : Assembly I S D → Bool)
   · obtain ⟨valid,countsOk,bounds,ok⟩ := spec
     have fit := (p.fits_iff ..).mp valid
     exact ⟨⟨ids,unique⟩,plan.joined_valid ids unique fit,
-      by simp [Assembly.resolve,Assembly.findPart,joined],ok,
+      plan.joined_root ..,ok,
       _,⟨fit,countsOk,bounds,ok⟩,rfl,plan.joined_resolves ids unique fit⟩
   · exact ⟨⟨ids,unique⟩,by simpa only [Assignment.FitsLimits,fits_iff,p] using spec⟩
   · exact ⟨⟨ids,unique⟩,by simpa only [Assignment.FitsLimits,fits_iff,p] using spec⟩
@@ -411,35 +363,9 @@ theorem repairLimitsWith_spec (charge : R → Charge) (fixed flexible : List R)
     obtain ⟨⟨valid,countsOk,bounds,ok⟩,adjusted,eq,best⟩ := spec
     have fit := (p.fits_iff ..).mp valid
     exact ⟨good,plan.joined_valid good.1 good.2 fit,
-      by simp [Assembly.resolve,Assembly.findPart,joined],ok,
+      plan.joined_root ..,ok,
       ⟨bs,⟨fit,countsOk,bounds,ok⟩,rfl,adjusted,plan.joined_resolves good.1 good.2 fit⟩,eq,
       fun other f => best other ⟨(p.fits_iff ..).mpr f.1,f.2⟩⟩
-
-/-- Choose direct attachments and report the least costly increases to the
-flexible limits. Counts, fixed limits and the assembly check remain mandatory. -/
-def repairLimits (price : R → Nat) (fixed flexible : List R)
-    (accept : Assembly I S D → Bool := fun _ => true) :
-    Option (Assembly I S D × List (R × Nat) × Nat) :=
-  plan.repairLimitsWith root slots counts limit (fun x => .linear (price x)) fixed flexible accept
-
-theorem repairLimits_spec (price : R → Nat) (fixed flexible : List R)
-    (accept : Assembly I S D → Bool) :
-    let valid := (plan.catalog.map Asset.id).Nodup ∧ slots.Nodup
-    let fits := fun bs => (plan.forRoot root).Fits slots bs ∧
-      (∀ r ∈ counts, r.accepts bs) ∧
-      (∀ x ∈ fixed, (limit x).measure.score bs ≤ (limit x).maximum) ∧ accept (plan.joined root bs)
-    match plan.repairLimits root slots counts limit price fixed flexible accept with
-    | none => valid → ∀ bs, ¬ fits bs
-    | some (parts,changes,total) =>
-      valid ∧ parts.issues = [] ∧ parts.resolve root.id [] = some root ∧ accept parts ∧
-      (∃ bs, fits bs ∧ parts = plan.joined root bs ∧ changes = Assignment.increases limit flexible bs ∧
-        ∀ b ∈ bs, parts.resolve root.id [b.1] = some b.2) ∧
-      total = (changes.map fun e => e.2 * price e.1).sum ∧
-      ∀ ys, fits ys → ∀ extra : R → Nat,
-        (∀ x ∈ flexible, (limit x).measure.score ys ≤ (limit x).maximum + extra x) →
-        total ≤ (flexible.map fun x => extra x * price x).sum := by
-  exact plan.repairLimitsWith_spec root slots counts limit (fun x => .linear (price x))
-    fixed flexible accept
 
 end AssetPlan
 end Gamelib

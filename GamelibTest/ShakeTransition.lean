@@ -14,10 +14,10 @@ private def report (plan : List (Booking Nat Motion.Point)) :=
 #guard (report []).isEmpty
 #guard (report (play 1 10 [(2,(0,1))])).isEmpty
 #guard (report (play 0 12 [(2,(0,1))])).isEmpty
-#guard (report (play 0 10 [(1,(0,1))])).map Crossing.witness == [87/8]
-#guard (report (play 0 11 [(1,(0,1))])).map Crossing.witness == [89/8]
+#guard (report (play 0 10 [(1,(0,1))])).map (·.witness) == [87/8]
+#guard (report (play 0 11 [(1,(0,1))])).map (·.witness) == [89/8]
 #guard (report (play 0 10 [(2,(0,1))] ++ play 0 11 [(1,(0,-1))])).map
-  Crossing.witness == [87/8]
+  (·.witness) == [87/8]
 
 private def includesTime (c : Crossing Nat) (t : Rat) : Bool :=
   c.hold.start ≤ t && t < c.hold.stop && c.enter < t && t < c.leave
@@ -35,9 +35,9 @@ private def checkGrid := (List.range 3).all fun start =>
 
 private def zoom : Shot := ⟨{value := 2},(0,0)⟩
 #guard (crossings 0 [] move first zoom [actor] [⟨12,1,1,1⟩]).map
-  Crossing.witness == [10 + (2/3 + 5/4)/2]
+  (·.witness) == [10 + (2/3 + 5/4)/2]
 #guard (crossings 0 [] ⟨0,10^12,by decide⟩ first last [actor] [⟨4,1,1,1⟩]).map
-  Crossing.witness == [500000000000]
+  (·.witness) == [500000000000]
 
 private def rig : CameraRig := ⟨⟨0,0,18,5⟩,(10,5)⟩
 private def limits : List (Limit Nat) := [.map rig,.subject actor]

@@ -3,11 +3,11 @@ import Gamelib.Simulation.Combat
 
 /-! Two fighters on one line, seen from the side, one tick at a time: a fighting game with frame data, a platform fighter or a duel with one button. Moves, bodies and rules are data.
 
-Lengths are whole numbers in your unit, and all times are ticks. The middle of the stage is `x = 0`, and the ground is `y = 0`. Areas are measured from the middle of the feet, forward in the direction in which
-the fighter looks. Both fighters act on the same state. `step_swap` proves that the order of the two sides has no effect, and `step_mirror` that left and right have none.
+Lengths are whole numbers in your unit, and all times are ticks. The middle of the stage is `x = 0`, and the ground is `y = 0`. Areas are measured from the middle of the feet, forward in the
+direction in which the fighter looks. Both fighters act on the same state. `step_swap` proves that the order of the two sides has no effect, and `step_mirror` that left and right have none.
 
-Limits: each move has one blow and hits once. Each fighter has at most one projectile in the air. A push on the ground happens at once. The hit stop would hold both fighters for the same time, so the engine leaves it out.
-There are no platforms above the ground. -/
+Limits: each move has one blow and hits once. Each fighter has at most one projectile in the air. A push on the ground happens at once. The hit stop would hold both fighters for the same time, so the
+engine leaves it out. There are no platforms above the ground. -/
 
 namespace Gamelib.Bout
 
@@ -204,7 +204,11 @@ def look (f g : Fighter) : Int := if f.x < g.x then 1 else if g.x < f.x then -1 
 def Rules.begin_ (f g : Fighter) (o : Order) : Fighter :=
   let use := o.use.filter (r.ready f)
   match use with
-  | some i => {f with mode := .act,t := 0,move := i,touched := false,low := false,guards := false,vx := if f.flies then f.vx else 0,face := if f.flies then f.face else look f g,meter := f.meter - (r.move f i).cost}
+  | some i => {f with
+      mode := .act,t := 0,move := i,touched := false,low := false,guards := false
+      vx := if f.flies then f.vx else 0
+      face := if f.flies then f.face else look f g
+      meter := f.meter - (r.move f i).cost}
   | none =>
     if f.mode = .guard then {f with low := o.crouch}
     else if f.mode = .free then

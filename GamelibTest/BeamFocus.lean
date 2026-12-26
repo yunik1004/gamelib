@@ -51,7 +51,7 @@ private def board (ws : List (Widget Nat Bool Unit Nat)) : Panel Nat Bool Unit N
   ⟨⟨0,0,64,64⟩,tile 0 src :: ws⟩
 
 private def east (ws : List (Widget Nat Bool Unit Nat)) :=
-  ((board ws).beamTarget (fun _ _ => true) true src .east).map Prod.fst
+  (Panel.DirectionalTarget.beam ((board ws).focusFrames (fun _ _ => true) true) src .east).map Prod.fst
 
 -- An edge can be closer even when the center is farther away.
 #guard east [tile 1 ⟨9,4,1,4⟩,tile 2 ⟨8,4,40,4⟩] == some 2
@@ -64,7 +64,7 @@ private def east (ws : List (Widget Nat Bool Unit Nat)) :=
 -- remaining candidates tie on both scores while the nearest tile is disabled.
 private def tiedTarget (on : Bool) (a b : Widget Nat Bool Unit Nat) :=
   let panel := board [tile 6 ⟨16,4,1,4⟩,tile 5 ⟨10,4,12,4⟩,tile 1 ⟨8,4,4,4⟩,a,b]
-  panel.beamTarget (fun _ _ => true) on src .east
+  Panel.DirectionalTarget.beam (panel.focusFrames (fun _ _ => true) on) src .east
 
 #guard tiedTarget false (tile 4 ⟨10,3,4,4⟩) (tile 3 ⟨10,5,4,4⟩) == some (4,⟨10,3,4,4⟩)
 #guard tiedTarget false (tile 3 ⟨10,5,4,4⟩) (tile 4 ⟨10,3,4,4⟩) == some (3,⟨10,5,4,4⟩)
@@ -75,10 +75,10 @@ private def menu := board [
   tile 5 ⟨24,8,4,4⟩]
 private def scope (_ : Bool) (i : Nat) := i != 3
 private def keys : List (String × Heading) := [("next",.east),("back",.west)]
-private def plan := menu.beamPlan scope keys fun _ i _ => some i
+private def plan := menu.directionalPlan scope .beam keys fun _ i _ => some i
 private def game : System Bool Nat Nat := ⟨false,fun _ i => some ⟨true,[i]⟩⟩
 
-#guard (menu.beamMoves scope false keys).step 0 "next" == some 4
+#guard (menu.directionalMoves scope false .beam keys).step 0 "next" == some 4
 #guard (plan.moves false).step 1 "next" == none
 #guard (plan.moves false).step 2 "next" == none
 #guard (plan.moves true).step 3 "next" == none
@@ -93,7 +93,7 @@ private def game : System Bool Nat Nat := ⟨false,fun _ i => some ⟨true,[i]�
     | none => false
     | some out => out.state == (true,2) && out.signals == [4]
 
-private def reset := menu.beamPlan scope keys (fun _ i _ => some i) (fun _ _ _ _ => 0)
+private def reset := menu.directionalPlan scope .beam keys (fun _ i _ => some i) (fun _ _ _ _ => 0)
 #guard match menu.controller game reset 0 with
   | .error _ => false
   | .ok ui => match ui.runFrom ui.initial ["next","next","next"] with

@@ -113,7 +113,7 @@ noncomputable def toPoint (d : UnitDirection) : Point :=
 theorem cosine_real (a b : UnitDirection) :
     (a.cosine b).value = dotReal a.toPoint b.toPoint := by
   have ha : 0 ≤ (a.axis.normSq : ℝ) := by exact_mod_cast (Rat.le_of_lt a.positive)
-  simp only [dotReal,toPoint,components,cosine,RootRatio.value,Rat.cast_add,Rat.cast_mul,
+  simp only [dotReal,toPoint,components,cosine,Vector3.dot,RootRatio.value,Rat.cast_add,Rat.cast_mul,
     Real.sqrt_mul ha,div_mul_div_comm,← add_div]
 
 end Gamelib.UnitDirection

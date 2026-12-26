@@ -20,6 +20,11 @@ inductive Brief.Basis where
   | fitted (reason : String)
   deriving Repr, DecidableEq
 
+/-- The usual reason of a limit that follows a result. Write `.fitted` with your own reason if you know the first wish. -/
+def Brief.Basis.seen : Brief.Basis := .fitted "The limit was set after the simulation or the calculation showed the value."
+/-- The usual reason of a limit that the designer chose before any result. -/
+def Brief.Basis.chosen : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
+
 /-- The result of one play test. `version` identifies the design that was played. Use a role or a
 code for `tester`, not a name. `held` tells whether the aim held. -/
 structure Brief.Play where
@@ -154,11 +159,11 @@ aim or judge a reason. -/
 def guardBriefAims {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K))
     (aims : List (Brief.Aim K)) (version : String) (admitted : List K := []) :
     Elab.Command.CommandElabM Unit := do
-  if Text.isBlank version then throwError "blank design version"
+  if Text.isBlank version then throwError "the design version is blank"
   let env ← getEnv
   let mut issues := #[]
   if aims.map (·.key) != rows.map (·.key) then
-    throwError "aims {aims.map (toString ·.key)} do not match brief rows {rows.map (toString ·.key)}"
+    throwError "the aims {aims.map (toString ·.key)} do not match the rows {rows.map (toString ·.key)}"
   for (row,aim) in rows.zip aims do
     let id := toString row.key
     if Text.isBlank aim.player then issues := issues.push s!"row '{id}' has no aim for the player"
@@ -199,6 +204,6 @@ def guardBriefAims {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K
     unless admitted.contains k do issues := issues.push s!"row '{toString k}' is not confirmed"
   for k in admitted do
     unless doubtful.contains k do issues := issues.push s!"row '{toString k}' is listed as not confirmed, but it is confirmed or missing"
-  unless issues.isEmpty do throwError "{String.intercalate "\n" issues.toList}"
+  throwIssues issues.toList
 
 end Gamelib.DesignDoc

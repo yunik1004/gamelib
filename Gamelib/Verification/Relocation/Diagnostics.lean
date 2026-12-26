@@ -105,7 +105,7 @@ theorem RosterEdit.run_error {edits : List (RosterEdit I K T)} {issue : RosterIs
         exact PlacementEdit.applyEdit_error_index hit
       · contradiction
 
-variable {after : List (MountPath I K × T)}
+variable [Hashable I] [Hashable K] [Hashable T] {after : List (MountPath I K × T)}
 
 private theorem indexedResult {result : Except (RelocationIssue I K T) (List (MountPath I K × T))}
     {issue : RelocationIssue I K T}

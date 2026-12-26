@@ -8,6 +8,7 @@ import Gamelib.Simulation.CaseFile
 import Gamelib.Simulation.Chatter
 import Gamelib.Simulation.DayLife
 import Gamelib.Simulation.StackBag
+import Gamelib.Space.Blockout.Fight
 import Gamelib.Space.Placement
 import Gamelib.Space.Viewpoint
 import Gamelib.Tactic.Brief.Probe
@@ -112,7 +113,7 @@ def fishes : List Fish := [
 
 /-! ## Village map -/
 
-def block (name : String) (x0 x1 y0 y1 : Float) (high : Float := 4) : Solid := .box name ⟨(x0+x1)/2,(y0+y1)/2,high/2⟩ ⟨x1-x0,y1-y0,high⟩
+def block (name : String) (x0 x1 y0 y1 : Float) (high : Float := 4) : Solid := .slab name x0 x1 y0 y1 0 high
 /-- The names of the houses with their borders in meters. -/
 def houses : List (String × Float × Float × Float × Float) := [("cottage",6,14,50,57),("coop",26,36,50,57),("shop",54,64,46,55),("forge",70,79,47,56),
   ("inn",85,96,42,53),("mill",55,64,10,18),("infirmary",72,80,22,29),("boathouse",85,94,8,15)]
@@ -371,7 +372,7 @@ abbrev Layout := List (Placement.Piece Thing)
 def room : Placement.Rules Thing Unit := {form := Thing.form,inside := (Placement.box 8 6).contains}
 def door : Placement.Cell := (3,0)
 /-- The rule of the game for a new piece: no fault, and the player still reaches each piece from the door. -/
-def fits (r : Placement.Rules Thing Unit) (door : Placement.Cell) (l : Layout) (p : Placement.Piece Thing) : Bool := r.faults (l ++ [p]) == [] && r.unreached (l ++ [p]) door == []
+def fits (r : Placement.Rules Thing Unit) (door : Placement.Cell) (l : Layout) (p : Placement.Piece Thing) : Bool := r.issues (l ++ [p]) == [] && r.unreached (l ++ [p]) door == []
 def firstRoom : Layout := [⟨.doorway,door,0⟩,⟨.bed,(6,4),0⟩,⟨.stove,(0,5),0⟩,⟨.table,(2,3),0⟩,⟨.shelf,(0,2),0⟩]
 /-- A player who puts furniture at random places. With `rule` the game refuses a piece that does not fit. Without it only overlaps are refused. -/
 def clutter (rule : Bool) (seed : Nat) : Layout := ((List.range 14).foldl (init := (firstRoom.take 2,Dice.ofSeed seed)) fun (l,d) _ =>
@@ -379,7 +380,7 @@ def clutter (rule : Bool) (seed : Nat) : Layout := ((List.range 14).foldl (init 
   let (y,d) := d.roll 6
   let (k,d) := d.roll 3
   let p : Placement.Piece Thing := ⟨[Thing.stove,.chest,.shelf].getD k .stove,(x,y),0⟩
-  (if if rule then fits room door l p else room.faults (l ++ [p]) == [] then l ++ [p] else l,d)).1
+  (if if rule then fits room door l p else room.issues (l ++ [p]) == [] then l ++ [p] else l,d)).1
 /-- The field with a yard. Row 3 is the path. A pipe head waters the eight cells around it. -/
 def yard : Placement.Rules Thing Unit := {form := Thing.form,inside := (Placement.box 14 7).contains,stands := fun k c => c.2 != 3 || k == .hive && c.1 == 13}
 def heads : Layout := [(1,1),(4,1),(7,1)].map (⟨.head,·,0⟩)
@@ -422,12 +423,11 @@ def buffered (early : Nat) : Bool := (InputBuffer.firstEligible? ⟨early,early+
 
 /-! ## Interface -/
 
-def token {A : Type} (name : String) (value : A) (means : String) : Menu.Token A := ⟨name,value,means⟩
 def style : Menu.Style where
-  colors := [token "ink" ⟨30,26,24⟩ "text",token "paper" ⟨250,243,224⟩ "plate",token "moss" ⟨52,92,60⟩ "ground",token "dry" ⟨214,178,122⟩ "dry soil",token "wet" ⟨84,56,38⟩ "watered soil",
-    token "ripe" ⟨250,214,60⟩ "ripe crop",token "green" ⟨66,120,48⟩ "growing crop"]
-  faces := [token "body" {size := 34} "sentences",token "title" {size := 64} "titles"]
-  sounds := [token "soft tap" 4 "cursor",token "shell" 14 "sale",token "wood knock" 8 "refused"]
+  colors := [⟨"ink",⟨30,26,24⟩,"text"⟩,⟨"paper",⟨250,243,224⟩,"plate"⟩,⟨"moss",⟨52,92,60⟩,"ground"⟩,⟨"dry",⟨214,178,122⟩,"dry soil"⟩,⟨"wet",⟨84,56,38⟩,"watered soil"⟩,
+    ⟨"ripe",⟨250,214,60⟩,"ripe crop"⟩,⟨"green",⟨66,120,48⟩,"growing crop"⟩]
+  faces := [⟨"body",{size := 34},"sentences"⟩,⟨"title",{size := 64},"titles"⟩]
+  sounds := [⟨"soft tap",4,"cursor"⟩,⟨"shell",14,"sale"⟩,⟨"wood knock",8,"refused"⟩]
 def look : Menu.Look := style.look
 def row (i : Nat) (text : String) : Menu.Element where
   name := s!"row {i}"
@@ -592,7 +592,7 @@ def brief : List (Brief Nat) := [
     .sample "A relaxed player finishes the lamps in the second or early in the third year" ((restoring 6).any fun d => 96 < d && d ≤ 240)]⟩,
   ⟨13,"New things",[``computed,``chosen],[.sample "Each week of the first year brings one to three new things" ((crowdedDebuts weeks 3).isEmpty && weeks.all (!·.isEmpty))]⟩,
   ⟨14,"House and garden",[``room,``yard,``heads],[
-    .sample "The player reaches each piece of the first room" (room.faults firstRoom == [] && room.unreached firstRoom door == []),
+    .sample "The player reaches each piece of the first room" (room.issues firstRoom == [] && room.unreached firstRoom door == []),
     .sample "The rule for furniture keeps each piece in reach in random rooms" ((List.range 100).all fun s => room.unreached (clutter true (fresh+s)) door == []),
     .sample "Without the rule many random rooms lock a piece away" (10 ≤ (List.range 100).countP fun s => room.unreached (clutter false (fresh+s)) door != []),
     .sample "The first pipes water each tile of three rows" (Placement.uncovered (beds.map (·.at_)) (heads.map (·.at_)) 1 == []),
@@ -603,7 +603,7 @@ def brief : List (Brief Nat) := [
     .sample "Houses hide the player on at most one of twenty free places" (20*unseen village 7 13 ≤ 5476),
     .review "Test whether a cut through the house helps at the hidden places."]⟩,
   ⟨16,"Controls and feel",[``pad,``touch,``swings,``buffered],[
-    .sample "No two actions of one moment need the same finger" ((pad.faults moments_).isEmpty && (touch.faults moments_).isEmpty),
+    .sample "No two actions of one moment need the same finger" ((pad.issues moments_).isEmpty && (touch.issues moments_).isEmpty),
     .sample "Only the touch screen has an action without a key, and it is running" (pad.missing [.move,.tool,.use,.swap,.bag,.run] == [] && touch.missing [.move,.tool,.use,.swap,.bag,.run] == [.run]),
     .sample "Each tool acts within a quarter of a second" (swings.all fun x => x.hit ≤ 15 && x.hit < x.free),
     .sample "Forty tiles need less than half a minute" (rowSeconds 40 1 ≤ 30),
@@ -611,8 +611,8 @@ def brief : List (Brief Nat) := [
     .sample "A press in the last eighth of a second of a swing counts" (buffered 7 && !buffered 9 && swings.all fun x => 8 < x.free),
     .sample "In the toggle mode one press waters until the next one" ((ControlMode.toggle.run "X" toggled).active && !(ControlMode.hold.run "X" toggled).active)]⟩,
   ⟨17,"Interface",[``pages,``evening,``bag],[
-    .sample "The evening board has no fault and its text is large enough" ((evening.faults look).isEmpty && (tv.small style).isEmpty),
-    .sample "The menus have no trap and no sudden loss" (pages.faults == []),
+    .sample "The evening board has no fault and its text is large enough" ((evening.issues look).isEmpty && (tv.small style).isEmpty),
+    .sample "The menus have no trap and no sudden loss" (pages.issues == []),
     .sample "Two presses sell all crops" ((pages.quickest (pages.start "shop") ["sell all"]).any (·.length ≤ 2)),
     .sample "The bag holds the things of a full day" (bag.occupancy fullDay).isOk]⟩,
   ⟨18,"Signals",[``signals,``style,``music,``stepSounds],[
@@ -627,14 +627,12 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played this game yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (crops,tools,neighbors.map (·.name),lamps)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
-def wish : Brief.Basis := .assumed "The designer chose this number. Test it with players."
 def feelings : List String := ["Knows what a day holds.","Is glad about rain.","Compares seeds and does not follow one list.","Feels the garden become lighter.","Never feels poor for long.","Finds a use for each machine.",
   "Holds the breath during a bite.","Finds each house without a map after three days.","Expects neighbors at their places.","Remembers what a neighbor loves.","Wants to hear the next line.","Looks forward to the next lamp.",
   "Goes to bed curious.","Makes the house an own place.","Always sees the own figure.","Never blames the controls for a wrong tile.","Finishes the evening board in a few seconds.","Understands the field at a glance.","Sleeps for the first time with a plan."]
 def aims : List (Brief.Aim Nat) := brief.map fun row =>
-  ⟨row.key,feelings.getD (row.key-1) "",row.sampleLabels.map fun l => .limit l (if [2,4,5,7,10,12].contains row.key then fit else wish),if row.key == 19 then flow.gaps else []⟩
-def topics : List Brief.MapTopic := ⟨"Village",[``Blockout]⟩ :: Brief.VillageTopic.days ++ Brief.VillageTopic.people ++ Brief.VillageTopic.collection ++ Brief.VillageTopic.home ++ Brief.VillageTopic.fishing ++ Brief.MapTopic.direction
+  ⟨row.key,feelings.getD (row.key-1) "",row.sampleLabels.map fun l => .limit l (if [2,4,5,7,10,12].contains row.key then .seen else .chosen),if row.key == 19 then flow.gaps else []⟩
+def topics : List Brief.Topic := ⟨"Village",[``Blockout]⟩ :: Brief.VillageTopic.days ++ Brief.VillageTopic.people ++ Brief.VillageTopic.collection ++ Brief.VillageTopic.home ++ Brief.VillageTopic.fishing ++ Brief.MapTopic.direction
 def answers : List (String × List Nat) := [("Village",[8,15]),("Calendar and weather",[1,2]),("Length of a day",[1]),("Energy and work of a day",[4]),("Crops and animals",[3,6]),("Last day for a seed",[3]),("No best choice",[3,6]),("Tools and payback",[4]),
   ("Money through the year",[5]),("No way to get stuck",[5]),("Timetable of people",[9]),("Open hours",[9]),("Friendship and gifts",[10]),("Lines of talk",[11]),("Festivals",[1,9]),("Sources and earliest days",[12]),("Missed things come back",[12]),
   ("Pace of new things",[13]),("Furniture and buildings",[14]),("Free way to each piece",[14]),("Fishing",[7]),("Kinds of players",[7]),("Flow of play",[19])]
@@ -656,13 +654,13 @@ def broken : List (String × Bool) := [
   Brief.fails "Each thing of the lamps exists in the first year" (pearlLamps.all fun (_,l) => l.all fun t => (earliest t).any (· < 96)),
   Brief.fails "A missed thing comes back within a year and eight days" (pearlLamps.all fun (_,l) => l.all fun t => (year.longestWait? sources t 40 1 5).any (· ≤ 104)),
   Brief.fails "The first day has energy for six tiles and three fights with a fish" (firstDay 20 == []),
-  Brief.fails "No two actions of one moment need the same finger" (cramped.faults moments_).isEmpty]
+  Brief.fails "No two actions of one moment need the same finger" (cramped.issues moments_).isEmpty]
 
 run_cmd do
   let rows := brief
   guardBrief (List.range' 1 19) rows
   guardBriefSamples rows ``brief (broken := broken)
-  guardBriefMap rows topics answers
+  guardBriefTopics rows topics answers
   guardBriefFlow aims 19 flow
   guardBriefAims rows aims version (admitted := List.range' 1 19)
 end GamelibTest.OsierBank

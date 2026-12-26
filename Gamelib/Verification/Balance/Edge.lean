@@ -2,13 +2,13 @@ import Gamelib.Verification.Balance.Sample
 
 /-! Compare the skill of players with the things that they own, such as cards, weapons or levels.
 
-A `Ladder` holds one result for each player with each kit. `overtakes` lists each case in which a weaker player with a stronger kit passes a better player. `Ladder.split` tells how much of the spread comes from
-skill and how much from the kits. The results come from your simulation or from records, so the answers cover the listed players and kits only. -/
+A `Ladder` holds one result for each player with each kit. `overtakes` lists each case in which a weaker player with a stronger kit passes a better player. `Ladder.split` tells how much of the spread
+comes from skill and how much from the kits. The results come from your simulation or from records, so the answers cover the listed players and kits only. -/
 
 namespace Gamelib.Lab
 
-/-- `players` runs from the weakest to the best player, and `kits` lists what a player can own. `result p k` is the result of the player at position `p` with the kit at position `k`. A greater result is better.
-The table stores each result once. -/
+/-- `players` runs from the weakest to the best player, and `kits` lists what a player can own. `result p k` is the result of the player at position `p` with the kit at position `k`. A greater result
+is better. The table stores each result once. -/
 structure Ladder where
   players : List String
   kits : List String

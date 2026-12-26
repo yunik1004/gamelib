@@ -23,9 +23,10 @@ def successors (s : S) := match m.next s with
   | [] => [s]
   | xs => xs
 
-variable [DecidableEq S]
+/-- The state list has no repeats, and each move stays in the list. The compiled check uses a hash set. -/
+def valid [DecidableEq S] [Hashable S] (m : Model S) := decide m.states.Nodup && m.states.all fun s => (m.next s).all m.states.contains
 
-def valid := decide m.states.Nodup && m.states.all fun s => (m.next s).all m.states.contains
+variable [DecidableEq S] [Hashable S]
 
 theorem valid_iff : m.valid = true ↔ m.states.Nodup ∧
     ∀ s ∈ m.states, ∀ t ∈ m.next s, t ∈ m.states := by simp [valid]
@@ -35,8 +36,6 @@ theorem invariant (ok : m.valid) {s t : S} (start : s ∈ m.states) (path : Path
     (rule : Check S) (checked : m.states.all rule.test) : rule.test t := by
   exact List.all_eq_true.mp checked t
     (path.stays (· ∈ m.states) start (m.valid_iff.mp ok).2)
-
-variable [Hashable S]
 
 private def distinct (seen : Std.HashSet S) : List S → Bool
   | [] => true
@@ -50,12 +49,13 @@ private theorem distinct_iff (seen : Std.HashSet S) (states : List S) :
     simp [distinct,ih,Std.HashSet.mem_insert]
     grind
 
-/-- Validate large state spaces with hashed membership. -/
-def indexedValid :=
+private def indexedValid (m : Model S) :=
   let index := Std.HashSet.ofList m.states
   distinct ∅ m.states && m.states.all fun s => (m.next s).all index.contains
 
-theorem indexedValid_eq : m.indexedValid = m.valid := by
+@[csimp] private theorem valid_fast : @valid = @indexedValid := by
+  funext S _ _ m
+  symm
   apply Bool.eq_iff_iff.mpr
   simp [indexedValid,valid,distinct_iff,Std.HashSet.contains_ofList]
 

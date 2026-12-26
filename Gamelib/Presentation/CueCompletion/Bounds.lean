@@ -1,6 +1,8 @@
 import Gamelib.Core.Foundation.Types
 import Gamelib.Presentation.Feedback.Plan
 
+/-! Check partial recordings, count unmet requirements and bound the number of additions. -/
+
 namespace Gamelib.CueRule
 
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]

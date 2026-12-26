@@ -31,7 +31,7 @@ variable [Hashable S]
 /-- Minimize edge count, breaking ties by successor order. The start is implicit.
 Invalid models, unknown starts and unreachable targets all return none. -/
 def shortest (start : S) (target : S → Bool) :=
-  if m.indexedValid && m.states.contains start then
+  if m.valid && m.states.contains start then
     (Network.mk m.next).route start target m.states.length
   else none
 
@@ -60,7 +60,7 @@ theorem shortest_minimal {start t : S} {target : S → Bool} {steps xs : List S}
 theorem shortest_none_iff {start : S} (ok : m.valid) (hs : start ∈ m.states)
     (target : S → Bool) :
     m.shortest start target = none ↔ ∀ t, PathTo m.next start t → target t = false := by
-  simp only [shortest,indexedValid_eq,ok,List.contains_iff_mem.mpr hs,↓reduceIte,Bool.and_self,
+  simp only [shortest,ok,List.contains_iff_mem.mpr hs,↓reduceIte,Bool.and_self,
     Network.route_none_iff]
   constructor
   · intro no t path

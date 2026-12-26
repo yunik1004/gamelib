@@ -142,21 +142,20 @@ def brief : List (Brief Nat) := [
 /-! ## Aims. No person has played these rooms yet, so no aim is confirmed. -/
 
 def version : String := Brief.version (gap,fling,vault)
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Reads each room from its entrance.",[],[]⟩,
   ⟨2,"Trusts the body after two jumps.",[.limit "A jump covers less than a third of the first gap" (.derived [``runner] "The player must see that a jump does not help.")],[]⟩,
-  ⟨3,"Discovers that two walls are one door.",[.limit "Only the two panels at the floor solve the first room" fit,
+  ⟨3,"Discovers that two walls are one door.",[.limit "Only the two panels at the floor solve the first room" .seen,
     .limit "The lamp leads up to its ledge" (.derived [``ledge] "The room needs an end.")],[]⟩,
   ⟨4,"Finds the idea to fall on purpose.",[
-    .limit "Only the yard and the high panel solve the second room" fit,.limit "The search finds no way from a tower of one meter" fit],[]⟩,
+    .limit "Only the yard and the high panel solve the second room" .seen,.limit "The search finds no way from a tower of one meter" .seen],[]⟩,
   ⟨5,"Never wonders whether the fork was needed.",[
     .limit "Nobody crosses the first two rooms without echoes" (.derived [``gap,``fling] "A way without echoes would skip the lesson.")],[]⟩,
   ⟨6,"Sees that things travel too.",[
     .limit "The crate on the plate opens the way" (.derived [``vault] "The room needs an end."),
     .limit "A player who leaves the crate finds the door shut" (.derived [``door] "The crate must matter."),
-    .limit "A door as wide as the floor lets the player jump around it" fit,
-    .limit "A panel behind the door would make the crate useless" fit],[]⟩,
+    .limit "A door as wide as the floor lets the player jump around it" .seen,
+    .limit "A panel behind the door would make the crate useless" .seen],[]⟩,
   ⟨7,"Learns one idea at a time and rests between them.",[],flow.gaps ++ (flow.clashes measures).map (·.describe)⟩]
 
 run_cmd do
@@ -165,7 +164,7 @@ run_cmd do
   guardBriefSamples rows ``brief (tries := 200) (tools := [``solutions,``solve?,``toward,``flight,``pairs,``echoes,``measures,``carrying,``steer,``bare])
     -- A changed tower makes the search slow, so this row names its own broken room: from eight meters a way exists.
     (broken := [("The search finds no way from a tower of one meter",solutions (fling 8 ·) (wellPanels 8) == [])])
-  guardBriefMap rows (Brief.MapTopic.chambers ++ Brief.MapTopic.direction) [("Solids",[1]),("Player body",[2]),("Complete run",[3,4,6]),
+  guardBriefTopics rows (Brief.MapTopic.chambers ++ Brief.MapTopic.direction) [("Solids",[1]),("Player body",[2]),("Complete run",[3,4,6]),
     ("Every placement",[3,4]),("Needed device",[5]),("Lessons in order",[7]),("Flow of play",[7])]
   guardBriefFlow aims 7 flow measures
   guardBriefAims rows aims version (admitted := List.range' 1 7)

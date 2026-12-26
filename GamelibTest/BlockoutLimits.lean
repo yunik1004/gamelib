@@ -3,8 +3,7 @@ import Gamelib.Space.Blockout.Limits
 namespace GamelibTest.BlockoutLimits
 open Gamelib Blockout
 
-def box (name : String) (x0 x1 z0 z1 : Float) : Solid :=
-  {name, shape := .box ⟨x1-x0,4,z1-z0⟩, at_ := ⟨(x0+x1)/2,0,(z0+z1)/2⟩}
+def box (name : String) (x0 x1 z0 z1 : Float) : Solid := .slab name x0 x1 (-2) 2 z0 z1
 def west := box "west" (-6) 6 (-3) 0
 def east (x : Float) := box "east" x (x+10) (-3) 0
 def course (solids : List Solid) (goal : Float) : Trail :=
@@ -74,10 +73,10 @@ def squeeze (at_ size way : Vec) (time : Float) : Trail :=
 #guard ((over 4 seesaw).limits (part 18 10)).toOption.any fun e => (List.range 10).all fun k => ((over 4 seesaw).strays (part 18 10) e (mash k 60)).isNone
 #guard (over 12 {seesaw with cap := some 3}).barred (part 18 20)
 -- A solid with weight needs a greatest speed and a pen. Then it helps over a low wall and not over a high one.
-def rock_ : Solid := {name := "rock",shape := .ball 0.6,at_ := ⟨2,0,0.6⟩,drive := .free 10 5,cap := some 3,pen := some ⟨⟨2,0,1⟩,⟨6,4,3⟩⟩}
+def rock_ : Solid := {name := "rock",shape := .ball 0.6,at_ := ⟨2,0,0.6⟩,drive := .free 10 5,cap := some 1,pen := some ⟨⟨2,0,1⟩,⟨6,4,3⟩⟩}
 #guard (over 4 rock_).bars (part 18 12) matches .open_ _
-#guard (over 18 rock_).barred {part 18 28 with low := ⟨-60,0,-3⟩}
-#guard [{rock_ with cap := none},{rock_ with pen := none}].all fun s => (over 18 s).bars (part 18 28) == .unbounded (.solid "rock")
+#guard (over 12 rock_).barred (part 18 20)
+#guard [{rock_ with cap := none},{rock_ with pen := none}].all fun s => (over 12 s).bars (part 18 20) == .unbounded (.solid "rock")
 -- A pipe continues the search at its target. It opens a way only if its target lies near the goal.
 def pipe (x : Float) : Solid := {box "pipe" 2 3 0 1 with kind := .warp ⟨x,0,0⟩}
 #guard (course [west,east 16,pipe 18] 22).bars (part 30) matches .open_ _

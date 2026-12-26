@@ -14,7 +14,7 @@ inductive Change (S : Type) where
   | stop (before after : Option Stop)
   | cost (before after : Nat)
   | ticket (index : Nat) (before after : Option S)
-  deriving Repr, DecidableEq
+  deriving Repr, DecidableEq, Hashable
 
 structure PatchWitness (S : Type) where
   tickets : List Nat
@@ -138,7 +138,7 @@ private def Layer (start : S) (n : Nat) (nodes : List (Node S)) : Prop :=
     ∃ rev, (r,rev) ∈ nodes
 
 section
-variable [DecidableEq S]
+variable [DecidableEq S] [Hashable S]
 
 private def untilChange (r : Record S) : Distribution (Record S) :=
   if (old.changeAt new budget limit r).isSome then .certain r

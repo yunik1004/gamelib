@@ -256,223 +256,321 @@ private def footing (scene : Array Scene) (w : World) (p : Vec) : Bool :=
     let f := (((w.bodies[c.index]?).join).map (·.frame)).getD c.next
     [0.0,0.25].any fun d => (c.touch f (p - ⟨0,0,d⟩) 0.3).isSome
 
+/-- The next place of a bot at `p` that moves a ball at `ball`. The bot runs behind the ball, then through it to the goal `goal` of the opponents.
+A keeper stays near its `own` goal while the ball is far away. -/
+private def Bot.dribble (bot : Bot) (p ball own goal : Vec) : Vec :=
+  let line := (goal - ball).flat.unit
+  if bot.keeper && 7 < (ball - own).flat.length then
+    let spot := own + (ball - own).flat.unit.scale 3
+    if (spot - p).flat.length < 0.3 then p else spot
+  else
+  let from_ := (p - ball).flat
+  let behind := from_.dot line
+  let wide := (from_ - line.scale behind).length
+  if behind < 0 && wide < 0.8 then ball + line.scale 2
+  else
+    -- Do not touch the ball on the way around it.
+    let turn := if from_.dot (Vec.up.cross line) < 0 then (-2.5 : Float) else 2.5
+    let back := ball - line.scale 2.2
+    if 0 ≤ behind then back + (Vec.up.cross line).scale turn else back
+
+/-- The cost of a plan that moves the bot from `p` to `q`, in meters. A knock costs twenty meters. A drop costs more than a wait. -/
+private def Bot.cost (bot : Bot) (aim : Vec) (p q : Player) (floor : Float) : Float :=
+  let fell := if bot.patient && q.at_.z < floor + 0.3 then 40 else 0
+  let below := if bot.patient && q.floats then 2*(aim.z - q.at_.z).abs else if bot.patient && q.ground.isSome then 2*(max 0 (aim.z - q.at_.z - 0.3)) else 0
+  fell + below + (aim - q.at_).flat.length + (if q.hits != p.hits then 20 else 0) +
+    6*(max 0 ((min aim.z p.at_.z) - q.at_.z - 0.6)) + (if q.ground.isSome then 0 else 0.5)
+
+/-- The progress of a patient bot on its way to mark `m`: the mark, the least distance to it, the step of the last progress and whether the bot walks back to `home`.
+It walks back after `pause` steps without progress. -/
+private def patience (last : Nat × Float × Nat × Bool) (m t pause : Nat) (near : Float) (target home : Vec) (p : Player) : Nat × Float × Nat × Bool :=
+  let (mark,least,since,back) := last
+  let away := (target - p.at_).length
+  if mark != m then (m,away,t,false)
+  else if back then if (home - p.at_).flat.length < 0.5 && p.ground.isSome || since + pause < t then (m,1e9,t,false) else (m,least,since,true)
+  else if away + 0.2 < least then (m,away,t,false)
+  else if since + pause < t && near < (home - p.at_).length then (m,1e9,t,true) else (m,least,since,false)
+
+/-- Push players apart who overlap. The number counts the fast contacts. -/
+private def jostle (body : Runner) (runs : Array (Option (Player × Nat))) : Array (Option (Player × Nat)) × Nat := Id.run do
+  let r := body.radius
+  let mut runs := runs
+  let mut bumps := 0
+  for i in [0:runs.size] do
+    for j in [i+1:runs.size] do
+      if let (some (a,m),some (b,n)) := ((runs[i]?).join,(runs[j]?).join) then
+        let d := b.at_ - a.at_
+        if d.x.abs < 2*r && d.y.abs < 2*r && d.z.abs < body.height && d.flat.length < 2*r then
+          let e := d.flat.unitOr ⟨1,0,0⟩ 1e-6
+          let s := (b.velocity - a.velocity).dot e
+          if s < -1 then bumps := bumps+1
+          let v := e.scale (if s < 0 then s/2 else 0)
+          let x := e.scale ((2*r - d.flat.length)/2)
+          runs := (runs.set! i (some ({a with at_ := a.at_ - x,velocity := a.velocity + v},m))).set! j
+            (some ({b with at_ := b.at_ + x,velocity := b.velocity - v},n))
+  return (runs,bumps)
+
+/-! ## A round in steps -/
+
+/-- What stays the same during a round. -/
+private structure Field where
+  c : Trail
+  rules : Rules
+  team : Array Bot
+  targets : Array Vec
+  beats : Array Beat
+  /-- The number of the ball. -/
+  ball : Option Nat
+  /-- The steps without progress after which a patient bot walks back. -/
+  pause : Nat
+  /-- The greatest distance of a jump on flat ground, with a small reserve. -/
+  leap : Float
+
+/-- The state of a round. All arrays have one element for each bot, except `nests`. -/
+private structure Round where
+  world : World
+  /-- The players with their next marks. A player who has finished or left has none. -/
+  runs : Array (Option (Player × Nat))
+  /-- The inputs until the next decisions. -/
+  plans : Array Input
+  rng : UInt64
+  /-- The last ground of each player. -/
+  solid : Array Vec
+  /-- The step until which a grab slows a player, and the step until which a player does not carry after a throw. -/
+  slow : Array Nat
+  rested : Array Nat
+  /-- The players who carry an item. -/
+  holds : Array Bool
+  /-- For patient bots: the mark, the least distance to it, the step of the last progress and the way back. -/
+  tries : Array (Nat × Float × Nat × Bool)
+  pile : Nat
+  nests : Array Nat
+  finished : Array (Nat × Float) := #[]
+  falls : Array Vec := #[]
+  hits : Array Vec := #[]
+  out : Array (Nat × Float) := #[]
+  bumps : Nat := 0
+  grabs : Nat := 0
+
+private def Round.run? (x : Round) (i : Nat) : Option (Player × Nat) := (x.runs[i]?).join
+private def Round.holds? (x : Round) (i : Nat) : Bool := x.holds.getD i false
+private def Round.hold (x : Round) (i : Nat) (on : Bool) : Round := {x with holds := x.holds.set! i on}
+private def Round.plan (x : Round) (i : Nat) (p : Input) : Round := {x with plans := x.plans.set! i p}
+/-- A new random number below one. -/
+private def Round.roll (x : Round) : Float × Round := let rng := draw x.rng; (unitRandom rng,{x with rng})
+
+namespace Field
+variable (f : @& Field)
+
+private def g : Blockout := f.c.level
+/-- The team of a bot. Without teams each bot is alone. -/
+private def side (i : Nat) : Nat := match f.rules with | .haul _ _ _ t | .goals _ _ t => t.getD i 0 | _ => i
+
+/-- The place of a mark for a bot, in its lane beside the mark. -/
+private def goal (b : Bot) (m : Nat) : Vec :=
+  let a := f.targets.getD m {}
+  let from_ := if m = 0 then f.c.start else f.targets.getD (m-1) {}
+  a + (Vec.up.cross (a - from_).flat.unit).scale b.lane
+
+/-- The fullest nest of another team. -/
+private def richest (i : Nat) (x : Round) : Option Nat :=
+  (List.range x.nests.size).foldl (init := (none : Option Nat)) fun best n =>
+    if n == f.side i || x.nests.getD n 0 = 0 then best
+    else if best.all fun m => x.nests.getD m 0 < x.nests.getD n 0 then some n else best
+
+/-! ### Decisions -/
+
+/-- The place to which a bot runs under the rules. An item at a mark comes first, because the lane of the bot could miss it. -/
+private def target (i : Nat) (bot : Bot) (p : Player) (m : Nat) (x : Round) : Vec := match f.rules with
+  | .race => (((f.c.lacks x.world).find? fun s => (s.at_ - f.targets.getD m {}).flat.length ≤ f.c.near).map (·.at_)).getD (f.goal bot m)
+  | .survive center _ => center
+  | .goals _ homes _ =>
+    let b := ((f.ball.bind fun k => (x.world.bodies[k]?).join).map (·.frame.at_)).getD {}
+    bot.dribble p.at_ b ((homes[f.side i]?).getD ⟨{},{}⟩).at_ (((homes.toList.zipIdx.find? (·.2 != f.side i)).map (·.1.at_)).getD {})
+  | .haul z homes _ _ =>
+    if x.holds? i then (homes.getD (f.side i) z).at_
+    else if 0 < x.pile then z.at_ else (((f.richest i x).bind (homes[·]?)).getD z).at_
+
+/-- A patient bot in a race walks back to its last mark after some time without progress. -/
+private def retry (t i : Nat) (bot : Bot) (p : Player) (m : Nat) (target : Vec) (x : Round) : Vec × Round :=
+  if !(bot.patient && f.rules matches .race) then (target,x) else
+  let home := if m = 0 then bot.start else f.goal bot (m-1)
+  let next := patience (x.tries.getD i (0,1e9,0,false)) m t f.pause f.c.near target home p
+  (if next.2.2.2 then home else target,{x with tries := x.tries.set! i next})
+
+/-- The inputs that a bot compares: a run in the direction `e`, a wait, two turns and a jump. In a side view the bot steps back instead of aside. -/
+private def menu (bot : Bot) (p : Player) (e : Vec) : List Input :=
+  [{move := e},({} : Input)] ++
+    (if bot.patient && bot.aim == 0 then [{move := -e}] else [{move := Frame.spin Vec.up 50 e},{move := Frame.spin Vec.up (-50) e}]) ++
+    if p.ground.isSome || 0 < p.flight || p.floats then {move := e,jump := true} :: (if bot.patient then [{jump := true}] else []) else []
+
+/-- The player after an input of `sight` steps. A patient bot follows a jump until it lands. It stops at its next decision. -/
+private def foresee (t : Nat) (world : World) (bot : Bot) (p : Player) (a : Input) : Player := Id.run do
+  let mut q := p
+  for n in [0:if bot.patient then 2*bot.sight else bot.sight] do
+    if bot.sight ≤ n && q.ground.isSome then break
+    q := (f.g.stepPlayer ((f.beats.getD (t+n) default).at_ world) world q (if bot.patient && bot.delay ≤ n then {} else a)).1
+    if q.hits != p.hits || q.at_.z < f.g.floorAt (t+n) then break
+  return q
+
+/-- The input of the menu with the least cost. -/
+private def ponder (t : Nat) (world : World) (bot : Bot) (p : Player) (target e : Vec) : Input :=
+  ((menu bot p e).foldl (init := (({move := e} : Input),(1e9 : Float))) fun (best,least) a =>
+    let cost := bot.cost target p (f.foresee t world bot p a) (f.g.floorAt (t+bot.sight))
+    if cost < least then (a,cost) else (best,least)).1
+
+/-- The input without a look ahead: run and jump over gaps. A patient bot waits at an edge until ground is within a jump. -/
+private def react (scene : Array Scene) (world : World) (bot : Bot) (p : Player) (target e : Vec) : Input :=
+  let speed := f.g.runner.speed
+  let ground (way z : Float) : Bool := footing scene world (p.at_ + e.scale way + ⟨0,0,z⟩)
+  let edge := bot.patient && p.ground.isSome && (List.range 6).any (fun n => !footing scene world (p.at_ + e.scale ((bot.delay.toFloat*f.g.tick+0.12)*speed*(n.toFloat+1)/6)))
+  if edge && (List.range 8).all (fun n => [-1.0,0.0,1.0].all fun z => !ground (f.leap*(n.toFloat+1)/8) z) then {}
+  else {move := e, jump := if bot.patient && p.floats then p.at_.z < target.z
+    else (p.ground.isSome || 0 < p.flight || p.floats) && !footing scene world (p.at_ + e.scale (0.12*speed))}
+
+/-- Choose the next input. The direction has a random error. -/
+private def decide_ (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (target : Vec) (x : Round) : Round :=
+  let (error,x) := x.roll
+  let e := Frame.spin Vec.up (bot.aim*(2*error - 1)) (target - p.at_).flat.unit
+  let (luck,x) := x.roll
+  x.plan i (if luck * 100 < bot.skill.toFloat then f.ponder t x.world bot p target e else f.react scene x.world bot p target e)
+
+/-- Grab a rival within reach. Both are slow for half a second, and an item changes its owner. -/
+private def grab (t i : Nat) (bot : Bot) (p : Player) (m : Nat) (x : Round) : Round :=
+  if !(0 < bot.grip && x.slow.getD i 0 ≤ t) then x else
+  let (luck,x) := x.roll
+  if !(luck * 100 < bot.grip.toFloat) then x else
+  let rival := (List.range f.team.size).find? fun j => j != i && x.slow.getD j 0 ≤ t &&
+    (x.run? j).any fun (o,n) => (o.at_ - p.at_).length < 1.2 && o.down ≤ 0 && match f.rules with
+      | .race => m < n || (m == n && (f.goal bot m - o.at_).flat.length < (f.goal bot m - p.at_).flat.length)
+      | .survive .. => true
+      | .goals .. => f.side j != f.side i
+      | .haul .. => f.side j != f.side i && x.holds? j
+  match rival with
+  | none => x
+  | some j =>
+    let until_ := t + parts (0.5/f.g.tick)
+    let x := {x with grabs := x.grabs+1,slow := (x.slow.set! i until_).set! j until_}
+    if x.holds? j && !x.holds? i then (x.hold j false).hold i true else x
+
+/-- A solid to throw at is ahead: an enemy that a stomp removes, or a solid that breaks. -/
+private def aimed (scene : Array Scene) (world : World) (p : Player) : Bool := p.held.isSome && scene.any fun c =>
+  let d := c.now.at_ - p.at_
+  let along := d.dot p.facing
+  !world.absent c.index && ((c.solid.hurts && 0 < c.solid.launch) || c.solid.breaks.isSome) &&
+    1.5 < along && along < 9 && (d - p.facing.scale along).flat.length < 1
+
+/-- The input of this step. A bot carries a solid until a target is ahead. After a throw it waits for a second. -/
+private def input (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (x : Round) : Input × Round :=
+  let plan := x.plans.getD i {}
+  let plan := if t < x.slow.getD i 0 then {move := plan.move.scale 0.2} else plan
+  let aimed := aimed scene x.world p
+  let x := if aimed then {x with rested := x.rested.set! i (t + parts (1/f.g.tick))} else x
+  ({plan with hold := bot.throws && !aimed && x.rested.getD i 0 ≤ t},x)
+
+/-! ### After the step of a player -/
+
+/-- The end of the step for the player: the time, the number and what the player drops. -/
+private def leave (t i : Nat) (x : Round) : (Nat × Float) × Round := ((i,(t+1).toFloat*f.g.tick),{x with runs := x.runs.set! i none})
+private def release (q : Player) (x : Round) : Round := {x with world := {x.world with held := x.world.held.filter (some · != q.held)}}
+
+/-- The player falls out of the level and starts again at the last mark. In a survival round, or if the floor has reached this mark, the player is out. An item goes back to the pile. -/
+private def fall (t i : Nat) (bot : Bot) (q : Player) (m : Nat) (x : Round) : Round :=
+  let x := release q x
+  let x := {x with falls := x.falls.push (x.solid.getD i {})}
+  let x := if x.holds? i then {x with pile := x.pile+1}.hold i false else x
+  let home := if m = 0 then bot.start else f.goal bot (m-1) + ⟨0,0,1⟩
+  if (f.rules matches .survive ..) || home.z < f.g.floorAt t then
+    let (now,x) := f.leave t i x
+    {x with out := x.out.push now}
+  else {x with runs := x.runs.set! i (some ({at_ := home,down := 1,hits := q.hits},m))}
+
+/-- The player stands in the finish with all items. -/
+private def finish (t i : Nat) (q : Player) (x : Round) : Round :=
+  let (now,x) := f.leave t i (release q x)
+  {x with finished := x.finished.push now}
+
+/-- Take an item from the pile or from the fullest nest, or put it into the own nest. -/
+private def carry (i : Nat) (at_ : Vec) (x : Round) : Round := match f.rules with
+  | .haul z homes _ _ =>
+    if x.holds? i then
+      if (homes[f.side i]?).any (·.holds at_) then {x with nests := x.nests.modify (f.side i) (·+1)}.hold i false else x
+    else if 0 < x.pile && z.holds at_ then {x with pile := x.pile-1}.hold i true
+    else match f.richest i x with
+      | some n => if x.pile = 0 && (homes[n]?).any (·.holds at_) then {x with nests := x.nests.modify n (· - 1)}.hold i true else x
+      | none => x
+  | _ => x
+
+/-- One step of one bot: decide, grab, move, and then fall, finish or go on. -/
+private def turn (t i : Nat) (scene : Array Scene) (x : Round) : Round :=
+  match f.team[i]?,x.run? i with
+  | some bot,some (p,m) =>
+    let (target,x) := f.retry t i bot p m (f.target i bot p m x) x
+    let x := if p.down ≤ 0 && (t+i) % (max 1 bot.delay) = 0 then f.grab t i bot p m (f.decide_ t i scene bot p target x) else x
+    let (plan,x) := f.input t i scene bot p x
+    let (q,world) := f.g.stepPlayer scene x.world p plan
+    let x := {x with
+      world
+      -- A jump lasts one step. A flight continues until the next decision.
+      plans := if q.ground.isSome || (q.flight ≤ 0 && !q.floats) then x.plans.modify i ({· with jump := false}) else x.plans
+      hits := if q.hits != p.hits then x.hits.push p.at_ else x.hits
+      solid := if q.ground.isSome then x.solid.set! i q.at_ else x.solid}
+    let race := f.rules matches .race
+    if q.at_.z < f.g.floorAt t then f.fall t i bot q m x
+    else if race && q.ground.isSome && f.c.finish.holds q.at_ && f.c.stocked x.world then f.finish t i q x
+    else
+      let mark := if race then f.c.passed f.targets x.world m (f.goal bot m) q.at_ else 0
+      f.carry i q.at_ {x with runs := x.runs.set! i (some (q,mark))}
+  | _,_ => x
+
+/-- Count a goal and put the ball back to its start, also after a fall. The ball leaves the shared beats, so the next step does not put it back into the goal. -/
+private def score (t : Nat) (x : Round) : Round := match f.rules,f.ball with
+  | .goals _ homes _,some k => match (x.world.bodies[k]?).join,f.g.solids[k]? with
+    | some b,some s =>
+      let reset (x : Round) : Round :=
+        {x with world := {x.world with bodies := x.world.bodies.set! k (some {frame := s.start}),touched := k :: x.world.touched.filter (· != k)}}
+      match homes.findIdx? (·.holds b.frame.at_) with
+      | some z => reset {x with nests := x.nests.mapIdx fun n x => if n == z then x else x+1}
+      | none => if b.frame.at_.z < f.g.floorAt t then reset x else x
+    | _,_ => x
+  | _,_ => x
+
+/-- The round is over: nobody runs, or enough players are out. -/
+private def over (x : Round) : Bool := x.runs.all (·.isNone) || match f.rules with | .survive _ stop => stop ≤ x.out.size | _ => false
+
+/-- The state before the first step. -/
+private def begin_ (seed : Nat) : Round :=
+  let each {A : Type} (a : A) : Array A := f.team.map fun _ => a
+  { world := f.g.begin_, runs := f.team.map fun b => some ({at_ := b.start},0), plans := each {}, rng := .ofNat seed, solid := f.team.map (·.start)
+    slow := each 0, rested := each 0, holds := each false, tries := each (0,1e9,0,false)
+    pile := match f.rules with | .haul _ _ n _ => n | _ => 0
+    nests := match f.rules with | .haul _ z _ _ | .goals _ z _ => z.map fun _ => 0 | _ => #[] }
+
+end Field
+
 /-- Run all bots at once. In a race each bot runs to its next mark and returns to its last mark
 after a fall. Players are solid and push each other aside. The order of the players changes in
 each step. The bots do not foresee other players, so the result is an estimate. -/
 def Trail.play (rules : Rules) (bots : List Bot) (time : Float) (seed : Nat := 1) : Race := Id.run do
   let g := c.level
-  let targets := c.targets
-  let team := bots.toArray
-  let goal (b : Bot) (m : Nat) : Vec :=
-    let a := targets.getD m {}
-    let from_ := if m = 0 then c.start else targets.getD (m-1) {}
-    a + (Vec.up.cross (a - from_).flat.unit).scale b.lane
   let last := parts (time/g.tick)
-  let beats := g.beats (last + bots.foldl (fun m b => max m (if b.patient then 2*b.sight else b.sight)) 0)
-  let mut world := g.begin_
-  let mut runs : Array (Option (Player × Nat)) := team.map fun b => some ({at_ := b.start},0)
-  let mut plans : Array Input := team.map fun _ => {}
-  let mut rng : UInt64 := .ofNat seed
-  let mut finished := #[]
-  let mut falls : Array Vec := #[]
-  let mut solid : Array Vec := team.map (·.start)
-  let mut bumps := 0
-  let mut hits : Array Vec := #[]
-  let mut out := #[]
-  let mut grabs := 0
-  -- The step until which a grab slows a player.
-  let mut slow : Array Nat := team.map fun _ => 0
-  let mut rested : Array Nat := team.map fun _ => 0
-  let mut holds : Array Bool := team.map fun _ => false
-  -- For patient bots: the mark, the least distance to it, the step of the last progress and the way back.
-  let mut tries : Array (Nat × Float × Nat × Bool) := team.map fun _ => (0,1e9,0,false)
-  let pause := parts (3/g.tick)
-  -- The greatest distance of a jump on flat ground, with a small reserve.
-  let leap := 0.85*2*g.runner.jump/(max 0.1 g.gravity)*g.runner.speed
-  let mut pile := match rules with | .haul _ _ n _ => n | _ => 0
-  let mut nests : Array Nat := match rules with | .haul _ z _ _ => z.map fun _ => 0 | .goals _ z _ => z.map fun _ => 0 | _ => #[]
-  let side (i : Nat) : Nat := match rules with | .haul _ _ _ t => t.getD i 0 | .goals _ _ t => t.getD i 0 | _ => i
-  let ball := match rules with | .goals b _ _ => g.index? b | _ => none
+  let team := bots.toArray
+  let f : Field := {
+    c,rules,team,targets := c.targets,pause := parts (3/g.tick),leap := 0.85*2*g.runner.jump/(max 0.1 g.gravity)*g.runner.speed
+    beats := g.beats (last + bots.foldl (fun m b => max m (if b.patient then 2*b.sight else b.sight)) 0)
+    ball := match rules with | .goals b _ _ => g.index? b | _ => none}
+  let mut x := f.begin_ seed
   for t in [0:last] do
-    if runs.all (·.isNone) then break
-    if let .survive _ stop := rules then if stop ≤ out.size then break
-    let beat := beats.getD t default
-    let scene := beat.at_ world
-    for k in [0:team.size] do
-      let i := (t+k) % team.size
-      let some bot := team[i]? | continue
-      let some (p,m) := (runs[i]?).join | continue
-      let rich := (List.range nests.size).foldl (init := (none : Option Nat)) fun best n =>
-        if n == side i || nests.getD n 0 = 0 then best
-        else if best.all fun m => nests.getD m 0 < nests.getD n 0 then some n else best
-      let target : Vec := match rules with
-        -- An item at the mark comes first. The lane of the bot could miss it.
-        | .race => (((c.lacks world).find? fun s => (s.at_ - targets.getD m {}).flat.length ≤ c.near).map (·.at_)).getD (goal bot m)
-        | .survive center _ => center
-        | .goals _ homes _ =>
-          -- Run behind the ball, then through it to the goal of the opponents.
-          let b := ((ball.bind fun k => (world.bodies[k]?).join).map (·.frame.at_)).getD {}
-          let goal := ((homes.toList.zipIdx.find? (·.2 != side i)).map (·.1.at_)).getD {}
-          let line := (goal - b).flat.unit
-          let own := (homes[side i]?).getD ⟨{},{}⟩
-          let danger := (b - own.at_).flat.length
-          if bot.keeper && 7 < danger then
-            let spot := own.at_ + (b - own.at_).flat.unit.scale 3
-            if (spot - p.at_).flat.length < 0.3 then p.at_ else spot
-          else
-          let from_ := (p.at_ - b).flat
-          let behind := from_.dot line
-          let wide := (from_ - line.scale behind).length
-          if behind < 0 && wide < 0.8 then b + line.scale 2
-          else
-            -- Do not touch the ball on the way around it.
-            let turn := if from_.dot (Vec.up.cross line) < 0 then (-2.5 : Float) else 2.5
-            let back := b - line.scale 2.2
-            if 0 ≤ behind then back + (Vec.up.cross line).scale turn else back
-        | .haul z homes _ _ =>
-          if holds.getD i false then (homes.getD (side i) z).at_
-          else if 0 < pile then z.at_ else ((rich.bind (homes[·]?)).getD z).at_
-      let mut target := target
-      if bot.patient && rules matches .race then
-        let (mark,least,since,back) := tries.getD i (0,1e9,0,false)
-        let away := (target - p.at_).length
-        let home := if m = 0 then bot.start else goal bot (m-1)
-        let next := if mark != m then (m,away,t,false)
-          else if back then if (home - p.at_).flat.length < 0.5 && p.ground.isSome || since + pause < t then (m,1e9,t,false) else (m,least,since,true)
-          else if away + 0.2 < least then (m,away,t,false)
-          else if since + pause < t && c.near < (home - p.at_).length then (m,1e9,t,true) else (m,least,since,false)
-        tries := tries.set! i next
-        if next.2.2.2 then target := home
-      if p.down ≤ 0 && (t+i) % (max 1 bot.delay) = 0 then
-        rng := draw rng
-        let to := (target - p.at_).flat.unit
-        let e := Frame.spin Vec.up (bot.aim*(2*unitRandom rng - 1)) to
-        let ahead := p.at_ + e.scale (0.12*g.runner.speed)
-        rng := draw rng
-        if unitRandom rng * 100 < bot.skill.toFloat then
-          let left := Frame.spin Vec.up 50 e
-          let right := Frame.spin Vec.up (-50) e
-          let menu : List Input := [{move := e},{}] ++
-            -- In a side view the bot steps back instead of aside.
-            (if bot.patient && bot.aim == 0 then [{move := -e}] else [{move := left},{move := right}]) ++
-            if p.ground.isSome || 0 < p.flight || p.floats then {move := e,jump := true} :: (if bot.patient then [{jump := true}] else []) else []
-          let mut best : Input := {move := e}
-          let mut least : Float := 1e9
-          for a in menu do
-            let mut q := p
-            -- A patient bot follows a jump until it lands. It stops at its next decision.
-            for n in [0:if bot.patient then 2*bot.sight else bot.sight] do
-              if bot.sight ≤ n && q.ground.isSome then break
-              q := (g.stepPlayer ((beats.getD (t+n) default).at_ world) world q (if bot.patient && bot.delay ≤ n then {} else a)).1
-              if q.hits != p.hits || q.at_.z < g.floorAt (t+n) then break
-            let aim := target
-            -- A knock costs twenty meters. A drop costs more than a wait.
-            let fell := if bot.patient && q.at_.z < g.floorAt (t+bot.sight) + 0.3 then 40 else 0
-            let below := if bot.patient && q.floats then 2*(aim.z - q.at_.z).abs else if bot.patient && q.ground.isSome then 2*(max 0 (aim.z - q.at_.z - 0.3)) else 0
-            let cost := fell + below + (aim - q.at_).flat.length + (if q.hits != p.hits then 20 else 0) +
-              6*(max 0 ((min aim.z p.at_.z) - q.at_.z - 0.6)) + (if q.ground.isSome then 0 else 0.5)
-            if cost < least then
-              least := cost
-              best := a
-          plans := plans.set! i best
-        else if bot.patient && p.ground.isSome &&
-            (List.range 6).any (fun n => !footing scene world (p.at_ + e.scale ((bot.delay.toFloat*g.tick+0.12)*g.runner.speed*(n.toFloat+1)/6))) &&
-            (List.range 8).all (fun n => [-1.0,0.0,1.0].all fun z => !footing scene world (p.at_ + e.scale (leap*(n.toFloat+1)/8) + ⟨0,0,z⟩)) then
-          plans := plans.set! i {}
-        else plans := plans.set! i {move := e, jump := if bot.patient && p.floats then p.at_.z < target.z
-          else (p.ground.isSome || 0 < p.flight || p.floats) && !footing scene world ahead}
-      if p.down ≤ 0 && (t+i) % (max 1 bot.delay) = 0 && 0 < bot.grip && slow.getD i 0 ≤ t then
-        rng := draw rng
-        if unitRandom rng * 100 < bot.grip.toFloat then
-          let rival := (List.range team.size).find? fun j => j != i && slow.getD j 0 ≤ t &&
-            ((runs[j]?).join).any fun (o,n) => (o.at_ - p.at_).length < 1.2 && o.down ≤ 0 && match rules with
-              | .race => m < n || (m == n && (goal bot m - o.at_).flat.length < (goal bot m - p.at_).flat.length)
-              | .survive .. => true
-              | .goals .. => side j != side i
-              | .haul .. => side j != side i && holds.getD j false
-          if let some j := rival then
-            grabs := grabs+1
-            let until_ := t + parts (0.5/g.tick)
-            slow := (slow.set! i until_).set! j until_
-            if holds.getD j false && !holds.getD i false then holds := (holds.set! j false).set! i true
-      let plan := plans.getD i {}
-      let plan := if t < slow.getD i 0 then {move := plan.move.scale 0.2} else plan
-      -- Carry a solid until a target is ahead. After a throw the bot waits for a second.
-      let aimed := p.held.isSome && scene.any fun c =>
-        let d := c.now.at_ - p.at_
-        let along := d.dot p.facing
-        !world.absent c.index && ((c.solid.hurts && 0 < c.solid.launch) || c.solid.breaks.isSome) &&
-          1.5 < along && along < 9 && (d - p.facing.scale along).flat.length < 1
-      if aimed then rested := rested.set! i (t + parts (1/g.tick))
-      let plan := {plan with hold := bot.throws && !aimed && rested.getD i 0 ≤ t}
-      let (q,w) := g.stepPlayer scene world p plan
-      -- A jump lasts one step. A flight continues until the next decision.
-      if q.ground.isSome || (q.flight ≤ 0 && !q.floats) then plans := plans.modify i ({· with jump := false})
-      world := w
-      if q.hits != p.hits then hits := hits.push p.at_
-      if q.ground.isSome then solid := solid.set! i q.at_
-      let m' := c.passed targets world m (goal bot m) q.at_
-      let fell := q.at_.z < g.floorAt t
-      let done := !fell && rules matches .race && q.ground.isSome && c.finish.holds q.at_ && c.stocked world
-      -- A player who leaves the round or starts again drops the carried solid.
-      if fell || done then world := {world with held := world.held.filter (some · != q.held)}
-      if fell then
-        let home := if m = 0 then bot.start else goal bot (m-1) + ⟨0,0,1⟩
-        falls := falls.push (solid.getD i {})
-        if holds.getD i false then
-          pile := pile+1
-          holds := holds.set! i false
-        if (rules matches .survive ..) || home.z < g.floorAt t then
-          out := out.push (i,(t+1).toFloat*g.tick)
-          runs := runs.set! i none
-        else
-          runs := runs.set! i (some ({at_ := home,down := 1,hits := q.hits},m))
-      else if done then
-        finished := finished.push (i,(t+1).toFloat*g.tick)
-        runs := runs.set! i none
-      else
-        runs := runs.set! i (some (q,if rules matches .race then m' else 0))
-        if let .haul z homes _ _ := rules then
-          if holds.getD i false then
-            if (homes[side i]?).any (·.holds q.at_) then
-              nests := nests.modify (side i) (·+1)
-              holds := holds.set! i false
-          else if 0 < pile && z.holds q.at_ then
-            pile := pile-1
-            holds := holds.set! i true
-          else if let some n := rich then
-            if pile = 0 && 0 < nests.getD n 0 && (homes[n]?).any (·.holds q.at_) then
-              nests := nests.modify n (· - 1)
-              holds := holds.set! i true
-    -- Push players apart who overlap.
-    let r := g.runner.radius
-    for i in [0:team.size] do
-      for j in [i+1:team.size] do
-        if let (some (a,m),some (b,n)) := ((runs[i]?).join,(runs[j]?).join) then
-          let d := b.at_ - a.at_
-          if d.x.abs < 2*r && d.y.abs < 2*r && d.z.abs < g.runner.height then
-            let f := d.flat
-            let l := f.length
-            if l < 2*r then
-              let e := if l < 1e-6 then Vec.mk 1 0 0 else f.scale (1/l)
-              let s := (b.velocity - a.velocity).dot e
-              if s < -1 then bumps := bumps+1
-              let v := e.scale (if s < 0 then s/2 else 0)
-              let x := e.scale ((2*r-l)/2)
-              runs := (runs.set! i (some ({a with at_ := a.at_ - x,velocity := a.velocity + v},m))).set! j
-                (some ({b with at_ := b.at_ + x,velocity := b.velocity - v},n))
-    world := g.stepBodies (beat.at_ world) world (some beat.calm)
-    if let (.goals _ homes _,some k) := (rules,ball) then
-      -- The ball leaves the shared beats, so the next step does not put it back into the goal.
-      let reset (s : Solid) : World := {world with bodies := world.bodies.set! k (some {frame := s.start}),touched := k :: world.touched.filter (· != k)}
-      if let (some b,some s) := ((world.bodies[k]?).join,g.solids[k]?) then
-        if let some z := homes.findIdx? (·.holds b.frame.at_) then
-          nests := nests.mapIdx fun n x => if n == z then x else x+1
-          world := reset s
-        else if b.frame.at_.z < g.floorAt t then world := reset s
-  return ⟨finished.toList,falls.toList,hits.toList,bumps,(List.range team.size).filter fun i => ((runs[i]?).join).isSome,
-    out.toList,grabs,nests.toList,pile + (holds.toList.filter id).length,
-    runs.toList.filterMap fun r => r.map (·.1.at_)⟩
+    if f.over x then break
+    let beat := f.beats.getD t default
+    let scene := beat.at_ x.world
+    for k in [0:team.size] do x := f.turn t ((t+k) % team.size) scene x
+    let (runs,fast) := jostle g.runner x.runs
+    x := f.score t {x with runs,bumps := x.bumps+fast,world := g.stepBodies (beat.at_ x.world) x.world (some beat.calm)}
+  return {
+    finished := x.finished.toList,falls := x.falls.toList,hits := x.hits.toList,bumps := x.bumps,left := (List.range team.size).filter fun i => (x.run? i).isSome
+    out := x.out.toList,grabs := x.grabs,nests := x.nests.toList,pile := x.pile + (x.holds.toList.filter id).length
+    places := x.runs.toList.filterMap fun r => r.map (·.1.at_)}
 
 /-- Run a race. -/
 def Trail.race (bots : List Bot) (time : Float) (seed : Nat := 1) : Race := c.play .race bots time seed

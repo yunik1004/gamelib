@@ -5,6 +5,9 @@ import Gamelib.Core.Ramp
 import Gamelib.Interaction.Hold.Timing
 import Gamelib.Interaction.Interface
 
+/-! Confirm an action by holding one key on one control. Focus loss or an unavailable target
+cancels the hold. The progress ring is never full before the confirmation. -/
+
 namespace Gamelib.HoldConfirm
 
 /-- Keep physical downs separate from the current target, including on release. -/

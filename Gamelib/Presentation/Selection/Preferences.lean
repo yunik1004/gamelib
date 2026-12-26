@@ -6,6 +6,9 @@ import Gamelib.Presentation.Selection.Basic
 import Gamelib.Presentation.Selection.Counts
 import Gamelib.Verification.Repair
 
+/-! Keep required rules and minimize the penalty of the missed preferences. If named requests
+cannot hold together, return an irreducible conflicting set. -/
+
 namespace Gamelib
 namespace AssetPlan
 
@@ -58,7 +61,7 @@ theorem repairCounts_spec (required prefs : List R) (accept : Assembly I S D →
     obtain ⟨⟨⟨valid,ok⟩,counts⟩,miss,eq,best⟩ := spec
     have fit := (p.fits_iff ..).mp valid
     exact ⟨good,plan.joined_valid good.1 good.2 fit,
-      by simp [Assembly.resolve,Assembly.findPart,joined],ok,
+      plan.joined_root ..,ok,
       ⟨bs,⟨fit,counts,ok⟩,rfl,miss,plan.joined_resolves good.1 good.2 fit⟩,eq,
       fun other f => best other ⟨⟨(p.fits_iff ..).mpr f.1,f.2.2⟩,f.2.1⟩⟩
 

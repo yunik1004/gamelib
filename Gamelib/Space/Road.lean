@@ -36,12 +36,11 @@ namespace Road
 def go (length : Float) (width : Float := 2) (rise : Float := 0) : Piece := {length, width, rise}
 /-- A corner with the radius of its middle line. -/
 def arc (radius turn : Float) (width : Float := 2) (rise : Float := 0) (bank : Float := 0) : Piece :=
-  {length := radius*(Blockout.radians turn).abs, turn, width, rise, bank}
+  {length := radius*(Angle.radians turn).abs, turn, width, rise, bank}
 
-def degrees (radians : Float) : Float := radians*180/3.141592653589793
+open Angle (degrees)
 /-- The same angle between -180 and 180 degrees. -/
 def wrap (angle : Float) : Float := angle - 360*((angle+180)/360).floor
-def direction (heading : Float) : Vec := let a := Blockout.radians heading; ⟨a.cos,a.sin,0⟩
 
 /-- The bend of the circle through three points on the ground, in one per meter. It is positive to the left and zero on a line. Use it for a line that a driver chooses. -/
 def bend3 (a b c : Vec) : Float :=
@@ -63,8 +62,8 @@ structure Pose where
 /-- The place after `t` meters of a piece that starts at `p`. -/
 def Piece.at_ (q : Piece) (p : Pose) (t : Float) : Pose :=
   let part := if q.length ≤ 0 then 1 else t/q.length
-  let k := if q.length ≤ 0 then 0 else Blockout.radians q.turn/q.length
-  let a := Blockout.radians p.heading
+  let k := if q.length ≤ 0 then 0 else Angle.radians q.turn/q.length
+  let a := Angle.radians p.heading
   let b := a+k*t
   let d : Vec := if k.abs < 1e-9 then ⟨t*a.cos,t*a.sin,0⟩ else ⟨(b.sin-a.sin)/k,(a.cos-b.cos)/k,0⟩
   {p with at_ := p.at_+d+⟨0,0,q.rise*part⟩, heading := p.heading+q.turn*part, slope := if q.length ≤ 0 then 0 else q.rise/q.length, bank := q.bank, bend := k
@@ -98,7 +97,7 @@ def closing (t : Road) (i j : Nat) : Except Gap Road := do
   let rise := e.at_.z-t.start.z
   if 1e-6 < rise.abs then throw (.rise rise)
   let d := (e.at_-t.start).flat
-  let dir (n : Nat) := direction ({t with pieces := t.pieces.take n} : Road).ending.heading
+  let dir (n : Nat) := Vec.heading ({t with pieces := t.pieces.take n} : Road).ending.heading
   let (u,v) := (dir i,dir j)
   let det := u.x*v.y-u.y*v.x
   if det.abs < 1e-6 then throw .parallel
@@ -130,7 +129,7 @@ def rounded (corners : List Vec) (radius : Float) (width : Float := 2) (closed :
     let turn := wrap (angle (p i) (p (i+1)) - angle (p (i-1)) (p i))
     -- The first and the last line have only one corner.
     let room (j k : Nat) := (p k-p j).flat.length*(if j == 0 || k+1 == n then 1 else 0.5)
-    min (radius*(Blockout.radians turn.abs/2).tan) (min (room (i-1) i) (room i (i+1)))
+    min (radius*(Angle.radians turn.abs/2).tan) (min (room (i-1) i) (room i (i+1)))
   let mut out : Array Piece := #[]
   for i in [0:n-1] do
     let (c,d) := (cut[i]?.getD 0,cut[i+1]?.getD 0)
@@ -140,8 +139,8 @@ def rounded (corners : List Vec) (radius : Float) (width : Float := 2) (closed :
     if i+2 < n then
       let turn := wrap (angle (p (i+1)) (p (i+2)) - angle (p i) (p (i+1)))
       if 1e-6 < turn.abs then
-        let r := if d ≤ 1e-9 then 0 else d/(Blockout.radians turn.abs/2).tan
-        out := out.push {length := r*Blockout.radians turn.abs, turn, width}
+        let r := if d ≤ 1e-9 then 0 else d/(Angle.radians turn.abs/2).tan
+        out := out.push {length := r*Angle.radians turn.abs, turn, width}
   return {start := p 0, heading := angle (p 0) (p 1), pieces := out.toList, closed}
 
 /-- Join corners with lines. The corners are sharp. -/
@@ -189,8 +188,8 @@ def at_ (s : Float) : Pose :=
 /-- The place `side` meters to the left of the middle line and `up` meters above the road. The bank tilts both directions, and the slope does not tilt them. -/
 def point (s : Float) (side : Float := 0) (up : Float := 0) : Vec :=
   let p := l.at_ s
-  let left := direction (p.heading+90)
-  let b := Blockout.radians p.bank
+  let left := Vec.heading (p.heading+90)
+  let b := Angle.radians p.bank
   p.at_+left.scale (side*b.cos+up*b.sin)+⟨0,0,-side*b.sin+up*b.cos⟩
 
 /-- The radius of the middle line. A straight piece has none. -/
@@ -239,13 +238,13 @@ structure Near where
 /-- Distances on a leg at which the ground distance to `p` can be least. -/
 private def feet (leg : Float × Pose × Piece) (p : Vec) : List Float :=
   let (_,a,q) := leg
-  let dir := direction a.heading
+  let dir := Vec.heading a.heading
   let d := (p-a.at_).flat
   if q.length ≤ 0 then [0] else
-  let k := Blockout.radians q.turn/q.length
+  let k := Angle.radians q.turn/q.length
   if k.abs < 1e-9 then [max 0 (min q.length (d.dot dir))] else
   -- The angle around the middle of the circle, from the start of the arc and in its direction.
-  let c := (direction (a.heading+90)).scale (1/k)
+  let c := (Vec.heading (a.heading+90)).scale (1/k)
   let v := d-c
   if v.length < 1e-9 then [0] else
   let u := -c
@@ -260,7 +259,7 @@ def nearest (p : Vec) (hint : Option Float := none) (window : Float := 20) : Nea
   let read (s : Float) : Near :=
     let q := l.at_ s
     let d := p-q.at_
-    {s, side := (direction (q.heading+90)).dot d.flat, gap := d.length}
+    {s, side := (Vec.heading (q.heading+90)).dot d.flat, gap := d.length}
   let mut tries := l.legs.toList.flatMap fun e => (feet e p).map (e.1+·)
   if let some h := hint then
     tries := (tries ++ [l.fit (h-window),l.fit (h+window)]).filter fun s => (l.ahead h s).abs ≤ window+1e-6
@@ -279,14 +278,14 @@ private def join (l : List (Float × Float)) : List (Float × Float) :=
 def covered (center : Vec) (r : Float) : List (Float × Float) := join (l.legs.toList.flatMap fun (s,a,q) =>
   let d := (center-a.at_).flat
   if q.length ≤ 0 || r < 0 then [] else
-  let k := Blockout.radians q.turn/q.length
+  let k := Angle.radians q.turn/q.length
   let keep (x y : Float) := let (x,y) := (max 0 x,min q.length y); if x < y then [(s+x,s+y)] else []
   if k.abs < 1e-9 then
-    let along := d.dot (direction a.heading)
+    let along := d.dot (Vec.heading a.heading)
     let off := r*r-(d.dot d-along*along)
     if off < 0 then [] else keep (along-off.sqrt) (along+off.sqrt)
   else
-    let c := (direction (a.heading+90)).scale (1/k)
+    let c := (Vec.heading (a.heading+90)).scale (1/k)
     let v := d-c
     let (rad,far) := (c.length,v.length)
     if far < 1e-9 then (if rad ≤ r then keep 0 q.length else []) else
@@ -374,7 +373,7 @@ def issues (t : Road) (sharp : Bool := false) : List Issue :=
   (if t.pieces.all (·.length ≤ 0) then [.empty] else []) ++
   (t.pieces.zipIdx.flatMap fun (q,i) =>
     let ends := [q.width,q.widthEnd.getD q.width]
-    let r := if q.turn == 0 then 1/0 else q.length/(Blockout.radians q.turn).abs
+    let r := if q.turn == 0 then 1/0 else q.length/(Angle.radians q.turn).abs
     (if [q.length,q.turn,q.rise,q.bank].all Float.isFinite && 0 ≤ q.length && (0 < q.length || (sharp && q.turn != 0)) then [] else [.piece i]) ++
     (if ends.all fun w => w.isFinite && 0 < w then [] else [.width i]) ++
     if 0 < q.length && r < ends.foldl max 0/2 then [.tight i r] else []) ++

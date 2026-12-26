@@ -67,7 +67,7 @@ def door (low high friction : Float) : Rig :=
 def turned (s : State) : Float := ((s.bodies[1]!).frame.ey.x).abs
 def widest (r : Rig) (ticks : Nat) : Float := (film r ticks {move := ⟨1,0,0⟩}).foldl (fun m s => max m (turned s)) 0
 -- The body pushes the door open up to its stop. Strong friction keeps it almost shut, but a steady push still moves it slowly.
-#guard near (widest (door (-60) 60 0) 200) (radians 60).sin 0.03
+#guard near (widest (door (-60) 60 0) 200) (Angle.radians 60).sin 0.03
 #guard widest (door 0 0 0) 200 < 0.03 && widest (door (-60) 60 2000) 100 < 0.15
 #guard calm (door (-60) 60 0) 200 0.01
 def lift : Rig := rig [loose (.box "a" ⟨2,0,2⟩ ⟨0.5,0.5,0.5⟩) 60,loose (.box "b" ⟨4,0,2⟩ ⟨0.5,0.5,0.5⟩) 50]

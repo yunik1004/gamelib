@@ -157,7 +157,7 @@ structure News where
   need : Nat
   deriving Repr
 
-inductive Change.Fault where
+inductive Change.Issue where
   /-- The change needs more ticks than the limit. -/
   | long (ticks : Nat)
   /-- The wipe does not cover the picture at the swap, so the player sees the old screen jump. -/
@@ -170,8 +170,8 @@ inductive Change.Fault where
   | hurried
   /-- The wipe or a moving plate hides the news at this tick. -/
   | hidden (what : String) (tick : Nat)
-  /-- A fault of the picture in the middle of the change. -/
-  | frame (tick : Nat) (fault : Screen.Fault)
+  /-- An issue of the picture in the middle of the change. -/
+  | frame (tick : Nat) (issue : Screen.Issue)
   deriving Repr, BEq
 
 namespace Change
@@ -184,8 +184,16 @@ def frame (c : Change) (t : Nat) : Screen :=
   | some w => if t < w.len then {s with elements := s.elements ++ [{name := "wipe", shape := w.at_ t, fill := w.fill, needed := false}]} else s
   | none => s
 
+/-- The wipe, or a plate on its way into the new screen, lies over the place at this tick. A plate that also rests on the place is its ground. -/
+private def covers (c : Change) (place : Convex) (t : Nat) : Bool :=
+  (match c.wipe with | some w => t < w.len && !(w.at_ t).apart [place] | none => false) ||
+  let now := c.new.move c.enter (t-c.swap)
+  c.enter.any fun k => t-c.swap < k.stop && match c.new.element? k.element,now.element? k.element with
+    | some rest,some e => rest.shape.apart [place] && !e.shape.apart [place]
+    | _,_ => false
+
 /-- `most` is the longest change in ticks. For a moving picture the check keeps only texts without enough contrast. Texts under the wipe or outside of the picture are normal there. -/
-def faults (c : Change) (look : Look) (most : Nat) (news : List News := []) (l : Screen.Limits := {}) : List Fault :=
+def issues (c : Change) (look : Look) (most : Nat) (news : List News := []) (l : Screen.Limits := {}) : List Issue :=
   let view := c.new.view
   (if most < c.len then [.long c.len] else []) ++
   (c.leave.filterMap fun k => if (c.old.element? k.element).isNone then some (.lost k.element) else none) ++
@@ -194,12 +202,11 @@ def faults (c : Change) (look : Look) (most : Nat) (news : List News := []) (l :
   (match c.wipe with
     | none => []
     | some w => (if (w.at_ c.swap).any fun p => view.all p.holds then [] else [.gap]) ++ if (w.at_ 0).apart [view] && (w.at_ w.len).apart [view] then [] else [.stays]) ++
-  (news.flatMap fun n => ((List.range' n.at_ n.need).find? fun t =>
-    t < c.swap || (match c.wipe with | some w => t < w.len && !(w.at_ t).apart [n.place] | none => false)).toList.map (.hidden n.what)) ++
-  (List.range c.len).flatMap fun t => ((c.frame t).faults look l).filterMap fun | .faint a b g => some (.frame t (.faint a b g)) | _ => none
+  (news.flatMap fun n => ((List.range' n.at_ n.need).find? fun t => t < c.swap || c.covers n.place t).toList.map (.hidden n.what)) ++
+  (List.range c.len).flatMap fun t => ((c.frame t).issues look l).filterMap fun | .faint a b g => some (.frame t (.faint a b g)) | _ => none
 
-/-- The first tick from which the picture has no fault up to the end. The player can read the new screen from then on. -/
+/-- The first tick from which the picture has no issue up to the end. The player can read the new screen from then on. -/
 def ready (c : Change) (look : Look) (l : Screen.Limits := {}) : Nat :=
-  (((List.range (c.len+1)).reverse.takeWhile fun t => c.swap ≤ t && ((c.frame t).faults look l).isEmpty).getLast?).getD (c.len+1)
+  (((List.range (c.len+1)).reverse.takeWhile fun t => c.swap ≤ t && ((c.frame t).issues look l).isEmpty).getLast?).getD (c.len+1)
 end Change
 end Gamelib.Menu

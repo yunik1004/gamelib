@@ -1,4 +1,4 @@
-import Gamelib.Simulation.Siege
+import Gamelib.Simulation.Siege.Run
 
 /-! Ready rules for `Siege`: fixed ways, walls that change the way, and enemies without a road that hunt towers. -/
 
@@ -93,6 +93,6 @@ def hunt (gates : Array Cell) (core : Cell) (pads : Array Cell) : Rules (List Ce
 /-- `count` places on a circle, for `hunt`. The first one lies on the first axis. -/
 def circle (center : Cell) (radius count : Nat) : Array Cell :=
   let cm (x : Float) : Int := x.round.toInt64.toInt
-  (Array.range count).map fun k => let a := Blockout.radians (360*k.toFloat/count.toFloat); (center.1+cm (radius.toFloat*a.cos),center.2+cm (radius.toFloat*a.sin))
+  (Array.range count).map fun k => let a := Angle.radians (360*k.toFloat/count.toFloat); (center.1+cm (radius.toFloat*a.cos),center.2+cm (radius.toFloat*a.sin))
 
 end Gamelib.Siege

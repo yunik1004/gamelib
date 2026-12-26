@@ -1,5 +1,7 @@
 import Gamelib.Time.Spacetime.Order
 
+/-! Order of the events that a list of markers emits in a half-open tick range. -/
+
 namespace Gamelib.Timed
 variable {E : Type}
 

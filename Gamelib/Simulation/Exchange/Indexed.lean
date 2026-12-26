@@ -106,15 +106,6 @@ theorem settleInto_eq (e : Exchange K) (base : Stock K) (balances : Balances K) 
       rw [amount_cons_row,ite_eq_left rfl] at paid
       omega
 
-/-- Settle a single exchange with a fresh index. For a sequence, reuse the
-balances returned by `settleInto` with the same opening stock. -/
-def settleIndexed (e : Exchange K) (base : Stock K) : Option (Stock K) :=
-  (e.settleInto base ∅).map (readStock base)
-
-theorem settleIndexed_eq (e : Exchange K) (base : Stock K) :
-    e.settleIndexed base = e.settle base := by
-  rw [settleIndexed,settleInto_eq,readStock_empty]
-
 /-- Sum repeated inventory rows into a reusable balance map. A kind present
 only in zero rows has an explicit zero balance. Read missing kinds as zero
 with `readStock (fun _ => 0)`. -/

@@ -1,6 +1,8 @@
 import Gamelib.Presentation.Hierarchy.Diagnosis.Search
 import Gamelib.Presentation.Hierarchy.Rebuild
 
+/-! Minimize preference penalties across layouts before pricing edits or other costs. -/
+
 namespace Gamelib.AssetPlan
 
 structure LayoutRepair (I S D L : Type) where

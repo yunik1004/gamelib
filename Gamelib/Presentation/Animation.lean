@@ -3,6 +3,9 @@ import Gamelib.Core.Threshold.Basic
 import Gamelib.Presentation.Feedback.Animation
 import Gamelib.Time.Fade.Basic
 
+/-! Validate keyframes once, then sample them at local ticks. A clip needs a key at tick zero
+and rejects unordered or late keys. The last key holds until the exclusive end. -/
+
 namespace Gamelib.Animation
 
 /-- A validated sequence with a key at zero and an exclusive end. -/

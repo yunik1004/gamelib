@@ -3,6 +3,8 @@ import Gamelib.Core.Grouping.Ordered
 import Gamelib.Presentation.Feedback.Plan
 import Gamelib.Presentation.Feedback.CatalogIndex
 
+/-! Reusable asset and occurrence indexes for live and closed cue checks. -/
+
 namespace Gamelib.CuePlan
 variable {E C I : Type} [DecidableEq E] [DecidableEq C] [DecidableEq I]
   (plan : CuePlan E C I)

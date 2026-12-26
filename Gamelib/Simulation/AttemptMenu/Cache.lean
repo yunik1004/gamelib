@@ -382,15 +382,21 @@ theorem solve_spec (s : S) (budget limit : Nat) :
   simp only [solve,Recurrence.prepareOnDemand_eq,Recurrence.prepare_eq]
   exact ⟨rfl,rfl⟩
 
-/-- Compare a cached optimal decision with a probability target. Skip the
-decision tree when the target alone determines the answer. -/
-def reachesCached (s : S) (budget limit : Nat) (target : Rat) : Bool :=
+/-- Check a probability target. A nonpositive target always passes and a target
+above one always fails, even when the attempt limit is large. -/
+def reaches (s : S) (budget limit : Nat) (target : Rat) : Bool :=
   if target ≤ 0 then true else if 1 < target then false
   else decide (target ≤ (menu.solve s budget limit).first.value)
 
-theorem reachesCached_eq (s : S) (budget limit : Nat) (target : Rat) :
-    menu.reachesCached s budget limit target = menu.reaches s budget limit target := by
-  rw [reachesCached,reaches,(menu.solve_spec s budget limit).1]
+theorem reaches_eq (s : S) (budget limit : Nat) (target : Rat) :
+    menu.reaches s budget limit target = decide (target ≤ (menu.best s budget limit).value) := by
+  obtain ⟨lo,hi⟩ := menu.best_bounds s budget limit
+  rw [reaches,(menu.solve_spec s budget limit).1]
+  split
+  · exact (decide_eq_true (Rat.le_trans ‹_› lo)).symm
+  split
+  · exact (decide_eq_false (fun h => Rat.not_lt.mpr (Rat.le_trans h hi) ‹_›)).symm
+  · rfl
 
 /-- Compare initial decisions for several requests. Preserve input order and
 multiplicity in the answers and count distinct entries in the shared table. -/

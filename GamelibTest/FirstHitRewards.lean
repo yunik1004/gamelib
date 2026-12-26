@@ -51,7 +51,6 @@ example (carry n : Nat) :
 private def verifyItems (a b carry n : Nat) : Bool := Id.run do
   let tables : List (Distribution Nat) := [⟨[(a,1),(b,1)],by simp⟩]
   let actual := rewards gem tables gems keep [] carry n
-  if actual.entries != (rewardsIndexed gem tables gems keep [] carry n).entries then return false
   let runs := (List.range (2^n)).map fun bits =>
     (List.range n).foldl (fun (x : FirstHit.Streak × List Nat) j =>
       let item := if x.1.misses == 1 then 1 + (bits.testBit j).toNat
@@ -88,14 +87,14 @@ private def weightedGems : Guaranteed gem :=
   ⟨⟨[(2,0),(1,2),(2,6),(0,0)],by decide⟩,by decide⟩
 private def forcedOnly : RewardPolicy gem (List Nat) :=
   { collection 0 with forced := fun _ => weightedGems }
-#guard (advanceRewardsIndexed gem pool weightedGems keep (⟨3,1⟩,[7]) 1).entries ==
+#guard (advanceRewards gem pool weightedGems keep (⟨3,1⟩,[7]) 1).entries ==
   [((⟨4,0⟩,[2,7]),3),((⟨4,0⟩,[1,7]),1)]
-#guard (forcedOnly.outcomesIndexed [7] 99 1).entries ==
+#guard (forcedOnly.outcomes [7] 99 1).entries ==
   [((⟨1,0⟩,[1,7]),1),((⟨1,0⟩,[2,7]),3)]
 
 -- Encode 8,192 distinct histories as binary numbers in draw order.
 private def binaryGems : Guaranteed gem := ⟨⟨[(1,1),(2,1)],by decide⟩,by decide⟩
-#guard (rewardsIndexed gem [] binaryGems (fun n a => 2*n + (a-1)) 0 0 13).entries ==
+#guard (rewards gem [] binaryGems (fun n a => 2*n + (a-1)) 0 0 13).entries ==
   (List.range 8192).map fun n => ((⟨13,0⟩,n),1)
 
 private def ownsOne (bag : List Nat) := decide (1 ∈ bag)
@@ -176,7 +175,6 @@ example (limit carry n : Nat) :
 private def verifyCollection (limit carry n : Nat) (bag : List Nat) : Bool := Id.run do
   let actual := (collection limit).outcomes bag carry n
   if !sameStats actual ((ownership limit).outcomes (ownsOne bag) carry n) then return false
-  if actual.entries != ((collection limit).outcomesIndexed bag carry n).entries then return false
   let runs := (List.range (2^n)).map fun bits =>
     (List.range n).foldl (fun (x : FirstHit.Streak × List Nat) j =>
       let owned := x.2.contains 1

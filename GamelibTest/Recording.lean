@@ -81,7 +81,7 @@ private def single := charges.clockedRecording (.byTick (fun s => s.advance 1))
       match timed.resume xs, single.resume xs with
       | .error a, .error b => a == b
       | .ok a, .ok b =>
-        let read := a.stateReader
+        let read := a.prepare.state?
         a.latest.signals == b.latest.signals &&
           (List.range 25).all fun t =>
             (read t).map Recharge.State.debt == (b.state? t).map Recharge.State.debt

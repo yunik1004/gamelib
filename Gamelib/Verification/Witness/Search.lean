@@ -29,7 +29,7 @@ private def findLoop (start : S) (goal : S → Bool) : Option (Lasso S) := do
 `none` if the model or start is invalid or no witness is found. -/
 def avoiding (start : S) (goal : S → Bool) :=
   (m.findLoop start goal).filter fun l =>
-    l.read 0 == start && l.followsIndexed m && (l.stem ++ l.loop).all fun s => !goal s
+    l.read 0 == start && l.follows m && (l.stem ++ l.loop).all fun s => !goal s
 
 theorem avoiding_sound {start : S} {goal : S → Bool} {l : Lasso S}
     (h : m.avoiding start goal = some l) :
@@ -38,7 +38,7 @@ theorem avoiding_sound {start : S} {goal : S → Bool} {l : Lasso S}
   cases e : m.findLoop start goal with
   | none => simp [e] at h
   | some candidate =>
-    simp [e,Option.filter,and_assoc,Lasso.followsIndexed_eq] at h
+    simp [e,Option.filter,and_assoc] at h
     obtain ⟨hs,hf,ha,hb,rfl⟩ := h
     exact ⟨hs,hf,fun s hmem => (List.mem_append.mp hmem).elim (ha s) (hb s)⟩
 

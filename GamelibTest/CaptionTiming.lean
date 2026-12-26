@@ -182,8 +182,7 @@ private def shared := Caption.Panel.sharedRetime 2 3 (fun _ => panel) track
 #guard match Caption.Panel.sharedRetime 1 3 (fun _ => panel) track ["long"] 100 with
   | .blocked [("long",.ok _)] => true
   | _ => false
-#guard panel.minimumRetimedWidth 2 3 (rows 0 0) 7 == some 7
-#guard panel.minimumRetimedWidth 2 3 (rows 0 0) 6 == none
+#guard (panel.minimumRetimed 2 3 (rows 0 0) 7).map Prod.fst == some 7
 
 #guard (panel.minimumRetimed 0 0 [] 0).any fun (w,out) => w == 0 && out.isEmpty
 #guard (panel.minimumRetimed 2 3 (rows 0 0) 6).isNone

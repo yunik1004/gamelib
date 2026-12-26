@@ -11,27 +11,27 @@ variable {K : Type} [DecidableEq K]
 variable (goal : List (K × Nat))
 
 -- Materialize a finite stock once so comparisons never replay the recipe sequence.
-private def readStock (table : List (K × Nat)) : Stock K :=
+private def readTable (table : List (K × Nat)) : Stock K :=
   fun k => (table.lookup k).getD 0
 
 private def tabulate (keys : List K) (s : Stock K) :=
   keys.map fun k => (k,s k)
 
 private theorem tabulate_eq (keys : List K) (s : Stock K) (outside : ∀ k ∉ keys, s k = 0) :
-    readStock (tabulate keys s) = s := by
+    readTable (tabulate keys s) = s := by
   funext k
-  suffices readStock (tabulate keys s) k = if k ∈ keys then s k else 0 by
+  suffices readTable (tabulate keys s) k = if k ∈ keys then s k else 0 by
     rw [this]
     split
     · rfl
     · exact (outside k ‹_›).symm
   clear outside
   induction keys with
-  | nil => simp [readStock,tabulate]
+  | nil => simp [readTable,tabulate]
   | cons a keys ih =>
     by_cases h : k = a
-    · subst k; simp [readStock,tabulate]
-    · simpa [readStock,tabulate,List.lookup,h,beq_eq_false_iff_ne.mpr h] using ih
+    · subst k; simp [readTable,tabulate]
+    · simpa [readTable,tabulate,List.lookup,h,beq_eq_false_iff_ne.mpr h] using ih
 
 private def costKeys (steps : List (Exchange K)) :=
   ((steps.flatMap (·.costs)).map Prod.fst).eraseDups
@@ -60,13 +60,13 @@ private theorem prepare_steps (p : Candidate goal) : prepare goal p.steps = p :=
   | mk steps table correct => subst table; rfl
 
 private theorem read_candidate (p : Candidate goal) :
-    readStock p.table = requiredFor goal p.steps := by
+    readTable p.table = requiredFor goal p.steps := by
   rw [p.correct,requiredFor,tabulate_eq _ _ (required_outside _)]
 
 -- Only the new recipe changes the requirements of the cached suffix.
 private def prepend (e : Exchange K) (p : Candidate goal) : Candidate goal :=
   let keys := costKeys (e :: (p.steps ++ [⟨goal,[]⟩]))
-  let need := fun k => amount e.costs k + (readStock p.table k - amount e.outputs k)
+  let need := fun k => amount e.costs k + (readTable p.table k - amount e.outputs k)
   ⟨e :: p.steps,tabulate keys need,by
     dsimp only [need]
     rw [read_candidate]
@@ -86,7 +86,7 @@ private theorem pays_iff (s : Stock K) (p : Candidate goal) :
     · rw [requiredFor,required_outside _ k mem]; exact Nat.zero_le _
   · exact fun h k _ => h k
 
-private def cheaper (x y : Candidate goal) := pays goal (readStock y.table) x
+private def cheaper (x y : Candidate goal) := pays goal (readTable y.table) x
 
 private theorem cheaper_iff (x y : Candidate goal) :
     cheaper goal x y ↔ ∀ k, requiredFor goal x.steps k ≤ requiredFor goal y.steps k := by
@@ -323,7 +323,7 @@ structure SupplyPlan (Kind : Type) where
   deriving DecidableEq, Repr
 
 private def grant (initial : Stock K) (p : Candidate goal) : SupplyPlan K :=
-  let missing := fun k => readStock p.table k - initial k
+  let missing := fun k => readTable p.table k - initial k
   let keys := (costKeys (p.steps ++ [⟨goal,[]⟩])).filter (fun k => 0 < missing k)
   ⟨tabulate keys missing,p.steps⟩
 

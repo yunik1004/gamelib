@@ -1,6 +1,7 @@
-import Gamelib.Simulation.TileMatch.Basic
+import Gamelib.Simulation.TileMatch.Act
 import Gamelib.Verification.Balance.Levels
 import Gamelib.Verification.Balance.Plans
+import Gamelib.Verification.Balance.Sample
 
 /-! Play levels of `TileMatch` with simple players, and check the levels: mistakes in the data, goals that nothing can reach, the parts of a level, the worth of powers and boosters, and a search for a win.
 
@@ -14,7 +15,7 @@ open Lab
 private def Zone.cells (z : Zone) : List (Nat × Nat) := (List.range z.h).flatMap fun j => (List.range z.w).map fun i => (z.x+i,z.y+j)
 
 /-- Mistakes in the data of a level and its rules. An empty list is no promise that the level is good or that it can be won. -/
-def Engine.faults (e : Engine) : List String :=
+def Engine.issues (e : Engine) : List String :=
   let l := e.level
   let say (bad : Bool) (s : String) : List String := if bad then [s] else []
   let zones := [("hole",l.holes),("under",l.under.map (·.1)),("crate",l.crates.map (·.1)),("clamp",l.clamps.map (·.1))]
@@ -95,7 +96,7 @@ def Engine.unreached (e : Engine) : List (Goal × Nat) := e.reachable.filterMap 
 def Power.value (p : Power) : Nat := match p.area with | .row _ | .column _ => 12 | .block _ => 16 | .color => 30 | .all => 40
 
 namespace Engine
-variable (e : Engine)
+variable (e : @& Engine)
 
 def powerValue (b : Board) : Nat := e.grid.cells.foldl (fun n i => n+((e.power? (b.piece.getD i 0)).map (·.value)).getD 0) 0
 
@@ -128,7 +129,7 @@ structure Player where
   ahead : Nat := 0
   deriving Repr, DecidableEq, Inhabited
 
-def Player.pick (p : Player) (e : Engine) (b : Board) (dice : Dice) : Option Act × Dice := Id.run do
+def Player.pick (p : Player) (e : @& Engine) (b : Board) (dice : Dice) : Option Act × Dice := Id.run do
   let all := e.acts b
   let (care,dice) := dice.chance p.careful
   let (k,dice) := dice.roll all.length
@@ -164,7 +165,7 @@ def Game.wins (g : Game) (moves : Nat) : Bool := winsIn moves g.left
 
 /-- Play one game to the goal, to a dead board or for `most` moves. `pick` is the player. `change` can put boosters on the start board. A player of `Player.pick` does not look at the limit of moves, so one set
 of games gives the rate for each limit. -/
-def Engine.play (e : Engine) (pick : Engine → Board → Dice → Option Act × Dice) (seed : Nat) (most : Nat := 45) (change : Engine → Board → Board := fun _ b => b) : Game := Id.run do
+def Engine.play (e : @& Engine) (pick : Engine → Board → Dice → Option Act × Dice) (seed : Nat) (most : Nat := 45) (change : Engine → Board → Board := fun _ b => b) : Game := Id.run do
   let goals := e.level.goals
   let some b := e.start? (.ofSeed seed) | let b := e.fill (.ofSeed seed); return {left := #[b.missing goals],dead := true,board := b}
   let mut b := change e b
@@ -215,7 +216,7 @@ def Engine.walk (e : Engine) (seed moves : Nat) : List Board := Id.run do
 /-! ## Powers and boosters -/
 
 namespace Engine
-variable (e : Engine)
+variable (e : @& Engine)
 
 /-- Give powers to single tiles by chance. A gray power replaces the color. -/
 def place (powers : List Nat) (seed : Nat) (b : Board) : Board :=
@@ -223,8 +224,7 @@ def place (powers : List Nat) (seed : Nat) (b : Board) : Board :=
     let spots := e.grid.cells.filter fun i => b.loose i && kindOf (b.piece.getD i 0) == 0 && colorOf (b.piece.getD i 0) != 0
     let (k,d) := d.roll spots.size
     let i := spots.getD k 0
-    let color := if ((e.rules.powers[p-1]?).map (·.gray)).getD false then 0 else colorOf (b.piece.getD i 0)
-    (if spots.isEmpty then b else {b with piece := b.piece.setIfInBounds i (tile color p)},d)).1
+    (if spots.isEmpty then b else {b with piece := b.piece.setIfInBounds i (e.charge (b.piece.getD i 0) p)},d)).1
 
 /-- The mean number of goal items that a power removes when it fires on a tile by chance of the start board. Without a goal use `powerReach`. -/
 def powerGain (p runs first : Nat) : Rat :=
@@ -233,25 +233,25 @@ def powerGain (p runs first : Nat) : Rat :=
     | some b =>
       let c := e.place [p] (first+k) b
       b.missing e.level.goals-(e.burst c (e.grid.cells.toList.filter fun i => kindOf (c.piece.getD i 0) != 0 && kindOf (b.piece.getD i 0) == 0) [] []).missing e.level.goals
-  (((List.range runs).map one).sum : Nat)/(max 1 runs : Nat)
+  mean ((List.range runs).map fun k => (one k : Rat))
 
 /-- The mean number of cells that a power in the middle of the start board hits, or the pair of two powers side by side. -/
 def powerReach (p : Nat) (q : Option Nat) (runs first : Nat) : Rat :=
   let i := (e.level.height/2)*e.grid.row+e.level.width/2
-  let own (b : Board) (i p : Nat) : Nat := tile (if ((e.rules.powers[p-1]?).map (·.gray)).getD false then 0 else colorOf (b.piece.getD i 0)) p
+  let own (b : Board) (i p : Nat) : Nat := e.charge (b.piece.getD i 0) p
   let one (k : Nat) : Nat := match e.start? (.ofSeed (first+k)) with
     | none => 0
     | some b =>
       let b := {b with piece := b.piece.setIfInBounds i (own b i p)}
       let (c,l) := match q with | some q => e.combine {b with piece := b.piece.setIfInBounds (i+1) (own b (i+1) q)} i (i+1) | none => (b,[i])
       ((e.spread c l).1.toList.countP id)
-  (((List.range runs).map one).sum : Nat)/(max 1 runs : Nat)
+  mean ((List.range runs).map fun k => (one k : Rat))
 
-/-- Pairs of powers that hit fewer cells than one of the two alone. -/
+/-- Pairs of powers that hit fewer cells than one of the two alone, and pairs that hit nothing. So without a board all pairs are weak. -/
 def weakPairs (runs first : Nat) : List (Nat × Nat) :=
   let ps := (List.range e.rules.powers.length).map (· + 1)
   let alone := ps.map fun p => (p,e.powerReach p none runs first)
-  (ps.flatMap fun p => (ps.filter (p ≤ ·)).map (p,·)).filter fun (p,q) => let r := e.powerReach p (some q) runs first; alone.any fun (x,a) => (x == p || x == q) && r < a
+  (ps.flatMap fun p => (ps.filter (p ≤ ·)).map (p,·)).filter fun (p,q) => let r := e.powerReach p (some q) runs first; r = 0 || alone.any fun (x,a) => (x == p || x == q) && r < a
 
 /-! ## A search for a win -/
 

@@ -157,6 +157,8 @@ private def ten : List Round := (List.range 100).map fun (k : Nat) => result k
 #guard starMisses [50] [("a",ten)] [⟨"a",1,⟨2/5,3/5⟩⟩] == []
 #guard starMisses [50] [("a",ten)] [⟨"a",1,⟨4/5,1⟩⟩,⟨"b",1,⟨0,1⟩⟩] |>.map (·.2) |> (· == [(50,.below),(0,.unsure)])
 #guard useless [100,180,185,250] (1/10) == [3] && useless [] 1 == [] && useless [5] 1 == []
+-- Teams that never score, or no rounds: no further worker helps.
+#guard useless [0,0,0] (1/10) == [2,3] && useless [-10,-10,5] (1/10) == [2]
 #guard meanScore ten == 99/2 && meanScore [] == 0
 #guard (both.engine.whatIf ["board","crate"] {workers := 3} 4).length == 2
 #guard let l := [play both {workers := 2}]; (both.engine.idle l 2).length == 2 && (both.engine.load l).all fun (_,full,run) => run ≤ full && full ≤ 1

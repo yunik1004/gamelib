@@ -3,6 +3,8 @@ import Gamelib.Presentation.ContentRepair.Rules
 import Gamelib.Presentation.ContentRepair.Repair
 import Gamelib.Presentation.ContentRepair.Waivers
 
+/-! Repair shared payloads under explicit exceptions and verify the resulting assembly. -/
+
 namespace Gamelib
 namespace Assembly
 variable {I S D R : Type} [DecidableEq I] [DecidableEq S] [DecidableEq R]

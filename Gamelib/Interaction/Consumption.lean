@@ -3,6 +3,9 @@ import Gamelib.Interaction.Prompt
 import Gamelib.Interaction.Rest
 import Gamelib.Time.Order
 
+/-! Judge press and rest prompts of a chart up to a query tick. Each fresh press belongs to at
+most one prompt. A rest scores only at its last tick and fails at its first violation. -/
+
 namespace Gamelib
 
 /-- Press prompts share exclusive ownership. Rests observe the original key state. -/

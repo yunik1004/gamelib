@@ -1,6 +1,8 @@
 import Gamelib.Verification.Reachability.Search
 import Gamelib.Interaction.ScrollMotion
 
+/-! Interrupted focus motion, first failed input and shortest deadline misses. -/
+
 namespace Gamelib
 
 /-- Apply a key, then let the view move for ticks. Set required to false

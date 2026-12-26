@@ -1,4 +1,4 @@
-import Gamelib.Interaction.TapPlan.Spaced.Diagnosis
+import Gamelib.Interaction.TapPlan.Held
 
 namespace GamelibTest.SpacedChecked
 open Gamelib Gamelib.InputCue
@@ -11,29 +11,30 @@ private def other : InputCue Nat :=
   .press { key := 1, start := 0, target := ⟨1,1,by decide⟩, stop := 1 }
 private def pause : InputCue Nat := .rest 0 ⟨3,4,by decide⟩
 
-private def gap (k : Nat) := if k == 0 then 2 else 0
+private def gap (k : Nat) : Timing := {gap := if k == 0 then 2 else 0}
 
-#guard (planSpacedChecked gap []).toOption == some []
-#guard (planSpacedChecked gap [late,early]).toOption == some [⟨3,0⟩,⟨1,0⟩]
-#guard match planSpacedChecked gap [late,early,other,pause,early] with
+#guard (planHeldChecked gap []).toOption == some []
+#guard (planHeldChecked gap [late,early]).toOption == some [⟨3,0⟩,⟨1,0⟩]
+#guard match planHeldChecked gap [late,early,other,pause,early] with
   | .error i => i == 3
   | .ok _ => false
-#guard match planSpacedChecked gap [early,early] with
+#guard match planHeldChecked gap [early,early] with
   | .error i => i == 1
   | .ok _ => false
-#guard (planSpacedChecked (fun _ => 0) [early,early]).toOption == some [⟨1,0⟩,⟨1,0⟩]
+#guard (planHeldChecked (fun _ => {}) [early,early]).toOption == some [⟨1,0⟩,⟨1,0⟩]
 
-#guard spacedConflict? gap [late,early,other,pause] == some [0,1,3]
-#guard spacedRepairs? gap [late,early,other,pause] == some [0,1,3]
-#guard spacedRepairs? gap [late,early,other,pause,.rest 0 ⟨1,1,by decide⟩] == some [1]
-#guard spacedRepairs? gap [early,early,early] == some []
-#guard spacedRepairs? gap [late,early] == none
+#guard heldConflict? gap [late,early,other,pause] == some [0,1,3]
+#guard heldRepairs? gap [late,early,other,pause] == some [0,1,3]
+#guard heldRepairs? gap [late,early,other,pause,.rest 0 ⟨1,1,by decide⟩] == some [1]
+#guard heldRepairs? gap [early,early,early] == some []
+#guard heldRepairs? gap [late,early] == none
 
-private def agrees (g : Nat → Nat) (rows : List (InputCue Nat)) :=
+private def agrees (timing : Nat → Timing) (rows : List (InputCue Nat)) :=
+  let g := fun k => (timing k).gap
   let indices := List.range rows.length
-  let conflict := spacedConflict? g rows
-  let repairs := spacedRepairs? g rows
-  match planSpacedChecked g rows with
+  let conflict := heldConflict? timing rows
+  let repairs := heldRepairs? timing rows
+  match planHeldChecked timing rows with
   | .ok taps => planSpaced g rows == some taps && conflict.isNone && repairs.isNone
   | .error i =>
     let first := indices.find? fun j => (planSpaced g (rows.take (j+1))).isNone
@@ -51,8 +52,8 @@ private def agrees (g : Nat → Nat) (rows : List (InputCue Nat)) :=
     for b in choices do
       for c in choices do
         for d in choices do
-          for g in [gap,fun _ => 0,fun _ => 3] do
-            unless agrees g [a,b,c,d] do return false
+          for timing in [gap,fun _ => {},fun _ => {gap := 3}] do
+            unless agrees timing [a,b,c,d] do return false
   return true
 
 end GamelibTest.SpacedChecked

@@ -111,6 +111,62 @@ theorem step_within {cap : Rat} {stock : K → Rat} (ok : e.stable cap)
     rw [Rat.mul_comm _ (stock i)]
     exact Rat.mul_le_mul_of_nonneg_left (m.2 _ (List.mem_map.mpr ⟨i,hi,rfl⟩)) (start.1 i hi)
 
+private theorem maxTaken (xs : List Rat) (start : Rat) : xs.foldl max start = start ∨ xs.foldl max start ∈ xs := by
+  induction xs generalizing start with
+  | nil => simp
+  | cons a xs ih =>
+    simp only [List.foldl_cons,List.mem_cons]
+    rcases ih (max start a) with h | h
+    · rw [h]; grind
+    · exact .inr (.inr h)
+
+private theorem single [DecidableEq K] (xs : List K) (distinct : xs.Nodup) (i : K) (c : Rat) (f : K → Rat) :
+    sumBy (fun k => (if k = i then c else 0) * f k) xs = if i ∈ xs then c * f i else 0 := by
+  induction xs with
+  | nil => simp
+  | cons a xs ih =>
+    rw [List.nodup_cons] at distinct
+    have rest := ih distinct.2
+    simp only [sumBy,List.map_cons,List.sum_cons,List.mem_cons] at *
+    rw [rest]
+    by_cases h : a = i
+    · subst h; simp [distinct.1,Rat.add_zero]
+    · simp [h,Ne.symm h,Rat.zero_add]
+
+/-- With nonnegative issues and rates, the check is necessary and sufficient: a rejected cap has a portfolio within it that one round takes out of it. -/
+theorem stable_iff {cap : Rat} (mints : ∀ i ∈ e.keys, 0 ≤ e.mint i) (rates : ∀ i ∈ e.keys, ∀ j ∈ e.keys, 0 ≤ e.rate i j) :
+    e.stable cap ↔ 0 ≤ cap ∧ ∀ stock, e.Within cap stock → e.Within cap (e.step stock) := by
+  classical
+  constructor
+  · intro ok
+    refine ⟨?_,fun _ start => e.step_within ok start⟩
+    simp only [stable,Bool.and_eq_true,decide_eq_true_eq] at ok
+    exact ok.1.1
+  · rintro ⟨pos,all⟩
+    simp only [stable,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true]
+    refine ⟨⟨pos,fun i hi => ⟨mints i hi,rates i hi⟩⟩,?_⟩
+    -- Put the whole cap into one currency, or into none.
+    have spike (i : K) := single e.keys e.distinct i cap
+    rcases maxTaken (e.keys.map fun i => e.total (e.rate i)) 0 with h | h
+    · have empty : e.total (fun _ => (0 : Rat)) = 0 := by
+        unfold total; generalize e.keys = xs; induction xs <;> simp_all [Rat.zero_add]
+      have := (all (fun _ => 0) ⟨fun _ _ => Rat.le_refl,by rw [empty]; exact pos⟩).2
+      rw [total_step] at this
+      simp only [Rat.zero_mul,empty] at this
+      rw [maxOutput,h,Rat.mul_zero]
+      exact this
+    · obtain ⟨i,hi,eq⟩ := List.mem_map.mp h
+      have value := spike i fun _ => 1
+      simp only [Rat.mul_one,ite_eq_left hi] at value
+      have := (all (fun k => if k = i then cap else 0) ⟨fun k _ => by dsimp only; split; exact pos; exact Rat.le_refl,by rw [total,value]; exact Rat.le_refl⟩).2
+      rw [total_step] at this
+      have out := spike i fun k => e.total (e.rate k)
+      rw [ite_eq_left hi] at out
+      rw [maxOutput,← eq]
+      unfold total at *
+      rw [out] at this
+      exact this
+
 /-- The same simultaneous update as a linear market. -/
 def market : LinearMarket K := ⟨e.keys,e.distinct,e.mint,fun j i => e.rate i j⟩
 

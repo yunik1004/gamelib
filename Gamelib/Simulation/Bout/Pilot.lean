@@ -3,8 +3,8 @@ import Gamelib.Verification.Balance.Players
 
 /-! A computer player for each game of `Bout`, with a reaction time and mistakes. It is a `Lab.Player`, so all tools for players and rates work with it.
 
-The player sees the rival through `Fighter.known`. It guards a move that it can see, answers a rival who cannot act, and goes on after a hit. For the last two it tries the moves in the engine, so it needs no list of roles for the moves.
-In all other moments it draws an order from `mix`, a list of weights that belongs to your game. A result says how these players do, not how persons do. -/
+The player sees the rival through `Fighter.known`. It guards a move that it can see, answers a rival who cannot act, and goes on after a hit. For the last two it tries the moves in the engine, so it
+needs no list of roles for the moves. In all other moments it draws an order from `mix`, a list of weights that belongs to your game. A result says how these players do, not how persons do. -/
 
 namespace Gamelib.Bout
 open Lab
@@ -27,7 +27,8 @@ instance : Inhabited Pilot := ⟨{}⟩
 
 /-- The order that keeps the present walk and stance. -/
 def Fighter.same (f : Fighter) : Order := {go := if 0 < f.vx*f.face then 1 else if f.vx*f.face < 0 then -1 else 0,crouch := f.low,guard := f.guards || f.mode == .guard}
-/-- The plan with the greatest result against a rival who cannot act, from now to the first contact. A plan of several moves goes on after it, so the damage of its combo counts. `none` means that no plan of the list hits in `ticks` ticks before the rival can act again. -/
+/-- The plan with the greatest result against a rival who cannot act, from now to the first contact. A plan of several moves goes on after it, so the damage of its combo counts. `none` means that no
+plan of the list hits in `ticks` ticks before the rival can act again. -/
 def Rules.answer (me rival : Fighter) (l : List Plan) (ticks : Nat := 50) : Option Plan :=
   let s : Scene := ⟨me,rival,0⟩
   (l.foldl (init := (none,0)) fun (best : Option Plan × Int) p =>

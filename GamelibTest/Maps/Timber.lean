@@ -125,12 +125,12 @@ def brief : List (Brief Nat) := [
   ⟨1,"Solids",[``timber,``warmYard],[
     .sample "The sizes, the names and the movements are valid" (course.level.issues == [] && warmYard.issues == []),
     .sample "The ramp rises by a quarter of its length and the player can walk on it"
-      ((radians 15).tan < 0.27 && 15 < player.slope)]⟩,
+      ((Angle.radians 15).tan < 0.27 && 15 < player.slope)]⟩,
   ⟨2,"Turning and rolling logs",[``turning,``loose,``seesaw,``sweeper],[
-    .sample "The surface of a turning log is much slower than the player" (radians 40 * 1.2 < player.speed/6),
-    .sample "The end of the sweeper is fast enough to knock a player down" (player.sturdy < radians 100 * 4),
+    .sample "The surface of a turning log is much slower than the player" (Angle.radians 40 * 1.2 < player.speed/6),
+    .sample "The end of the sweeper is fast enough to knock a player down" (player.sturdy < Angle.radians 100 * 4),
     .sample "A player can jump onto a fully tilted seesaw"
-      (4.5 * (radians 12).sin + 0.1 < player.jump*player.jump/(2*course.level.gravity)),
+      (4.5 * (Angle.radians 12).sin + 0.1 < player.jump*player.jump/(2*course.level.gravity)),
     .review "Compare the rolling logs in the engine. Contacts between many bodies differ between engines."]⟩,
   ⟨3,"Player body",[``player],[
     .sample "The jump lasts long enough for the ditch" (3 < player.speed*2*player.jump/course.level.gravity),
@@ -155,8 +155,6 @@ def brief : List (Brief Nat) := [
 
 /-- The version of the values that a play test depends on. -/
 def version : String := Brief.version (course,warmUp)
-/-- The result was known first. -/
-def fit : Brief.Basis := .fitted "The limit repeats a result of the simulation."
 def aims : List (Brief.Aim Nat) := [
   ⟨1,"Sees real wood with real weight.",[],[]⟩,
   ⟨2,"Understands each device before touching it.",[
@@ -165,12 +163,12 @@ def aims : List (Brief.Aim Nat) := [
   ⟨3,"Feels light and clumsy, but in control.",[
     .limit "The jump lasts long enough for the ditch" (.derived [``player] "The ditch must be possible.")],[]⟩,
   ⟨4,"Wants to try again for a faster run.",[
-    .limit "A run without a hit takes less than twenty seconds" fit],[]⟩,
+    .limit "A run without a hit takes less than twenty seconds" .seen],[]⟩,
   ⟨5,"Gets a fair second try.",[
     .limit "Eight new players cross the warm-up yard without a fall or a hit" (.derived [``warmYard] "A lesson must cost nothing."),
     .limit "Nothing reaches a player who waits at a checkpoint" (.derived [``marks] "A hit at the return is not the fault of the player.")],[]⟩,
   ⟨6,"Laughs about the falls of others and of the own player.",[
-    .limit "In eight races most players finish in a minute, and the turning logs cause more than half of the falls" fit],[]⟩,
+    .limit "In eight races most players finish in a minute, and the turning logs cause more than half of the falls" .seen],[]⟩,
   ⟨7,"Always knows a next wish and gets a rest after each peak.",[],[]⟩]
 
 run_cmd do
@@ -178,7 +176,7 @@ run_cmd do
   guardBrief (List.range' 1 7) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``best,``bots,``novices,``crowd,``measures])
-  guardBriefMap rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
+  guardBriefTopics rows (Brief.MapTopic.blockout ++ Brief.MapTopic.direction) [("Flow of play",[7]),("Solids",[1]),("Moving solids",[2]),("Player body",[3]),
     ("Complete run",[4]),("Checkpoints",[5]),("Crowd and hard places",[6])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.
   guardBriefFlow aims 7 flow measures
@@ -197,7 +195,7 @@ main device in a lobby. Every lobby has ground below, so a mistake costs only ti
 Lengths are meters. Players can grab each other. A grab takes the fish of an opponent.
 -/
 namespace GamelibTest.TimberCup
-open GamelibTest.TimberRush (along left turning seesaw loose player marks fit)
+open GamelibTest.TimberRush (along left turning seesaw loose player marks)
 open Gamelib Blockout Gamelib.DesignDoc
 open Solid (box)
 
@@ -235,7 +233,7 @@ def beam (wait rate : Float) : Solid := {
   name := "beam", shape := .capsule 0.35 20, at_ := ⟨0,0,0.6⟩, turns := [(along,90)], drive := .spin up rate, wait}
 def raft (edge inner wait : Float) (rate : Float := 110) : Blockout := {solids := (beam wait rate :: (List.range 25).map (plate edge inner)).toArray}
 def circle (n : Nat) : List Bot := (List.range n).map fun i =>
-  let a := radians (15 + 360*i.toFloat/n.toFloat)
+  let a := Angle.radians (15 + 360*i.toFloat/n.toFloat)
   {start := ⟨5*a.cos,5*a.sin,0⟩, skill := 60+3*i, grip := 10}
 def sink (wait : Float := 4) (seed : Nat := 1) (time : Float := 60) (n : Nat := 6) (rate : Float := 110) : Race :=
   (arena (raft 8 20 wait rate)).play (.survive {} (n/2)) (circle n) time seed
@@ -396,7 +394,7 @@ def brief : List (Brief Nat) := [
       (let r := raftTry; r.falls == [] && r.out == [] && r.places.length == 2 && r.places.all fun p => p.flat.length < 1.2)]⟩,
   ⟨3,"Moving solids",[``roller,``beam,``plate],[
     .sample "The end of the beam knocks players down" (match beam 4 110 with
-      | {shape := .capsule _ length, drive := .spin _ rate, ..} => (yard.runner).sturdy < radians rate * length/2
+      | {shape := .capsule _ length, drive := .spin _ rate, ..} => (yard.runner).sturdy < Angle.radians rate * length/2
       | _ => false),
     .review "Show each plate shaking for two seconds before it disappears."]⟩,
   ⟨4,"Fish Yard",[``haul,``yards],[
@@ -446,19 +444,19 @@ def aims : List (Brief.Aim Nat) := [
   ⟨3,"Sees a danger one moment before it comes.",[
     .limit "The end of the beam knocks players down" (.derived [``beam] "A beam that nobody fears is decoration.")],[]⟩,
   ⟨4,"Helps the team and steals from the other one.",[
-    .limit "Over three rounds both boats get nearly the same number of fish" fit],[]⟩,
+    .limit "Over three rounds both boats get nearly the same number of fish" .seen],[]⟩,
   ⟨5,"Watches the floor and the others at once.",[
     .limit "Three players stay, or fewer if players fall together" (.derived [``cup] "The next round has three places."),
-    .limit "A beam that turns at once removes somebody in four seconds" fit,
-    .limit "A beam at 180 degrees per second ends the round in ten seconds" fit],[]⟩,
+    .limit "A beam that turns at once removes somebody in four seconds" .seen,
+    .limit "A beam at 180 degrees per second ends the round in ten seconds" .seen],[]⟩,
   ⟨6,"Follows others through a door and feels clever.",[
     .limit "Nobody passes a wall without a false door" (.derived [``dash] "The false door must be the only way."),
-    .limit "All twelve test players finish in twenty seconds" fit],[]⟩,
+    .limit "All twelve test players finish in twenty seconds" .seen],[]⟩,
   ⟨7,"Feels the slime close behind.",[
-    .limit "The slime catches some of eight players and not all" fit,
-    .limit "Slow slime catches nobody and fast slime catches everybody" fit],[]⟩,
+    .limit "The slime catches some of eight players and not all" .seen,
+    .limit "Slow slime catches nobody and fast slime catches everybody" .seen],[]⟩,
   ⟨8,"Pushes the ball together with strangers.",[
-    .limit "Eighteen rounds show no clear advantage of a team" fit],[]⟩,
+    .limit "Eighteen rounds show no clear advantage of a team" .seen],[]⟩,
   ⟨9,"Always knows a next wish and gets a rest after each peak.",[],[]⟩]
 
 run_cmd do
@@ -466,7 +464,7 @@ run_cmd do
   guardBrief (List.range' 1 9) rows
   guardBriefSamples rows ``brief (tries := 200)
     (tools := [``fish,``soccerTotals,``climbs,``raftTry,``firstPoint,``yards,``measures])
-  guardBriefMap rows (Brief.MapTopic.arenas ++ Brief.MapTopic.direction) [("Flow of play",[9]),("Rounds",[1]),("Solids",[2]),("Moving solids",[3,6,7]),
+  guardBriefTopics rows (Brief.MapTopic.arenas ++ Brief.MapTopic.direction) [("Flow of play",[9]),("Rounds",[1]),("Solids",[2]),("Moving solids",[3,6,7]),
     ("Team round",[4,8]),("Survival round",[5])]
   -- The aim lists no gap, so this check also requires that the simulation contradicts no time and no strain.
   guardBriefFlow aims 9 flow measures

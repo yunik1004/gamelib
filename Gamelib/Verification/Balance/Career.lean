@@ -172,7 +172,7 @@ def tally (careers : List (List (Entry R))) (won : R → Bool) (first count : Na
 
 /-- The share of careers with a win in the first `n` runs. -/
 def wonBy (careers : List (List (Entry R))) (won : R → Bool) (n : Nat) : Rat :=
-  ((careers.countP fun c => (c.take n).any fun e => won e.result) : Rat)/careers.length
+  Lab.share careers fun c => (c.take n).any fun e => won e.result
 
 /-- The mean of each block of `size` runs. A last block with fewer runs does not count. -/
 def blocks (size : Nat) (curve : List Rat) : List Rat :=

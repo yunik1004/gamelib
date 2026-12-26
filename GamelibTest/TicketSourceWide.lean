@@ -16,17 +16,15 @@ private def small : Distribution String := ⟨[("map",1),("coin",1)],by decide�
 #guard (stream.pack 0).next 42 == (0,42)
 #guard (stream.pack 2).next 2 == (6,4)
 #guard (stream.pack 3).next 0 == (61,3)
-#guard stream.run 2 0 [large] == ⟨[],0,.tooLarge 6⟩
-#guard stream.runWide 2 0 [large,small] ==
+#guard stream.run 2 0 [large,small] ==
   ⟨[⟨"key",0,4⟩,⟨"map",0,1⟩],5,.complete⟩
-#guard stream.runWide 1 0 [large] == ⟨[],2,.exhausted 2⟩
-#guard stream.runWide 0 0 [large] == ⟨[],0,.exhausted 0⟩
+#guard stream.run 1 0 [large] == ⟨[],2,.exhausted 2⟩
+#guard stream.run 0 0 [large] == ⟨[],0,.exhausted 0⟩
 #guard stream.sampleWide 6 2 1 == ⟨some 0,4,2⟩
-#guard (stream.runWide 2 0 [large,small]).consumed == 5
-#guard stream.runWide 1 2 [small,small] == stream.run 1 2 [small,small]
+#guard (stream.run 2 0 [large,small]).consumed == 5
 
 private def constant : TicketSource Nat 1 := ⟨fun n => (0,n+1)⟩
-#guard constant.runWide 2 0 [small] == ⟨[],0,.tooLarge 2⟩
+#guard constant.run 2 0 [small] == ⟨[],0,.tooLarge 2⟩
 #guard constant.sampleWide 1 0 1 == ⟨some 0,1,1⟩
 
 -- Feed the base-four digits of each integer from high to low.
@@ -50,23 +48,23 @@ private def slow : TicketSource Nat 4 where
 
 private def mid : Distribution String := ⟨[("coin",3)],by decide⟩
 private def tables := [large,mid]
-private def saved := slow.runWide 1 0 tables
-private def again := slow.resumeWide 1 tables saved
-private def done := slow.resumeWide 1 tables again
+private def saved := slow.run 1 0 tables
+private def again := slow.resume 1 tables saved
+private def done := slow.resume 1 tables again
 
 #guard saved == ⟨[],2,.exhausted 2⟩
 #guard again == ⟨[],4,.exhausted 4⟩
 #guard done == ⟨[⟨"key",0,6⟩,⟨"coin",0,2⟩],8,.complete⟩
-#guard done == slow.runWide 3 0 tables
-#guard slow.resumeWide 0 tables saved == saved
-#guard slow.resumeWide 3 tables done == done
-#guard constant.resumeWide 1 tables (constant.runWide 0 0 tables) == ⟨[],0,.tooLarge 6⟩
+#guard done == slow.run 3 0 tables
+#guard slow.resume 0 tables saved == saved
+#guard slow.resume 3 tables done == done
+#guard constant.resume 1 tables (constant.run 0 0 tables) == ⟨[],0,.tooLarge 6⟩
 
 -- Catch a retry that grants only the increment to a later draw.
 private def later : TicketSource Nat 4 where
   next n := (([0,3,0,3,0] : List (Fin 4))[n]?.getD 0,n+1)
 private def three := [mid,mid,mid]
-#guard later.resumeWide 1 three (later.runWide 1 0 three) ==
+#guard later.resume 1 three (later.run 1 0 three) ==
   ⟨[⟨"coin",0,1⟩,⟨"coin",0,2⟩,⟨"coin",0,2⟩],5,.complete⟩
 
 private def words : TicketSource Nat 4 where
@@ -74,13 +72,13 @@ private def words : TicketSource Nat 4 where
 
 #guard (List.range 256).all fun seed => (List.range 3).all fun fuel =>
   let ds := [mid,large,mid]
-  let savedTrace := words.runWide fuel seed ds
+  let savedTrace := words.run fuel seed ds
   (List.range 3).all fun extra =>
-    words.resumeWide extra ds savedTrace == words.runWide (fuel+extra) seed ds
+    words.resume extra ds savedTrace == words.run (fuel+extra) seed ds
 
-#guard (slow.checkedResumeWide 1 2 0 tables saved).toOption == some done
-#guard (slow.checkedResumeWide 1 1 0 tables saved).toOption == some again
-#guard (slow.checkedResumeWide 1 1 0 tables {saved with state := 9}).toOption == none
+#guard (slow.checkedResume 1 2 0 tables saved).toOption == some done
+#guard (slow.checkedResume 1 1 0 tables saved).toOption == some again
+#guard (slow.checkedResume 1 1 0 tables {saved with state := 9}).toOption == none
 #guard saved.issue {saved with state := 9} == some (.state 2 9)
 #guard saved.issue {saved with status := .complete} == some (.status (.exhausted 2) .complete)
 #guard saved.issue again == some (.status (.exhausted 2) (.exhausted 4))
@@ -93,11 +91,11 @@ private def firstOnly := {done with rows := done.rows.take 1}
 
 -- Cross-check supplied traces against exact equality with the reference run.
 #guard (List.range 16).all fun seed => (List.range 3).all fun fuel =>
-  let expected := words.runWide fuel seed tables
-  let longer := words.runWide (fuel+2) seed tables
+  let expected := words.run fuel seed tables
+  let longer := words.run (fuel+2) seed tables
   (List.range 16).all fun other =>
-    let candidate := words.runWide fuel other tables
-    (words.checkedResumeWide fuel 2 seed tables candidate).toOption ==
+    let candidate := words.run fuel other tables
+    (words.checkedResume fuel 2 seed tables candidate).toOption ==
       (if expected == candidate then some longer else none)
 
 private def sevens : TicketSource Nat 8 := ⟨fun n => (7,n+1)⟩
@@ -106,8 +104,8 @@ private def sevens : TicketSource Nat 8 := ⟨fun n => (7,n+1)⟩
 private def longRun (n : Nat) : Bool :=
   let tables : List (Distribution Nat) := (List.range n).map fun i => ⟨[(i,64)],by simp⟩
   let rows := (List.range n).map fun i => TicketSource.Row.mk i 63 2
-  let complete := sevens.runWide 1 0 tables
-  let failed := sevens.runWide 1 0 (tables ++ [⟨[(n,9)],by simp⟩,⟨[(n+1,1)],by simp⟩])
+  let complete := sevens.run 1 0 tables
+  let failed := sevens.run 1 0 (tables ++ [⟨[(n,9)],by simp⟩,⟨[(n+1,1)],by simp⟩])
   complete == ⟨rows,2*n,.complete⟩ && failed == ⟨rows,2*n+2,.exhausted 2⟩ &&
     complete.consumed == 2*n && failed.consumed == 2*n+2
 
@@ -117,10 +115,10 @@ private def longRun (n : Nat) : Bool :=
 private def retrySparse (n : Nat) : Bool :=
   let table : Distribution String := ⟨List.replicate n ("skip",0) ++ [("key",6)], by simp⟩
   let tables := [table, small]
-  let saved := stream.runWide 1 0 tables
+  let saved := stream.run 1 0 tables
   let expected : TicketSource.Trace Nat String := ⟨[⟨"key",0,4⟩,⟨"map",0,1⟩],5,.complete⟩
-  saved == ⟨[],2,.exhausted 2⟩ && stream.resumeWide 1 tables saved == expected &&
-    (stream.checkedResumeWide 1 1 0 tables saved).toOption == some expected
+  saved == ⟨[],2,.exhausted 2⟩ && stream.resume 1 tables saved == expected &&
+    (stream.checkedResume 1 1 0 tables saved).toOption == some expected
 
 #guard retrySparse 100000
 
