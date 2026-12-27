@@ -226,12 +226,19 @@ private def matchesArea (area : String) (areas : Array String) : Bool :=
 #guard !matchesArea "Time" #["Core", "Integration", "Time"]
 #guard matchesArea "Integration" #["Time", "Integration"]
 
-private def testImports (library : Std.HashSet Lean.Name) (names : Array Lean.Name) :
-    Except String (Array String) := do
+/-- One design can have several files in a folder of its own. They import each other, and all other test files are self-contained. -/
+private def sameDesign (file other : Lean.Name) : Bool :=
+  let folder := file.getPrefix
+  2 ≤ folder.components.length && folder == other.getPrefix && file != other
+
+#guard !sameDesign `GamelibTest.Runs `GamelibTest.Core
+
+private def testImports (library : Std.HashSet Lean.Name) (names : Array Lean.Name)
+    (file : Lean.Name := `GamelibTest.File) : Except String (Array String) := do
   let mut areas := #[]
   for name in names do
-    if name.getRoot == `GamelibTest then
-      throw s!"test files must be self-contained, found import {name}"
+    if name.getRoot == `GamelibTest && !sameDesign file name then
+      throw s!"a test file imports only files of its own folder, found import {name}"
     if let some area := testArea name then
       unless library.contains name do throw s!"unknown library import {name}"
       areas := areas.push area
@@ -242,12 +249,19 @@ private def testImports (library : Std.HashSet Lean.Name) (names : Array Lean.Na
 #guard (testImports {`Gamelib} #[`Gamelib, `GamelibTest.Core]).toOption.isNone
 #guard (testImports {`Gamelib.Time.Runs} #[`Gamelib.Time.Missing]).toOption.isNone
 
+/-- The areas of a test file, with the areas of the files of the same design that it imports. -/
+private partial def testAreas (library : Std.HashSet Lean.Name) (file : System.FilePath) : IO (Array String) := do
+  let name := ((file.withExtension "").components.drop 1).foldl Lean.Name.str .anonymous
+  let names ← checkedImports file
+  let mut areas ← IO.ofExcept <| (testImports library names name).mapError (fun msg => s!"{file}: {msg}")
+  for other in names do
+    if sameDesign name other then areas := areas ++ (← testAreas library (Lean.modToFilePath ".." other "lean"))
+  return areas
+
 private def checkTests (library : Std.HashSet Lean.Name) : IO Unit :=
   checkIndex "../GamelibTest" "../GamelibTest/README.md" "## Test index" " tests" false
     fun file _ area => do
-      let names ← checkedImports file
-      let areas ← IO.ofExcept <| (testImports library names).mapError
-        (fun msg => s!"{file}: {msg}")
+      let areas ← testAreas library file
       unless matchesArea area areas do
         throw <| IO.userError s!"{file}: indexed under {area}, imports {areas}"
 

@@ -244,6 +244,7 @@ import Gamelib.Presentation.Revision
 import Gamelib.Presentation.ContentRepair
 import Gamelib.Presentation.ContentRepair.Colors
 import Gamelib.Presentation.Merge
+import Gamelib.Presentation.Score
 import Gamelib.Presentation.Selection
 import Gamelib.Presentation.Sequence
 import Gamelib.Presentation.SpatialAudio
@@ -437,12 +438,19 @@ import Gamelib.Space.Navigation
 import Gamelib.Space.Passage.Dash
 import Gamelib.Space.Passage.Heading
 import Gamelib.Space.PhasePlan
+import Gamelib.Space.Sectors
+import Gamelib.Space.Sectors.Fight
+import Gamelib.Space.Sectors.Fight.Bodies
+import Gamelib.Space.Sectors.Fight.Heroes
+import Gamelib.Space.Sectors.Fight.Parts
+import Gamelib.Space.Sectors.Site
 import Gamelib.Space.Space3
 import Gamelib.Space.Rotation
 import Gamelib.Space.UnitDirection
 import Gamelib.Space.Route
 import Gamelib.Space.Rigid
 import Gamelib.Space.Road
+import Gamelib.Space.Tiles
 import Gamelib.Space.Traffic
 import Gamelib.Space.Transitions
 import Gamelib.Space.Viewpoint
@@ -464,6 +472,8 @@ import Gamelib.Tactic.Brief.Puppets
 import Gamelib.Tactic.Brief.Puzzles
 import Gamelib.Tactic.Brief.Racing
 import Gamelib.Tactic.Brief.Rhythm
+import Gamelib.Tactic.Brief.Monsters
+import Gamelib.Tactic.Brief.Shooters
 import Gamelib.Tactic.Brief.Sieges
 import Gamelib.Tactic.Brief.Village
 import Gamelib.Tactic.Brief.Tactics

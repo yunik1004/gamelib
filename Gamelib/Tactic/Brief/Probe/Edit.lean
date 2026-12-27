@@ -127,10 +127,17 @@ private def mend (e : Expr) : MetaM Expr := do
     let inst ← synthInstance (mkApp (mkConst ``Decidable) (e.getArg! (i-1)))
     return .done (mkAppN e.getAppFn (e.getAppArgs.set! i inst)))
 
-/-- Definitions of this file that an expression reads, the nearest first. A `partial` definition hides what it reads. -/
+/-- A definition belongs to the design if it stands in the current file or in a module of the same folder. The files `Game.Rules` and
+`Game.Levels.One` belong to one design, and a file without a folder stands alone. -/
+def owned (env : Environment) (c : Name) : Bool := match env.getModuleIdxFor? c with
+  | none => true
+  | some i => let folder := env.mainModule.getPrefix
+    !folder.isAnonymous && folder.isPrefixOf (env.header.moduleNames[i.toNat]!)
+
+/-- Definitions of the design that an expression reads, the nearest first. A `partial` definition hides what it reads. -/
 partial def reach (env : Environment) (e : Expr) : Array Name := Id.run do
   let own (e : Expr) := e.getUsedConstants.filter fun c =>
-    (env.getModuleIdxFor? c).isNone && match env.find? c with | some (.defnInfo _) | some (.opaqueInfo _) => true | _ => false
+    owned env c && match env.find? c with | some (.defnInfo _) | some (.opaqueInfo _) => true | _ => false
   let mut out := own e
   let mut i := 0
   while h : i < out.size do

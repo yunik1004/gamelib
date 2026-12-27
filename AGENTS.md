@@ -9,7 +9,7 @@
 ## Package boundaries
 
 - Use `gamelib` for the project and Lake package. Use `Gamelib` for the Lean library, imports and namespace. Keep `Gamelib` as the sole default Lake target.
-- Put reusable definitions and proofs in `Gamelib/` and regression tests in `GamelibTest/`. Keep builds and tests self-contained. Each test file must run independently.
+- Put reusable definitions and proofs in `Gamelib/` and regression tests in `GamelibTest/`. Keep builds and tests self-contained. Each test file must run independently. Only the files of one design in a folder of its own can import each other.
 - Keep mathlib-dependent proofs and tests in the [optional proof project](docs/Modules.md#verify-real-bounds). Keep documentation dependencies in the [documentation projects](docs/Modules.md#build-the-documentation).
 - Keep provider calls and media tools in the [evaluation project](tools/evaluation/README.md). Use local substitutes for provider calls in tests.
 - When changing Lean versions, update all project toolchains, the README version, the mathlib release tag and the pinned documentation dependencies. Keep Lake manifests consistent with their package configurations.

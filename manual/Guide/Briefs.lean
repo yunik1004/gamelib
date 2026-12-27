@@ -14,6 +14,8 @@ import Gamelib.Tactic.Brief.Puppets
 import Gamelib.Tactic.Brief.Puzzles
 import Gamelib.Tactic.Brief.Racing
 import Gamelib.Tactic.Brief.Rhythm
+import Gamelib.Tactic.Brief.Monsters
+import Gamelib.Tactic.Brief.Shooters
 import Gamelib.Tactic.Brief.Sieges
 import Gamelib.Tactic.Brief.Tactics
 import Gamelib.Tactic.Brief.Topic
@@ -215,6 +217,15 @@ You can also write a topic of your own, as the example does. The lists are in `G
   * Racing
   * {name Gamelib.DesignDoc.Brief.RacingTopic.circuits}`RacingTopic.circuits`
   * {name Gamelib.DesignDoc.Brief.RacingTopic.karts}`RacingTopic.karts`, {name Gamelib.DesignDoc.Brief.RacingTopic.cup}`RacingTopic.cup`, {name Gamelib.DesignDoc.Brief.RacingTopic.splitScreen}`RacingTopic.splitScreen`, {name Gamelib.DesignDoc.Brief.RacingTopic.online}`RacingTopic.online`
+*
+  * Collect and raise monsters
+  * {name Gamelib.DesignDoc.Brief.MonsterTopic.rules}`MonsterTopic.rules`, {name Gamelib.DesignDoc.Brief.MonsterTopic.kinds}`MonsterTopic.kinds`, {name Gamelib.DesignDoc.Brief.MonsterTopic.journey}`MonsterTopic.journey`, {name Gamelib.DesignDoc.Brief.MonsterTopic.screens}`MonsterTopic.screens`
+  * None
+  * [Gold](https://github.com/yunik1004/gamelib/tree/main/GamelibTest/Gold)
+*
+  * Shooter with levels
+  * {name Gamelib.DesignDoc.Brief.ShooterTopic.fights}`ShooterTopic.fights`, {name Gamelib.DesignDoc.Brief.ShooterTopic.levels}`ShooterTopic.levels`, {name Gamelib.DesignDoc.Brief.ShooterTopic.screens}`ShooterTopic.screens`
+  * None
 *
   * Fighting game
   * {name Gamelib.DesignDoc.Brief.FighterTopic.versus}`FighterTopic.versus`
@@ -521,6 +532,9 @@ changes the design in many small ways and runs each sample again. It reports a s
 A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a
 constant. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
 not decided.
+
+A large design can have several files in one folder, such as `Game.Rules` and `Game.Levels`. A brief in one of them also tests
+the definitions of the others that it imports.
 
 Import `Gamelib.Tactic.Brief.Probe`.
 

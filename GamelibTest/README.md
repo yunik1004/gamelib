@@ -2,7 +2,6 @@
 
 Run `lake test` from the repository root. Use `lake build GamelibTest.Navigation` to run the navigation suite alone. The project treats Lean warnings as errors. Lake reuses unchanged builds.
 
-The [test target](../lakefile.toml) includes Lean files in subdirectories. When adding a test, list it under an area it imports directly. Use [Integration](#integration-tests) for tests that import `Gamelib`. Check the index with `(cd manual && lake test)`. Name the behavior in one to three short sentences. Leave the exact case counts in the test file.
 
 
 To measure strategy search and team observation costs, run `lake env lean --run GamelibTest/StrategyBenchmark.lean`.
@@ -266,6 +265,7 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [ColorIssues](ColorIssues.lean) | Check indexed visual mismatches, empty palettes, nearest-color ties, conflicting repairs and 729 RGB transitions |
 | [ColorRepair](ColorRepair.lean) | 33,465 comparisons with independent color selection, ties, conflicting palettes and unchanged asset fields |
 | [MountChain](MountChain.lean) | Root and intermediate mismatches, wrong weapon with a matching gem, broken links and a 100,001-link indexed path |
+| [Score](Score.lean) | Music as text: pitches in several keys, uneven bars, range, foreign tones, rough chords, the seam of a loop and texts that do not read |
 | [RoomAudio](RoomAudio.lean) | Empty paths, per-leg losses, silence, approach and recession, and speed limits |
 | [EchoSearch](EchoSearch.lean) | One and two reflections, arrival ties, finite patch bounds, zero gain and blocked paths |
 | [SceneLighting](SceneLighting.lean) | Spotlight edges, wall occlusion, combined illumination, lens projection, blur and exposure |
@@ -439,6 +439,9 @@ See [axiom checks](#axiom-checks), [logic coverage](#logic-coverage) and [naviga
 | [AreaMapHint](AreaMapHint.lean) | Hints with keys, a clue that disappears, reached and lost goals and one-way doors. Follow the hints to the goal on 600 random maps |
 | [AreaMapVital](AreaMapVital.lean) | Deadly damage, cures at the maximum and traps from lost health. Compare the results without damage with the plain map on 256 declarations |
 | [AreaMapCrew](AreaMapCrew.lean) | Doors that a friend holds open, moves together, players who never move, one-way pits, equal players and mistakes in a map. Prove that one player never gets through |
+| [Sectors](Sectors.lean) | Openings of 32 and 31 units, steps of 24 and 25, falls, lifts, windows, slanted and shared edges, things near walls, views over a fence and under a lintel, noise through doors and the length of a way |
+| [SectorsFight](SectorsFight.lean) | Rooms, bodies, views, noise and ways of the prepared level against known cases. Fights with equal seeds, players of different skill, keys, an exit behind an enemy, items, armor, blasts and a floor that hurts. Barrels as targets, powers, strong hands, raised and born enemies, return of the dead, rays, saved moments, solid bodies and places near an edge. Several heroes: shared keys, items that stay or return, new lives, shots of friends, frags, own blasts, far starts and the same fight as with one hero |
+| [Tiles](Tiles.lean) | Gates, ledges, ice, belts, links, ways back, sight lines, persons in motion and boulders in small rooms with known answers |
 | [Blockout](Blockout.lean) | Distances, angles, jumps, slopes, ice, belts, turning bars, seesaws and crates. Stack boxes, slide them over tiles and drop them on thin sheets and walls. Close walls on crates, lift bodies with fast thin sheets and rest boxes on peaks of land. Drop 80 random pairs of bodies and check the floor and the energy. Check items, keys, armor, breaking solids, warps, shells, flight, animals and invalid levels. Compare rolling with its formula |
 | [BlockoutLimits](BlockoutLimits.lean) | Gaps and walls that nobody passes, and the same places with a ferry, a spring, an enemy or an open door. Check regions that are too small, a faster player, hits, warps and walls on open land. Reject sizes, speeds and regions that would make the search endless. Prove that a cliff is closed on foot and that a ledge opens it |
 | [BlockoutBrawl](BlockoutBrawl.lean) | Edges of each area, pits, narrow gaps, pushes, dashes, waves, traps, curses and phases. Reject enemies without a floor or a way, sudden attacks and starts beside an enemy |

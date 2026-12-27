@@ -239,4 +239,13 @@ run_cmd do
   let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``endless (patience := 1)))
   unless found.toList.map (·.2) == [.late 2 2] do throwError "{repr found}"
 
+/-! A large design has several files in one folder. The check changes the definitions of all of them, and never the ones of other folders. -/
+run_cmd do
+  let env ← Lean.getEnv
+  let near := env.setMainModule `Gamelib.Tactic.Brief.Probe.File
+  let alone := env.setMainModule `File
+  unless Brief.Probe.owned env ``jump && !Brief.Probe.owned env ``Brief.Probe.owned do throwError "the file does not own its definitions"
+  unless Brief.Probe.owned near ``Brief.Probe.owned && !Brief.Probe.owned near ``Nat.add do throwError "the folder does not own its modules"
+  if Brief.Probe.owned alone ``Brief.Probe.owned then throwError "a file without a folder owns a library"
+
 end GamelibTest.BriefProbe

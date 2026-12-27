@@ -165,6 +165,22 @@ variable {A B P : Type}
 def dead [DecidableEq A] (choices : List A) (cases_ : List B) (value : A → B → Rat) (margin : Rat := 0) : List (A × A) :=
   choices.filterMap fun a => (choices.find? fun b => a ≠ b && !cases_.isEmpty && cases_.all fun c => value a c + margin < value b c).map (a,·)
 
+/-- Choices that are never better than one other choice and worse in some situation. `dead` needs a loss in every situation, so it misses a
+choice that ties somewhere, such as a pistol that shares its bullets with a faster gun. Two choices with equal values do not count. -/
+def outdone [DecidableEq A] (choices : List A) (cases_ : List B) (value : A → B → Rat) : List (A × A) :=
+  choices.filterMap fun a => (choices.find? fun b => a ≠ b && (cases_.all fun c => value a c ≤ value b c) && cases_.any fun c => value a c < value b c).map (a,·)
+
+theorem outdone_nil [DecidableEq A] {choices : List A} {cases_ : List B} {value : A → B → Rat} (h : outdone choices cases_ value = []) {a b : A}
+    (ha : a ∈ choices) (hb : b ∈ choices) (other : a ≠ b) : (∃ c ∈ cases_, value b c < value a c) ∨ ∀ c ∈ cases_, value b c ≤ value a c := by
+  have none_ := Option.map_eq_none_iff.mp (List.filterMap_eq_nil_iff.mp h a ha)
+  have one := List.find?_eq_none.mp none_ b hb
+  simp only [Bool.and_eq_true,List.all_eq_true,List.any_eq_true,decide_eq_true_eq,ne_eq,other,not_false_eq_true,true_and,not_and,not_exists] at one
+  by_cases all : ∀ c ∈ cases_, value a c ≤ value b c
+  · exact .inr fun c hc => Rat.not_lt.mp fun lt => one all c hc lt
+  · simp only [Classical.not_forall] at all
+    obtain ⟨c,hc,less⟩ := all
+    exact .inl ⟨c,hc,Rat.not_le.mp less⟩
+
 /-- Pairs of a choice and a situation in which the choice is worse than `basis` by more than `margin`. Use the rate of a player who
 chooses by chance as the basis. `dead` misses a choice that fails for only one hero. This check finds it. -/
 def trap (choices : List A) (cases_ : List B) (value : A → B → Rat) (basis : B → Rat) (margin : Rat := 0) : List (A × B) :=

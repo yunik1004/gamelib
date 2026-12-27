@@ -11,7 +11,7 @@ open Lean Meta
 inductive Brief.Pulse where
   /-- The sample fails after this change, so it tests the design. -/
   | alive (change : String)
-  /-- The sample reads no definition of the file. It is true whatever the design says. -/
+  /-- The sample reads no definition of the design. It is true whatever the design says. -/
   | detached
   /-- The sample passed after all changes that were tried. -/
   | idle (tried : Nat)
@@ -202,7 +202,8 @@ that some change makes the sample fail. A sample that fails for one change can s
 **Changes.** A change makes one number larger or zero, takes one entry out of a list, turns one truth value around, or
 replaces a text or a constant such as `Color.red` by another one of the same definition, so that two entries are equal.
 `tries` limits the changes of one sample. The replacements of texts and constants come last, at most half as many as `tries`.
-The check reads only definitions of the current file. Write each sample in the definition of the brief itself, and use
+The check reads the definitions of the current file and of modules in the same folder that the file imports. So a large
+design can have several files. Use `lake lean` or `lake build`, because `lake env lean` does not know the name of the module. Write each sample in the definition of the brief itself, and use
 each label once.
 
 **Options.**
