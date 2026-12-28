@@ -17,20 +17,28 @@ structure Answer where
   holds : Option Bool
   noisy : Bool
 
+/-- A changed sample that runs. `stop` tells its sweeps that nobody needs the answer. -/
+structure Run where
+  answer : Task Answer
+  stop : IO.Ref Bool
+
 @[noinline] private def answer (env : Environment) (opts : Options) (name : Name) : BaseIO (Option Bool) := do
   return run env opts name
 
 /-- Run a changed sample in its own thread. A read outside of a list prints a long message each time, so the messages only set a mark. -/
-def launch (env : Environment) (opts : Options) (name : Name) : BaseIO (Task Answer) :=
-  BaseIO.asTask (prio := .dedicated) do
+def launch (env : Environment) (opts : Options) (name : Name) : BaseIO Run := do
+  let stop ← IO.mkRef false
+  let answer ← BaseIO.asTask (prio := .dedicated) do
     let mark ← IO.mkRef false
     let quiet : IO.FS.Stream := {
-      flush := pure (), read := fun _ => pure .empty, write := fun _ => mark.set true
+      flush := pure (), read := fun _ => pure .empty, write := fun b => do
+        if !b.isEmpty then mark.set true else if ← stop.get then throw (.userError "stopped")
       getLine := pure "", putStr := fun _ => mark.set true, isTty := pure false}
     let holds ← withErrors quiet (answer env opts name)
     return ⟨holds,← mark.get⟩
+  return ⟨answer,stop⟩
 /-- A changed sample that runs: its definition, the change and the answer. -/
-abbrev Job := Name × String × Task Answer
+abbrev Job := Name × String × Run
 
 /-- The memory of this process in megabytes. It is 0 on a system without `/proc`. -/
 def memory : BaseIO Nat := do
@@ -77,7 +85,7 @@ structure Host where
   clock : Clock
   patience : Nat
   most : Nat
-  /-- The changed samples that perhaps still run. Nothing can stop them. -/
+  /-- The changed samples that perhaps still run. -/
   jobs : IO.Ref (Array Job)
 
 /-- Whether the process needs more memory than the check allows. -/
@@ -85,14 +93,17 @@ def Host.heavy (h : Host) : BaseIO Bool := return h.most < (← memory)
 
 /-- Count the changes that still run, so that the check does not start more and more of them. -/
 def Host.running (h : Host) : BaseIO Nat := do
-  let left ← (← h.jobs.get).filterM fun (_,_,job) => return !(← IO.hasFinished job)
+  let left ← (← h.jobs.get).filterM fun (_,_,job) => return !(← IO.hasFinished job.answer)
   h.jobs.set left
   return left.size
 
+/-- Nobody needs these answers. Their sweeps end soon, and a search without a sweep goes on. -/
+def quit (jobs : Array Job) : BaseIO Unit := for (_,_,job) in jobs do job.stop.set true
+
 /-- Wait for one answer until the clock shows `stop`. Return true if the memory ended the wait. -/
-private def Host.await (h : Host) (job : Task Answer) (stop : Nat) : BaseIO Bool := do
+private def Host.await (h : Host) (job : Run) (stop : Nat) : BaseIO Bool := do
   let mut look ← IO.monoMsNow
-  while !(← IO.hasFinished job) && (← h.clock.now) < stop do
+  while !(← IO.hasFinished job.answer) && (← h.clock.now) < stop do
     IO.sleep 2
     if look + 100 ≤ (← IO.monoMsNow) then
       look ← IO.monoMsNow
@@ -116,16 +127,18 @@ def Host.settle (h : Host) (jobs : Array Job) (stop : Nat) : BaseIO Batch := do
   let mut b : Batch := {}
   for (c,text,job) in jobs do
     if !b.heavy then b := {b with heavy := ← h.await job stop}
-    if ← IO.hasFinished job then
-      let a := job.get
+    if ← IO.hasFinished job.answer then
+      let a := job.answer.get
       if a.holds == some false then
-        if a.noisy then b := {b with shaken := b.shaken <|> some text} else return {b with failed := some text}
+        if a.noisy then b := {b with shaken := b.shaken <|> some text} else
+          quit jobs
+          return {b with failed := some text}
     else b := {b with late := b.late.push c}
   return b
 
 /-- The milliseconds that one batch gets: at least `patience` seconds, and three times the time of the sample without a
 change. -/
-def Host.pace (h : Host) (own : Task Answer) (start : Nat) : BaseIO Nat := do
+def Host.pace (h : Host) (own : Run) (start : Nat) : BaseIO Nat := do
   let _ ← h.await own (start + 15000*h.patience)
   return max (1000*h.patience) (3*((← h.clock.now) - start))
 

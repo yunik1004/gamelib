@@ -17,6 +17,7 @@ import Guide.Timetables
 import Guide.Motion
 import Guide.Balance
 import Guide.Economy
+import Guide.Genres
 import Guide.Recharge
 import Guide.Dash
 import Guide.Platforming
@@ -80,6 +81,8 @@ To run any other example in a fresh Lean file, import the listed modules and cop
 {include 1 Guide.Balance}
 
 {include 1 Guide.Economy}
+
+{include 1 Guide.Genres}
 
 {include 1 Guide.Recharge}
 

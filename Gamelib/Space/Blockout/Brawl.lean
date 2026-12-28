@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Brawl.Ground
 import Gamelib.Space.Blockout.Brawl.Rules
 import Gamelib.Verification.Balance.Lab
@@ -69,7 +70,7 @@ def Strike.slack (s : Strike) (speed react : Float) (radius : Float := 0.35) : O
 /-- A curse, its stacks and its end. -/
 private abbrev Curses := List (Curse × Nat × Float)
 
-private def total (l : Curses) (f : Curse → Float) : Float := l.foldl (fun s (c,n,_) => s + n.toFloat*f c) 0
+private def total (l : Curses) (f : Curse → Float) : Float := l.foldl (fun s (c,n,_) => s + n.real*f c) 0
 private def curse (l : Curses) (now : Float) (c : Curse) : Curses :=
   let n := ((l.find? (·.1.name == c.name)).map (·.2.1)).getD 0
   (c,min (max 1 c.most) (n+1),now + c.lasts) :: l.filter (·.1.name != c.name)
@@ -133,7 +134,7 @@ private def salvo (s : Strike) (p aim : Vec) (factor : Float) (enemy : Bool) (se
   | .shot range speed count spread =>
     let e := (aim - p).flat.unitOr ⟨1,0,0⟩ 1e-6
     (Array.range count).map fun i =>
-      let turn := (i.toFloat - (count.toFloat-1)/2)*spread
+      let turn := (i.real - (count.real-1)/2)*spread
       {at_ := p,velocity := (Vec.veer e turn).scale speed,left := range/(max 0.1 speed),strike := s,factor,enemy,source := s.name,seen}
   | _ => #[]
 
@@ -457,7 +458,7 @@ private def stalk (e : Beast) (x : Game) : Beast × Game :=
     let (notice,dice) := x.dice.chance r.pilot.notice
     let (jitter,dice) := dice.roll 31
     -- The pause between two attacks changes by up to fifteen percent, so enemies do not keep one beat.
-    ({e with ready := e.ready.set! i (now + s.every*(0.85 + jitter.toFloat/100))
+    ({e with ready := e.ready.set! i (now + s.every*(0.85 + jitter.real/100))
              mood := .windup s s.windup x.at_ (if notice then some (now + r.pilot.react) else none)},{x with dice})
   else
     let pace := e.foe.speed*max 0.2 (1 - total e.curses (·.slow))*dt
@@ -514,7 +515,7 @@ private def bury (x : Game) : Game :=
   let x := {x with pack := x.pack.filter (0 < ·.health)}
   let killed := before - x.pack.size
   if killed = 0 then x else
-  {x with out := {x.out with kills := x.out.kills + killed},life := if 0 < x.life then min r.hero.health (x.life + killed.toFloat*r.hero.feast) else x.life}
+  {x with out := {x.out with kills := x.out.kills + killed},life := if 0 < x.life then min r.hero.health (x.life + killed.real*r.hero.feast) else x.life}
 
 /-- The hero stands up again after a defeat if one of the `revive` entries is left. -/
 private def rise? (x : Game) : Option Game :=
@@ -531,7 +532,7 @@ def fight (b : Brawl) (g : Ground) (hero : Hero) (pilot : Pilot := {}) (dice : L
     dice,out := {revive := hero.revive},life := min health hero.health,at_ := b.start.flat,ready := r.strikes.map (·.first)
     charges := hero.dash.charges,waves := r.b.waves,armed := r.traps.map (·.first)}
   for n in [0:parts (b.time/dt)] do
-    let now := n.toFloat*dt
+    let now := n.real*dt
     if x.waves.isEmpty && x.pack.isEmpty then return {x.out with won := true,health := x.life,time := now}
     x := wave r now {x with hits := #[],wounds := #[]}
     x := act r now (refresh r now x)

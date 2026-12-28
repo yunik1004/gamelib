@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Presentation.Puppet.Model
 import Gamelib.Presentation.Puppet.Track
 
@@ -33,7 +34,7 @@ def clip (c : Clip String) (start stop : Float) (fade : Float := 0.25) (group : 
   group
   mode
   weight := slope start stop fade
-  value t := c.tracks.map fun (n,k) => (n,k.at_ (c.local_ ((t-start)*c.rate.toFloat)))
+  value t := c.tracks.map fun (n,k) => (n,k.at_ (c.local_ ((t-start)*c.rate.real)))
 
 /-- An expression holds its values between two times. -/
 def face (name : String) (values : Values) (start stop : Float) (fade : Float := 0.2) (mode : Mode := .add) : Actor :=
@@ -91,8 +92,8 @@ def Model.actIssues (m : Model) (actors : List Actor) (until_ : Float) (quick : 
       | _,_ => false
     if out.any (like f) then out else out.push f
   let mut last := m.act actors 0
-  for i in [0:(until_*rate.toFloat).ceil.toUInt64.toNat+1] do
-    let t := i.toFloat/rate.toFloat
+  for i in [0:(until_*rate.real).ceil.toUInt64.toNat+1] do
+    let t := i.real/rate.real
     let on := (actors.filter fun a => 0 < a.weight t).map fun a => (a,a.weight t,(a.value t).map (·.1))
     for ((a,_,l),k) in on.zipIdx do
       for n in l do if (m.param? n).isNone then out := push out (.unknown a.name n)
@@ -106,7 +107,7 @@ def Model.actIssues (m : Model) (actors : List Actor) (until_ : Float) (quick : 
       if let some p := m.param? n then
         let slack := (p.high-p.low)*0.001
         if !(p.low-slack ≤ x && x ≤ p.high+slack) then out := push out (.beyond n t x)
-        let speed := (x-y).abs/(p.high-p.low)*rate.toFloat
+        let speed := (x-y).abs/(p.high-p.low)*rate.real
         if ((own.find? (·.1 == n)).map (·.2)).getD quick < speed then out := push out (.snap n t speed)
     last := now
   return out.toList
@@ -150,7 +151,7 @@ def starts (b : Blink) (seed : Nat) (until_ : Float) (busy : List (Float × Floa
   while out.size < 10000 do
     let (n,g) := gen.roll 1001
     gen := g
-    t := t+b.soonest+(b.latest-b.soonest)*n.toFloat/1000
+    t := t+b.soonest+(b.latest-b.soonest)*n.real/1000
     for (x,y) in busy do if x < t+b.length && t < y then t := y+0.1
     if until_ < t then break
     out := out.push t
@@ -177,7 +178,7 @@ inductive Issue where
 /-- Check a list of blinks. Less than three blinks give no answer about the rhythm. -/
 def issues (b : Blink) (starts : List Float) (busy : List (Float × Float)) (spread : Float := 0.15) : List Issue :=
   let gaps := (starts.zip (starts.drop 1)).map fun (x,y) => (x,y-x)
-  let n := gaps.length.toFloat
+  let n := gaps.length.real
   let mean := gaps.foldl (fun s (_,g) => s+g) (0 : Float)/n
   let var := gaps.foldl (fun s (_,g) => s+(g-mean)*(g-mean)) (0 : Float)/n
   let long := busy.foldl (fun s (x,y) => s+y-x+0.2) (0 : Float)
@@ -255,7 +256,7 @@ def issues (rows : Array (Float × Float × Float)) (line : List Phone) (shut : 
   let least (p : Phone) := opening.foldl (fun m (t,o) => if p.start ≤ t && t ≤ p.stop+late then min m o else m) 1
   let quiet (t : Float) := !(line.any fun p => 0 < p.level && p.start-late ≤ t && t < p.stop+calm)
   let error (shift : Float) := opening.foldl (fun s (t,o) => let d := o-(target .vowels line (t-shift)).2; s+d*d) 0
-  let best := ((List.range 61).map fun i => (i.toFloat-20)/100).foldl (fun (e,x) s => let f := error s; if f < e then (f,s) else (e,x)) (1e18,0)
+  let best := ((List.range 61).map fun i => (i.real-20)/100).foldl (fun (e,x) s => let f := error s; if f < e then (f,s) else (e,x)) (1e18,0)
   let top := opening.foldl (fun m (_,o) => max m o) (0 : Float)
   let low := opening.foldl (fun m (_,o) => min m o) (1 : Float)
   (closed.filterMap fun p => if shut < least p then some (.open_ p.name p.start (least p)) else none) ++

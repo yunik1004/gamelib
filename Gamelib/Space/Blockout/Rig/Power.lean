@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rig.Act
 
 /-! Measure what a body can do in an empty room: the highest ledge, the widest gap and the heaviest thing that it pushes, lifts or tips. The answers

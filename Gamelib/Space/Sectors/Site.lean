@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Sectors
 
 /-! Prepare a level of `Sectors` for a simulation with many steps. A `Site` holds the walls as numbers, a grid of standing places for the hero and the rooms that share
@@ -22,7 +23,7 @@ def far (a b : Spot) : Float := (a.sub b).size
 def unit (a : Spot) : Spot := let n := a.size; if n < 1e-9 then ⟨0,0⟩ else a.scale (1/n)
 end Spot
 
-def toFloat (r : Rat) : Float := Float.ofInt r.num/r.den.toFloat
+def toFloat (r : Rat) : Float := r.num.real/r.den.real
 def spot (p : P) : Spot := ⟨toFloat p.x,toFloat p.y⟩
 
 /-- A part of an edge with the room behind it. `beside` is the number of rooms if the edge is a wall or a window. -/
@@ -76,6 +77,8 @@ structure Site where
   cols : Nat
   rows : Nat
   cells : Array Site.Cell
+  /-- The steps from each place, with the floors, the ceilings and the lifts taken into account but not the keys. An entry is the next place multiplied by 16, plus the cost of the step. -/
+  steps : Array (Array Nat) := #[]
   deriving Inhabited
 
 namespace Site
@@ -85,12 +88,16 @@ def coarse : Float := 128
 def fine : Float := 16
 def reach : Float := 48
 
-def Room.holds (r : Room) (p : Spot) : Bool := r.pieces.any fun c => Id.run do
-  for i in [0:c.size] do
-    let a := c[i]!
-    let b := c[(i+1)%c.size]!
-    if (b.sub a).cross (p.sub a) < -1e-6 then return false
-  return true
+/-- The error that a side of a room and a near edge permit. It has a name of its own, so a loop does not read the decimal number again. -/
+@[noinline] private def slack : Float := 1e-6
+
+/-- The point lies on the inner side of the last `n` sides of a piece. `b` is the end of the side before them. This loop runs for each step of each body, so it makes no object. -/
+private def within (c : @& Array Spot) (x y slack : Float) : Nat → Spot → Bool
+  | 0,_ => true
+  | n+1,b =>
+    let a := c[n]!
+    if (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x) < -slack then false else within c x y slack n a
+def Room.holds (r : Room) (p : Spot) : Bool := r.pieces.any fun c => within c p.x p.y slack c.size c[0]!
 
 /-- The distance of a point from an edge. -/
 def Edge.far (e : Edge) (p : Spot) : Float :=
@@ -103,7 +110,7 @@ variable (s : Site)
 private def bin (p : Spot) : Option Nat :=
   let x := ((p.x-s.left)/coarse).floor
   let y := ((p.y-s.low)/coarse).floor
-  if x < 0 || y < 0 || s.wide.toFloat ≤ x || s.high.toFloat ≤ y then none else some (y.toUInt64.toNat*s.wide + x.toUInt64.toNat)
+  if x < 0 || y < 0 || s.wide.real ≤ x || s.high.real ≤ y then none else some (y.toUInt64.toNat*s.wide + x.toUInt64.toNat)
 
 /-- The number of the room at a point. -/
 def roomAt (p : Spot) : Option Nat := do (s.inside[← s.bin p]?.getD #[]).find? fun i => s.rooms[i]!.holds p
@@ -120,7 +127,7 @@ def feel (p : Spot) (radius : Float) (shut : Nat → Bool) : Option (Float × Fl
   let list := if radius ≤ reach then (s.bin p).bind (s.near[·]?) |>.getD #[] else Array.range s.edges.size
   for k in list do
     let e := s.edges[k]!
-    if e.far p < radius - 1e-6 then
+    if e.far p < radius - slack then
       if s.rooms.size ≤ e.beside then return none
       let q := s.rooms[e.beside]!
       if q.door && shut e.beside then return none
@@ -170,8 +177,8 @@ def hears (from_ : Nat) (shut : Nat → Bool) : Array Bool := Id.run do
 def cellAt (p : Spot) : Option Nat :=
   let x := ((p.x-s.left)/fine).round
   let y := ((p.y-s.low)/fine).round
-  if x < 0 || y < 0 || s.cols.toFloat ≤ x || s.rows.toFloat ≤ y then none else some (y.toUInt64.toNat*s.cols + x.toUInt64.toNat)
-def spotOf (c : Nat) : Spot := ⟨s.left+fine*(c%s.cols).toFloat,s.low+fine*(c/s.cols).toFloat⟩
+  if x < 0 || y < 0 || s.cols.real ≤ x || s.rows.real ≤ y then none else some (y.toUInt64.toNat*s.cols + x.toUInt64.toNat)
+def spotOf (c : Nat) : Spot := ⟨s.left+fine*(c%s.cols).real,s.low+fine*(c/s.cols).real⟩
 /-- The nearest standing place around a point. A body near an edge names its height `z`, so the places on its own floor win. -/
 def stand (p : Spot) (z : Option Float := none) : Option Nat := do
   let c ← s.cellAt p
@@ -183,15 +190,37 @@ def stand (p : Spot) (z : Option Float := none) : Option Nat := do
   let good := if same.isEmpty then good else same
   good.foldl (fun b k => match b with | none => some k | some b => if (s.spotOf k).far p < (s.spotOf b).far p then some k else some b) none
 
-/-- The hero can go from one standing place to the next one. -/
-def passes (held : List String) (a b : Cell) : Bool :=
-  b.room < s.rooms.size && (let q := s.rooms[b.room]!; (q.needs == [] || q.needs.all held.contains) &&
+/-- The body fits through the step from one standing place to the next one. Keys are another question. -/
+def fits (a b : Cell) : Bool :=
+  b.room < s.rooms.size && (let q := s.rooms[b.room]!
     (b.floor ≤ a.floor + s.step || (q.lift.any (· ≤ a.floor + s.step))) &&
     s.size ≤ min a.ceiling b.ceiling - max b.floor (if q.lift.isSome then b.floor else a.floor))
 
-/-- The costs of the ways from one place to all others, and the place before each one. A floor that hurts costs four times as much. The hero does not enter the places in `closed`. -/
+/-- The steps from a place, the straight ones first. A straight step costs two and a diagonal one three. A floor that hurts costs four times as much. -/
+def stepsOf (c : Nat) : Array Nat :=
+  let a := s.cells[c]!
+  let (x,y) := (c%s.cols,c/s.cols)
+  if 0 < x && 0 < y && x+1 < s.cols && y+1 < s.rows then
+    #[(c+1,2),(c-1,2),(c+s.cols,2),(c-s.cols,2),(c+1+s.cols,3),(c+1-s.cols,3),(c-1+s.cols,3),(c-1-s.cols,3)].filterMap fun (d,n) =>
+      let b := s.cells[d]!
+      if s.fits a b then some (d*16 + if s.rooms[b.room]!.hurts = 0 then n else 4*n) else none
+  else #[]
+
+/-- Take all steps from the place `c`, whose cost is `now`. `pass` tells whether the hero can enter a place. -/
+@[specialize] private def fan (pass : Nat → Bool) (l : @& Array Nat) (c now : @& Nat) : Nat → Nat → Array Nat → Array Nat → Array (Array Nat) → Array Nat × Array Nat × Array (Array Nat)
+  | 0,_,cost,back,wheel => (cost,back,wheel)
+  | k+1,i,cost,back,wheel =>
+    let e := l[i]!
+    let d := e/16
+    let n := now+e%16
+    if n < cost[d]! && pass d then fan pass l c now k (i+1) (cost.set! d n) (back.set! d c) (wheel.modify (n%16) (·.push d))
+    else fan pass l c now k (i+1) cost back wheel
+
+/-- The costs of the ways from one place to all others, and the place before each one. The hero does not enter the places in `closed` and the rooms whose keys are missing. -/
 def spread (from_ : Nat) (held : List String) (closed : Nat → Bool := fun _ => false) : Array Nat × Array Nat := Id.run do
   let far := 1000000000
+  let locked := s.rooms.map fun q => !q.needs.all held.contains
+  let pass (d : Nat) : Bool := !locked[s.cells[d]!.room]! && !closed d
   let mut cost := (Array.replicate s.cells.size far).set! from_ 0
   let mut back := Array.replicate s.cells.size from_
   let mut wheel : Array (Array Nat) := (Array.replicate 16 #[]).set! 0 #[from_]
@@ -204,17 +233,11 @@ def spread (from_ : Nat) (held : List String) (closed : Nat → Bool := fun _ =>
       wheel := wheel.set! (now%16) #[]
       for c in l do
         if cost[c]! = now then
-          let a := s.cells[c]!
-          let (x,y) := (c%s.cols,c/s.cols)
-          if 0 < x && 0 < y && x+1 < s.cols && y+1 < s.rows then
-            for (d,n) in [(c+1,2),(c-1,2),(c+s.cols,2),(c-s.cols,2),(c+1+s.cols,3),(c+1-s.cols,3),(c-1+s.cols,3),(c-1-s.cols,3)] do
-              let b := s.cells[d]!
-              if s.passes held a b && !closed d then
-                let n := now + if s.rooms[b.room]!.hurts = 0 then n else 4*n
-                if n < cost[d]! then
-                  cost := cost.set! d n
-                  back := back.set! d c
-                  wheel := wheel.modify (n%16) (·.push d)
+          let steps := match s.steps[c]? with | some l => if l.isEmpty then s.stepsOf c else l | none => s.stepsOf c
+          let (x,y,z) := fan pass steps c now steps.size 0 cost back wheel
+          cost := x
+          back := y
+          wheel := z
     now := now+1
   return (cost,back)
 
@@ -249,7 +272,7 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) : Site :
   let wide := ((toFloat c-left)/Site.coarse).ceil.toUInt64.toNat + 1
   let high := ((toFloat d-low)/Site.coarse).ceil.toUInt64.toNat + 1
   let half := Site.coarse/2
-  let middle (k : Nat) : Spot := ⟨left+Site.coarse*(k%wide).toFloat+half,low+Site.coarse*(k/wide).toFloat+half⟩
+  let middle (k : Nat) : Spot := ⟨left+Site.coarse*(k%wide).real+half,low+Site.coarse*(k/wide).real+half⟩
   -- A cell lies in a circle of this radius around its middle.
   let ring := half*1.42
   let near := (Array.range (wide*high)).map fun k => (Array.range edges.size).filter fun i => edges[i]!.far (middle k) ≤ ring + Site.reach
@@ -261,6 +284,7 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) : Site :
     match plain.feel p (toFloat body.radius) (fun _ => false),plain.roomAt p with
     | some (top,roof,_),some i => if roof - top < toFloat body.height then ⟨n,0,0⟩ else ⟨i,top,roof⟩
     | _,_ => ⟨n,0,0⟩
-  return {plain with cells}
+  let s := {plain with cells}
+  return {s with steps := (Array.range cells.size).map fun c => if s.cells[c]!.room < n then s.stepsOf c else #[]}
 
 end Gamelib.Sectors

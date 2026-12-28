@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Fight
 import Gamelib.Verification.Balance.Sample
@@ -371,7 +372,7 @@ private def fire (shots : Array (Nat × Nat × Float)) (x : Round) : Round :=
   shots.foldl (init := x) fun x (i,j,chance) =>
     let (roll,dice) := x.dice.roll 1000000
     let x := {x with dice}
-    if roll.toFloat < chance*1000000 then
+    if roll.real < chance*1000000 then
       let damage := (x.actor i).man.gun.damage
       {x with all := x.all.modify j fun b => {b with health := b.health - damage*(1-b.man.armor)}}
     else x
@@ -467,7 +468,7 @@ def play (g : Ground) (dice : Lab.Dice) : Bout × Ground := Id.run do
   let mut x : Round := {all,dice,out := {attack := false,time := m.time},carrier := if count = 0 then none else some 0}
   for n in [0:parts ((m.time + m.fuse + 1)/dt)] do
     let alive (l : List Nat) := l.filter fun i => 0 < (x.actor i).health
-    let k : Now := {t := n.toFloat*dt,count,attackers := alive (List.range count),defenders := alive (List.range' count (x.all.size-count))}
+    let k : Now := {t := n.real*dt,count,attackers := alive (List.range count),defenders := alive (List.range' count (x.all.size-count))}
     if let some out := m.over? k x then return (out,g)
     let (shots,g',x') := m.watch k g (m.begin_ k x)
     g := g'

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rig.Solver
 
 /-! Advance a level with joints, ropes and a soft player body by one tick. `Rig.Model` holds the level and the body, and `Rig.Solver` the forces. -/
@@ -330,7 +331,7 @@ private def doors (s : State) (h : Float) (live : Array Nat) (bodies : Array Bod
 
 /-- Advance the level and the body by one tick. The result depends only on its arguments. -/
 def step (g : Ground) (s : State) (e : Effort) : State := Id.run do
-  let h := r.level.tick/r.parts.toFloat
+  let h := r.level.tick/r.parts.real
   let live := g.free ++ members r
   let wish := wish r e
   let mut bodies := guide r g (r.time s) s.bodies

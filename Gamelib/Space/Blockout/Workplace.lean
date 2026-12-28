@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Simulation.Workshop.Basic
 import Gamelib.Space.Blockout.Skirmish
 
@@ -70,7 +71,7 @@ private def cells (p : Workplace) (g : Blockout) : Nav := Id.run do
 
 /-- The floors and spans for a round of `time` ticks, the cells of the starts and the place of each cell. -/
 def layout (p : Workplace) (time rate : Nat) : Workshop.Layout × List Nat × Array Vec := Id.run do
-  let step := max 1 (parts (p.every*rate.toFloat))
+  let step := max 1 (parts (p.every*rate.real))
   let moving := p.level.solids.filter fun s => s.drive != .still || s.gone.isSome
   let pose (t : Float) : List (Int × Int × Int) := moving.toList.map fun s =>
     let v := (s.pose t).at_
@@ -80,7 +81,7 @@ def layout (p : Workplace) (time rate : Nat) : Workshop.Layout × List Nat × Ar
   let mut states : Array (List (Int × Int × Int) × Blockout × Nav) := #[]
   let mut spans : Array (Nat × Nat) := #[]
   for k in [0:time/step+1] do
-    let t := (k*step).toFloat/rate.toFloat
+    let t := (k*step).real/rate.real
     let now := pose t
     let i ← match states.findIdx? (·.1 == now) with
       | some i => pure i
@@ -143,7 +144,7 @@ def issues (p : Workplace) : List Issue :=
 /-- Put the stations, the floor, the starts and the walking speed of the level into a workshop. -/
 def fit (p : Workplace) (w : Workshop) : Workshop :=
   let (layout,starts,_) := p.layout w.time w.rate
-  {w with stations := p.stations,layout,starts,pace := max 1 (parts (w.rate.toFloat/p.level.runner.speed).round)}
+  {w with stations := p.stations,layout,starts,pace := max 1 (parts (w.rate.real/p.level.runner.speed).round)}
 
 /-- The place of each cell in meters. Use it to find the place of a number in `Round.jams`. -/
 def places (p : Workplace) (w : Workshop) : Array Vec := (p.layout w.time w.rate).2.2

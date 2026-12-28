@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Crew.Bound.Site
 
 /-! The ground in the cells of `Crew.chart` and the flights between two grounds. A flight here is at least as good as each flight that the engine allows. -/
@@ -87,7 +88,7 @@ def feetOf (part : Part) : List Nat := (List.range x.feet.size).filter fun f => 
 the air. Each friend can stand a little aside. -/
 def flies (f : Footing) (k : Nat) (far height : Float) : Bool :=
   let gravity := x.level.gravity
-  let n := k.toFloat
+  let n := k.real
   let still := x.light.isEmpty
   let drop := if still then 0 else (2*gravity*max 0 (f.top + x.stack - x.least)).sqrt
   let add := n*x.run + f.belt + drop
@@ -139,7 +140,7 @@ def lands (p : Post) (b : Nat) (more : Float) : Bool :=
   x.flies (x.foot p.foot) p.lift (far - more) ((x.foot b).hang - 0.02 + if 0 < more then x.short - 0.3 else 0)
 
 /-- Friends on a ground can also carry a player who only comes near it. -/
-def wider : Float := 2*x.wide*x.friends.toFloat
+def wider : Float := 2*x.wide*x.friends.real
 
 end Flights
 end Gamelib.Blockout.Crew.Bound

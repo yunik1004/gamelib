@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Simulation.Racing.Course
 import Gamelib.Space.Blockout.Trek
 import Gamelib.Space.Viewpoint
@@ -65,7 +66,7 @@ def warnings (scene : Array Blockout.Scene) (cam : Viewpoint.Chase) (speed : Flo
   c.corners.map fun s =>
     let n := (most*10).round.toUInt64.toNat
     let views := (List.range (n+1)).map fun k =>
-      let t := k.toFloat/10-most
+      let t := k.real/10-most
       let p := c.main.at_ (s+t*speed)
       (t,cam.at_ p.at_ p.heading)
     (s,Viewpoint.warning scene views (c.main.point (s+into) 0 0.3))

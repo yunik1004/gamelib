@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Shape
 
 /-! Buttons in a ring around a point, for example around a building place or a hand. The ring moves away from the border and from other plates, and keeps its form. -/
@@ -15,9 +16,9 @@ structure Ring where
 namespace Ring
 /-- The upper left corners of all buttons around the point (0,0), at this distance from the middle to the middle of each button. Places are rounded to whole units. -/
 def corners (r : Ring) (radius : Nat) : List P := (List.range r.count).map fun k =>
-  let a := 6.283185307179586*k.toFloat/r.count.toFloat
+  let a := 6.283185307179586*k.real/r.count.real
   let whole (x : Float) : Rat := (x.round.toInt64.toInt : Rat)
-  ⟨whole (radius.toFloat*a.sin)-r.side/2,-whole (radius.toFloat*a.cos)-r.side/2⟩
+  ⟨whole (radius.real*a.sin)-r.side/2,-whole (radius.real*a.cos)-r.side/2⟩
 
 private def free (gap : Rat) (a : P) (s : Rat) (b : P) (t : Rat) : Bool := a.x+s+gap ≤ b.x || b.x+t+gap ≤ a.x || a.y+s+gap ≤ b.y || b.y+t+gap ≤ a.y
 

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Tactic.Brief.Aims
 
 /-! Write the flow of play as data. Find skills without a lesson, long stretches without a reward or
@@ -175,13 +176,13 @@ def clashes (f : Flow) (measures : List Measure) : List Clash :=
   ((measures.map (·.beat)).eraseDups.filter fun name => 1 < measures.countP (·.beat == name)).map .repeated ++
   (f.beats.flatMap fun b =>
     let m := (find b).getD {beat := b.name}
-    let time := b.seconds.toFloat
+    let time := b.seconds.real
     let usual := match m.usual,m.best with | some a,some b => some (max a b) | a,b => a.or b
     (if (b.role == .teach || b.role == .test || b.role == .twist) && usual.isNone && !m.stuck then [.unmeasured b.name] else []) ++
     (if m.stuck then [.stuck b.name] else []) ++
     (if m.best.any (time < ·) then [.short b.name] else []) ++
     (if m.usual.any (2*time < ·) then [.slow b.name] else if m.limit.any (· ≤ 2*time) then [.cut b.name] else []) ++
-    if !m.stuck && usual.any fun u => f.slack.toFloat*u < time then [.long b.name] else []) ++
+    if !m.stuck && usual.any fun u => f.slack.real*u < time then [.long b.name] else []) ++
   f.beats.flatMap fun a => f.beats.filterMap fun b => match trouble a,trouble b with
     | some x,some y => if a.strain < b.strain && 2*y + 1 < x then some (.swapped a.name b.name) else none
     | _,_ => none

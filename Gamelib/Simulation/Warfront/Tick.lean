@@ -1,0 +1,425 @@
+import Gamelib.Simulation.Warfront.Basic
+
+/-! One tick of a real-time battle. All bodies think about the same moment, and all damage of a tick arrives together, so no side gains from its place in the list.
+
+The order of a tick: moods, shields and lives go on. Each body looks for a target, uses a power, strikes or walks. Shots land. Damage arrives and bodies fall. At last the bodies push each other apart.
+
+Limits: rocks stop walks, and they stop no shot and no view. Buildings push walkers aside and do not change the way that a walker plans, so close a gap with a rock. Powers of one tick run in the order of the bodies. -/
+
+namespace Gamelib.Warfront.War
+open Lab (Dice)
+variable (g : War)
+
+/-! ## Damage and powers -/
+
+private def mood (b : Body) (f : Condition → Nat) : Nat := Condition.over b.moods f 100
+/-- The damage that a body sends out for a listed number. -/
+def _root_.Gamelib.Warfront.Body.deals (b : Body) (damage : Nat) : Nat := damage*b.boost.deals/100*mood b (·.deals)/100
+/-- The damage that arrives. A hit that the hide does not stop takes at least one point. -/
+def arrives (b : Body) (damage pass : Nat) : Nat :=
+  if damage = 0 || pass = 0 then 0 else max 1 (damage*pass/100*mood b (·.takes)/100-((g.kind b.kind).plate+b.boost.plate))
+
+private def reaches (b : Body) (at_ : Spot) (radius : Nat) : Bool := at_.within b.at_ (radius+(g.kind b.kind).radius)
+/-- The bodies in an area. `focus` can name a body. -/
+def inside (w : World) (b : Body) (focus : Option Nat) (at_ : Spot) : Area → Array Body
+  | .self => #[b]
+  | .focus => ((focus.bind w.body?).map fun t => #[t]).getD #[]
+  | .foes r => w.bodies.filter fun o => w.foes o.side b.side && g.reaches o b.at_ r
+  | .allies r => w.bodies.filter fun o => !w.foes o.side b.side && g.reaches o b.at_ r
+  | .burst r => w.bodies.filter fun o => w.foes o.side b.side && g.reaches o at_ r
+  | .rally r => w.bodies.filter fun o => !w.foes o.side b.side && g.reaches o at_ r
+
+/-- Give health to a body, up to its full health. -/
+def heal (w : World) (by_ : Source) (id amount : Nat) : World := match w.body? id with
+  | some t => let n := min amount (t.full-t.health)
+    if t.health = 0 || n = 0 then w else {w.modify id fun t => {t with health := t.health+n} with healed := w.healed.modify (by_.side*g.size+by_.kind) (·+n)}
+  | none => w
+
+def _root_.Gamelib.Warfront.World.give (w : World) (id : Nat) (mood : Condition) (by_ : Source) : World := w.modify id fun t => {t with moods := Condition.add t.moods mood by_}
+
+/-- Do one act of a body. Damage arrives at the end of the tick, and everything else happens at once. -/
+def act (w : World) (b : Body) (focus : Option Nat) (at_ : Spot) (a : Act) : World :=
+  -- The body can have moved or changed by an act before this one.
+  let b := (w.body? b.id).getD b
+  let land (t : Body) (to : Spot) : Spot := let p := g.ground.clamp to; if g.flies.getD t.kind false || g.open_ p then p else t.at_
+  match a with
+  | .hurt damage harm area =>
+    let l := (g.inside w b focus at_ area).filter fun t => w.foes t.side b.side
+    {w with hits := l.foldl (fun h t => h.push {to := t.id,damage := b.deals damage,pass := g.rules.passes harm (g.kind t.kind).hide,by_ := b.source}) w.hits}
+  | .heal n area => (g.inside w b focus at_ area).foldl (fun w t => if w.foes t.side b.side then w else g.heal w b.source t.id n) w
+  | .give m ticks area => match g.rules.moods.find? (·.name == m) with
+    | some s => (g.inside w b focus at_ area).foldl (fun w t => w.give t.id {s with ticks} b.source) w
+    | none => w
+  | .call kind n => (List.range n).foldl (fun w i =>
+      let shift : Spot := match i%4 with | 0 => (30,0) | 1 => (-30,0) | 2 => (0,30) | _ => (0,-30)
+      (g.add w (g.rules.kind kind) b.side (land b (b.at_.1+shift.1,b.at_.2+shift.2)) (match b.order with | .hold => .push b.at_ | o => o)).1) w
+  | .leap most => w.modify b.id fun t => {t with at_ := land t (t.at_.toward at_ (min most (t.at_.far at_-(focus.bind w.body?).elim 0 fun o => (g.kind o.kind).radius+(g.kind t.kind).radius))),via := none}
+  | .back most => w.modify b.id fun t => {t with at_ := land t (t.at_.away at_ most),via := none}
+  | .shove d area => (g.inside w b focus at_ area).foldl (fun w t => if t.id = b.id || (g.kind t.kind).firm || (g.kind t.kind).speed = 0 then w else w.modify t.id fun t => {t with at_ := land t (t.at_.away b.at_ d),via := none}) w
+  | .taunt ticks area => (g.inside w b focus at_ area).foldl (fun w t => if w.foes t.side b.side && (g.able.getD t.kind #[]).getD b.kind false then w.modify t.id ({· with bait := some (b.id,w.time+ticks)}) else w) w
+  | .own word => g.rules.own word w b at_
+
+/-- Use a power now. Its rest and its fuel count from here. -/
+def spend (w : World) (id power : Nat) (focus : Option Nat) (at_ : Spot) : World :=
+  match w.body? id with
+  | none => w
+  | some b => match (g.kind b.kind).powers[power]? with
+    | none => w
+    | some p =>
+      let w := w.modify id fun b => {b with cools := b.cools.setIfInBounds power (w.time+p.cool),fuel := b.fuel-p.fuel,busy := max b.busy (w.time+p.busy)}
+      p.acts.foldl (fun w a => g.act w b focus at_ a) w
+
+/-- The body can use this power now, if its moment is right. -/
+def fit (time : Nat) (b : Body) (power : Nat) : Bool := match (g.kind b.kind).powers[power]? with
+  | some p => b.cools.getD power 0 ≤ time && p.fuel ≤ b.fuel && b.busy ≤ time && 0 < b.health && !Condition.held b.moods
+  | none => false
+
+/-! ## The parts of a tick -/
+
+/-- Moods, shields, fuel and lives go on. -/
+private def wear (w : World) : World := Id.run do
+  let t := w.time
+  let mut bodies := w.bodies
+  let mut healed := w.healed
+  let mut dealt := w.dealt
+  let mut first := w.first
+  let mut doomed := []
+  for i in [0:bodies.size] do
+    let some b := bodies[i]? | continue
+    let k := g.kind b.kind
+    let mut b := b
+    if !b.moods.isEmpty then
+      for (by_,n) in Condition.pulses b.moods do
+        if b.health = 0 then continue
+        let row := by_.side*g.size+by_.kind
+        if n < 0 then
+          let hurt := min b.health n.natAbs
+          b := {b with health := b.health-hurt}
+          dealt := dealt.modify (row*g.size+b.kind) (·+hurt)
+          if (first.getD by_.side none).isNone then first := first.setIfInBounds by_.side (some t)
+          if b.health = 0 then doomed := (b.id,by_) :: doomed
+        else
+          healed := healed.modify row (·+min n.toNat (b.full-b.health))
+          b := {b with health := min b.full (b.health+n.toNat)}
+      b := {b with moods := Condition.next b.moods}
+    if let some s := k.shield then
+      if b.shield < s.points && b.hurtAt+s.wait ≤ t then b := {b with shield := min s.points (b.shield+s.gain)}
+    if let some (every,n) := k.heals then
+      if b.health < b.full && 0 < b.health && t%(max 1 every) = 0 then
+        healed := healed.modify (b.side*g.size+b.kind) (·+min n (b.full-b.health))
+        b := {b with health := min b.full (b.health+n)}
+    if 0 < k.tank.every && b.fuel < k.tank.most && t%k.tank.every = 0 then b := {b with fuel := b.fuel+1}
+    if 0 < k.life && b.born+k.life ≤ t then b := {b with health := 0}
+    bodies := bodies.set! i b
+  return {w with bodies,healed,dealt,first,doomed}
+
+/-- Any liked target comes before any other one. The number has a name, because compiled code reads a number of this size from a text at each use. -/
+private def aside : Nat := 10^17
+/-- The best target of a body, or `none`. A preferred tag comes first. Then the aim decides, and the distance breaks a tie. -/
+def look (w : World) (b : Body) (within_ : Option Nat := none) : Option Body := Id.run do
+  let k := g.kind b.kind
+  let able := g.able.getD b.kind #[]
+  let liked := g.liked.getD b.kind #[]
+  let blind := k.attacks.foldl (fun n a => min n a.least) (10^9)
+  let mut best : Option Body := none
+  let mut value := 0
+  for o in w.bodies do
+    if !w.foes o.side b.side || o.health = 0 || !able.getD o.kind false then continue
+    let reach := within_.getD k.sight
+    let (dx,dy) := ((o.at_.1-b.at_.1).natAbs,(o.at_.2-b.at_.2).natAbs)
+    let r := reach+k.radius+(g.kind o.kind).radius
+    if r < dx || r < dy || r*r < dx*dx+dy*dy then continue
+    if !g.sees b o.kind o.at_ then continue
+    let far := FlatGround.root (dx*dx+dy*dy)
+    if far < blind+k.radius+(g.kind o.kind).radius then continue
+    let v := (if liked.getD o.kind false then 0 else aside) + match k.aim with | .near => far | .weak => o.health*100000+far | .strong => (10^9-o.health)*100000+far
+    if best.isNone || v < value then
+      best := some o
+      value := v
+  return best
+
+/-- The first attack of `b` that hits a body of kind `o`. -/
+def weapon? (b : Body) (kind : Nat) : Option (Nat × Weapon) := Id.run do
+  let l := g.weapons.getD b.kind #[]
+  for i in [0:l.size] do
+    if let some x := l[i]? then if 0 < x.pass.getD kind 0 then return some (i,x)
+  return none
+/-- The target stands in the range of the attack. -/
+def near (b o : Body) (a : Weapon) : Bool :=
+  let r := (g.kind b.kind).radius+(g.kind o.kind).radius
+  b.at_.within o.at_ (a.range+b.boost.range+r) && (a.least = 0 || !b.at_.within o.at_ (a.least+r-1))
+
+/-- Damage of an attack around a place. `to` takes all of it, and the other bodies of the splash take a part. -/
+private def burst (w : World) (hits : Array Hit) (a : Weapon) (by_ : Source) (damage : Nat) (to : Option Nat) (at_ : Spot) : Array Hit := Id.run do
+  let hit (o : Body) (n : Nat) : Hit := {to := o.id,damage := n,pass := a.pass.getD o.kind 0,by_,gives := a.moods,drains := a.drains}
+  let mut hits := hits
+  if a.splash = 0 then
+    if let some o := to.bind w.body? then hits := hits.push (hit o damage)
+    return hits
+  for o in w.bodies do
+    if w.foes o.side by_.side && 0 < o.health && 0 < a.pass.getD o.kind 0 && (to = some o.id || g.reaches o at_ a.splash) then
+      hits := hits.push (hit o (if to = some o.id then damage else damage*a.edge/100))
+  return hits
+
+/-- The end of the wind of a strike: the shots leave, or the damage arrives at once. -/
+private def loose (w : World) (hits : Array Hit) (shots : Array Shot) (dice : Dice) (b : Body) (i : Nat) (a : Weapon) (target : Body) : Array Hit × Array Shot × Dice := Id.run do
+  let mut hits := hits
+  let mut shots := shots
+  let mut dice := dice
+  let mut targets := #[target]
+  if 1 < a.count then
+    let others := (w.bodies.filter fun o => o.id != target.id && w.foes o.side b.side && 0 < o.health && 0 < a.pass.getD o.kind 0 && g.near b o a).qsort fun x y => b.at_.far x.at_ < b.at_.far y.at_ || (b.at_.far x.at_ = b.at_.far y.at_ && x.id < y.id)
+    targets := targets ++ others.extract 0 (a.count-1)
+  let damage := b.deals a.damage
+  for o in targets do
+    if a.luck < 100 then
+      let (ok,d) := dice.chance a.luck
+      dice := d
+      if !ok then continue
+    if a.flies = 0 then hits := g.burst w hits a b.source damage (some o.id) o.at_
+    else shots := shots.push {lands := w.time+max 1 (b.at_.far o.at_/a.flies),by_ := b.source,attack := i,damage,to := o.id,at_ := o.at_}
+  return (hits,shots,dice)
+
+/-- The place to which an order leads now, the order after a change and the next corner. `none` stays. -/
+private def goal (w : World) (b : Body) : Option Spot × Order × Nat := match b.order with
+  | .hold => (none,b.order,b.leg)
+  | .go to | .push to => (if b.at_.within to 10 then none else some to,b.order,b.leg)
+  | .lane l back =>
+    let way := g.ground.way l back
+    let leg := match way[b.leg]? with | some p => if b.at_.within p 150 && b.leg+1 < way.size then b.leg+1 else b.leg | none => b.leg
+    (way[leg]?,b.order,leg)
+  | .hunt id => match w.body? id with | some t => (some t.at_,b.order,b.leg) | none => (none,.push b.at_,b.leg)
+  | .follow id gap => match w.body? id with
+    | some t => (if b.at_.within t.at_ gap then none else some t.at_,b.order,b.leg)
+    | none => (none,.push b.at_,b.leg)
+
+/-- The power that the body wants to use by itself, with its focus. -/
+private def wish (w : World) (b : Body) (target : Option Body) : Option (Nat × Option Nat × Spot) := Id.run do
+  let k := g.kind b.kind
+  for i in [0:k.powers.size] do
+    let some p := k.powers[i]? | continue
+    if !g.fit w.time b i then continue
+    let aimed (t : Body) := some (i,some t.id,t.at_)
+    let near (t : Body) := b.at_.within t.at_ (p.range+k.radius+(g.kind t.kind).radius)
+    match p.moment with
+    | .target => if let some t := target then if near t then return aimed t
+    | .hurt n => if b.health*100 < b.full*n then return (match target with | some t => aimed t | none => some (i,none,b.at_))
+    | .ally n =>
+      let l := w.bodies.filter fun o => !w.foes o.side b.side && o.health*100 < o.full*n && near o && 0 < (g.kind o.kind).speed
+      if let some t := l.foldl (fun (best : Option Body) o => if best.all (o.health < ·.health) then some o else best) none then return aimed t
+    | .crowd n r => if n ≤ w.bodies.countP (fun o => w.foes o.side b.side && g.reaches o b.at_ r) then return (match target with | some t => aimed t | none => some (i,none,b.at_))
+    | .always => return (match target with | some t => aimed t | none => some (i,none,b.at_))
+    | _ => continue
+  return none
+
+/-- Each body decides from the same world: a target, a power, a strike or a step. The new places take effect together. -/
+private def think (w : World) : World := Id.run do
+  let t := w.time
+  let mut out := #[]
+  let mut hits := w.hits
+  let mut shots := w.shots
+  let mut dice := w.dice
+  let mut maps := w.maps
+  let mut casts : Array (Nat × Nat × Option Nat × Spot) := #[]
+  let turn := t%(max 1 g.rules.beat) = 0
+  for b in w.bodies do
+    let k := g.kind b.kind
+    if b.health = 0 then
+      out := out.push b
+      continue
+    if Condition.held b.moods then
+      out := out.push {b with swing := none}
+      continue
+    let mut b := b
+    -- The wind of a strike ends.
+    if let some (at_,i,to) := b.swing then
+      if at_ ≤ t then
+        b := {b with swing := none}
+        if let (some a,some o) := ((g.weapons.getD b.kind #[])[i]?,w.body? to) then
+          let (h,s,d) := g.loose w hits shots dice b i a o
+          hits := h
+          shots := s
+          dice := d
+          for p in [0:k.powers.size] do
+            if let some x := k.powers[p]? then if let .strike n := x.moment then
+              if b.strikes%(max 1 n) = 0 && g.fit t b p then casts := casts.push (b.id,p,some o.id,o.at_)
+    let (to,order,leg) := g.goal w b
+    let mut bait := b.bait
+    -- The target.
+    let peace := order matches .go _
+    let mut target : Option Body := none
+    if !peace && !k.attacks.isEmpty then
+      if let some (id,until_) := b.bait then
+        if t < until_ then target := w.body? id
+        if target.isNone then bait := none
+      if target.isNone then
+        if let .hunt id := order then target := w.body? id
+      if target.isNone then
+        let old := (b.target.bind w.body?).filter fun o => 0 < o.health && g.sees b o.kind o.at_
+        let struck := old.any fun o => (g.weapon? b o.kind).any fun (_,a) => g.near b o a
+        target := if struck then old else if turn || (b.target.isSome && old.isNone) || b.born+1 = t then
+            g.look w b (if order matches .hold || k.speed = 0 then some (k.attacks.foldl (fun n a => max n (a.range+b.boost.range)) 0) else none)
+          else old
+    b := {b with order,leg,bait,target := target.map (·.id)}
+    if b.busy ≤ t then
+      if let some (p,f,at_) := g.wish w b target then
+        casts := casts.push (b.id,p,f,at_)
+        out := out.push b
+        continue
+    if t < b.busy || b.swing.isSome then
+      out := out.push b
+      continue
+    -- A strike.
+    let mut walk := to
+    if let some o := target then
+      if let some (i,a) := g.weapon? b o.kind then
+        if g.near b o a then
+          walk := none
+          if b.ready ≤ t then
+            let pace := max 1 (b.boost.pace*mood b (·.pace)/100)
+            b := {b with ready := t+max 1 (a.every*100/pace),strikes := b.strikes+1,fuel := min k.tank.most (b.fuel+k.tank.strike)}
+            if a.wind = 0 then
+              let (h,s,d) := g.loose w hits shots dice b i a o
+              hits := h
+              shots := s
+              dice := d
+              for p in [0:k.powers.size] do
+                if let some x := k.powers[p]? then if let .strike n := x.moment then
+                  if b.strikes%(max 1 n) = 0 && g.fit t b p then casts := casts.push (b.id,p,some o.id,o.at_)
+            else b := {b with swing := some (t+max 1 (a.wind*100/pace),i,o.id)}
+        else if order matches .hold then walk := none
+        else walk := some o.at_
+    -- A step.
+    if 0 < k.speed then
+      if let some p := walk then
+        let step := k.speed*b.boost.speed/100*mood b (·.speed)/100
+        if !g.rocky || g.flies.getD b.kind false then b := {b with at_ := g.ground.clamp (b.at_.toward p step)}
+        else
+          if turn || b.via.isNone || b.via.any (b.at_.within · step) then
+            let (via,m) := g.steer maps b.at_ p
+            maps := m
+            b := {b with via}
+          let next := b.at_.toward (b.via.getD p) step
+          if g.open_ next then b := {b with at_ := next}
+          else
+            -- Slide along the rock.
+            let (x,y) : Spot × Spot := ((next.1,b.at_.2),(b.at_.1,next.2))
+            if g.open_ x then b := {b with at_ := x} else if g.open_ y then b := {b with at_ := y}
+            else if !g.open_ b.at_ then b := {b with at_ := next}
+      else if b.via.isSome then b := {b with via := none}
+    out := out.push b
+  let w := {w with bodies := out,hits,shots,dice,maps}
+  return casts.foldl (fun w (id,p,f,at_) => g.spend w id p f at_) w
+
+/-- Shots that arrive in this tick. -/
+private def land (w : World) : World := Id.run do
+  if w.shots.isEmpty then return w
+  let mut hits := w.hits
+  let mut rest := #[]
+  for s in w.shots do
+    if w.time < s.lands then rest := rest.push s
+    else if let some a := (g.weapons.getD s.by_.kind #[])[s.attack]? then
+      let target := w.body? s.to
+      hits := if a.homes then g.burst w hits a s.by_ s.damage (some s.to) (target.elim s.at_ (·.at_))
+        else g.burst w hits a s.by_ s.damage none s.at_
+  return {w with shots := rest,hits}
+
+/-- All damage of the tick arrives. Then the bodies without health fall, and their last powers work. -/
+private def settle (w : World) : World := Id.run do
+  let n := g.size
+  let mut bodies := w.bodies
+  let mut dealt := w.dealt
+  let mut healed := w.healed
+  let mut first := w.first
+  let mut killers : List (Nat × Source) := w.doomed
+  for h in w.hits do
+    let some i := w.find? h.to | continue
+    let some b := bodies[i]? | continue
+    if b.health = 0 then continue
+    let amount := g.arrives b h.damage h.pass
+    let block := min b.shield amount
+    let hurt := min b.health (amount-block)
+    let tank := (g.kind b.kind).tank
+    let moods := if h.gives.isEmpty || h.pass = 0 then b.moods else h.gives.foldl (Condition.add · · h.by_) b.moods
+    bodies := bodies.set! i {b with health := b.health-hurt,shield := b.shield-block,moods,hurtAt := if amount = 0 then b.hurtAt else w.time,fuel := min tank.most (b.fuel+tank.hurt)}
+    if 0 < amount then
+      dealt := dealt.modify ((h.by_.side*n+h.by_.kind)*n+b.kind) (·+hurt+block)
+      if (first.getD h.by_.side none).isNone then first := first.setIfInBounds h.by_.side (some w.time)
+      if hurt = b.health then killers := (b.id,h.by_) :: killers
+      if 0 < h.drains then
+        if let some j := w.find? h.by_.id then if let some s := bodies[j]? then if 0 < s.health then
+          let gain := min (hurt*h.drains/100) (s.full-s.health)
+          bodies := bodies.set! j {s with health := s.health+gain}
+          healed := healed.modify (h.by_.side*n+h.by_.kind) (·+gain)
+  let w := {w with bodies,dealt,healed,first,hits := #[]}
+  let dead := w.bodies.filter (·.health = 0)
+  if dead.isEmpty then return w
+  let mut w := w
+  for b in dead do
+    let k := g.kind b.kind
+    for p in [0:k.powers.size] do
+      if let some x := k.powers[p]? then if x.moment matches .death then w := x.acts.foldl (fun w a => g.act w b none b.at_ a) w
+  let falls := dead.foldl (fun l b => l.push {time := w.time,who := b.source,at_ := b.at_,by_ := killers.lookup b.id}) w.falls
+  -- An act of a falling body can give health to another one that has fallen in this tick. That body stays dead.
+  return {w with bodies := w.bodies.filter fun b => !dead.any (·.id = b.id),falls}
+
+/-- Bodies of one layer that overlap move apart, each one by half, and a little to the side. A body that cannot move leaves the whole way to the other one. -/
+private def part (w : World) : World := Id.run do
+  let l := w.bodies
+  let kinds := l.map fun b => g.kind b.kind
+  let kind (i : Nat) : Kind := kinds.getD i default
+  let id_ (i : Nat) : Nat := (l.getD i default).id
+  let shift := FlatGround.jostle l.size (fun i => (l.getD i default).at_) (fun i => (kind i).radius) (fun i => (kind i).firm || (kind i).speed = 0)
+    (fun i j => !(kind i).ghost && !(kind j).ghost && (kind i).layer == (kind j).layer) (fun i j => (id_ i+id_ j)%2 = 0) (fun i => (kind i).ghost)
+  if shift.isEmpty then return w
+  let mut out := #[]
+  for i in [0:l.size] do
+    let some b := l[i]? | continue
+    let (x,y) := shift.getD i (0,0)
+    if x = 0 && y = 0 then out := out.push b
+    else
+      let p := g.ground.clamp (b.at_.1+x,b.at_.2+y)
+      out := out.push (if g.flies.getD b.kind false || g.open_ p then {b with at_ := p} else b)
+  return {w with bodies := out}
+
+/-- Play one tick. -/
+def tick (w : World) : World :=
+  let w := {w with time := w.time+1}
+  g.part (g.settle (g.land (g.think (g.wear w))))
+/-- Play `n` ticks. -/
+def run : Nat → World → World
+  | 0,w => w
+  | n+1,w => run n (g.tick w)
+
+/-- The number of ticks in a picture does not matter. -/
+theorem run_append (m n : Nat) (w : World) : g.run (m+n) w = g.run n (g.run m w) := by
+  induction m generalizing w with
+  | zero => simp [run]
+  | succ m ih => rw [Nat.succ_add]; exact ih _
+
+/-- Damage that does not pass takes nothing, and each other hit takes at least one point. So no armor makes a battle endless. -/
+theorem arrives_pos (b : Body) {damage pass : Nat} : 0 < g.arrives b damage pass ↔ 0 < damage ∧ 0 < pass := by
+  unfold arrives; split <;> simp_all <;> omega
+
+/-! ## Commands -/
+
+/-- A command to a body. `cast` uses a power at a body or at a place. -/
+inductive Command where
+  | order (id : Nat) (order : Order)
+  | cast (id power : Nat) (focus : Option Nat) (at_ : Spot)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Follow a command of a side. A command to a foreign body, a power that is not ready and a focus out of range do nothing, and the answer is `false`. -/
+def obey (w : World) (side : Nat) : Command → World × Bool
+  | .order id o => match w.body? id with
+    | some b => if b.side = side then (if b.order = o then w else w.modify id fun b => {b with order := o,via := none,leg := match o with | .lane l back => g.ground.leg l back b.at_ | _ => 0},true) else (w,false)
+    | none => (w,false)
+  | .cast id p focus at_ => match w.body? id with
+    | some b =>
+      let at_ := (focus.bind w.body?).elim at_ (·.at_)
+      let extra := (focus.bind w.body?).elim 0 fun t => (g.kind t.kind).radius
+      let known := focus.all fun f => (w.body? f).any fun t => !w.foes t.side side || w.bodies.any fun e => !w.foes e.side side && g.sees e t.kind t.at_
+      if b.side = side && known && g.fit w.time b p && ((g.kind b.kind).powers[p]?).any (fun x => b.at_.within at_ (x.range+(g.kind b.kind).radius+extra)) then (g.spend w id p focus at_,true) else (w,false)
+    | none => (w,false)
+
+end Gamelib.Warfront.War

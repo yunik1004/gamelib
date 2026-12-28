@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rig.Model
 
 /-! The rows of the solver of `Rig`: one row for each direction in which a contact, a joint or a muscle acts, with its stiffness and its greatest impulse. -/

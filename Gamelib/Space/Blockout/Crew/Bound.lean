@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Crew.Bound.Chart
 
 /-! Bound what a crew can do, so an answer "impossible" covers every play and not only the plays of a search.

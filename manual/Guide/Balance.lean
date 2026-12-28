@@ -365,6 +365,7 @@ end BalanceExamples.TwoSides
 ```
 
 1. Play many seeds with {name Gamelib.Lab.plays}`plays`. Two samples depend on each other if their ranges of seeds overlap.
+   For short games with large rules, {name Gamelib.Lab.playsWith}`playsWith` gives each worker its own copy.
 2. Give an instance of {name Gamelib.Lab.Match}`Match` for the record.
 3. Read {name Gamelib.Lab.rate}`rate` for the first side and {name Gamelib.Lab.openers}`openers` for the side with the first turn. Use {name Gamelib.Lab.bothSeats}`bothSeats` to compare two players.
 4. Play everybody against everybody with {name Gamelib.Lab.Pairs.of}`Pairs.of`. Look for pairs with too few games with {name Gamelib.Lab.Pairs.thin}`Pairs.thin`, because a pair without a game has the rate one half.

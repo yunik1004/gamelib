@@ -21,6 +21,12 @@ import Gamelib.Tactic.Brief.Tactics
 import Gamelib.Tactic.Brief.Topic
 import Gamelib.Tactic.Brief.Trace
 import Gamelib.Tactic.Brief.Village
+import Gamelib.Tactic.Brief.Colonies
+import Gamelib.Tactic.Brief.HiddenRoles
+import Gamelib.Tactic.Brief.Hordes
+import Gamelib.Tactic.Brief.PartyBattles
+import Gamelib.Tactic.Brief.Sports
+import Gamelib.Tactic.Brief.Wars
 import Gamelib.Verification.Evaluation.Brief
 
 open Verso.Genre Manual InlineLean
@@ -45,7 +51,7 @@ Work in this order:
 1. {ref "briefs-start"}[Copy the small brief below] and run it.
 2. {ref "brief-kind"}[Choose the topics for your kind of game], and open its example brief.
 3. Write the rules, sizes and numbers of the design as definitions. The guide for your area shows how:
-   {ref "maps"}[levels and maps], {ref "balance"}[fights, cards and balance], {ref "economy"}[economy], {ref "modeling"}[rules, cameras and rhythm],
+   {ref "maps"}[levels and maps], {ref "balance"}[fights, cards and balance], {ref "economy"}[economy], {ref "genres"}[whole kinds of games], {ref "modeling"}[rules, cameras and rhythm],
    {ref "controls"}[controls], {ref "layout"}[screens] or {ref "assets"}[characters].
 4. Find a check for each question. Use the tables of [design questions](https://github.com/yunik1004/gamelib/blob/main/docs/Modules.md#find-a-check-for-a-design-question).
 5. {ref "brief-rows"}[Write a row for each statement of the design], with samples and reviews.
@@ -225,7 +231,35 @@ You can also write a topic of your own, as the example does. The lists are in `G
 *
   * Shooter with levels
   * {name Gamelib.DesignDoc.Brief.ShooterTopic.fights}`ShooterTopic.fights`, {name Gamelib.DesignDoc.Brief.ShooterTopic.levels}`ShooterTopic.levels`, {name Gamelib.DesignDoc.Brief.ShooterTopic.screens}`ShooterTopic.screens`
+  * {name Gamelib.DesignDoc.Brief.ShooterTopic.tactics}`ShooterTopic.tactics`
+*
+  * Role-playing game with battles from a menu
+  * {name Gamelib.DesignDoc.Brief.PartyTopic.battles}`PartyTopic.battles`
+  * {name Gamelib.DesignDoc.Brief.PartyTopic.dungeons}`PartyTopic.dungeons`, {name Gamelib.DesignDoc.Brief.PartyTopic.duels}`PartyTopic.duels`
+*
+  * Survival run, bullet hell, arena or hunt for gear, seen from above
+  * {name Gamelib.DesignDoc.Brief.HordeTopic.action}`HordeTopic.action`
+  * {name Gamelib.DesignDoc.Brief.HordeTopic.runs}`HordeTopic.runs`, {name Gamelib.DesignDoc.Brief.HordeTopic.patterns}`HordeTopic.patterns`, {name Gamelib.DesignDoc.Brief.HordeTopic.rooms}`HordeTopic.rooms`, {name Gamelib.DesignDoc.Brief.HordeTopic.gear}`HordeTopic.gear`, {name Gamelib.DesignDoc.Brief.HordeTopic.together}`HordeTopic.together`
+*
+  * Real-time strategy, auto battler, card arena or lanes with heroes
+  * {name Gamelib.DesignDoc.Brief.WarTopic.armies}`WarTopic.armies`
+  * {name Gamelib.DesignDoc.Brief.WarTopic.economies}`WarTopic.economies`, {name Gamelib.DesignDoc.Brief.WarTopic.shops}`WarTopic.shops`, {name Gamelib.DesignDoc.Brief.WarTopic.hands}`WarTopic.hands`, {name Gamelib.DesignDoc.Brief.WarTopic.heroes}`WarTopic.heroes`
+*
+  * Team sport
+  * {name Gamelib.DesignDoc.Brief.SportTopic.matches_}`SportTopic.matches_`
+  * {name Gamelib.DesignDoc.Brief.SportTopic.powers}`SportTopic.powers`, {name Gamelib.DesignDoc.Brief.SportTopic.contact}`SportTopic.contact`, {name Gamelib.DesignDoc.Brief.SportTopic.blocks}`SportTopic.blocks`, {name Gamelib.DesignDoc.Brief.SportTopic.leagues}`SportTopic.leagues`
+*
+  * Colony, town or park with people
+  * {name Gamelib.DesignDoc.Brief.ColonyTopic.colonies}`ColonyTopic.colonies`
+  * {name Gamelib.DesignDoc.Brief.ColonyTopic.towns}`ColonyTopic.towns`, {name Gamelib.DesignDoc.Brief.ColonyTopic.parks}`ColonyTopic.parks`, {name Gamelib.DesignDoc.Brief.ColonyTopic.chains}`ColonyTopic.chains`, {name Gamelib.DesignDoc.Brief.ColonyTopic.screens}`ColonyTopic.screens`
+*
+  * One against many, or another game without an engine
+  * None. Write your own list
   * None
+*
+  * Secret roles or bluffing
+  * {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.tables}`HiddenRoleTopic.tables`
+  * {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.nights}`HiddenRoleTopic.nights`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.missions}`HiddenRoleTopic.missions`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.elections}`HiddenRoleTopic.elections`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.crews}`HiddenRoleTopic.crews`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.bluffs}`HiddenRoleTopic.bluffs`
 *
   * Fighting game
   * {name Gamelib.DesignDoc.Brief.FighterTopic.versus}`FighterTopic.versus`
@@ -535,6 +569,12 @@ not decided.
 
 A large design can have several files in one folder, such as `Game.Rules` and `Game.Levels`. A brief in one of them also tests
 the definitions of the others that it imports.
+
+Two files also make a design with many trial games much faster. Lean interprets the functions of the file that it checks.
+It runs the functions of imported files as compiled code if the library in your `lakefile.toml` has the line
+`precompileModules = true`. Put the rules, the players and the function that plays one game into the first file.
+Put the results and the brief into the second one. Compiled code computes each definition without arguments as soon as
+another file imports it. So keep a definition that plays many games out of the files that others import.
 
 Import `Gamelib.Tactic.Brief.Probe`.
 

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rig
 import Gamelib.Verification.Balance.Lab
 
@@ -119,10 +120,10 @@ def ended (s : State) (since : Nat) : Until → Bool
     (up f).dot (up g) ≤ (radians a).cos
   | .opened n => (r.level.index? n).any s.open_.contains
   | .either a b => ended s since a || ended s since b
-  | .after t => t ≤ (s.steps-since).toFloat*r.level.tick
+  | .after t => t ≤ (s.steps-since).real*r.level.tick
 
 /-- A part from -1 to 1. -/
-private def share (d : Lab.Dice) : Float × Lab.Dice := let (n,d) := d.roll 2001; (n.toFloat/1000 - 1,d)
+private def share (d : Lab.Dice) : Float × Lab.Dice := let (n,d) := d.roll 2001; (n.real/1000 - 1,d)
 private def shares (d : Lab.Dice) : Vec × Lab.Dice :=
   let (x,d) := share d; let (y,d) := share d; let (z,d) := share d; (⟨x,y,z⟩,d)
 

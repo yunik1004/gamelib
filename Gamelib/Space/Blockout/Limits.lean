@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Ascent
 import Gamelib.Space.Blockout.Trek
 import Gamelib.Space.Envelope
@@ -94,7 +95,7 @@ private def Solid.whirl (s : Solid) (gravity drop : Float) : Float := match s.dr
 private def Solid.visits (s : Solid) (dt : Float) : Array (Frame × Frame) :=
   if let .hinge _ axis limit _ := s.drive then
     -- Each tilt can occur at any time.
-    (List.range 25).toArray.map fun i => let f := s.start.turn s.at_ axis (limit*(i.toFloat-12)/12); (f,f)
+    (List.range 25).toArray.map fun i => let f := s.start.turn s.at_ axis (limit*(i.real-12)/12); (f,f)
   else
   let time := period s.drive
   -- A slow solid needs no more than 7200 places. A fast one on a path needs a place for each six centimeters.
@@ -102,12 +103,12 @@ private def Solid.visits (s : Solid) (dt : Float) : Array (Frame × Frame) :=
     | .path stops .. =>
       let l := stops.toList
       let long := (l.zip (l.drop 1 ++ l.take 1)).foldl (fun m (a,b) => max m (b-a).length) 0.01
-      min 0.05 (0.06*time/(long*stops.size.toFloat))
+      min 0.05 (0.06*time/(long*stops.size.real))
     | _ => 0.05
   let count := if time == 0 then 1 else max 1 (parts (time/apart) 7200)
   let s' := {s with gone := none}
   let all := (List.range count).toArray.flatMap fun i =>
-    let t := s.wait + time*i.toFloat/count.toFloat
+    let t := s.wait + time*i.real/count.real
     let (now,next) := (s'.pose t,s'.pose (t+dt))
     -- A player who jumps gets the speed that the solid had in the last tick. It counts where the solid slows down or turns back.
     let old := if time == 0 then now else s'.pose (t+time-dt)
@@ -206,7 +207,7 @@ private def clip (speed : Float) : Float := (speed + (speed*speed + x.run*x.run)
 
 /-- The greatest upward speed after a launch. The edge of the solid turns a part of the run into height, also right after a jump. -/
 private def toss (s : Solid) : Float := if s.straight then x.clip s.launch else ((List.range 21).map fun i : Nat =>
-  let c := 0.5 + i.toFloat/40
+  let c := 0.5 + i.real/40
   x.clip (x.body.jump*(1-c*c) + c*s.launch + c*(1-c*c).sqrt*x.run)).foldl max 0
 
 /-- The upward speed of a hit at a place where the solid hurts or strikes the player. -/
@@ -543,7 +544,7 @@ def mash (seed count : Nat) (side : Bool := true) (hold : Nat := 10) : List Hold
   for _ in [0:count] do
     s := draw s
     let a := (s >>> 40).toNat
-    let turn := if side then (if a % 4 = 0 then 180 else 0) else (a % 360).toFloat
+    let turn := if side then (if a % 4 = 0 then 180 else 0) else (a % 360).real
     let move := if a % 7 = 0 then {} else Frame.spin Vec.up turn ⟨1,0,0⟩
     out := out.push ⟨{move,jump := (a/7) % 2 = 0},hold⟩
   return out.toList
@@ -623,7 +624,7 @@ def Trek.steep? (t : Trek) (name : String) : Option Bool := do
         let row := h.getD i #[]
         (List.range row.size).foldl (init := m) fun m j =>
           let z := row.getD j (0/0)
-          let p := l.at_ + ⟨j.toFloat*cell,i.toFloat*cell,0⟩
+          let p := l.at_ + ⟨j.real*cell,i.real*cell,0⟩
           if !(z.isFinite && near.any (aside · p < far + 2*cell)) then m else
           -- A slope that nobody can stand on does not stop a flight.
           let walks (o : Option Float) := o.all fun y => !y.isFinite || (y-z).abs/cell*1.42 < (radians t.level.runner.slope).tan
@@ -648,7 +649,7 @@ def Trek.obeys (t : Trek) (a : Ascent) (start : Vec) (seed : Nat) (time : Float 
       n := draw n
       let x := (n >>> 40).toNat
       let hold := s.player.wall.isSome && x % 8 < 6
-      let move := if hold then act.input.move else Frame.spin Vec.up (x % 360).toFloat ⟨1,0,0⟩
+      let move := if hold then act.input.move else Frame.spin Vec.up (x % 360).real ⟨1,0,0⟩
       act := {input := {move, jump := x % 5 = 0},glide := x % 3 = 0}
     s := t.step b s act
     if a.ceiling < ((s.player.at_.z + s.stamina/k.climbCost*k.climb)*1000).floor.toInt64.toInt then return false
@@ -671,7 +672,7 @@ def Trek.sealed (t : Trek) (name : String) (sides : Nat := 72) : Bool :=
     t.smooth.contains name && c.solid.shut && c.solid.turns.isEmpty &&
       t.ascent.any (·.ceiling < (top*1000).floor.toInt64.toInt) &&
       (List.range sides).all fun k =>
-        let e := Frame.spin Vec.up (360*k.toFloat/sides.toFloat) ⟨1,0,0⟩
+        let e := Frame.spin Vec.up (360*k.real/sides.real) ⟨1,0,0⟩
         let edge := match c.solid.shape with
           | .cylinder r _ => r
           | .box s => min (if e.x.abs < 1e-9 then 1e9 else s.x/2/e.x.abs) (if e.y.abs < 1e-9 then 1e9 else s.y/2/e.y.abs)

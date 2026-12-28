@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.BlendBound
 import Gamelib.Presentation.Puppet.Picture
 
@@ -109,7 +110,7 @@ def issues (k : Keyed) (rest : Shape) (least most : Float) (depth : Nat := 6) : 
   if bad.any fun | .corner .. => false | _ => true then return bad
   if (k.form 0 0).size != rest.points.size then return .size 0 :: bad
   let mut out := bad.toArray
-  let real (q : Rat) := Float.ofInt q.num/q.den.toFloat
+  let real (q : Rat) := Float.ofInt q.num/q.den.real
   let (xs,ys) := ((k.keys 0).toArray,(k.keys 1).toArray)
   -- An axis with one key gives one field whose sides are equal.
   for i in [0:max 1 (xs.size-1)] do

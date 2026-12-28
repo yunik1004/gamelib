@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Presentation.Markers.Loop
 import Gamelib.Presentation.Puppet.Picture
 
@@ -26,9 +27,9 @@ def Curve.at_ (c : Curve) (t : Float) : Float :=
   | [] => 0
   | [k] => k.value
   | k :: n :: rest =>
-    if t ≤ k.at_.toFloat then k.value
-    else if t < n.at_.toFloat then
-      let x := (t-k.at_.toFloat)/(n.at_.toFloat-k.at_.toFloat)
+    if t ≤ k.at_.real then k.value
+    else if t < n.at_.real then
+      let x := (t-k.at_.real)/(n.at_.real-k.at_.real)
       k.value + (n.value-k.value)*(match k.ease with | .hold => 0 | .line => x | .soft => x*x*(3-2*x))
     else Curve.at_ (n :: rest) t
 
@@ -60,7 +61,7 @@ inductive Issue (C : Type) where
 
 /-- The place in the clip after `t` ticks. A clip without a loop stays at its end. -/
 def local_ (c : Clip C) (t : Float) : Float :=
-  let l := c.length.toFloat
+  let l := c.length.real
   if t ≤ 0 then 0 else if c.loops then t-l*(t/l).floor else min t l
 
 /-- The value of a channel after `t` ticks. A channel without a curve has none. -/
@@ -71,14 +72,14 @@ def value? (c : Clip C) (channel : C) (t : Float) : Option Float :=
 turns is no jump for this channel. -/
 def issues (c : Clip C) (jump kink : C → Float) (turns : C → Bool := fun _ => false) : List (Issue C) :=
   if c.length == 0 || c.rate == 0 || c.tracks.isEmpty then [.empty] else
-  let l := c.length.toFloat
+  let l := c.length.real
   (c.tracks.flatMap fun (n,k) =>
     (if k.isEmpty || !((k.zip (k.drop 1)).all fun (a,b) => a.at_ < b.at_) || k.any (fun x => c.length < x.at_ || !x.value.isFinite) then [.keys n] else
     if !c.loops then [] else
     let d := k.at_ l - k.at_ 0
     let d := if turns n then shortTurn d else d
     -- A hundredth of a tick gives the speed on each side of the seam.
-    let v := (k.at_ 0.01 - k.at_ 0 - (k.at_ l - k.at_ (l-0.01)))*100*c.rate.toFloat
+    let v := (k.at_ 0.01 - k.at_ 0 - (k.at_ l - k.at_ (l-0.01)))*100*c.rate.real
     (if d.abs ≤ jump n then [] else [.jump n d]) ++ if v.abs ≤ kink n then [] else [.kink n v]) ++
     if 1 < c.tracks.countP (·.1 == n) then [.twice n] else []) ++
   c.events.filterMap fun e => if c.length ≤ e.atTime then some (.event e.event) else none
@@ -97,7 +98,7 @@ theorem fired_append (c : Clip C) {a b d : Nat} (ab : a ≤ b) (bd : b ≤ d) : 
   c.cycle.loopEvents_append _ a b d ab bd
 
 /-- The number of ticks whose events have happened at a time in seconds. -/
-def ticks (c : Clip C) (t : Float) : Nat := if t < 0 then 0 else (t*c.rate.toFloat+1e-6).floor.toUInt64.toNat+1
+def ticks (c : Clip C) (t : Float) : Nat := if t < 0 then 0 else (t*c.rate.real+1e-6).floor.toUInt64.toNat+1
 
 /-- A common mistake: look only at the tick of each picture. At a low frame rate it misses events. -/
 def sampled (c : Clip C) (times : List Float) : List String :=

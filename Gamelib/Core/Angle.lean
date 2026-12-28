@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 /-! Degrees and radians. Designs and briefs use degrees, and `Float.sin` and its relatives use radians. -/
 
 namespace Gamelib.Angle

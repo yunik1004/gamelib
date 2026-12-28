@@ -1,3 +1,5 @@
+import Gamelib.Core.Decimal
+import Gamelib.Space.FlatGround
 import Gamelib.Space.Road
 import Gamelib.Time.Spacetime.Basic
 
@@ -17,7 +19,7 @@ namespace Gamelib.Siege
 abbrev Cell := Int × Int
 
 def Cell.within (a b : Cell) (r : Nat) : Bool := (a.1-b.1)*(a.1-b.1)+(a.2-b.2)*(a.2-b.2) ≤ ((r*r : Nat) : Int)
-def Cell.far (a b : Cell) : Nat := ((a.1-b.1)*(a.1-b.1)+(a.2-b.2)*(a.2-b.2)).toNat.sqrt
+def Cell.far (a b : Cell) : Nat := FlatGround.root ((a.1-b.1)*(a.1-b.1)+(a.2-b.2)*(a.2-b.2)).toNat
 
 /-- A way as places with `grain` centimeters between them. -/
 structure Way where
@@ -43,7 +45,7 @@ def Way.through (corners : List Cell) (grain : Nat := 50) : Way := Id.run do
     carry := s-n
   return ⟨out,grain⟩
 /-- The middle line of a road. The height does not count. -/
-def Way.ofRoad (l : Road.Lane) (grain : Nat := 50) : Way := ⟨(l.grid (grain.toFloat/100)).map fun p => (p.1,p.2.1),max 1 grain⟩
+def Way.ofRoad (l : Road.Lane) (grain : Nat := 50) : Way := ⟨(l.grid (grain.real/100)).map fun p => (p.1,p.2.1),max 1 grain⟩
 
 /-! ## Data of a game -/
 

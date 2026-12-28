@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Angle
 import Gamelib.Interaction.SRGB
 
@@ -56,7 +57,7 @@ def valid : Area → Bool
 /-- Points of a square grid in the area, 80 along its longest reach. -/
 def points (a : Area) : List (Float × Float) :=
   let r := a.reach
-  let axis := (List.range 81).map fun i : Nat => r*(i.toFloat - 40)/40
+  let axis := (List.range 81).map fun i : Nat => r*(i.real - 40)/40
   (axis.flatMap fun x => axis.map fun y => (x,y)).filter fun p => a.gap p ≤ 0
 end Area
 
@@ -112,13 +113,13 @@ structure Demands where
   deriving Repr, Inhabited
 
 /-- The brightest channel of a color, from zero to one. Artists call it the value. -/
-def value (c : RGB) : Float := (max c.red (max c.green c.blue)).toNat.toFloat/255
+def value (c : RGB) : Float := (max c.red (max c.green c.blue)).toNat.real/255
 def saturation (c : RGB) : Float :=
-  let low := (min c.red (min c.green c.blue)).toNat.toFloat/255
+  let low := (min c.red (min c.green c.blue)).toNat.real/255
   if value c == 0 then 0 else (value c - low)/value c
 /-- Degrees on the color wheel. A gray color has none. -/
 def hue? (c : RGB) : Option Float :=
-  let (r,g,b) := (c.red.toNat.toFloat,c.green.toNat.toFloat,c.blue.toNat.toFloat)
+  let (r,g,b) := (c.red.toNat.real,c.green.toNat.real,c.blue.toNat.real)
   let top := max r (max g b)
   let span := top - min r (min g b)
   if span == 0 then none else
@@ -170,7 +171,7 @@ private def broken : List Issue :=
 private def hidden : List Issue := s.strikes.filterMap fun h =>
   let points := h.area.points
   (List.range 6).findSome? fun i : Nat =>
-    let t := h.start - d.react*(1 - i.toFloat/5)
+    let t := h.start - d.react*(1 - i.real/5)
     let shown := s.focus.filter fun l => d.seen ≤ l.at_ t
     (points.find? fun p => shown.all fun l => d.tolerance < l.area.gap p).map fun (x,y) => .hidden x y t
 
@@ -232,13 +233,13 @@ def covered (casts : List Cast) (d : Demands) (most : Float := 0.25) : List (Str
   casts.zipIdx.flatMap fun (a,i) => (casts.zipIdx.filter fun (_,j) => i < j).filterMap fun (b,_) =>
     let share := a.skill.strikes.foldl (init := (0 : Float)) fun m h =>
       let points := h.area.points.map fun p => b.local_ (a.global p)
-      let count := points.length.toFloat
+      let count := points.length.real
       (List.range 6).foldl (init := m) fun m (k : Nat) =>
-        let t := a.time + h.start - d.react*(1 - k.toFloat/5) - b.time
+        let t := a.time + h.start - d.react*(1 - k.real/5) - b.time
         -- The part of the light from below that still passes.
         let live := b.skill.layers.filterMap fun l => if 0 < l.at_ t then some (l.area,1 - l.at_ t) else none
         let blind := points.filter fun p => live.foldl (fun v (a,x) => if a.gap p ≤ 0 then v*x else v) 1 < 1 - d.seen
-        if count == 0 then m else max m (blind.length.toFloat/count)
+        if count == 0 then m else max m (blind.length.real/count)
     if most < share then some (a.skill.name,b.skill.name,share) else none
 
 end Gamelib.SpellEffect

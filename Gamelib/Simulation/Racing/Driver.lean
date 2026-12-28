@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.LeastPath
 import Gamelib.Simulation.Racing.Vehicle
 import Gamelib.Verification.Balance.Lab
@@ -24,7 +25,7 @@ def read (a : Array Float) (s : Float) : Float := let i := if s < 0 then -(((-s)
 
 /-- The bend of a line at each meter in one per meter. It uses the circle through the points six meters before and after. -/
 def bends (line : Array Float) (reach : Nat := 6) : Array Float :=
-  let ps := (Array.range l.meters).map fun i => l.point i.toFloat (line[i]?.getD 0)
+  let ps := (Array.range l.meters).map fun i => l.point i.real (line[i]?.getD 0)
   let get (i : Int) := ps[l.mark i]?.getD {}
   (Array.range l.meters).map fun (i : Nat) => bend3 (get ((i : Int)-reach)) (get i) (get ((i : Int)+reach))
 
@@ -35,9 +36,9 @@ def racing (grip : Float := 20) (most : Float := 24) (free : Float := 1.5) (half
   let n := l.meters/node
   if n < 3 then return Array.replicate l.meters 0
   let lanes : List Int := (List.range (2*half+1)).map fun (i : Nat) => (i : Int)-half
-  let off (i : Nat) (lane : Int) : Float := max 0 ((l.at_ (i*node).toFloat).width/2-free)*Float.ofInt lane/(max 1 half).toFloat
+  let off (i : Nat) (lane : Int) : Float := max 0 ((l.at_ (i*node).real).width/2-free)*Float.ofInt lane/(max 1 half).real
   let wrap (i : Nat) := if l.road.closed then i%n else min i (n-1)
-  let points := (Array.range (n+2)).map fun i => (lanes.map fun c => l.point (wrap i*node).toFloat (off (wrap i) c)).toArray
+  let points := (Array.range (n+2)).map fun i => (lanes.map fun c => l.point (wrap i*node).real (off (wrap i) c)).toArray
   let get (i : Nat) (lane : Int) : Vec := (points[i]?.getD #[])[(lane+half).toNat]?.getD {}
   let cost (a b c : Vec) : Nat := ((b-c).flat.length/min most (grip/max 1e-4 (bend3 a b c).abs).sqrt*1000).toUInt64.toNat
   let moves : LeastPath.Moves (Int × Int) Nat Int := fun i (a,b) => (lanes.filter fun c => (c-b).natAbs ≤ 1).map fun c => (c,(b,c),cost (get i a) (get (i+1) b) (get (i+2) c))
@@ -46,7 +47,7 @@ def racing (grip : Float := 20) (most : Float := 24) (free : Float := 1.5) (half
   let at_ (i : Nat) : Float := if l.road.closed then off (i%n) (picks[if i%n < 2 then n+i%n else i%n]?.getD 0) else off (min i (n-1)) (picks[min i (n-1)]?.getD 0)
   let raw := (Array.range l.meters).map fun s =>
     let i := s/node
-    let t := (s%node).toFloat/node.toFloat
+    let t := (s%node).real/node.real
     -- The rest after the last node belongs to the last node.
     if n ≤ i then at_ (if l.road.closed then 0 else n-1) else at_ i*(1-t)+at_ (i+1)*t
   let smooth (a : Array Float) : Array Float := (Array.range a.size).map fun (i : Nat) => ((List.range 13).map fun (j : Nat) => a[l.mark ((i : Int)+j-6)]?.getD 0).sum/13
@@ -61,7 +62,7 @@ def plan (v : Vehicle) (g : World) (l : Road.Lane) (line : Array Float) (sliding
   let n := l.meters
   let bends := l.bends line
   let mut out := (Array.range n).map fun i =>
-    let p := l.at_ i.toFloat
+    let p := l.at_ i.real
     v.cornering (max v.lock (1/max 1e-6 (bends[i]?.getD 0).abs)) (sliding && p.bend != 0) (use*(g.ground p (line[i]?.getD 0)).grip)
   for j in List.range (if l.road.closed then 2*n else n) do
     let i := (2*n-1-j)%n
@@ -112,7 +113,7 @@ structure Slip where
 def slip (dr : Driver) (dice : Lab.Dice) : Slip × Lab.Dice :=
   let (a,dice) := dice.roll 2001
   let (late,dice) := dice.chance dr.lapse
-  ({side := dr.wobble*(a.toFloat/1000-1), late},dice)
+  ({side := dr.wobble*(a.real/1000-1), late},dice)
 
 /-- The input of the driver for one step. `aside` moves the target to the left, for example around a trap. The driver starts a slide only in a corner that is long enough for the first level, and ends it with the wished level or with the corner. -/
 def wheel (dr : Driver) (v : Vehicle) (l : Road.Lane) (plan : Guide) (r : Ride) (slip : Slip := {}) (aside : Float := 0) : Wheel :=

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Bodies
 
 /-! Move one player for one step: steer, fall, stop at solids, slide along walls, take items, ride belts and lifts, and carry or throw solids. -/
@@ -91,7 +92,7 @@ private def engulfed (r : Runner) (p : Player) (near : Array Scene) : List Nat :
     let long := r.height - 2*r.radius
     let count := max 1 (min 40 (2*long/(max 0.02 c.solid.shape.thin)).ceil.toUInt64.toNat)
     let gap : Float := (List.range (count+1)).foldl (fun m (k : Nat) =>
-      min m (c.solid.shape.gap (c.now.toLocal (p.at_ + ⟨0,0,r.radius + long*k.toFloat/count.toFloat⟩))).1) 1e9
+      min m (c.solid.shape.gap (c.now.toLocal (p.at_ + ⟨0,0,r.radius + long*k.real/count.real⟩))).1) 1e9
     let most : Float := if p.inside.contains c.index then r.radius else r.radius/2
     if gap < most then some c.index else none
 
@@ -201,7 +202,7 @@ private def pass (levels : List Float) (k : Nat) (m : Motion) : Motion := Id.run
   for c in x.near do
     let f := match (m.bodies[c.index]?).join with
       | some b => b.frame
-      | none => if !c.guided || k+1 = x.parts then c.next else c.solid.pose (x.g.time x.w + x.part*(k+1).toFloat)
+      | none => if !c.guided || k+1 = x.parts then c.next else c.solid.pose (x.g.time x.w + x.part*(k+1).real)
     for h in levels do m := meet x c f h m
   return m
 
@@ -319,14 +320,14 @@ private def prepare (r : Runner) (scene : Array Scene) (w : World) (p : Player) 
     if c.reach + r.height + 0.5 + way + v.length*dt < (c.next.at_ - at_).length then 0 else way
   let longest := ways.foldl max 0
   let parts := max 1 (parts ((v.length*dt + longest)/r.radius) 1000)
-  let part := dt/parts.toFloat
+  let part := dt/parts.real
   let close := scene.filter fun c =>
     let far := c.reach + r.height + 0.5 + v.length*(dt-part)
     let d := at_ + v.scale part - c.next.at_
     d.dot d ≤ far*far && !w.absent c.index
   let near := close.filter fun c => c.solid.kind.stands && c.solid.toss.isNone && p.held != some c.index
   let near := near.filter (·.guided) ++ near.filter (!·.guided)
-  ({g,r,w,p,near,inside := engulfed r p near,parts,part,lead := longest/parts.toFloat},close)
+  ({g,r,w,p,near,inside := engulfed r p near,parts,part,lead := longest/parts.real},close)
 
 /-- Advance one player against the solids. The bodies feel the weight and the push of the
 player. Give the scene of the same step. A fast player moves in several parts, so a thin solid stops a fall from any height. -/

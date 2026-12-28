@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Fight
 import Gamelib.Verification.Balance.Sample
 
@@ -31,7 +32,7 @@ def cell (p : Vec) : Nat :=
     let (i,j) := (x.toUInt64.toNat,y.toUInt64.toNat)
     if i < g.wide && j < g.deep then j*g.wide + i else g.size
 
-def middle (k : Nat) : Vec := ⟨g.low.x + (k % g.wide).toFloat,g.low.y + (k / g.wide).toFloat,0⟩
+def middle (k : Nat) : Vec := ⟨g.low.x + (k % g.wide).real,g.low.y + (k / g.wide).real,0⟩
 
 private def byte (a : ByteArray) (i : Nat) : UInt8 := if h : i < a.size then a[i] else 0
 
@@ -61,7 +62,7 @@ def slide (p dir : Vec) (length : Float) : Vec := Id.run do
   let mut last := p
   let count := parts (length/0.25) 400
   for i in [0:count] do
-    let q := p + e.scale (min length ((i+1).toFloat*0.25))
+    let q := p + e.scale (min length ((i+1).real*0.25))
     if !g.floor q then return last
     last := q
   return last
@@ -83,7 +84,7 @@ def leap (p dir : Vec) (length : Float) : Vec := Id.run do
   let e := e.unit
   let mut last := p
   for i in [0:parts (length/0.25) 400] do
-    let q := p + e.scale (min length ((i+1).toFloat*0.25))
+    let q := p + e.scale (min length ((i+1).real*0.25))
     if g.floor q then last := q else if !g.pit q then return last
   return last
 
@@ -94,7 +95,7 @@ def shove (p dir : Vec) (length : Float) : Vec × Bool × Bool := Id.run do
   let e := e.unit
   let mut last := p
   for i in [0:parts (length/0.25) 400] do
-    let q := p + e.scale (min length ((i+1).toFloat*0.25))
+    let q := p + e.scale (min length ((i+1).real*0.25))
     if g.pit q then return (last,false,true)
     if !g.floor q then return (last,true,false)
     last := q
@@ -103,7 +104,7 @@ def shove (p dir : Vec) (length : Float) : Vec × Bool × Bool := Id.run do
 /-- The share of floor cells from which nobody sees a player who stands at `p`. Without a floor the share is zero. -/
 def cover (p : Vec) : Float :=
   let cells := (List.range g.size).filter fun k => g.floor (g.middle k)
-  if cells.isEmpty then 0 else (cells.countP fun k => !g.sees (g.middle k) p).toFloat/cells.length.toFloat
+  if cells.isEmpty then 0 else (cells.countP fun k => !g.sees (g.middle k) p).real/cells.length.real
 end Ground
 
 /-- Read the ground of a level from above. Each of the `seeds` starts a search for the floor, so list a place on each island. A person can stand on a cell if the body fits

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Style
 import Gamelib.Presentation.SceneLighting
 import Gamelib.Space.Blockout.Trek
@@ -125,7 +126,7 @@ Without `to_`, the camera moves toward its aim. A `Chase` looks at a point befor
 def pulled (scene : Array Blockout.Scene) (free : Float := 0.2) (steps : Nat := 40) (to_ : Vec := v.aim) : Viewpoint :=
   let d := v.at_-to_
   let far := d.length
-  let place (k : Nat) := to_+d.scale (k.toFloat/(max 1 steps).toFloat)
+  let place (k : Nat) := to_+d.scale (k.real/(max 1 steps).real)
   if Blockout.Scene.clear scene to_ (v.at_+d.unit.scale free) then v else
   let k := ((List.range steps).takeWhile fun k => Blockout.Scene.clear scene to_ (place k+d.unit.scale free)).getLast?.getD 0
   {v with at_ := if far < 1e-6 then v.at_ else place k}

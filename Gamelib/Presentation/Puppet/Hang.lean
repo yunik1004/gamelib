@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Presentation.Puppet.Picture
 
 /-! Hanging parts of a flat puppet, such as hair, ribbons and cloth. Each part is a row of pendulums that a moving root drags along.
@@ -63,7 +64,7 @@ def step (solver : Solver) (s : State) (value : String → Float) (dt : Float) :
   let root := h.root value
   let speed := (root-s.root)/dt
   let n := match solver with | .frame => 1 | .split most => max 1 (min 10000 (dt/most).ceil.toUInt64.toNat)
-  let d := dt/n.toFloat
+  let d := dt/n.real
   let mut swing := s.swing
   let mut push := speed-s.speed
   for _ in [0:n] do
@@ -101,7 +102,7 @@ def run (solver : Solver) (dts : List Float) (value : Float → String → Float
   return out
 
 /-- Pictures of equal length for a time in seconds. -/
-def steady (rate : Nat) (time : Float) : List Float := List.replicate (time*rate.toFloat).ceil.toUInt64.toNat (1/rate.toFloat)
+def steady (rate : Nat) (time : Float) : List Float := List.replicate (time*rate.real).ceil.toUInt64.toNat (1/rate.real)
 /-- A game that stutters: short pictures with one of 50 and one of 120 milliseconds in each group of six. -/
 def uneven (time : Float) : List Float := Id.run do
   let mut out := #[]

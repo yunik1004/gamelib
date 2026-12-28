@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Grouping.Lookup
 import Gamelib.Space.Blockout.Shape
 
@@ -172,7 +173,7 @@ def Solid.pose (s : Solid) (time : Float) : Frame :=
     f.turn (f.at_+pivot) axis (angle * (radians (360*(time/period) + phase)).sin)
   | .path stops period phase =>
     let u := (time + phase)/period
-    let k := (u - u.floor) * stops.size.toFloat
+    let k := (u - u.floor) * stops.size.real
     let i := k.floor.toUInt64.toNat
     let a := stops.getD (i % stops.size) {}
     let b := stops.getD ((i+1) % stops.size) {}
@@ -343,7 +344,7 @@ def without (names : List String) : Blockout :=
   -- A need that is already met disappears too.
   {g with solids := kept.map fun s => {s with needs := s.needs.filter fun n => kept.any (·.name == n)}}
 
-def time (w : World) : Float := w.steps.toFloat * g.tick
+def time (w : World) : Float := w.steps.real * g.tick
 
 /-- Items that disappeared with their needs. A player has not taken them. `taken` lists the items that a player touched. -/
 def lost (before after taken : List Nat) : List Nat :=
@@ -361,7 +362,7 @@ def settle (w : World) : World :=
     expired := late ++ g.lost w.removed removed late ++ w.expired}
 
 /-- The height of a fall after some steps. -/
-def floorAt (steps : Nat) : Float := g.floor + g.rise * max 0 (steps.toFloat*g.tick - g.calm)
+def floorAt (steps : Nat) : Float := g.floor + g.rise * max 0 (steps.real*g.tick - g.calm)
 
 /-- A copy that shares no object with the original. Tasks that share the counters of one object wait for each other. -/
 def copy (g : Blockout) : Blockout :=

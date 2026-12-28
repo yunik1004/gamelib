@@ -1,7 +1,9 @@
+import Gamelib.Core.Decimal
+import Gamelib.Core.Spawn
 import Gamelib.Space.Sectors.Fight.Heroes
 
-/-! Play a level of `Sectors` with one or more heroes against many enemies or against each other, tick by tick. The caller gives the guns, the enemies, the items and the rules of the
-damage. A computer player with a given skill walks the planned way, fights what it sees and collects items. The result is a measure of the danger of a level and not a proof.
+/-! Play a level of `Sectors` with one or more heroes against many enemies or against each other, tick by tick. The caller gives the guns, the enemies, the items, the powers,
+the effects and the rules of the damage. A computer player with a given skill walks the planned way, fights what it sees and collects items. The result is a measure of the danger of a level and not a proof.
 
 Limits: a move happens in the plane, and a body stands on the highest floor that it touches. A lift takes the hero up after a wait. Aim has no error in the height. The
 computer player knows the map, does not walk through living bodies and stops at edges that its way does not go down. It takes cover behind walls with few places in view and does not shut doors as a shield.
@@ -73,7 +75,8 @@ def handTick : M Unit := do
       if w.now%g.burn = 0 then
         if let some r := g.site.roomAt m.at_ then
           let n := g.site.rooms[r]!.hurts
-          if 0 < n && m.pack.powers.suit = 0 && m.z ≤ g.site.rooms[r]!.floor then hurtHero g h n (lead g + h)
+          let part := Active.over m.pack.effects (·.floors)
+          if 0 < n && 0 < part && m.z ≤ g.site.rooms[r]!.floor then hurtHero g h (if part == 1 then n else scaled n part) (lead g + h)
       let m := (← get).heroes[h]!
       if !g.rules.versus && m.fell.isNone && !m.stuck && g.exit.far m.at_ < 40 && g.stops.all m.pack.held.contains then modify fun w => {w with over := w.over.or (some .won)}
 
@@ -114,7 +117,8 @@ def lifeTick : M Unit := do
             let none_ := Array.replicate (bodies g) 0
             mine h fun m => {m with
               at_ := p, z := ((g.site.roomAt p).map fun r => g.site.rooms[r]!.floor).getD 0, v := ⟨0,0⟩, pack := {g.rules.fresh with held}, alive := true, gun := 0, busy := 0, fresh := true, loud := false, noise := 0
-              way := #[], leg := 0, plan := 0, stall := 0, move := ⟨0,0⟩, leap := false, roam := none, stuck := false, first := none_, last := none_, got := [], born := w.now, start := i}
+              way := #[], leg := 0, plan := 0, stall := 0, move := ⟨0,0⟩, leap := false, roam := none, stuck := false, first := none_, last := none_, got := [], born := w.now, start := i
+              hurtAt := 0, reload := none, stock := g.rules.fresh.powers.map (·.uses,0), hide := 0, low := false, rush := (0,⟨0,0⟩)}
   let w ← get
   if w.over.isNone then
     if !g.rules.versus && w.heroes.all (fun m => m.stuck || !m.alive) && w.heroes.any (·.stuck) then set {w with over := some .stuck}
@@ -137,9 +141,10 @@ def tick : M Unit := do
   flyBalls g
   explode g
   handTick g
+  effectTick g
   lifeTick g
   returnTick g
-  modify fun w => {w with now := w.now+1, heroes := w.heroes.map fun m => {m with pack := {m.pack with powers := m.pack.powers.next}}}
+  modify fun w => {w with now := w.now+1}
 
 def start (packs : Array Pack) (dice : Dice) : World :=
   let s := g.site
@@ -151,8 +156,8 @@ def start (packs : Array Pack) (dice : Dice) : World :=
     heroes := packs.mapIdx fun h pack =>
       let i := if g.rules.starts.isEmpty then 0 else h%g.rules.starts.size
       let p := g.rules.starts[i]?.getD g.start
-      {at_ := p, z := floorAt p, pack, start := i, first := none_, last := none_, hurts := none_, wounds := empty s.rooms.size, fired := empty pack.guns.size, hits := empty pack.guns.size}
-    units := g.posts.map fun q => {at_ := q.at_, z := floorAt q.at_, health := q.foe.health, target := g.posts.size, mode := if q.reserve then .dead else .sleep}
+      {at_ := p, z := floorAt p, pack, start := i, first := none_, last := none_, hurts := none_, wounds := empty s.rooms.size, fired := empty (pack.guns.size+pack.powers.size), hits := empty (pack.guns.size+pack.powers.size), stock := pack.powers.map (·.uses,0), used := empty pack.powers.size}
+    units := g.posts.map fun q => {at_ := q.at_, z := floorAt q.at_, health := q.foe.health, layers := q.foe.layers, target := g.posts.size, mode := if q.reserve then .dead else .sleep}
     opens := .replicate s.rooms.size 0, shuts := .replicate s.rooms.size 0}
 
 /-- A stage with one hero. -/
@@ -168,7 +173,7 @@ def report (g : Game) (w : World) (h : Nat := 0) (loads : Nat := 0) : Report :=
   let sumOf (n : String) : String × Nat := (n,((List.range g.posts.size).map fun i => if g.posts[i]!.foe.name == n then m.hurts[i]! else 0).sum)
   let others := ((List.range g.players.size).map fun k => if k = h then 0 else m.hurts[lead g + k]!).sum
   {
-    ending := w.over.getD .late, ticks := w.now, pack := m.pack, loads, fired := m.fired, hits := m.hits, fought := m.fought, caught := w.caught
+    ending := w.over.getD .late, ticks := w.now, pack := m.pack, loads, fired := m.fired, hits := m.hits, fought := m.fought, caught := w.caught, used := m.used, reloads := m.reloads, crouched := m.crouched
     killed := (w.units.zipIdx.filter fun (u,i) => u.mode == .dead && 0 < g.posts[i]!.foe.stride && !g.posts[i]!.reserve).size
     place := ((s.roomAt m.at_).map fun i => s.rooms[i]!.name).getD ""
     at_ := m.at_
@@ -178,7 +183,8 @@ def report (g : Game) (w : World) (h : Nat := 0) (loads : Nat := 0) : Report :=
 open Internal in
 /-- Play one level. The same dice give the same fight. After `limit` ticks the result is `late`. -/
 def play (g : Stage) (guns : Array Gun) (p : Player) (pack : Pack) (dice : Dice) (limit : Nat := 21000) : Report := Id.run do
-  let g := alone g guns p pack
+  -- Games of a sample run at the same time, so each game reads its own copy.
+  let (g,pack) := anew (alone g guns p pack,pack)
   let mut w := start g #[pack] dice
   for _ in [0:limit] do
     w := (tick g w).2
@@ -189,7 +195,8 @@ open Internal in
 /-- Play one level with a saved moment. The hero saves after `every` ticks in a quiet moment with at least half of its health. After a death it goes back to the last saved moment with
 new dice, and after three deaths from one moment to the start of the level. `tries` limits the deaths. The ticks of the report count only the way that the hero keeps. -/
 def playSaved (g : Stage) (guns : Array Gun) (p : Player) (pack : Pack) (dice : Dice) (every : Nat := 1050) (tries : Nat := 30) (limit : Nat := 21000) : Report := Id.run do
-  let g := alone g guns p pack
+  -- Games of a sample run at the same time, so each game reads its own copy.
+  let (g,pack) := anew (alone g guns p pack,pack)
   let first := start g #[pack] dice
   let mut w := first
   let mut saved := first
@@ -207,7 +214,7 @@ def playSaved (g : Stage) (guns : Array Gun) (p : Player) (pack : Pack) (dice : 
         here := 0
       w := {saved with dice := .ofSeed (seed+1)}
     else if w.over.isSome || limit ≤ w.now then return report g w 0 falls
-    else if w.heroes[0]!.target.isNone && saved.now + every ≤ w.now && 50 ≤ w.heroes[0]!.pack.health then
+    else if w.heroes[0]!.target.isNone && saved.now + every ≤ w.now && w.heroes[0]!.pack.most ≤ 2*w.heroes[0]!.pack.health then
       saved := w
       here := 0
   return report g w 0 falls
@@ -216,7 +223,7 @@ open Internal in
 /-- Play one level with a hero for each entry of `players`, together or against each other as `rules` says. All start with the fresh pack of the rules. The heroes act in the order of their
 numbers. Give the players of a comparison all numbers in turn, because the first one also shoots first. -/
 def playCrew (g : Stage) (guns : Array Gun) (rules : Rules) (players : Array Player) (dice : Dice) (limit : Nat := 21000) : Match := Id.run do
-  let g : Game := {g with guns, players, rules}
+  let g : Game := anew {g with guns, players, rules}
   let mut w := start g (players.map fun _ => rules.fresh) dice
   if players.isEmpty then return {ending := .stuck, ticks := 0, heroes := #[]}
   for _ in [0:limit] do

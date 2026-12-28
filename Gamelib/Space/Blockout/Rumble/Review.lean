@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rumble
 import Gamelib.Verification.Balance.Field
 

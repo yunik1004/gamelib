@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Style
 
 /-! Count flashes for players with photosensitive epilepsy, after the general and the red flash threshold of the Web Content Accessibility Guidelines (WCAG) 2.1, criterion 2.3.1.
@@ -114,7 +115,7 @@ structure Report where
 
 def report (places : List (List (Nat × RGB))) (rate : Nat) (most : Nat := 3) : Report :=
   let n := places.map fun l => (general l rate,red l rate)
-  ⟨(n.map (·.1)).foldl max 0,(n.map (·.2)).foldl max 0,(n.countP fun (a,b) => most < a || most < b).toFloat/(max 1 n.length).toFloat⟩
+  ⟨(n.map (·.1)).foldl max 0,(n.map (·.2)).foldl max 0,(n.countP fun (a,b) => most < a || most < b).real/(max 1 n.length).real⟩
 
 /-- `area` is the area of the whole picture in square units. The check adds all flashing places, wherever they are in the view, so it is stricter than the rule. -/
 def Report.safe (r : Report) (d : Device) (area : Rat) (most : Nat := 3) (solid : Float := 0.006) : Bool :=

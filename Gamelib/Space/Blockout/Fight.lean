@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Trek
 
 /-! Let enemies patrol, give chase and fight on a level with real distances. -/
@@ -635,7 +636,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
     if let some w := r.over? n x then
       won := w
       break
-    let c : Fray.Tick := {n,now := n.toFloat*g.tick,beat}
+    let c : Fray.Tick := {n,now := n.real*g.tick,beat}
     x := r.reopen x
     for k in [0:x.team.size] do x := r.member c k x
     x := r.hide c x
@@ -644,7 +645,7 @@ def Trek.clash (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (stan
     x := {x with world := g.stepBodies (beat.at_ x.world) {x.world with steps := n} (some beat.calm)}
     n := n+1
   let lead := x.team.getD 0 default
-  return ⟨max 0 lead.health,x.beasts.countP (·.health ≤ 0),x.chased.toList,x.lost,n.toFloat*g.tick,lead.state.player.at_,won⟩
+  return ⟨max 0 lead.health,x.beasts.countP (·.health ≤ 0),x.chased.toList,x.lost,n.real*g.tick,lead.state.player.at_,won⟩
 
 /-- The smallest share of dodged attacks in steps of ten that wins in most of `tries` fights. -/
 def Trek.dodgeNeeded (t : Trek) (hero : Fighter) (foes : List Foe) (start : Vec) (tries : Nat := 5)

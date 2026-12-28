@@ -11,14 +11,26 @@ variable {A P : Type}
 /-- The results for the seeds from `first` on, in their order. Two samples depend on each other if their ranges of seeds overlap. -/
 def plays (runs : Nat) (play : Dice → A) (first : Nat := 0) : List A := sweep runs fun k => play (.ofSeed (first+k))
 
+/-- `sweepWith` that leaves out the rest of the work if nobody needs the answer any more, see `Gamelib.stopped`. -/
+private unsafe def sweepWithUnsafe (count : Nat) (prepare : Unit → P) (f : P → Nat → A) (tasks : Nat := 8) : List A :=
+  let tasks := max 1 tasks
+  let rows := (((List.range tasks).map fun part => spawn fun _ =>
+    let own := prepare ()
+    (((List.range count).filter (· % tasks = part)).filterMap fun k => if unsafeBaseIO (stopped k) then none else some (f own k)).toArray).map Task.get).toArray
+  (List.range count).filterMap fun k => (rows.getD (k % tasks) #[])[k/tasks]?
+
 /-- The results of `f` for all numbers below `count`, in their order. Each of the `tasks` tasks calls `prepare` once and keeps the value for itself. Use this function if many tasks that read one
 large value are slow. -/
-def sweepWith (count : Nat) (prepare : Unit → P) (f : P → Nat → A) (tasks : Nat := 8) : List A :=
+@[implemented_by sweepWithUnsafe] def sweepWith (count : Nat) (prepare : Unit → P) (f : P → Nat → A) (tasks : Nat := 8) : List A :=
   let tasks := max 1 tasks
   let rows := (((List.range tasks).map fun part => spawn fun _ =>
     let own := prepare ()
     (((List.range count).filter (· % tasks = part)).map (f own)).toArray).map Task.get).toArray
   (List.range count).filterMap fun k => (rows.getD (k % tasks) #[])[k/tasks]?
+
+/-- `plays` for games that read a lot of data, such as the rules and two decks. Each worker gets its own copy of `data`, so the workers do not wait for each other. Short games gain the most. -/
+def playsWith (data : P) (runs : Nat) (play : P → Dice → A) (first : Nat := 0) (tasks : Nat := 8) : List A :=
+  sweepWith runs (fun _ => anew data) (fun data k => play data (.ofSeed (first+k))) tasks
 
 /-- Mix an array by chance. Each order has the same chance, apart from the limits of the random numbers. -/
 def Dice.shuffle (dice : Dice) (l : Array A) : Array A × Dice := Id.run do

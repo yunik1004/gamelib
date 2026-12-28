@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Rumble.Rules
 import Gamelib.Verification.Balance.Sample
 
@@ -32,8 +33,8 @@ def brink (scene : Array Scene) (w : World) (p : Vec) (ring : Option (Vec × Flo
   for k in [1:most+1] do
     let mut next := #[]
     for d in open_ do
-      let q := p + d.scale k.toFloat
-      if ring.any (fun (c,r) => r < (q - c).flat.length) || !stands scene w q then return some (d,k.toFloat)
+      let q := p + d.scale k.real
+      if ring.any (fun (c,r) => r < (q - c).flat.length) || !stands scene w q then return some (d,k.real)
       if !scene.any (fun c => c.solid.kind == .block && !w.absent c.index && (c.touch (World.frame w c) (q + ⟨0,0,2⟩) 0.2).isSome) then next := next.push d
     open_ := next
   return none
@@ -359,7 +360,7 @@ private def fight (i : Nat) (seat : Seat) (foe : Option (Nat × Man)) (g : Game)
     let m := if m.energy < 0.15*f.energy then {m with tired := true} else if 0.5*f.energy ≤ m.energy then {m with tired := false} else m
     let want := approach r own g m o.asleep to near
     let (err,dice) := dice.roll 2001
-    let dir := Vec.veer (to.unitOr m.p.facing) (seat.pilot.aim*(err.toFloat/1000-1))
+    let dir := Vec.veer (to.unitOr m.p.facing) (seat.pilot.aim*(err.real/1000-1))
     let (act,dice) := if m.mood matches .free && (o.p.at_.z - here.z).abs < 1.2 then attack r x seat m j o dir gap near dice else (.none,dice)
     (want,act,m,dice)
   else if r.hauls then
@@ -386,8 +387,8 @@ private def decide (i : Nat) (seat : Seat) (g : Game) (m : Man) : Act × Man × 
     | none => fight r x i seat foe g m dice
   let (wild,dice) := dice.chance pilot.wild
   let (turn,dice) := dice.roll 360
-  let want := if wild then Vec.veer ⟨1,0,0⟩ turn.toFloat else want
-  let act := match act with | .throw e => if wild then .throw (Vec.veer e (turn.toFloat/4 - 45)) else act | _ => act
+  let want := if wild then Vec.veer ⟨1,0,0⟩ turn.real else want
+  let act := match act with | .throw e => if wild then .throw (Vec.veer e (turn.real/4 - 45)) else act | _ => act
   let (want,m) := detour x want (turn < 180) busy m
   let e : Vec := if want.length < 0.3 then {} else want.flat.unit
   let (careful,dice) := dice.chance pilot.care
@@ -421,7 +422,7 @@ private def grab (i j : Nat) (f : Brawler) (g : Game) (m : Man) : Game × Man :=
   let (guess,dice) := g.dice.roll 100
   g := {g with dice,out := {g.out with grabs := g.out.grabs+1}}
   let frees := r.a.grip.frees f (((r.seats[j]?).map (·.fighter)).getD f)
-  return (g,{m with nerve := x.now + frees*(0.6 + 0.8*guess.toFloat/100),holds := some j,energy := max 0 (m.energy - r.a.grip.effort),mood := .free})
+  return (g,{m with nerve := x.now + frees*(0.6 + 0.8*guess.real/100),holds := some j,energy := max 0 (m.energy - r.a.grip.effort),mood := .free})
 
 /-- Fighter `j` has lost all wits and falls asleep because of `cause`. The weapon falls to the floor, where it stays for ten seconds. -/
 private def faint (j : Nat) (o : Man) (cause : Option Nat) (g : Game) : Game × Man :=
@@ -641,7 +642,7 @@ private def Arena.of (a : Rumble) (st : Stage) (seats : Array Seat) (crown : Opt
   haul := match a.goal with
     | .haul pile nests mass need back ahead => {pile := pile.toArray,nests,mass,need,back,ahead}
     | .last => {}
-  middle := if a.storm.isSome then eye else (a.starts.foldl (fun (p q : Vec) => p + q) {}).scale (1/(max 1 a.starts.size.toFloat))
+  middle := if a.storm.isSome then eye else (a.starts.foldl (fun (p q : Vec) => p + q) {}).scale (1/(max 1 a.starts.size.real))
   hurting := a.level.solids.any (·.hurts)
   plain := a.level.solids.all fun s => s.pressed.isEmpty && !(s.kind matches .portal _)}
 
@@ -656,7 +657,7 @@ private def gather (a : Rumble) (st : Stage) (seats : Array Seat) (dice : Lab.Di
     let (y,d) := d.roll 201
     dice := d
     let at_ := a.starts.getD (s.start.getD i) {}
-    let moved := at_ + ⟨a.scatter*(x.toFloat/100-1),a.scatter*(y.toFloat/100-1),0⟩
+    let moved := at_ + ⟨a.scatter*(x.real/100-1),a.scatter*(y.real/100-1),0⟩
     let at_ := if stands first world moved then moved else at_
     men := men.push {p := {at_},wits := s.fighter.wits,energy := s.fighter.energy,ground := at_,seen := (at_,0)}
   return (men,dice)
@@ -672,7 +673,7 @@ def round (a : Rumble) (st : Stage) (seats : Array Seat) (dice : Lab.Dice := .of
   let r := Arena.of a st seats crown ((a.storm.bind (·.ends[k]?)).getD {}).flat
   let mut g : Game := {dice,men,out := {side := r.side},world := a.level.begin_,due := r.drops.map (·.first),items := r.haul.pile}
   for t in [0:last] do
-    let now := t.toFloat*r.dt
+    let now := t.real*r.dt
     let beat := st.beats.getD t default
     let x : Moment := {t,now,beat,scene := beat.at_ g.world,ring := a.storm.map fun s => (r.eye,s.radius now)}
     g := supply r x g

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Solid
 
 /-! How solids meet: the places of all solids during one step, their contacts with balls and with each other, the openings of portals and
@@ -97,7 +98,7 @@ def Scene.meet (c : Scene) (f : Frame) (o : Scene) (e : Frame) (move : Vec) : Ar
     let its : List (Vec × Float) := match r with
       | .cylinder k h => if 2*k ≤ h then r.probes else
         [-h/2,h/2].flatMap fun z => (⟨0,0,z⟩,0) :: (List.range 8).map fun (i : Nat) =>
-          let a := i.toFloat*0.7853981633974483; (⟨k*a.cos,k*a.sin,z⟩,0)
+          let a := i.real*0.7853981633974483; (⟨k*a.cos,k*a.sin,z⟩,0)
       | _ => r.probes
     if !(s matches .box _) then mine else
       -- Land can also touch the box between its corners: at an edge or with a peak.
@@ -123,7 +124,7 @@ def Scene.sweep (g : Blockout) (t : Float) (c : Scene) (f : Frame) (o : Scene) (
   if way.length ≤ 0.02 || c.reach + o.reach + way.length < (o.next.at_ - f.at_).length then #[] else
   let parts := min 64 (way.length/min 0.25 (o.solid.shape.thin/2)).ceil.toUInt64.toNat
   ((List.range' 1 parts).findSome? fun k =>
-    let k := k.toFloat/parts.toFloat
+    let k := k.real/parts.real
     let l := (c.meet f o (o.solid.pose (t + g.tick*k)) move).filter fun (_,n,depth) => 0 < depth && 0 < way.dot n && move.dot n < 0
     if l.isEmpty then none else some (l.map fun (p,n,depth) => (p,n,depth - k*way.dot n))).getD #[]
 

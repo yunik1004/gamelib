@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Presentation.Puppet.Hang
 import Gamelib.Presentation.Puppet.Keyed
 import Gamelib.Verification.Balance.Lab
@@ -90,9 +91,9 @@ def Bend.move (b : Bend) (value : String → Float) : Pt → Pt :=
     let f := k.at_ value
     fun p =>
       let place (x lo hi : Float) (n : Nat) : Nat × Float :=
-        let u := (x-lo)/(hi-lo)*n.toFloat
+        let u := (x-lo)/(hi-lo)*n.real
         let i := if u ≤ 0 then 0 else min (n-1) u.floor.toUInt64.toNat
-        (i,u-i.toFloat)
+        (i,u-i.real)
       let (i,s) := place p.x a.x b.x nx
       let (j,t) := place p.y a.y b.y ny
       let at_ i j := f.getD (j*(nx+1)+i) ⟨0,0⟩
@@ -112,7 +113,7 @@ def pose (v : Values) : Picture := Id.run do
     let look := (l.look.map fun k => (k.at_ value).getD 0 ⟨1,0⟩).getD ⟨1,0⟩
     let move := (l.parent.bind (moves[·]?)).getD id
     let piece : Piece := {name := l.name, shape := {points := (l.form.at_ value).map move, tris := l.tris}, drawn := l.drawn, shown := look.x, clip := l.clip, page := l.page}
-    out := out.push (i.toFloat+look.y,i,piece)
+    out := out.push (i.real+look.y,i,piece)
   return (out.qsort fun (a,i,_) (b,j,_) => a < b || (a == b && i < j)).map (·.2.2)
 
 /-- The meshes as the artist paints them, in the order at rest. -/
@@ -169,7 +170,7 @@ def samples (random : Nat := 100) (seed : Nat := 1) : List (String × Values) :=
       let (n,g) := gen.roll 6
       let (x,g) := g.roll 1001
       gen := g
-      v := (p.name,match n with | 0 => p.low | 1 => p.high | 2 => p.rest | _ => p.low+(p.high-p.low)*x.toFloat/1000) :: v
+      v := (p.name,match n with | 0 => p.low | 1 => p.high | 2 => p.rest | _ => p.low+(p.high-p.low)*x.real/1000) :: v
     out := out.push v.reverse
   return (out.map fun v => (label v,v)).toList
 

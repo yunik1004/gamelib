@@ -1,5 +1,6 @@
 import Gamelib.Simulation.CardDuel.Pilot
 import Gamelib.Verification.Balance.Match
+import Gamelib.Verification.Balance.Sample
 import Gamelib.Verification.Balance.Stages
 
 /-! Many duels between decks: win rates, the advantage of the first player, length, comebacks, duels without a decision, the worth of single cards and a search for better decks. The computer
@@ -29,7 +30,7 @@ def report (d : CardDuel) (began : Bool) (mine theirs : List Nat := []) : Report
 
 /-- Play `runs` duels. Each seed serves for two duels, and each entry begins once. -/
 def versus (r : Rules) (x y : Entry) (runs : Nat) (first : Nat := 0) : List Report :=
-  Lab.sweep runs fun k =>
+  Lab.sweepWith runs (fun _ => anew (r,x,y)) fun (r,x,y) k =>
     let dice := Dice.ofSeed (first+k/2)
     if k % 2 = 0 then report (play r x y dice) true x.deck.cards y.deck.cards else report (play r y x dice) false x.deck.cards y.deck.cards
 
@@ -114,7 +115,7 @@ def knockouts (r : Rules) (cards vault : List Nat) (size mana : Nat) (y : Style 
   let holds (hand part : List Nat) : Bool := part.all fun c => part.count c ≤ hand.count c
   for k in [1:size+1] do
     let hands := ((Lab.groups cards.mergeSort k).filter (·.length = k) ++ if k = 1 then cards.map ([·]) else []).eraseDups.filter fun h => !found.any (holds h)
-    let wins := Lab.sweep hands.length fun i =>
+    let wins := Lab.sweepWith hands.length (fun _ => anew (r,hands,vault,y)) fun (r,hands,vault,y) i =>
       let hand := hands.getD i []
       let d : CardDuel := {turn := 3,a := {life := r.life,hand,vault,mana,most := mana,summons := r.summons,deck := List.replicate 10 0},b := {life := r.life,deck := List.replicate 10 0}}
       if (plans r y d).any fun (n,_) => n = 1000000 then some hand else none

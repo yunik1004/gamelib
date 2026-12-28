@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Road
 
 /-! Karts, cars, boats and bikes as a point with a direction and a speed, for the first plan of a race.

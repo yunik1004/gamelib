@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Basic
 
 /-! Roads, rails and walking ways with real sizes. A road is a list of straight pieces and arcs, or a list of corners.
@@ -303,13 +304,13 @@ def total (l : List (Float × Float)) : Float := (l.map fun (a,b) => b-a).sum
 /-- Seconds from `a` to `b`. `speed` gives meters per second at each distance. The sum uses parts of at most `step` meters and the speed in the middle of each part. On a closed road `b` can be greater than the length, for example after two rounds. A speed of zero gives an endless time. -/
 def time (speed : Float → Float) (a b : Float) (step : Float := 0.5) : Float :=
   let n := max 1 (Blockout.parts ((b-a)/step))
-  if b ≤ a then 0 else (List.range n).foldl (fun t i => let d := (b-a)/n.toFloat; t+d/max 0 (speed (l.fit (a+(i.toFloat+0.5)*d)))) 0
+  if b ≤ a then 0 else (List.range n).foldl (fun t i => let d := (b-a)/n.real; t+d/max 0 (speed (l.fit (a+(i.real+0.5)*d)))) 0
 
 /-- The free ground between a disc of radius `r` and the edge of the road at its nearest point. It is negative if the disc stands on the road. -/
 def clear (p : Vec) (r : Float) : Float := let n := l.nearest p; n.gap-(l.at_ n.s).width/2-r
 
 /-- The distances 0, `step`, 2·`step` and so on, without the end of the road. -/
-def marks (step : Float) : List Float := if step ≤ 0 then [] else (List.range (Blockout.parts (l.length/step))).map fun i => i.toFloat*step
+def marks (step : Float) : List Float := if step ≤ 0 then [] else (List.range (Blockout.parts (l.length/step))).map fun i => i.real*step
 
 /-- The places at the marks in whole centimeters, for rules that calculate with whole numbers. -/
 def grid (step : Float := 0.5) : Array (Int × Int × Int) :=
@@ -341,8 +342,8 @@ def solids (name : String) (b : Build := {}) : List Blockout.Solid :=
   let pieces := l.legs.toList.flatMap fun (s,p,q) =>
     let n := max 1 (Blockout.parts (q.length/b.tile-1e-6))
     if b.skip.contains q.tag then [] else if q.length ≤ 0 then (if q.turn == 0 then [] else [(p.at_,p.heading,p.slope,0.0,0.0,q.width,q.width)]) else (List.range n).map fun i =>
-      let long := q.length/n.toFloat
-      let m := l.at_ (s+(i.toFloat+0.5)*long)
+      let long := q.length/n.real
+      let m := l.at_ (s+(i.real+0.5)*long)
       (m.at_,m.heading,m.slope,m.bank,m.bend,m.width,long)
   pieces.zipIdx.flatMap fun ((at_,heading,slope,bank,bend,width,long),i) =>
     let turns := [(⟨1,0,0⟩,-bank),(⟨0,1,0⟩,-degrees slope.atan),((⟨0,0,1⟩ : Vec),heading)]

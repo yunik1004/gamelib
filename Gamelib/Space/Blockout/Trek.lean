@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Play
 
 /-! Cross open land with real sizes: walk, climb, glide, swim and stay out of sight. -/
@@ -179,7 +180,7 @@ def search (j : Journey) (width : Nat := 10) (hold : Nat := 16) (decisions : Nat
     let mut sum := (m - p).flat.length + 3*rise + 0.5*max 0 (need - s.stamina)
     for i in [s.mark+1:marks.size] do sum := sum + (marks.getD i {} - marks.getD (i-1) {}).length
     -- A reached mark always counts more than a short way.
-    return sum - 10000*s.mark.toFloat
+    return sum - 10000*s.mark.real
   for _ in [0:decisions] do
     for _ in [0:hold] do
       let scene := t.level.scene fixed world
@@ -220,7 +221,7 @@ def journey? (j : Journey) (width : Nat := 10) (decisions : Nat := 300)
   let script ← (t.search j width (decisions := decisions) (stamina := stamina)).script?
   let s := t.replay j script stamina
   guard (s.mark = j.marks.length && s.hurt = 0)
-  return ((script.foldl (fun n (l : Leg) => n + l.steps) 0).toFloat * t.level.tick,s.least)
+  return ((script.foldl (fun n (l : Leg) => n + l.steps) 0).real * t.level.tick,s.least)
 
 end Trek
 
@@ -233,7 +234,7 @@ private def Scene.hills? (c : Scene) (a b : Vec) : Bool := match c.solid.shape w
     let count := max 1 (parts (8*d.flat.length/cell) 100000)
     let mut last : Option Bool := none
     for i in [0:count+1] do
-      let p := a + d.scale (i.toFloat/count.toFloat)
+      let p := a + d.scale (i.real/count.real)
       let above : Option Float := (Shape.height? cell h p.x p.y).map fun (z,_,_) => p.z - z
       if let some gap := above then
         if -2 ≤ gap && gap < 0.02 || last == some (decide (gap < 0)) then return true
@@ -283,7 +284,7 @@ structure Guard where
 /-- The place and the direction of a guard at a time. -/
 def Guard.pose (w : Guard) (time : Float) : Vec × Vec :=
   let n := w.stops.size
-  let u := (time/w.period - (time/w.period).floor) * n.toFloat
+  let u := (time/w.period - (time/w.period).floor) * n.real
   let i := u.floor.toUInt64.toNat
   let a := w.stops.getD (i % n) {}
   let b := w.stops.getD ((i+1) % n) {}

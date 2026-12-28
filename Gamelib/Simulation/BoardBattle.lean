@@ -114,8 +114,12 @@ variable {K : Type} [Inhabited K]
 namespace Battle
 variable (b : Battle K)
 @[inline] def unit (i : Nat) : Fighter K := b.fighters.getD i default
+/-- The living units among the first `n`, before those of `l`. -/
+@[specialize] private def gather (fighters : Array (Fighter K)) (p : Fighter K → Bool) : Nat → List (Nat × Fighter K) → List (Nat × Fighter K)
+  | 0,l => l
+  | n+1,l => gather fighters p n (match fighters[n]? with | some f => if f.alive && p f then (n,f) :: l else l | none => l)
 /-- Living units with their numbers. -/
-def living (p : Fighter K → Bool := fun _ => true) : List (Nat × Fighter K) := (b.fighters.toList.zipIdx.filter fun (f,_) => f.alive && p f).map fun (f,i) => (i,f)
+@[inline] def living (p : Fighter K → Bool := fun _ => true) : List (Nat × Fighter K) := gather b.fighters p b.fighters.size []
 def side (s : Nat) : List (Nat × Fighter K) := b.living (·.side = s)
 def against (s : Nat) : List (Nat × Fighter K) := b.living (·.side ≠ s)
 def change (i : Nat) (f : Fighter K → Fighter K) : Battle K := {b with fighters := b.fighters.modify i f}
@@ -161,11 +165,16 @@ variable (r : Rules K)
 
 /-! ## Legal orders -/
 
+/-- The list holds this cell. A search asks this for each step, so the function is not general. -/
+private def isShut : List Nat → Nat → Bool
+  | [],_ => false
+  | d :: l,c => c == d || isShut l c
+
 /-- The movement range of a unit. Enemies close their cells. Friends do not. -/
 def Rules.range (b : Battle K) (i budget : Nat) : Board.Range :=
   let f := b.unit i
   let shut := (b.against f.side).map (·.2.at_)
-  Board.range r.links (fun c => if shut.contains c then 0 else r.cost f.kind c) f.at_ budget
+  Board.range r.links (fun c => if isShut shut c then 0 else r.cost f.kind c) f.at_ budget
 /-- The acts of one unit, prepared for many cells. -/
 structure Choices where
   acts : Nat → List Act

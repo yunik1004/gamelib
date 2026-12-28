@@ -54,18 +54,29 @@ private structure Search where
   slow : Array Name := #[]
   /-- Changes that wait for their batch to be full. -/
   jobs : Array Job := #[]
-  /-- The milliseconds for one batch, after the first batch. -/
+  /-- The milliseconds for one batch, as soon as an answer came late. -/
   limit : Option Nat := none
+  /-- The sample without a change. It runs only if a late answer or a message needs it for a comparison. -/
+  own : Option Run := none
+  /-- The number of changes in the next batch. The first change is often enough, so the batches start small. -/
+  size : Nat := 2
 
-/-- Wait for the current batch. Return a result if it ends the search. `own` is the sample without a change. -/
-private def Search.collect (s : Search) (h : Host) (own : Task Answer) (start : Nat) : BaseIO (Option Pulse × Search) := do
-  let begun ← if s.limit.isNone then pure start else h.clock.now
-  let limit ← match s.limit with | some x => pure x | none => h.pace own start
-  let b ← h.settle s.jobs (begun + limit)
+/-- Wait for the current batch. Return a result if it ends the search. `first` starts the sample without a change. -/
+private def Search.collect (s : Search) (h : Host) (first : BaseIO Run) : BaseIO (Option Pulse × Search) := do
+  let mut s := s
+  let mut b ← h.settle s.jobs ((← h.clock.now) + s.limit.getD (1000*h.patience))
+  -- The unchanged sample tells how long an answer can take, and whether it writes messages too.
+  if b.failed.isNone && s.own.isNone && (!b.late.isEmpty || b.shaken.isSome) then
+    let start ← h.clock.now
+    let own ← first
+    h.jobs.modify (·.push (.anonymous,"",own))
+    let limit ← h.pace own start
+    s := {s with own := some own, limit := some limit}
+    if !b.late.isEmpty && !b.heavy then b ← h.settle s.jobs (start + limit)
   h.jobs.modify (· ++ s.jobs)
-  let s := {s with limit := some limit, jobs := #[], shaken := s.shaken <|> b.shaken, slow := s.slow ++ b.late}
+  s := {s with jobs := #[], shaken := s.shaken <|> b.shaken, slow := s.slow ++ b.late, size := min 8 (2*s.size)}
   -- If the unchanged sample writes messages too, a message says nothing about the change.
-  let loudAnyway := (← IO.hasFinished own) && own.get.noisy
+  let loudAnyway ← match s.own with | some own => pure ((← IO.hasFinished own.answer) && own.answer.get.noisy) | none => pure false
   if let some text := b.failed <|> (if loudAnyway then s.shaken else none) then return (some (.alive text),s)
   return (if b.heavy || (← h.heavy) then some .heavy else none,s)
 
@@ -84,9 +95,7 @@ private def pulse (h : Host) (sample : Expr) (tries : Nat) (tools : List Name) :
   let opts ← getOptions
   let env' ← getEnv
   setEnv env
-  let start ← h.clock.now
-  let own ← launch env' opts name
-  h.jobs.modify (·.push (name,"",own))
+  let first := launch env' opts name
   let mut s : Search := {blocked := names.any fun c => (env.find? c) matches some (.opaqueInfo _)}
   -- Texts and names come last.
   for (c,t,k,pool) in plan #[.more,.none,.drop,.flip] ++ (if tries = 0 then #[] else plan #[.name]) do
@@ -104,12 +113,12 @@ private def pulse (h : Host) (sample : Expr) (tries : Nat) (tools : List Name) :
       s := {s with jobs := s.jobs.push (c,s!"{privateToUserName c}: {change}",← launch env' opts name)}
     -- A text in a proof or in a type cannot change alone. That says nothing about the numbers.
     else if t != .name then s := {s with blocked := true}
-    if s.jobs.size ≥ 8 then
-      let (result,s') ← s.collect h own start
+    if s.jobs.size ≥ s.size then
+      let (result,s') ← s.collect h first
       s := s'
       if let some p := result then return p
       if 8 ≤ (← h.running) then return .late (s.tried+s.named) s.slow.size
-  let (result,s') ← s.collect h own start
+  let (result,s') ← s.collect h first
   s := s'
   if let some p := result then return p
   if let some text := s.shaken then return .shaken text
@@ -164,6 +173,7 @@ def survey (root : Name) (tries : Nat := 48) (tools : List Name := []) (patience
           let start ← IO.monoMsNow
           now.set (some (label,start))
           let result ← patient host e tries tools
+          quit (← host.jobs.get)
           times.modify (·.push (label,(← IO.monoMsNow) - start))
           return (label,result)
     finally
@@ -220,11 +230,11 @@ each label once.
 - A changed list is too short for a read such as `a[i]!`. Lean then writes a message and goes on with a default value, so
   the failure can come from that value and not from the rule. The check keeps these messages quiet, also in tasks that the
   sample starts with `Task.spawn` or `Gamelib.spawn`.
-- A change gives no answer in time. The check runs eight changes at once and waits `patience` seconds for them, or three
+- A change gives no answer in time. The check runs two changes at first and up to eight at once later. It waits `patience` seconds for them, or three
   times the time of the unchanged sample if that is longer. These are seconds on a processor, so the load of the computer
   does not decide the result. After a late answer the check leaves that definition alone. At the end it waits five times
-  as long. If all late answers come, it tests the sample once more with this longer limit. Nothing can stop a change that
-  runs, so the check starts no more changes while eight of them have no answer.
+  as long. If all late answers come, it tests the sample once more with this longer limit. A change that
+  nobody needs any more ends at the next step of its `Lab.sweep`. Nothing can stop another search, so the check starts no more changes while eight of them have no answer.
 - The process needs `room` gigabytes more than at the start. The check can read this only on a system with `/proc`, such
   as Linux. A change that already runs keeps its memory until the process ends.
 

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Style
 import Gamelib.Presentation.Wrapping
 
@@ -265,7 +266,7 @@ moves. It knows no faces, no meaning and no habit of reading. Use it to find a d
 def pull (s : Screen) (style : Style) (moving : List String := []) : List (String × Float) :=
   let light (f : Fill) : Float :=
     let l := f.colors.filterMap style.color?
-    (l.foldl (fun x c => x+(Vision.gray.see c).1) 0)/(max 1 l.length).toFloat
+    (l.foldl (fun x c => x+(Vision.gray.see c).1) 0)/(max 1 l.length).real
   let rows := s.elements.zipIdx.filterMap fun (e,i) => if e.shape.isEmpty then none else
     let (a,b,c,d) := e.shape.bounds
     let behind := {s with elements := s.elements.take i}.paint ⟨(a+c)/2,(b+d)/2⟩

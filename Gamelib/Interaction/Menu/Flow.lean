@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Screen
 import Std.Data.HashSet
 

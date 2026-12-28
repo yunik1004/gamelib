@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Crew
 import Gamelib.Verification.Balance.Lab
 
@@ -204,7 +205,7 @@ def flood (q : Quest) (n : Node) (who : List Nat) (only : Option String := none)
   let lead := who.headD 0
   let far (x : State) (open_ : List (Spot × Option Nat)) : Float :=
     let p := (x.players.getD lead default).at_
-    let long := max 0.1 ((s.body lead).speed*q.hold.toFloat*s.crew.level.tick)
+    let long := max 0.1 ((s.body lead).speed*q.hold.real*s.crew.level.tick)
     open_.foldl (fun m o => min m ((o.1.zone.at_ - p).flat.length/long)) 1e6
   let mut queue : Array (Float × Nat × State × List (Act × Nat)) := #[(0,0,n.state,[])]
   -- Straight walks to each place go first. They jump when something is in the way. A push of a heavy solid needs one input for a long time.
@@ -269,10 +270,10 @@ def flood (q : Quest) (n : Node) (who : List Nat) (only : Option String := none)
         let most := match aim with
           | some aim => let l := open_.filter (·.1.zone.at_ == aim); if l.isEmpty then 0 else 10 + 2*far n.state l
           | none => 60
-        if same < 5 && deep.toFloat < most then straight := (y,path,input,aim,same) :: straight
+        if same < 5 && deep.real < most then straight := (y,path,input,aim,same) :: straight
       if seen.contains key then continue
       seen := seen.insert key
-      queue := queue.push (deep.toFloat + 1 + far y open_,deep+1,y,path)
+      queue := queue.push (deep.real + 1 + far y open_,deep+1,y,path)
   return (out,cut)
 
 /-- A player starts or ends the use of a power after a wait. The result is `none` if no solid is within reach. -/

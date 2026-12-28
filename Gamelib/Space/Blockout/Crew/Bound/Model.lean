@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.AreaMap.Crew
 import Gamelib.Space.Blockout.Crew.Timing
 
@@ -149,7 +150,7 @@ def count : Nat := g.nx*g.ny*g.nz
 def split (i : Nat) : Nat × Nat × Nat := (i % g.nx,(i/g.nx) % g.ny,i/(g.nx*g.ny))
 def middle (i : Nat) : Vec :=
   let (x,y,z) := g.split i
-  let at_ (a : Float) (k : Nat) := a + (k.toFloat+0.5)*g.size
+  let at_ (a : Float) (k : Nat) := a + (k.real+0.5)*g.size
   ⟨at_ g.low.x x,if g.side then g.low.y else at_ g.low.y y,at_ g.low.z z⟩
 def key? (p : Vec) : Option Nat :=
   let q := (p - g.low).scale (1/g.size)
@@ -217,7 +218,7 @@ end Grid
 
 /-- The height above the ground after `n` ticks of a jump with the speed `w`. -/
 def after (w : Float) (gravity dt : Float) (n : Nat) : Float :=
-  let k := n.toFloat
+  let k := n.real
   w*k*dt - gravity*dt*dt*k*(k+1)/2
 
 /-- The greatest height of a flight that must first cover the flat distance `far`. -/

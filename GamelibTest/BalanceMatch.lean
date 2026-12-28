@@ -11,6 +11,8 @@ open Gamelib Lab
 
 /-- More tasks than work, one task and no task. -/
 def spread (count tasks : Nat) : List (Nat × Nat) := sweepWith count (fun _ => 7) (fun own k => (own,k)) tasks
+-- Own copies of the data change no result.
+#guard (List.range 12).all fun n => [1,3,8].all fun t => playsWith #[3,5] n (fun l d => l.map fun k => (d.roll k).1) 4 t == plays n (fun d => #[3,5].map fun k => (d.roll k).1) 4
 #guard [0,1,2,3,8,50].all fun tasks => [0,1,7,8,9,30].all fun count => spread count tasks == (List.range count).map (7,·)
 
 /-! ## Order by chance -/

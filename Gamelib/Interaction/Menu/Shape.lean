@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Angle
 import Gamelib.Core.Foundation
 
@@ -31,7 +32,7 @@ def turn (h : Rat) (a : P) : P :=
 end P
 
 /-- A rounded value for reports and for limits that need roots. -/
-def real (r : Rat) : Float := Float.ofInt r.num/r.den.toFloat
+def real (r : Rat) : Float := r.num.real/r.den.real
 /-- The angle in degrees of a turn with half tangent `h`. -/
 def turnDegrees (h : Rat) : Float := 2*Angle.degrees (real h).atan
 

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Verification.Balance.Lab
 
 /-! Skill ratings of players: the change after a match (Elo), the matches that a new player needs until the rating settles, and a season of a ladder. Use `Matchmaking` to choose an opponent.

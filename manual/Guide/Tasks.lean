@@ -868,6 +868,38 @@ tag := "tasks-routes-and-ai"
 tag := "tasks-economy-and-strategy"
 %%%
 
+*Whole kinds of games*
+
+:::table +header
+*
+  * Task
+  * API
+*
+  * {ref "genre-parts"}[Build a game that no engine knows from shared parts]
+  * {name Gamelib.Lab.Party}`Lab.Party`, {name Gamelib.FlatGround}`FlatGround`, {name Gamelib.Condition}`Condition`, {name Gamelib.Turns.Table}`Turns.Table`, {name Gamelib.Supply.runs}`Supply.runs`
+*
+  * {ref "genre-rule"}[Add a rule that an engine does not know]
+  * {name Gamelib.Colony.Game.party}`Colony.Game.party`, {name Gamelib.Horde.party}`Horde.party`
+*
+  * {ref "genre-party"}[Find out how often a party wins battles from a menu, and what a skill is worth]
+  * {name Gamelib.PartyBattle.Rules.play}`PartyBattle.Rules.play`, {name Gamelib.PartyBattle.Rules.without}`PartyBattle.Rules.without`, {name Gamelib.PartyBattle.Journey.many}`PartyBattle.Journey.many`
+*
+  * {ref "genre-horde"}[Play a run against many enemies, and find a pattern of shots that nobody can pass]
+  * {name Gamelib.Horde.sample}`Horde.sample`, {name Gamelib.Horde.gifts}`Horde.gifts`, {name Gamelib.Horde.Pattern.dodge}`Horde.Pattern.dodge`
+*
+  * {ref "genre-warfront"}[Find a unit that beats all others for the same price, and let two armies fight]
+  * {name Gamelib.Warfront.Rules.counters}`Warfront.Rules.counters`, {name Gamelib.Warfront.Counters.rulers}`Warfront.Counters.rulers`, {name Gamelib.Warfront.War.clash}`Warfront.War.clash`
+*
+  * {ref "genre-pitch"}[Compare the tactics of a team sport, and find the causes of its scores]
+  * {name Gamelib.Pitch.Match.trial}`Pitch.Match.trial`, {name Gamelib.Pitch.Match.duels}`Pitch.Match.duels`, {name Gamelib.Pitch.causes}`Pitch.causes`
+*
+  * {ref "genre-colony"}[Find out why people of a colony die or leave, and what a building is worth]
+  * {name Gamelib.Colony.Report.causes}`Colony.Report.causes`, {name Gamelib.Colony.Report.bottlenecks}`Colony.Report.bottlenecks`, {name Gamelib.Colony.without}`Colony.without`
+*
+  * {ref "genre-masquerade"}[Compare the teams of a game with secret roles, and find a role that changes nothing]
+  * {name Gamelib.Masquerade.trial}`Masquerade.trial`, {name Gamelib.Masquerade.worth}`Masquerade.worth`, {name Gamelib.Masquerade.idle}`Masquerade.idle`
+:::
+
 *Modifiers, balances and spending policies*
 
 :::table +header

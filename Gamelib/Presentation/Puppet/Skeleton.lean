@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Presentation.Puppet.Hang
 import Gamelib.Presentation.Puppet.Track
 import Std.Data.HashMap.Basic

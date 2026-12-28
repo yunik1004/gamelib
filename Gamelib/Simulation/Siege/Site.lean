@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Simulation.Siege.Players
 
 /-! A map of `Siege` with real sizes in meters: roads, ways through the air and round places for towers. Check that everything fits, build it from solids, and turn it into whole centimeters for the simulation. -/
@@ -67,7 +68,7 @@ def shares (range : Float) : List Float :=
   (s.cover range s.roads).map (·.sum/all)
 
 /-- Seconds that an enemy without a slow needs for each way. `ticks` is the number of ticks in a second. -/
-def walks (foe : Foe) (ticks : Nat) : List Float := s.ways.map fun r => r.lane.length*100/(foe.speed*ticks).toFloat
+def walks (foe : Foe) (ticks : Nat) : List Float := s.ways.map fun r => r.lane.length*100/(foe.speed*ticks).real
 end Site
 
 /-- Health that a stage takes in `ticks` ticks from a crowd of equal enemies in a row with `gap` centimeters between them, after the armor. Range, walking and auras do not count, so use it only to compare towers. An enemy of a layer that the stage does not hit gives zero. -/

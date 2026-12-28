@@ -1,0 +1,497 @@
+import VersoManual
+import Gamelib.Verification.Balance.Party
+import Gamelib.Space.FlatGround.Cells
+import Gamelib.Space.FlatGround.Ways
+import Gamelib.Simulation.Condition
+import Gamelib.Simulation.Momentum
+import Gamelib.Simulation.Supply
+import Gamelib.Simulation.Turns
+import Gamelib.Simulation.Colony
+import Gamelib.Simulation.Horde
+import Gamelib.Simulation.Masquerade
+import Gamelib.Simulation.PartyBattle
+import Gamelib.Simulation.Pitch
+import Gamelib.Simulation.Warfront
+
+open Verso.Genre Manual InlineLean
+
+set_option verso.code.warnLineLength 110
+
+#doc (Manual) "Play a game of your genre" =>
+%%%
+tag := "genres"
+%%%
+
+Each engine of this chapter plays a whole kind of game with computer players. Write your rules and your content as data. Then play many seeds and compare two versions of the design.
+
+An engine draws no picture and no person can play it. Its players are simple rules, so its rates compare versions and do not predict people.
+You need an engine only for numbers that a trial must show, such as a win rate, a length or the worth of an item. If no engine fits your rules, {ref "genre-parts"}[build the game from parts]. An engine is such a set of parts with rules that many games share.
+
+Other engines have their own chapters: {ref "balance"}[fights, cards and squads], {ref "maps"}[levels in meters] and {ref "economy"}[factories, farms and growth].
+
+# Build a game that no engine knows
+%%%
+tag := "genre-parts"
+%%%
+
+Write the state, one step and what each seat sees. Take the rest from shared parts. {name Gamelib.Lab.Party}`Lab.Party` seats the players, {name Gamelib.FlatGround}`FlatGround` holds walls and ways, and {name Gamelib.Condition}`Condition` holds stuns and slows.
+This example is a game of tag. A catcher hunts a runner who wants to reach a door. A trap near the wall stops the catcher one time. The example plays the same game with and without the trap.
+
+Import `Gamelib.Simulation.Condition`, `Gamelib.Space.FlatGround.Ways`, `Gamelib.Verification.Balance.Party`.
+
+```lean
+namespace Genres.Parts
+open Gamelib Gamelib.Lab
+open FlatGround (Point Way)
+
+def yard : FlatGround := {
+  arena := some ⟨(0,0),(3000,2000)⟩
+  walls := #[⟨(1000,900),(2000,1100)⟩]}
+def ways : Array Way :=
+  ((FlatGround.Maze.build yard 100 30).map fun m =>
+    #[({maze := m, chases := false} : Way)]).getD #[]
+def door : Point := (1200,300)
+def trap : Condition := {name := "trap", ticks := 10, holds := true}
+
+structure Tag where
+  time : Nat := 0
+  bodies : Array Point := #[(300,1000),(2700,1000)]
+  held : List (Condition.Active Unit) := []
+  trap : Bool := true
+
+def stride (p q : Point) (speed : Nat) : Point :=
+  let v := FlatGround.scaled (q.1-p.1) (q.2-p.2) (min speed (p.far q))
+  yard.walk p.1 p.2 v.1 v.2 30
+
+/-- The catcher is faster. A catcher in the trap does not move. -/
+def step (s : Tag) (moves : Array (Option Point)) : Tag :=
+  let go (i speed : Nat) :=
+    let p := s.bodies[i]!
+    match moves.getD i none with | some q => stride p q speed | none => p
+  let a := if Condition.held s.held then s.bodies[0]! else go 0 70
+  let b := go 1 60
+  let snap := s.trap && a.far (1500,700) < 200
+  {s with
+    time := s.time+1, bodies := #[a,b], trap := s.trap && !snap
+    held := if snap then Condition.add [] trap () else Condition.next s.held}
+
+def tag : Party Tag Point Tag where
+  view _ s := s
+  step := step
+  over s :=
+    if s.bodies[0]!.far s.bodies[1]! < 80 then some [0]
+    else if s.bodies[1]!.far door < 80 then some [1] else none
+
+def catcher : Player Tag Point := .rule "catcher" fun s =>
+  some (FlatGround.toward ways yard 30 s.bodies[0]! s.bodies[1]!)
+def runner : Player Tag Point := .rule "runner" fun s =>
+  some (FlatGround.toward ways yard 30 s.bodies[1]! door)
+def play (b : Player Tag Point) (trap : Bool) :=
+  (tag.play #[catcher,b] {trap} (.ofSeed 1) 200).won
+
+-- The trap decides the game. Without it, the catcher is in time.
+#guard play runner true == some [1]
+#guard play runner false == some [0]
+#guard play (.rule "still" fun _ => none) true == some [0]
+end Genres.Parts
+```
+
+A game with turns takes its order from {name Gamelib.Turns.Table}`Turns.Table`, and a game with goods takes bills and recipes from {name Gamelib.Supply.runs}`Supply.runs`.
+In this example each of two seats places one worker in a round, and then both sell. A pit gives clay, and a kiln makes a pot from two clay.
+
+Import `Gamelib.Simulation.Supply`, `Gamelib.Simulation.Turns`, `Gamelib.Verification.Balance.Party`.
+
+```lean
+namespace Genres.Pots
+open Gamelib Gamelib.Lab
+open Turns (Table Moment)
+open Supply (get gain spend)
+
+def table : Table := {
+  seats := 2
+  phases := #[{name := "work"},{name := "sell", mode := .together}]}
+/-- The goods are clay, pots and coins. -/
+structure State where
+  now : Moment := {}
+  stock : Array (Array Nat) := #[#[0,0,0],#[0,0,0]]
+inductive Move where | pit | kiln | sell
+
+def play (a : Array Nat) : Option Move → Array Nat
+  | some .pit => gain a [(0,3)]
+  | some .kiln =>
+    match Supply.runs (get a) (fun _ => none) [(0,2)] [(1,1)] 2 with
+    | .ok n => gain (spend a [(0,2)] n) [(1,1)] n
+    | .error _ => a
+  | some .sell => gain (spend a [(1,get a 1)]) [(2,5*get a 1)]
+  | none => a
+def pots : Party State Move State where
+  asks s := table.asks (fun _ _ => true) s.now
+  view _ s := s
+  step s moves := {
+    now := table.next (fun _ _ => true) s.now
+    stock := s.stock.mapIdx fun i a => play a (moves.getD i none)}
+  over s :=
+    if s.now.round ≤ 5 then none else
+    let coins (i : Nat) := get (s.stock.getD i #[]) 2
+    some (if coins 0 = coins 1 then [] else
+      if coins 0 < coins 1 then [1] else [0])
+
+def potter (seat : Nat) : Player State Move := .rule "potter" fun s =>
+  if table.on s.now "sell" then some .sell else
+  some (if get (s.stock.getD seat #[]) 0 < 4 then .pit else .kiln)
+def hasty (seat : Nat) : Player State Move := .rule "hasty" fun s =>
+  if table.on s.now "sell" then some .sell else
+  some (if get (s.stock.getD seat #[]) 0 < 2 then .pit else .kiln)
+
+-- Two full loads in one firing beat a firing after each load.
+#guard (pots.play #[potter 0,hasty 1] {} (.ofSeed 1) 100).won == some [0]
+#guard (pots.play #[hasty 0,potter 1] {} (.ofSeed 1) 100).won == some [1]
+end Genres.Pots
+```
+
+Use the players of {ref "balance"}[the balance tools] for games with chance and hidden information, and play many seeds.
+
+# Test the battles of a role-playing game
+%%%
+tag := "genre-party"
+%%%
+
+Use `PartyBattle` for battles from a menu without a board. Write the values, pools, skills and kinds as data. Check the names with `issues`. Then play the same seeds with and without one skill.
+
+Import `Gamelib.Simulation.PartyBattle`.
+
+```lean
+namespace Genres.PartyBattle
+open Gamelib Gamelib.Lab Gamelib.PartyBattle
+
+def chill : State :=
+  {name := "chill", values := [(2,-30)]}
+def crypt : Rules := {
+  values := #["might","armor","pace"]
+  speed := 2
+  amount := Blow.ratio 0 1
+  luck := (90,110)
+  pools := #[{name := "mana"}]
+  skills := #[
+    {name := "Cut", effects := [Act.harm 20]},
+    {name := "Frost", element := "ice"
+     costs := [(0,6)]
+     effects := [Act.harm 28, Act.give chill 2]},
+    {name := "Mend", aim := .friend
+     costs := [(0,5)], effects := [Act.heal 45]}]
+  kinds := #[
+    {name := "Guard", health := 120
+     values := #[12,12,8], skills := [(1,"Cut")]},
+    {name := "Mage", health := 70
+     values := #[10,7,10], caps := #[30]
+     skills := [(1,"Cut"),(1,"Frost"),(1,"Mend")]},
+    {name := "Ghoul", health := 95
+     values := #[13,9,9], skills := [(1,"Cut")]
+     resists := [("ice",150)]}]}
+
+def start (r : Rules) (dice : Dice) : Battle :=
+  r.start [r.make "Guard", r.make "Mage",
+    r.make "Ghoul" (side := 1),
+    r.make "Ghoul" (side := 1)] dice
+def rate (r : Rules) : Rat :=
+  percent (r.many
+    (versus (.fair r) (.script r)) (start r) 100)
+
+#guard crypt.issues == []
+#guard 80 ≤ rate crypt
+-- Frost wins battles. Mend changes nothing here.
+#guard rate (crypt.without ["Frost"]) + 30 < rate crypt
+#guard rate (crypt.without ["Mend"]) == rate crypt
+end Genres.PartyBattle
+```
+
+`Brain.fair` compares one action with the next one, and `Brain.script` follows the habits of the enemies. Neither one reads the weakness of a ghoul before the first blow of ice. The trial says that this player wins without Mend just as often. Make the spell stronger or cheaper, or test it with `Brain.sharp`, which looks some turns ahead. The rates hold for these players and 100 seeds.
+
+Use `Journey` for a series of battles, and `PartyTopic.battles`, `PartyTopic.dungeons` and `PartyTopic.duels` for the topics of the brief.
+
+# Test a run against many enemies
+%%%
+tag := "genre-horde"
+%%%
+
+The brief asks for a lawn with one weapon, one enemy and three upgrades. A new player must lose more often than a strong one, and a player who stands still must lose.
+Write the parts as data, look for mistakes with {name Gamelib.Horde.issues}`issues`, and then compare the skills on the same seeds.
+
+Import `Gamelib.Simulation.Horde`.
+
+```lean
+namespace Genres.Horde
+open Gamelib Gamelib.Horde
+def second := 20
+def seeds : Weapon := {name := "seeds", every := 12, spread := 90
+                       shot := {damage := 12, speed := 1200, life := 30, radius := 400}}
+def beetle : Foe := {name := "beetle", health := 20, radius := 800, speed := 160
+                     touch := 9, drops := [("dew",1000)]}
+def upgrades : Array Upgrade := #[
+  {name := "strong seeds", most := 3, apply := fun _ k => {k with might := k.might+30}},
+  {name := "quick seeds", most := 3, apply := fun _ k => {k with pace := k.pace+25}},
+  {name := "good boots", most := 3, apply := fun _ k => {k with speed := k.speed*110/100}}]
+def minute : Stage := {goal := .survive (60*second), power := fun t => 100+t/10, spawns := [
+  {foe := "beetle", until_ := 60*second, every := 15, count := 3, place := .around 30000, cap := some 80}]}
+def game : Horde := {foes := #[beetle], pickups := #[{name := "dew", gifts := [.wit 1]}]
+                     upgrades, stages := #[minute]
+                     rules := {view := (32000,20000), leash := some 42000}}
+def gardener : Kit := {health := 60, speed := 280, radius := 700, magnet := 4500, weapons := #[seeds]}
+#guard issues game [gardener] == []
+def nights (s : Skill) (style : Style := {}) (plan : Plan := {}) : List Report :=
+  sample game #[{kit := gardener, player := pilot s style plan}] 24
+#guard rate (nights (.fresh second)) ≤ rate (nights (.strong second))
+#guard rate (nights (.strong second) {still := true}) = 0
+#guard blame (nights (.fresh second)) == [("beetle",100)]
+-- Twelve shots in a ring each second, from the middle of a small screen.
+def ring : Weapon := {name := "ring", every := second, count := 12, spread := 300, aim := .fixed 0
+                      shot := {damage := 1, speed := 300, radius := 400, life := 200}}
+def rings : Pattern := {nozzles := [{weapons := [ring], at_ := fun _ => (12000,8000)}]
+                        arena := {low := (0,0), high := (24000,24000)}
+                        ticks := 5*second, radius := 300, speed := 280}
+#guard (rings.dodge 800 4 (some (12000,20000))).passes
+end Genres.Horde
+```
+
+{name Gamelib.Horde.blame}`blame` tells which enemy took the health. {name Gamelib.Horde.credit}`credit` tells which weapon did the damage.
+{name Gamelib.Horde.Pattern.dodge}`Pattern.dodge` finds a way through the rings. This proves that a way exists. It does not show that a person finds it.
+The sample has 24 games for each skill, so a small difference means nothing.
+
+# Compare units for the same price
+%%%
+tag := "genre-warfront"
+%%%
+
+Describe each unit once. {name Gamelib.Warfront.Rules.counters}`Rules.counters` lets armies of one kind each fight for the same price. {name Gamelib.Warfront.Counters.rulers}`Counters.rulers` names the units that lose to nobody, and {name Gamelib.Warfront.Counters.answers}`Counters.answers` gives the best answer to each unit.
+The table says nothing about mixed armies or about units that arrive one by one, so test those with {name Gamelib.Warfront.War.clash}`War.clash` and with whole matches.
+
+Import `Gamelib.Simulation.Warfront.Battle`.
+
+```lean
+namespace Genres.Warfront
+open Gamelib Gamelib.Warfront
+
+def spear : Kind := {name := "spear", health := 80, speed := 20, worth := 60
+                     attacks := [{damage := 9, every := 10, range := 70, harm := "point"}]}
+def rider : Kind := {name := "rider", health := 170, speed := 35, radius := 50, worth := 120
+                     hide := "horse", attacks := [{damage := 16, every := 9, range := 50}]}
+def archer : Kind := {name := "archer", health := 45, speed := 20, worth := 70
+                      attacks := [{damage := 16, every := 12, range := 500, flies := 90}]}
+def rules : Rules := {kinds := #[spear,rider,archer]
+                      passes := fun harm hide => if harm == "point" && hide == "horse" then 220 else 100}
+
+-- No mistake in the data, and no unit beats both others for the same price.
+#guard rules.issues == []
+def table : Counters := rules.counters ["spear","rider","archer"] 840
+#guard table.rulers == []
+#guard table.answers == [("spear","archer"),("rider","spear"),("archer","rider")]
+
+-- Two mixed armies on an open field of 30 by 30 meters.
+def war : War := rules.on {wide := 3000, deep := 3000}
+def fight : Clash :=
+  war.clash [{kind := "spear", count := 5},{kind := "archer", count := 5}] [{kind := "rider", count := 5}]
+#guard fight.ended && 0 < fight.score
+end Genres.Warfront
+```
+
+
+# Test a team sport
+%%%
+tag := "genre-pitch"
+%%%
+
+Use `Pitch` for two sides with one ball. Write the field, the clock and the starts of play as data. Take the chances from `Odds.usual` for a first version. Check the data with `issues`. Then play many matches and read who wins and why.
+
+Import `Gamelib.Simulation.Pitch`.
+
+```lean
+namespace Genres.Pitch
+open Gamelib Gamelib.Pitch Gamelib.Lab
+
+/-- Three players, walls on all sides, two minutes.
+Ten ticks are a second. -/
+def street : Rules := {
+  field := {
+    long := 12000, wide := 7000
+    sides := .wall 600, ends := .wall 600
+    goals := #[{frame := .mouth 1200 1500}]}
+  team := 3
+  odds := (Odds.usual 8000 20000).fair
+  timer := {
+    length := 1200
+    ties := [.extra 600 true, .shots 3 5000]}
+  restart := fun _ =>
+    {place := .center, delay := 20, away := 2000}}
+
+/-- One player waits in front. -/
+def poach : Tactic := {
+  name := "poach"
+  shape := shape [(-700,0),(-200,300),(600,0)]}
+/-- All players go to the ball. -/
+def crowd : Tactic :=
+  {poach with name := "crowd", press := 3}
+def players (t : Tactic) : Team :=
+  {squad := .replicate 3 {}, coach := {tactic := t}}
+def kickabout : Pitch.Match :=
+  ⟨street, players poach, players crowd⟩
+def bare : Pitch.Match := {kickabout with
+  rules := {street with
+    field := {street.field with goals := #[]}}}
+
+#guard kickabout.issues == []
+#guard bare.issues.contains .noGoal
+
+def reports : List Match.Report := kickabout.trial 60
+#guard reports.all fun r =>
+  r.ended && r.winner.isSome
+-- At least three different causes give scores.
+#guard 3 ≤ (causes reports).length
+-- The side that starts has no great advantage.
+#guard 1/4 < openers reports && openers reports < 3/4
+end Genres.Pitch
+```
+
+`causes` lists how the side got the ball before each score. `duels` plays each pair of tactics, and `unanswered` names a tactic that nobody beats. The rates hold for these computer players and 60 seeds. Play more seeds before you change a number.
+
+Use `SportTopic.matches_`, `SportTopic.powers`, `SportTopic.contact`, `SportTopic.blocks` and `SportTopic.leagues` for the topics of the brief.
+
+# Test a management game with people
+%%%
+tag := "genre-colony"
+%%%
+
+Describe goods, needs, buildings and people in a {name}`Gamelib.Colony`. Then let a plan play many seeds. The report tells why people died, so you know which number to change. See {name}`Gamelib.Colony.Report.why` for the chain behind the first death and {name}`Gamelib.Colony.issues` for mistakes in the data.
+
+Import `Gamelib.Simulation.Colony`.
+
+```lean
+namespace Genres.Colony
+open Gamelib Gamelib.Colony
+
+/-- A camp that must live through one winter. A tick is a day. -/
+def camp : Colony where
+  goods := [{name := "wood"},{name := "meal", limit := some 60}]
+  needs := [
+    {name := "food", falls := 30, seek := 70, harm := 15},
+    {name := "warmth", falls := 10, harm := 10,
+      rates := [("winter",300)]}]
+  kinds := [
+    {name := "fire", serves := [
+      {fills := [("warmth",60)], uses := [("wood",1)]}]},
+    {name := "woodcutter", cost := [("wood",5)], labor := 120,
+      slots := 2, job := "cut", recipes := [
+        {gives := [("wood",1)], minutes := 60}]},
+    {name := "hunter", cost := [("wood",5)], labor := 120,
+      slots := 2, job := "hunt", recipes := [
+        {gives := [("meal",1)], minutes := 100,
+          rates := [("winter",50)]}]}]
+  anywhere := [{fills := [("food",40)], uses := [("meal",1)]}]
+  cycles := [[("summer",20),("winter",20)]]
+  sites := grid 3 2
+  people := List.replicate 3 {name := "settler"}
+  stock := [("wood",30),("meal",12)]
+  built := [("fire",0)]
+  span := 600
+  daily := true
+  rough := 0
+  limit := 40
+
+def cutters (hunters : Nat) : Player := plan camp.game "camp"
+  [.build "hunter" hunters,.build "woodcutter"]
+
+#guard camp.issues == []
+-- With a hunter, all three live. Without one, they starve.
+#guard rate (camp.game.sample (cutters 1) 20) == 100
+#guard causes (camp.game.sample (cutters 0) 20) == [("food",60)]
+-- The report names the chain behind the first death.
+#guard (camp.game.play (cutters 0) 1).why camp.game ==
+  some (["food","meal","nobody makes meal"],false)
+end Genres.Colony
+```
+
+Compare the wins with and without one building on the same seeds with {name}`Gamelib.Colony.without`. The plans are simple rules, so compare versions of your design and do not predict people.
+
+# Add a rule that an engine does not know
+%%%
+tag := "genre-rule"
+%%%
+
+{name Gamelib.Colony.Game.party}`Colony.Game.party` and {name Gamelib.Horde.party}`Horde.party` give one tick of an engine as a {name Gamelib.Lab.Party}`Lab.Party`. Put your own `step` around it, or let a player of your own play.
+Here thieves empty the stock of the camp each night. The engine has no thieves.
+
+Continue in the same file.
+
+```lean
+namespace Genres.Colony
+open Gamelib Gamelib.Colony
+
+def thieves : Lab.Party Run (List Order) World :=
+  let p := camp.game.party
+  {p with step := fun x orders =>
+    let x := p.step x orders
+    {x with world := {x.world with stock := x.world.stock.map fun _ => 0}}}
+def nights (g : Lab.Party Run (List Order) World) : Option (List Nat) :=
+  (g.play #[(cutters 1).lab] (camp.game.begin_ 1) (.ofSeed 1) 1000).won
+
+#guard nights camp.game.party == some [0]
+#guard nights thieves != some [0]
+end Genres.Colony
+```
+
+Other engines ask their players in the middle of a step, so they have no such form. Change the data and the hooks of their rules instead.
+For shots in a game of your own, {name Gamelib.Projectile.Ball.tick}`Projectile.Ball.tick` moves bullets, blades and beams and lists their hits. {name Gamelib.FlatGround.Grid.push}`FlatGround.Grid.push` keeps the bodies of a crowd apart.
+For an army on a large ground, {name Gamelib.FlatGround.Cells.steer}`FlatGround.Cells.steer` keeps one map of distances for each goal, and {name Gamelib.FlatGround.jostle}`FlatGround.jostle` lets some bodies stand firm.
+For a ball, a cart or a puck, {name Gamelib.Momentum.Motion.roll}`Momentum.Motion.roll` moves a ball between walls, {name Gamelib.Momentum.steer}`Momentum.steer` limits the change of speed, and {name Gamelib.Momentum.collide}`Momentum.collide` lets two bodies crash by their masses.
+
+# Test a game with secret roles
+%%%
+tag := "genre-masquerade"
+%%%
+
+Describe teams, roles, the cards for each table size, the phases of a round and the goals in a {name}`Gamelib.Masquerade`. Computer players then talk in claims, lie and vote. Read {name}`Gamelib.Masquerade.issues` for mistakes in the data and {name}`Gamelib.Masquerade.worth` for the effect of one role.
+
+Import `Gamelib.Simulation.Masquerade`.
+
+```lean
+namespace Genres.Masquerade
+open Gamelib Gamelib.Masquerade
+
+/-- Two foxes hide among the farmers. A dog can sniff
+one player each night. -/
+def coop : Masquerade := {
+  sizes := [6,7]
+  cast := {
+    teams := #[⟨"farm",true⟩,⟨"foxes",false⟩]
+    roles := #[
+      {name := "farmer", team := 0},
+      {name := "dog", team := 0, acts := [.look [["fox"]]]},
+      {name := "fox", team := 1, sees := [["fox"]],
+        acts := [.strike]}]}
+  cards := fun n => ["fox","fox","dog"] ++
+    List.replicate (n-3) "farmer"
+  round := [({} : NightRule).phase,({} : TalkRule).phase,
+    ({tie := some .nobody} : VoteRule).phase]
+  goals := [
+    .team "no fox" 0 fun b s => Goal.gone b s (·.hunters),
+    .team "too many foxes" 1 fun b s =>
+      Goal.parity b s (·.hunters)]}
+
+def games (g : Masquerade) (k : Skill) : List Result :=
+  g.trial 7 (fun _ _ => k) 200
+
+#guard coop.issues == []
+-- With the same skill on both sides, the farm gains more
+-- from good play than the foxes.
+#guard coop.teamRate (games coop .novice) 0 <
+  coop.teamRate (games coop .expert) 0
+-- The dog is worth more than 10 of 100 games.
+#guard 1/10 < (coop.worth "dog" "farmer" 0 7
+  (fun _ _ => .expert)).1
+-- A vote without a rule for a tie is a mistake.
+#guard ({coop with round := [
+  ({tie := none} : VoteRule).phase]}).issues ==
+  [.noTie "vote"]
+end Genres.Masquerade
+```
+
+Use {name}`Gamelib.Masquerade.away` for the time without a turn and {name}`Gamelib.Masquerade.tells` for claims that are too safe or too strong. The players know nothing about tone or friendship, so let people play before you trust a win share.

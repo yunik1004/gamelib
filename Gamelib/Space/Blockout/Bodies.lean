@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Contact
 
 /-! Move the solids that react to forces. One step pulls the bodies down, finds their contacts, changes the speeds at the contacts and moves
@@ -270,15 +271,15 @@ private def Step.halt (x : Step) (bodies : Bodies) (l : Contacts) (c : Scene) (b
   -- Stop at a new contact, and before a contact becomes much deeper. A movement along a surface goes on. A body
   -- always moves one part, so the next step can find a second contact with the same solid.
   let part := (List.range' 1 parts).findSome? fun k =>
-    let f := after (k.toFloat/parts.toFloat)
+    let f := after (k.real/parts.real)
     let all := others.flatMap fun (o,e,move,most) =>
       -- A guided solid moves for the same part of the step.
-      let e := if o.guided then o.solid.pose (g.time x.w + dt*k.toFloat/parts.toFloat) else e
+      let e := if o.guided then o.solid.pose (g.time x.w + dt*k.real/parts.real) else e
       (c.meet f o e move).map fun (p,n,depth) => ((most,if o.guided then o.surface g bodies p else {}),p,n,depth)
     (c.solid.shape.level all).findSome? fun ((most,under),p,n,depth) =>
       if most.getD 0 < depth && (b.velocity + b.spin.cross (p - f.at_) - under).dot n*dt < -0.02 then some (if most.isSome && 1 < k then k-1 else k,under) else none
   match part with
-  | some (k,under) => let share := k.toFloat/parts.toFloat; (share,under.scale (dt*(1-share)))
+  | some (k,under) => let share := k.real/parts.real; (share,under.scale (dt*(1-share)))
   | none => (1,{})
 
 /-- The movement that takes a body out of most of its overlaps. `apart` holds the contacts that count. -/
@@ -304,9 +305,9 @@ private def Step.clear (x : Step) (c : Scene) (f : Frame) (shift : Vec) (free : 
   let calm := x.firm.filter fun o => (o.solid.drive matches .still) && (o.next.at_ - f.at_).length < c.reach + o.reach + shift.length
   let deep (f : Frame) (o : Scene) := (c.meet f o o.next {}).foldl (fun m (_,n,depth) => if n.dot shift < 0 then max m depth else m) 0
   let most := calm.map (deep f)
-  let go (k : Nat) := {f with at_ := f.at_ + shift.scale (k.toFloat/steps.toFloat)}
+  let go (k : Nat) := {f with at_ := f.at_ + shift.scale (k.real/steps.real)}
   let last := ((List.range' 1 steps).find? fun k => (calm.zip most).any fun (o,m) => max 0.02 m + 0.001 < deep (go k) o).getD (steps+1) - 1
-  shift.scale (last.toFloat/steps.toFloat)
+  shift.scale (last.real/steps.real)
 
 /-- Move the bodies with their new speeds, then remove most of the overlap. -/
 private def Step.move (x : Step) (bodies : Bodies) (l : Contacts) : Bodies := Id.run do

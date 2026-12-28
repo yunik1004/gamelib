@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Basic
 
 /-! Add joints, ropes and a soft player body with two hands to a level of solid shapes.
@@ -189,7 +190,7 @@ def issues : List Issue :=
       [p.wrist,p.balance,p.poise,p.jump,p.air,p.tread,p.skin].all (0 ≤ ·) then [] else [.badPuppet]) ++
   (if real r.start then [] else [.badStart]) ++
   (if g.pools.isEmpty && g.rise == 0 then [] else [.water]) ++
-  (if 0 < r.parts && g.tick/r.parts.toFloat ≤ 0.0051 then [] else [.badParts]) ++
+  (if 0 < r.parts && g.tick/r.parts.real ≤ 0.0051 then [] else [.badParts]) ++
   (r.joints.zipIdx.filterMap fun (j,i) =>
     let a := solid j.a
     let b := j.b.map solid
@@ -247,7 +248,7 @@ def begin_ : State :=
 def State.part (s : State) (i : Nat) : Vec := (s.bodies.getD i default).frame.at_
 /-- The lowest point of the foot. -/
 def feet (s : State) : Vec := s.part r.foot - ⟨0,0,r.puppet.sole⟩
-def time (s : State) : Float := s.steps.toFloat*r.level.tick
+def time (s : State) : Float := s.steps.real*r.level.tick
 /-- The place of a solid now. -/
 def place (s : State) (name : String) : Vec := ((r.level.index? name).map s.part).getD {}
 /-- The place of a shoulder: -1 for the left one, 1 for the right one and 0 for the middle. -/

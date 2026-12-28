@@ -12,3 +12,5 @@ precompileModules = true
 [[lean_lib]]
 name = "GamelibTest"
 globs = ["GamelibTest.+"]
+# A design can keep its rules in a file of their own. Its other files then run them as compiled code.
+precompileModules = true

@@ -67,8 +67,9 @@ def cure : Drop := {name := "cure", use := fun p => if p.health < 100 then some 
 #guard (one {stage #[] with loot := #[(cure,⟨200,64⟩)]} 1 player {pack with health := 50}).pack.health == 75
 #guard (one {stage #[] with loot := #[(cure,⟨200,64⟩)]}).pack.health == 100
 -- Armor takes its part, and the points of the armor pay for it.
+def vest : Layer := {name := "vest", points := 1000, part := 1/2}
 def bite : Foe := {imp with pain := 0, health := 100000, near := some {times := 30, sides := 1, reach := .touch 60, frames := #[(1,1)]}, far := none}
-#guard let r := one (stage #[post bite ⟨100,64⟩ false]) 1 player {pack with armor := 1000, save := 1/2}; r.ending == .dead && r.pack.armor == 1000 - 15*7
+#guard let r := one (stage #[post bite ⟨100,64⟩ false]) 1 player {pack with layers := #[vest]}; r.ending == .dead && r.pack.shield "vest" == 1000 - 15*7
 #guard (one {stage #[post bite ⟨100,64⟩ false] with hurt := 0} 1 player pack 700).pack.health == 100
 -- A thing with a blast hurts the hero who stands beside it, and an enemy that starts it.
 def keg : Foe := {name := "keg", kin := "keg", health := 1, stride := 0, beat := 1, radius := 10, height := 42, pain := 0, flinch := 0, burst := 90}
@@ -91,12 +92,14 @@ def giant : Foe := {imp with name := "giant", radius := 30, health := 1000000, s
 #guard (one {stage #[] with exit := ⟨700,256⟩, stops := ["key"], loot := #[(key,⟨64,256⟩)]} 1 player pack 1500).ending == .won
 -- A body near an edge finds its way from its own floor. The middle of the hero stands over the yard, and its side stands on the hall.
 #guard ((site.stand ⟨300,522⟩ (some 0)).map (site.cells[·]!.floor)) == some 0 && ((site.stand ⟨300,522⟩ (some (-48))).map (site.cells[·]!.floor)) == some (-48)
--- A power without damage lasts for its ticks.
-#guard (one (stage #[post bite ⟨100,64⟩ false]) 1 player {pack with powers := {whole := 700}} 600).lost == 0
-#guard 0 < (one (stage #[post bite ⟨100,64⟩ false]) 1 player {pack with powers := {whole := 7}} 600).lost
+-- An effect without damage lasts for its ticks.
+def whole : Effect := {name := "whole", takes := 0}
+#guard (one (stage #[post bite ⟨100,64⟩ false]) 1 player (pack.gain whole (some 700)) 600).lost == 0
+#guard 0 < (one (stage #[post bite ⟨100,64⟩ false]) 1 player (pack.gain whole (some 7)) 600).lost
 -- Strong hands need fewer blows.
-def fists (strong : Nat) : Report := one {duel with posts := #[post {imp with far := none, pain := 0} ⟨200,200⟩ false]} 2 player {pack with ammo := #[0], guns := #[true,false], strong}
-#guard (one {duel with posts := #[post {imp with far := none, pain := 0} ⟨200,200⟩ false]} 2 player {pack with ammo := #[0], guns := #[true,false], strong := 10}).fired[0]! ≤ (fists 1).fired[0]!
+def fists (deals : Float) (marks : List String := []) : Report :=
+  one {duel with posts := #[post {imp with far := none, pain := 0} ⟨200,200⟩ false]} 2 player ({pack with ammo := #[0], guns := #[true,false]}.gain {name := "strong", deals, marks})
+#guard (fists 10).fired[0]! < (fists 1).fired[0]! && (fists 10 ["bow"]).fired[0]! = (fists 1).fired[0]!
 -- A priest raises the dead, and another enemy sends out its reserves. Reserves do not count as killed.
 def fought : Stage := {stage #[post {imp with near := none, far := none, health := 20} ⟨256,300⟩ false,post {imp with name := "priest", kin := "priest", health := 4000, near := none, far := none, raises := true, rises := false, pain := 0} ⟨300,360⟩ false] with
   triggers := #[{fact := "dead", at_ := ⟨0,0⟩, slain := ["priest"]}], stops := ["dead"]}
@@ -118,17 +121,108 @@ def hard : Stage := {duel with hurt := 4}
 #guard ((List.range 16).map fun k => one hard k).any (·.ending == .dead)
 #guard (playSaved {stage #[post bite ⟨100,64⟩ false] with exit := ⟨448,448⟩, hurt := 100} guns player pack (.ofSeed 1) 100 3).loads ≤ 3
 
+/-! ## Effects and layers -/
+
+def slow : Effect := {name := "slow", speed := 1/2}
+#guard Active.add [⟨slow,some 3,none⟩] ⟨slow,some 9,none⟩ |>.map (·.left) |> (· == [some 9])
+#guard (Active.next [⟨slow,some 1,none⟩,⟨whole,some 2,none⟩,⟨{slow with name := "ever"},none,none⟩]).map (fun a => (a.effect.name,a.left)) == [("whole",some 1),("ever",none)]
+#guard Active.over [⟨slow,none,none⟩,⟨{slow with name := "mud"},none,none⟩] (·.speed) == 1/4 && Active.over [] (·.speed) == 1
+-- The shield pays first, and the vest takes a half of the rest.
+def shield : Layer := {name := "shield", points := 30, heals := some ⟨35,1,2⟩}
+#guard let (l,n) := Layer.absorb #[shield,{vest with points := 20}] 50; (l.map (·.points),n) == (#[0,10],10)
+#guard let (l,n) := Layer.absorb #[{vest with points := 5}] 50; (l.map (·.points),n) == (#[0],45)
+-- The shield comes back after its wait and stops at its greatest value.
+def worn : Array Layer := #[{shield with points := 27}]
+#guard (Layer.grow worn 40 10)[0]!.points == 27 && (Layer.grow worn 45 10)[0]!.points == 29 && (Layer.grow (Layer.grow worn 45 10) 46 10)[0]!.points == 30
+#guard Layer.whole #[shield,vest] == 30
+-- A slow hero needs more time, and a stunned one stays where it is.
+#guard (one (stage #[])).ticks + 10 < (one (stage #[]) 1 player (pack.gain slow)).ticks
+#guard let r := one (stage #[]) 1 player (pack.gain {name := "stun", holds := true} (some 50)); (one (stage #[])).ticks + 50 ≤ r.ticks && r.ending == .won
+#guard (one (stage #[]) 1 player (pack.gain {name := "stun", holds := true}) 200).ending == .late
+-- A poison takes health past the layers, and an ointment gives it back up to the whole health.
+def poison : Effect := {name := "poison", pulse := some (5,-2)}
+/-- A giant that does nothing keeps the hero on the level. -/
+def still : Stage := {stage #[post giant ⟨448,448⟩ true] with stops := ["never"], triggers := #[{fact := "never", at_ := ⟨0,0⟩, slain := ["giant"]}]}
+#guard let r := one still 1 player ({pack with layers := #[shield]}.gain poison (some 50)) 100; r.pack.health == 80 && r.pack.shield "shield" == 30
+#guard (one still 1 player ({pack with health := 90}.gain {name := "balm", pulse := some (5,3)} (some 50)) 100).pack.health == 100
+#guard (one still 1 player (pack.gain poison) 1000).ending == .dead
+-- Health comes back by itself.
+#guard (one still 1 player {pack with health := 50, heals := some ⟨0,1,1⟩} 30).pack.health == 80
+-- A shot gives an effect to its target: a frozen enemy does no harm, and a burning one dies without a second hit.
+def chill (e : Effect) : Array Gun := #[hands,{gun with strike := {gun.strike with inflicts := some (e,70)}}]
+#guard lost ((List.range 12).map fun k => play duel (chill {name := "ice", holds := true}) player pack (.ofSeed k)) < lost ((List.range 12).map fun k => one duel k)
+def fired (l : List Report) : Nat := (l.map (·.fired[1]!)).sum
+#guard fired ((List.range 12).map fun k => play duel (chill {name := "fire", pulse := some (3,-5)}) player pack (.ofSeed k)) < fired ((List.range 12).map fun k => one duel k)
+-- An enemy can wear layers and give effects, too.
+#guard fired (many duel) < fired (many {duel with posts := duel.posts.map fun p => {p with foe := {p.foe with layers := #[{shield with points := 60, heals := none}]}}})
+def spit : Foe := {imp with near := none, far := some {(ball (.flight 10 0)) with times := 0, inflicts := some (poison,35)}}
+#guard (List.range 12).any fun k => let r := one {duel with posts := duel.posts.map fun p => {p with foe := spit}} k; r.pack.health < 100
+-- Shots at a hero in the mist miss more often.
+def rifle : Foe := {imp with near := none, far := some {(ball (.line 0)) with frames := #[(5,1),(5,0)]}}
+def riflemen : Stage := {duel with posts := duel.posts.map fun p => {p with foe := rifle}}
+#guard lost (many riflemen player (pack.gain {name := "mist", blur := 0.78})) < lost (many riflemen)
+
+/-! ## Magazines -/
+
+def clip (reload : Nat) : Array Gun := #[hands,{gun with magazine := some 4, reload}]
+#guard let p := pack.spend (clip 9)[1]! 1; p.ready (clip 9)[1]! 1 == 3 && p.rounds (clip 9)[1]! 1 == 203 && p.ammo == #[200] && (p.reload (clip 9)[1]! 1).ammo == #[199]
+#guard let p : Pack := {pack with ammo := #[2], loaded := #[none,some 0]}; (p.reload (clip 9)[1]! 1).ready (clip 9)[1]! 1 == 2 && (p.reload (clip 9)[1]! 1).ammo == #[0]
+#guard (pack.reload {gun with ammo := none, magazine := some 6} 1).ammo == #[200]
+def clipped (reload : Nat) : List Report := (List.range 12).map fun k => play duel (clip reload) player pack (.ofSeed k)
+#guard (clipped 40).all fun r => r.ending != .won || (0 < r.reloads && r.fired[1]! + (r.pack.rounds (clip 40)[1]! 1) == 204)
+#guard ((clipped 10).map (·.ticks)).sum < ((clipped 100).map (·.ticks)).sum && (many duel).all (·.reloads == 0)
+-- Without rounds the hero uses its hands.
+#guard let r := play duel (clip 10) player {pack with ammo := #[0], loaded := #[none,some 1]} (.ofSeed 1); r.fired[1]! ≤ 1 && 0 < r.fired[0]!
+
+/-! ## Powers -/
+
+def with_ (x : Power) : Pack := {pack with powers := #[x]}
+def uses (x : Power) (g : Stage := duel) (p : Player := player) : List Nat := (many g p (with_ x)).map (·.used[0]!)
+def ward : Power := {name := "ward", acts := [.gain whole 70], moment := .near 400, cool := 140}
+#guard lost (many duel player (with_ ward)) < lost (many duel) && (uses ward).all (0 < ·) && (uses ward duel {player with casts := false}).all (· == 0) && (uses ward (stage #[])).all (· == 0)
+-- A short cooldown and more uses give more of them.
+#guard (uses {ward with cool := 10000}).all (· == 1) && (uses {ward with cool := 10000, uses := 3}).sum > (uses {ward with cool := 10000}).sum && (uses {ward with cool := 30}).sum > (uses ward).sum
+-- A grenade hits two enemies at once, and the report counts it after the guns.
+def grenade : Power := {name := "grenade", acts := [.cast {times := 0, sides := 1, reach := .flight 16 140, frames := #[]}], moment := .near 600, cool := 100, busy := 15}
+#guard (many duel player (with_ grenade)).any fun r => 0 < r.used[0]! && r.fired.size == 3 && r.fired[2]! == r.used[0]!
+#guard fired (many duel player (with_ grenade)) < fired (many duel)
+-- Medicine works only on a weak hero, and a patch gives points to one layer.
+#guard let r := one still 1 player {with_ {name := "cure", acts := [.mend 40], moment := .weak, cool := 700} with health := 30} 100; r.pack.health == 70 && r.used == #[1]
+#guard let r := one still 1 {player with dodge := 100} {with_ {name := "cell", acts := [.patch "shield" 50], moment := .weak, cool := 700} with layers := #[{shield with points := 0, heals := some ⟨9999,1,1⟩, most := 30}]} 100; r.pack.shield "shield" == 30
+-- A dash leaves the way of a ball.
+def leap : Power := {name := "leap", acts := [.dash 14 8], moment := .ball, cool := 60}
+#guard (uses leap).any (0 < ·) && lost (many duel {player with dodge := 100} (with_ leap)) < lost (many duel {player with dodge := 100})
+
+/-! ## Low walls -/
+
+/-- A hall with a wall that is as high as a hero who bends down. -/
+def yard : Sectors String := ⟨[room "west" 0 0 400 512,room "wall" 400 100 32 312 44,room "gap" 400 412 32 100,room "north gap" 400 0 32 100,room "east" 432 0 480 512]⟩
+def low : Stage := {duel with site := yard.site body id, start := ⟨370,256⟩, exit := ⟨850,256⟩, posts := #[post {rifle with health := 200} ⟨850,256⟩ false,post {rifle with health := 200} ⟨850,200⟩ false]}
+def bent : Stage := {low with crouch := some ⟨30,24⟩}
+#guard low.site.sees ⟨850,256⟩ 36 ⟨376,256⟩ 0 56 (fun _ => false) && !low.site.sees ⟨850,256⟩ 36 ⟨376,256⟩ 0 30 fun _ => false
+def loader (g : Stage) (p : Player := player) (n : Nat := 24) : List Report := (List.range n).map fun k => play g #[hands,{gun with magazine := some 4, reload := 70}] p {pack with layers := #[{shield with heals := some ⟨70,1,1⟩}]} (.ofSeed k)
+#guard (loader bent).any (0 < ·.crouched) && (loader low).all (·.crouched == 0) && (loader bent {player with covers := false}).all (·.crouched == 0)
+#guard lost (loader bent) < lost (loader low)
+-- An enemy that takes cover lives longer.
+def shy (covers : Bool) : List Report := many {low with posts := low.posts.map fun p => {p with foe := {p.foe with covers}}}
+#guard ((shy false).map (·.ticks)).sum < ((shy true).map (·.ticks)).sum
+-- The hero waits for its shield before it goes on.
+def tired (rests : Bool) : Report := one (stage #[]) 1 {player with rests} {pack with layers := #[{shield with points := 0, most := 30}]}
+#guard (tired true).pack.shield "shield" == 30 && (tired false).ticks < (tired true).ticks
+
 /-! ## Noise -/
 
-def after (posts : Array Post) (n : Nat) (stops : List String := []) : Internal.World :=
+def after (posts : Array Post) (n : Nat) (stops : List String := []) (guns : Array Gun := guns) : Internal.World :=
   let g := {stage posts with stops}
   let g := Internal.alone g guns player pack
   (List.range n).foldl (fun (x : Unit × Internal.World) _ => Internal.tick g x.2) ((),Internal.start g #[pack] (.ofSeed 5)) |>.2
 def awake (w : Internal.World) (i : Nat) : Bool := w.units[i]!.mode != .sleep
-/-- The first enemy gives the reason for a shot. The second one hears it behind the open edge of the yard and cannot see over it. -/
-def listeners (deaf : Bool) : Array Post := #[post {imp with near := none, far := none, stride := 0.1} ⟨256,256⟩ true,post imp ⟨256,740⟩ deaf]
+/-- The first enemy gives the reason for a shot. The second one stands under the edge of the yard. It hears the shot and cannot see over the edge. -/
+def listeners (deaf : Bool) : Array Post := #[post {imp with near := none, far := none, stride := 0.1} ⟨256,256⟩ true,post imp ⟨256,540⟩ deaf]
 #guard !awake (after (listeners false) 5) 1
-#guard awake (after (listeners false) 60) 1
+#guard awake (after (listeners false) 60) 1 && !awake (after (listeners true) 60) 1
+-- A quiet gun wakes nobody.
+#guard !awake (after (listeners false) 60 [] (guns.map ({· with quiet := true}))) 1
 
 /-! ## Several heroes -/
 

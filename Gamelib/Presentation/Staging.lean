@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Viewpoint
 import Gamelib.Verification.DialogueText
 import Gamelib.Verification.Reachability.Explore

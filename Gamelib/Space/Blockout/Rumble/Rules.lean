@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Basic
 
 /-! The rules of a physical brawl: fighters, blows, weapons, storms, wind, sleep, grabs, the goal and the result of a round, and the numbers that need no round. -/
@@ -225,13 +226,13 @@ def Grip.throw (g : Grip) (strength mass : Float) (asleep : Bool := true) : Floa
 def Grip.frees (g : Grip) (holder target : Brawler) : Float := g.hold*holder.strength/(max 1 target.strength)
 
 /-- The seconds of the knockout number `n`, counted from zero. -/
-def Sleep.lasts (s : Sleep) (n : Nat) : Float := min (max s.base s.most) (s.base + s.more*n.toFloat)
+def Sleep.lasts (s : Sleep) (n : Nat) : Float := min (max s.base s.most) (s.base + s.more*n.real)
 
 /-- The fewest hits of one blow that knock the target out, and the seconds from the start of the first one to the last hit. -/
 def Blow.toSleep (b : Blow) (wits : Float) : Nat × Float :=
   if b.daze ≤ 0 then (0,1e9) else
     let n := max 1 (parts (wits/b.daze) 1000)
-    (n,n.toFloat*(b.windup + b.recover) - b.recover)
+    (n,n.real*(b.windup + b.recover) - b.recover)
 
 /-- The same fighter with other wits, energy, strength and pushes. Use it to help a smaller team or a new player. -/
 def Brawler.scale (f : Brawler) (tough strong : Float) : Brawler :=

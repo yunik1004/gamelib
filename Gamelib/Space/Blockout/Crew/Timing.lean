@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Crew.Search
 
@@ -75,7 +76,7 @@ def replay (legs : List Leg) : Take := Id.run do
       counts := counts.set! i (if act i != {} then (a+1,h,0,most) else if s.helps x i then (a,h+1,0,most) else (a,h,now+1,max most (now+1)))
     x := s.step x act
   let steps := done.getD last
-  let time (n : Nat) : Float := n.toFloat*g.tick
+  let time (n : Nat) : Float := n.real*g.tick
   return ⟨s.won x && !s.fallen x,time steps,x.hits,s.crew.mates.zipIdx.map fun (m,i) =>
     let (a,h,_,most) := counts.getD i default
     ⟨m.name,time a,time h,time (steps-a-h),time most⟩⟩
@@ -125,7 +126,7 @@ def slack (legs : List Leg) (part : Float := 0.1) (most : Float := 1) : List (Or
   let rec go (fuel : Nat) (ids : List Nat) : List Nat := match fuel with
     | 0 => []
     | fuel+1 => if ids.isEmpty then [] else ((ids.take 8).map task).map Task.get ++ go fuel (ids.drop 8)
-  (legs.zip (go legs.length ids)).map fun (l,n) => (l.order,n.toFloat*part)
+  (legs.zip (go legs.length ids)).map fun (l,n) => (l.order,n.real*part)
 
 /-- How far some players move a solid along `toward` with one rhythm. The players begin at their starts and run in the direction `toward` in each cycle. The
 others stand still. The result is the greatest way of the center at any moment, in meters, and zero for a solid that is not in the level. -/

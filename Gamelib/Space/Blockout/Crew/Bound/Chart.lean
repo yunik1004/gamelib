@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Crew.Bound.Ground
 
 /-! Turn a level into the finite map of `Crew.bound`. It allows at least each move that the engine allows. `Site` holds the cells and `Ground` the flights. -/

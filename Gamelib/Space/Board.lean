@@ -95,7 +95,7 @@ end Range
 
 /-- All cells that a unit reaches from `start` with at most `budget` steps. `cost` gives the steps to enter a cell. Zero means that this unit cannot enter it, for example a wall or a cell with an
 enemy. The unit may pass a friend and not stop there, so remove such cells from the answer. -/
-def range (links : Links) (cost : Nat → Nat) (start budget : Nat) : Range := Id.run do
+@[specialize] def range (links : Links) (cost : Nat → Nat) (start budget : Nat) : Range := Id.run do
   let mut best := Array.replicate links.size 0
   let mut before := Array.replicate links.size start
   let mut cells := #[]

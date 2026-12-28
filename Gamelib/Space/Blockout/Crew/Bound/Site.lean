@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Crew.Bound.Model
 
 /-! The level of a crew as cells for `Crew.chart`: the limits of the bodies, the use of each solid, the blocked cells, the rooms between doors and presses, and the borders of the rooms. -/
@@ -130,7 +131,7 @@ def bump : Float := (x.jump + (x.jump*x.jump + x.run*x.run).sqrt)/2
 def cap : Float := Id.run do
   let g := x.level
   let rise := after x.bump g.gravity g.tick (natFloor (x.bump/(g.gravity*g.tick))) + slack
-  let heads := x.friends.toFloat*x.tall + x.stack
+  let heads := x.friends.real*x.tall + x.stack
   let mut h := x.crew.mates.foldl (fun m a => max m a.start.z) (-1e9)
   for _ in x.floors do h := x.floors.foldl (fun m i => if x.top i - x.tall ≤ m + heads + rise then max m (x.top i) else m) h
   return h + heads + rise + x.cell
@@ -314,7 +315,7 @@ def pause (i : Nat) : Option Nat :=
   | .path stops time _ =>
     let dt := x.level.tick
     let ticks := parts (time/dt)
-    let poses := (List.range ticks).map fun n => (s.pose (s.wait + n.toFloat*dt)).at_.z
+    let poses := (List.range ticks).map fun n => (s.pose (s.wait + n.real*dt)).at_.z
     let lowTop := poses.foldl (fun m z => min m (z + v.z)) 1e9
     let highest := poses.foldl (fun m z => max m (z - v.z)) (-1e9)
     if under.isEmpty || stops.isEmpty || lowTop ≤ x.cap || !(highest - base < x.tall + x.short - 0.3) ||
@@ -334,8 +335,8 @@ def stops (i a b : Nat) : Bool := (x.pause i).any fun n =>
     let p := x.grid.middle k; ((⟨min m.x p.x,min m.y p.y,0⟩ : Vec),(⟨max w.x p.x,max w.y p.y,0⟩ : Vec))) (⟨1e9,1e9,0⟩,⟨-1e9,-1e9,0⟩)
   let ((a,b),(u,w)) := (bounds a,bounds b)
   let belts := x.level.solids.foldl (fun m s => max m s.belt.flat.length) 0
-  let add := x.friends.toFloat*x.run + x.stack
-  (n+1).toFloat*(x.run+belts)*x.level.tick + add*add/(2*x.ease) + slack < apart a b u w - 2*x.cell
+  let add := x.friends.real*x.run + x.stack
+  (n+1).real*(x.run+belts)*x.level.tick + add*add/(2*x.ease) + slack < apart a b u w - 2*x.cell
 
 /-- The parts next to a part, with the cells in which a player can change. -/
 def next (part : Part) : List (Part × List Nat) := match part with

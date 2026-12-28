@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Solid
 
 /-! The rules of a fight of one hero against waves of enemies: attacks with an area, curses, dashes, enemies, waves, traps, the room and the result. -/

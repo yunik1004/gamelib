@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Angle
 
 /-! Place solid shapes with real sizes and any angle. Lengths are meters and angles are degrees.
@@ -29,7 +30,7 @@ def up : Vec := ⟨0,0,1⟩
 /-- The direction on the ground for a heading: 0 is the first axis and 90 is the second one. -/
 def heading (degrees : Float) : Vec := let a := radians degrees; ⟨a.cos,a.sin,0⟩
 /-- Twelve directions on the ground, 30 degrees apart. -/
-def compass : Array Vec := (Array.range 12).map fun i => heading (30*i.toFloat)
+def compass : Array Vec := (Array.range 12).map fun i => heading (30*i.real)
 /-- Turn a direction on the ground to the left. The result has no height. -/
 def veer (d : Vec) (degrees : Float) : Vec :=
   let a := radians degrees
@@ -161,7 +162,7 @@ def gap : Shape → Vec → Float × Vec
         let side (u : Vec) (x : Float) : Option (Float × Vec) :=
           let first := if u.x + u.y < 0 then x - (x/cell).floor*cell else ((x/cell).floor+1)*cell - x
           (List.range (parts (depth/cell) (max h.size ((h[0]?.map Array.size).getD 0)) + 1)).findSome? fun k =>
-            let way := first + k.toFloat*cell
+            let way := first + k.real*cell
             let q := p + u.scale (way + 1e-6*cell)
             if way < depth && (height? cell h q.x q.y).isNone then some (-way,u) else none
         [some (-(p.z-z+2)*n.z,-n),side ⟨1,0,0⟩ p.x,side ⟨-1,0,0⟩ p.x,side ⟨0,1,0⟩ p.y,side ⟨0,-1,0⟩ p.y].foldl
@@ -170,7 +171,7 @@ def gap : Shape → Vec → Float × Vec
 /-- Ground with `columns` by `rows` cells whose heights come from a formula. -/
 def ground (cell : Float) (columns rows : Nat) (height : Float → Float → Float) : Shape :=
   .hills cell ((List.range (rows+1)).map fun j =>
-    ((List.range (columns+1)).map fun i => height (i.toFloat*cell) (j.toFloat*cell)).toArray).toArray
+    ((List.range (columns+1)).map fun i => height (i.real*cell) (j.real*cell)).toArray).toArray
 
 /-- The radius of a ball around the origin that contains the shape. -/
 def reach : Shape → Float
@@ -180,7 +181,7 @@ def reach : Shape → Float
   | .ball r => r
   | .hills cell h =>
     let top := h.foldl (fun m row => row.foldl (fun m z => if z.isFinite then max m z.abs else m) m) 0
-    (Vec.mk (cell * h.size.toFloat) (cell * ((h[0]?.map Array.size).getD 0).toFloat) top).length
+    (Vec.mk (cell * h.size.real) (cell * ((h[0]?.map Array.size).getD 0).real) top).length
 
 /-- The least thickness. Land has ground at every depth. -/
 def thin : Shape → Float
@@ -197,7 +198,7 @@ def probes : Shape → List (Vec × Float)
   | .cylinder r h | .capsule r h =>
     let k := max 0 (h/2 - r)
     let n := parts (2*k/r) 1000
-    if n = 0 then [({},r)] else (List.range (n+1)).map fun i => (⟨0,0,-k + 2*k*i.toFloat/n.toFloat⟩,r)
+    if n = 0 then [({},r)] else (List.range (n+1)).map fun i => (⟨0,0,-k + 2*k*i.real/n.real⟩,r)
   | .ball r => [({},r)]
   | .hills .. => []
 
@@ -208,7 +209,7 @@ def peaks (cell : Float) (h : Array (Array Float)) (p : Vec) (reach : Float) : L
   let to (x : Float) := parts (((x+reach)/cell).floor+1) most
   (List.range' (from_ p.y) (to p.y - from_ p.y)).flatMap fun j => (List.range' (from_ p.x) (to p.x - from_ p.x)).filterMap fun i =>
     match h[j]?.bind (·[i]?) with
-    | some z => if z.isFinite then some ⟨i.toFloat*cell,j.toFloat*cell,z⟩ else none
+    | some z => if z.isFinite then some ⟨i.real*cell,j.real*cell,z⟩ else none
     | none => none
 
 /-- Resistance to a turn around each axis of the shape, for a mass of one kilogram. -/
@@ -224,7 +225,7 @@ end Shape
 def Vec.along (s : Vec) (step : Float) : List Vec :=
   let on (a : Float) (at_ : Float → Vec → Vec) (b c : Vec) : List Vec :=
     let n := min 16 (a/step).ceil.toUInt64.toNat
-    [-1,1].flatMap fun u => [-1,1].flatMap fun v => (List.range' 1 (n-1)).map fun k => at_ (a*(k.toFloat/n.toFloat - 0.5)) (b.scale u + c.scale v)
+    [-1,1].flatMap fun u => [-1,1].flatMap fun v => (List.range' 1 (n-1)).map fun k => at_ (a*(k.real/n.real - 0.5)) (b.scale u + c.scale v)
   on s.x (fun t v => {v with x := t}) ⟨0,s.y/2,0⟩ ⟨0,0,s.z/2⟩ ++
   on s.y (fun t v => {v with y := t}) ⟨s.x/2,0,0⟩ ⟨0,0,s.z/2⟩ ++
   on s.z (fun t v => {v with z := t}) ⟨s.x/2,0,0⟩ ⟨0,s.y/2,0⟩

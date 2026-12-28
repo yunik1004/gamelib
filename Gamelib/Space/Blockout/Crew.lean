@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Play
 
 /-! Let two to four players solve a level together. Each of them has an own body and own powers. `Crew.Search` finds solutions and
@@ -190,7 +191,7 @@ private def levels (r : Runner) : List Float := [r.radius,r.height/2,r.height-r.
 private def late (x : State) (i : Nat) : Solid :=
   let k := s.crew.level.solids.getD i default
   let lag := x.lag.getD i 0
-  if lag = 0 then k else {k with wait := k.wait + lag.toFloat*s.crew.level.tick}
+  if lag = 0 then k else {k with wait := k.wait + lag.real*s.crew.level.tick}
 
 /-- The place of a solid now. -/
 def place (x : State) (i : Nat) : Frame := match (x.world.bodies[i]?).join with

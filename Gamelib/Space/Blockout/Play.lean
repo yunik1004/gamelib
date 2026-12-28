@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Space.Blockout.Basic
 import Std.Data.HashSet
 
@@ -100,7 +101,7 @@ private def remaining (targets : Array Vec) (r : Run) : Float := Id.run do
     sum := sum + (t - from_).flat.length
     from_ := t
   -- A reached mark always counts more than a short way.
-  return sum - 10000*r.mark.toFloat
+  return sum - 10000*r.mark.real
 
 /-- Keep `width` runs of a sorted list: one half with the most progress and the rest spread over the others. -/
 def beamOf {A : Type} (best : Array A) (width : Nat) : Array A :=
@@ -174,7 +175,7 @@ def Trail.run? (hunt : Hunt := {}) (steps : Nat := 0) : Outcome := Id.run do
 
 /-- The seconds of a script. -/
 def seconds (level : Blockout) (script : List Hold) : Float :=
-  (script.foldl (fun n (h : Hold) => n + h.steps) 0).toFloat * level.tick
+  (script.foldl (fun n (h : Hold) => n + h.steps) 0).real * level.tick
 
 /-- The search and an independent replay agree. -/
 def Trail.confirms (script : List Hold) (steps : Nat := 0) (clean : Bool := true) : Bool :=
@@ -248,7 +249,7 @@ structure Race where
 
 /-- The next state of a simple random source. The upper bits are the most random ones. -/
 def draw (s : UInt64) : UInt64 := s * 6364136223846793005 + 1442695040888963407
-private def unitRandom (s : UInt64) : Float := (s >>> 33).toNat.toFloat / 2147483648
+private def unitRandom (s : UInt64) : Float := (s >>> 33).toNat.real / 2147483648
 
 /-- Ground at most half a meter below a point of the world at this step. -/
 private def footing (scene : Array Scene) (w : World) (p : Vec) : Bool :=
@@ -423,8 +424,8 @@ private def ponder (t : Nat) (world : World) (bot : Bot) (p : Player) (target e 
 private def react (scene : Array Scene) (world : World) (bot : Bot) (p : Player) (target e : Vec) : Input :=
   let speed := f.g.runner.speed
   let ground (way z : Float) : Bool := footing scene world (p.at_ + e.scale way + ⟨0,0,z⟩)
-  let edge := bot.patient && p.ground.isSome && (List.range 6).any (fun n => !footing scene world (p.at_ + e.scale ((bot.delay.toFloat*f.g.tick+0.12)*speed*(n.toFloat+1)/6)))
-  if edge && (List.range 8).all (fun n => [-1.0,0.0,1.0].all fun z => !ground (f.leap*(n.toFloat+1)/8) z) then {}
+  let edge := bot.patient && p.ground.isSome && (List.range 6).any (fun n => !footing scene world (p.at_ + e.scale ((bot.delay.real*f.g.tick+0.12)*speed*(n.real+1)/6)))
+  if edge && (List.range 8).all (fun n => [-1.0,0.0,1.0].all fun z => !ground (f.leap*(n.real+1)/8) z) then {}
   else {move := e, jump := if bot.patient && p.floats then p.at_.z < target.z
     else (p.ground.isSome || 0 < p.flight || p.floats) && !footing scene world (p.at_ + e.scale (0.12*speed))}
 
@@ -433,13 +434,13 @@ private def decide_ (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (
   let (error,x) := x.roll
   let e := Frame.spin Vec.up (bot.aim*(2*error - 1)) (target - p.at_).flat.unit
   let (luck,x) := x.roll
-  x.plan i (if luck * 100 < bot.skill.toFloat then f.ponder t x.world bot p target e else f.react scene x.world bot p target e)
+  x.plan i (if luck * 100 < bot.skill.real then f.ponder t x.world bot p target e else f.react scene x.world bot p target e)
 
 /-- Grab a rival within reach. Both are slow for half a second, and an item changes its owner. -/
 private def grab (t i : Nat) (bot : Bot) (p : Player) (m : Nat) (x : Round) : Round :=
   if !(0 < bot.grip && x.slow.getD i 0 ≤ t) then x else
   let (luck,x) := x.roll
-  if !(luck * 100 < bot.grip.toFloat) then x else
+  if !(luck * 100 < bot.grip.real) then x else
   let rival := (List.range f.team.size).find? fun j => j != i && x.slow.getD j 0 ≤ t &&
     (x.run? j).any fun (o,n) => (o.at_ - p.at_).length < 1.2 && o.down ≤ 0 && match f.rules with
       | .race => m < n || (m == n && (f.goal bot m - o.at_).flat.length < (f.goal bot m - p.at_).flat.length)
@@ -471,7 +472,7 @@ private def input (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (x 
 /-! ### After the step of a player -/
 
 /-- The end of the step for the player: the time, the number and what the player drops. -/
-private def leave (t i : Nat) (x : Round) : (Nat × Float) × Round := ((i,(t+1).toFloat*f.g.tick),{x with runs := x.runs.set! i none})
+private def leave (t i : Nat) (x : Round) : (Nat × Float) × Round := ((i,(t+1).real*f.g.tick),{x with runs := x.runs.set! i none})
 private def release (q : Player) (x : Round) : Round := {x with world := {x.world with held := x.world.held.filter (some · != q.held)}}
 
 /-- The player falls out of the level and starts again at the last mark. In a survival round, or if the floor has reached this mark, the player is out. An item goes back to the pile. -/

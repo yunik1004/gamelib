@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Interaction.Menu.Shape
 import Gamelib.Interaction.SRGB
@@ -98,7 +99,7 @@ inductive Vision where | full | red | green | blue | gray deriving Repr, BEq, De
 
 /-- Linear light of an sRGB byte, rounded. Use `SRGB.channel` for exact bounds. -/
 def linear (v : UInt8) : Float :=
-  let x := v.toNat.toFloat/255
+  let x := v.toNat.real/255
   if x ≤ 0.04045 then x/12.92 else ((x+0.055)/1.055).pow 2.4
 
 /-- The linear light that stands for a color in this kind of vision. The matrices are those of Machado, Oliveira and Fernandes (2009) for a complete deficiency.

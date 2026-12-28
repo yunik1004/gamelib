@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Simulation.Racing.Course
 import Gamelib.Verification.Balance.Field
 import Gamelib.Verification.Balance.Sample
@@ -148,11 +149,11 @@ variable (x : @& Track)
 
 private def tick : Float := x.g.world.tick
 /-- The length of all rounds. -/
-private def full : Float := x.c.laps.toFloat*x.c.main.length
+private def full : Float := x.c.laps.real*x.c.main.length
 
 /-- The vehicles behind the start line, two in each row. -/
 private def grid : Array Racer := (Array.range x.seats.size).map fun i =>
-  {ride := {s := x.c.main.length-6-5*(i/2).toFloat-(i%2).toFloat*2, d := if i%2==0 then 2.5 else -2.5}, place := i}
+  {ride := {s := x.c.main.length-6-5*(i/2).real-(i%2).real*2, d := if i%2==0 then 2.5 else -2.5}, place := i}
 
 /-- Give everybody the present place. A better place after the first five seconds counts as a pass. -/
 private def rank (now : Float) (p : Progress) : Progress := Id.run do
@@ -254,7 +255,7 @@ private def spend (now after : Float) (r : Racer) (p : Progress) : Racer × Prog
 private def count (now : Float) (r : Racer) : Racer :=
   let size := x.c.main.length
   let r := if r.way == 0 && size ≤ r.ride.s then {r with round := r.round+1, ride := {r.ride with s := r.ride.s-size}} else r
-  let goal := (r.round.toFloat-1)*size+x.c.along r.way r.ride.s
+  let goal := (r.round.real-1)*size+x.c.along r.way r.ride.s
   {r with
     goal, helpless := if 0 < r.ride.out then r.helpless+x.tick else if 0 < r.ride.safe then r.helpless else 0
     finish := if x.full ≤ goal then some (now+x.tick-(goal-x.full)/max 1 r.ride.v) else r.finish}
@@ -288,14 +289,14 @@ def race (g : Rules) (c : Course) (seats : Array Seat) (seed : Nat) (time : Floa
   let x : Track := {g,c,seats,roads := ways.map c.lane,plans := seats.map fun s => ways.map fun w => s.vehicle.guide g.world (c.lane w) (c.line w) s.driver.share}
   let mut p : Progress := {racers := x.grid,dice := Lab.Dice.ofSeed seed}
   for tick in List.range (time/dt).toUInt64.toNat do
-    let now := tick.toFloat*dt
+    let now := tick.real*dt
     -- Places change four times in a second.
     if tick%(max 1 (beat/4)) == 0 then p := Track.rank now p
     let lead := p.racers.foldl (fun m r => max m r.goal) (-1e9)
     p := x.shoot p
     for i in [0:seats.size] do p := x.turn now lead (tick%beat == 0) i p
     let (racers,more) := shoulder seats p.racers
-    let laps := if p.laps.length < c.laps && racers.any (fun r => (p.laps.length+1).toFloat*c.main.length ≤ r.goal) then p.laps ++ [placesOf racers] else p.laps
+    let laps := if p.laps.length < c.laps && racers.any (fun r => (p.laps.length+1).real*c.main.length ≤ r.goal) then p.laps ++ [placesOf racers] else p.laps
     p := {p with racers,laps,bumps := p.bumps+more}
     if p.racers.all (·.finish.isSome) then break
   let all := p.racers.toList

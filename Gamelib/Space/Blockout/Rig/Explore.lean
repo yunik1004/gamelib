@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Std.Data.HashSet
 import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Rig.Act
@@ -44,7 +45,7 @@ def fidget (p : Probe) (g : Ground) (s : State) (dice : Lab.Dice) (goal : Option
     | some q => (q - s.part r.torso).flat.unitOr ⟨1,0,0⟩ 0.1
     | none => ⟨1,0,0⟩
   -- More than a third of the moves lead straight to the goal.
-  let move : Vec := if way < 8 then Frame.spin Vec.up (45*way.toFloat) ahead else if way < 11 then ahead else {}
+  let move : Vec := if way < 8 then Frame.spin Vec.up (45*way.real) ahead else if way < 11 then ahead else {}
   let face := if 0.1 < move.length then move else s.facing
   let holds := s.left.isSome || s.right.isSome
   let stretch (v : Vec) : Hand := {aim := some (face.scale v.x + ⟨0,0,v.z⟩),grip := true}
@@ -105,7 +106,7 @@ def explore (p : Probe) (goal : State → Bool) (toward : Option Vec := none) (f
         dice := d
         let n := nodes[i]!
         let way := (toward.map fun q => (q - n.state.part r.torso).length).getD 0
-        let cost := n.visits.toFloat*0.7 + (if k % 2 = 0 then way else 0)
+        let cost := n.visits.real*0.7 + (if k % 2 = 0 then way else 0)
         if cost < least then
           best := i
           least := cost
@@ -238,7 +239,7 @@ def traps (p : Probe) (s : State) (zone : Zone) (cell : Float := 0.4) (tries : N
   let rests := (Lab.sweep (nx*ny*nz*poses.length) fun i =>
     let (axis,degrees) := poses.getD (i%4) default
     let i := i/4
-    let spread (i n : Nat) (size : Float) := ((i.toFloat+0.5)/n.toFloat - 0.5)*size
+    let spread (i n : Nat) (size : Float) := ((i.real+0.5)/n.real - 0.5)*size
     let at_ := zone.at_ + ⟨spread (i%nx) nx zone.size.x,spread (i/nx%ny) ny zone.size.y,spread (i/nx/ny) nz zone.size.z⟩
     let t := r.drop s at_ axis degrees
     if !free t then none else

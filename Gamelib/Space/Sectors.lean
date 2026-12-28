@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Interaction.Menu.Shape
 import Gamelib.Space.AreaMap
 
@@ -224,7 +225,7 @@ def hears (s : Sectors F) (from_ : String) (shut : List String := []) : List Str
     k := k+1
   return seen.toList.map (rooms[·]!.name)
 
-private def real (r : Rat) : Float := Float.ofInt r.num/r.den.toFloat
+private def real (r : Rat) : Float := r.num.real/r.den.real
 private def span (a b : P) : Float := (real (b-a).sq).sqrt
 
 /-- The length of a way between two points from the middle of one opening to the middle of the next one, for a hero with some facts.

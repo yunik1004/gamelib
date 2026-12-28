@@ -92,5 +92,5 @@ def quiet : Sectors String := ⟨[left,{room "store" (box 100 0 100 100) with hu
 /-! ## Topics -/
 
 open DesignDoc.Brief in
-#guard [ShooterTopic.fights,ShooterTopic.levels,ShooterTopic.screens].all fun l => (l.map (·.title)).Nodup && l != []
+#guard [ShooterTopic.fights,ShooterTopic.tactics,ShooterTopic.levels,ShooterTopic.screens].all fun l => (l.map (·.title)).Nodup && l != []
 end GamelibTest.Sectors

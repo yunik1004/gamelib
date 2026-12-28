@@ -39,10 +39,17 @@ structure Trial where
   wins : Array Bool
   deriving Repr, DecidableEq, Inhabited
 
+/-- `sweep` that leaves out the rest of the work if nobody needs the answer any more, see `Gamelib.stopped`. -/
+private unsafe def sweepUnsafe {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
+  let tasks := max 1 tasks
+  let size := max 1 ((count + tasks - 1)/tasks)
+  ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i =>
+    if i < count && !unsafeBaseIO (stopped i) then some (f i) else none).flatMap Task.get
+
 /-- The results of `f` for all numbers below `count`, in their order. At most `tasks` workers share the work, eight without another number. `sweep_eq` proves that the number of workers does not
 change the results. A sweep inside another one multiplies the workers. The interpreter evaluates a definition without arguments again when a task reads it. The compiler can also move a `let` into `f`.
-So write a function that receives a large value as an argument and calls `sweep`. -/
-def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
+So write a function that receives a large value as an argument and calls `sweep`. Only a caller that has thrown the answer away gets a shorter list, see `Gamelib.stopped`. -/
+@[implemented_by sweepUnsafe] def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
   let tasks := max 1 tasks
   let size := max 1 ((count + tasks - 1)/tasks)
   ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i => if i < count then some (f i) else none).flatMap Task.get

@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Spawn
 import Gamelib.Presentation.Puppet.Skeleton
 
@@ -31,7 +32,7 @@ inductive Way where | short | straight deriving Repr, BEq, DecidableEq, Inhabite
 namespace Motion
 
 /-- The last entry at or before a tick. -/
-private def last? {α : Type} (l : List (Nat × α)) (t : Float) : Option α := ((l.filter fun e => e.1.toFloat ≤ t+1e-6).getLast?).map (·.2)
+private def last? {α : Type} (l : List (Nat × α)) (t : Float) : Option α := ((l.filter fun e => e.1.real ≤ t+1e-6).getLast?).map (·.2)
 
 /-- What the clip says after `t` ticks. -/
 def frame (m : Motion) (t : Float) : Frame :=
@@ -49,9 +50,9 @@ def mix (a b : Frame) (share : Float) (way : Way := .short) : Frame :=
       (n,x + share*(if n.part == .turn && way == .short then shortTurn (y-x) else y-x)) }
 
 /-- The length in seconds. -/
-def seconds (m : Motion) : Float := m.clip.length.toFloat/m.clip.rate.toFloat
+def seconds (m : Motion) : Float := m.clip.length.real/m.clip.rate.real
 /-- The frame after a time in seconds. -/
-def at_ (m : Motion) (t : Float) : Frame := m.frame (t*m.clip.rate.toFloat)
+def at_ (m : Motion) (t : Float) : Frame := m.frame (t*m.clip.rate.real)
 
 /-- Limits of the designer. `jump` holds for a seam of a loop, in degrees or pixels, and `kink` for the change of speed there, per second. A foot on the ground slides at most
 `slip` and leaves its height by at most `lift`. A target lies at most `miss` beyond the reach. -/
@@ -80,7 +81,7 @@ inductive Issue where
   | stance (bone : String)
   deriving Repr, BEq
 
-private def halves (n : Nat) : List Float := (List.range (2*n+1)).map fun i => i.toFloat/2
+private def halves (n : Nat) : List Float := (List.range (2*n+1)).map fun i => i.real/2
 private def worst {α : Type} (l : List (α × Float)) (limit : Float) : Option (α × Float) :=
   (l.foldl (fun (m : Option (α × Float)) x => if m.all fun y => y.2.abs < x.2.abs then some x else m) none).filter fun x => !(x.2.abs ≤ limit)
 
@@ -102,9 +103,9 @@ def issues (m : Motion) (s : Skeleton) (skin : String) (d : Limits := {}) : List
     (worst (solved.map fun (t,_,_,l) => (t,((l.find? (·.1 == r.name)).map (·.2)).getD 0)) d.miss).map fun (t,x) => Issue.short r.name t x
   let feet := m.stances.flatMap fun f =>
     if f.to_ ≤ f.from_ || c.length < f.to_ then [Issue.stance f.bone] else
-    let place := solved.filterMap fun (t,moves,_,_) => if f.from_.toFloat ≤ t && t ≤ f.to_.toFloat then
+    let place := solved.filterMap fun (t,moves,_,_) => if f.from_.real ≤ t && t ≤ f.to_.real then
         let p := (moves.getD f.bone {}).at_ f.point
-        some (t,p.x+m.speed*t/c.rate.toFloat,p.y) else none
+        some (t,p.x+m.speed*t/c.rate.real,p.y) else none
     match place with
     | [] => []
     | (_,x,y) :: _ =>
@@ -125,14 +126,14 @@ inductive MixIssue where
 
 /-- The frames of a mix with their times after the change. The first clip has run for `age` seconds and goes on during the mix. -/
 def fade (a b : Motion) (age time : Float) (way : Way := .short) (rate : Nat := 60) : List (Float × Frame) :=
-  (List.range ((time*rate.toFloat).ceil.toUInt64.toNat+1)).map fun i =>
-    let t := i.toFloat/rate.toFloat
+  (List.range ((time*rate.real).ceil.toUInt64.toNat+1)).map fun i =>
+    let t := i.real/rate.real
     (t,mix (a.at_ (age+t)) (b.at_ t) (if time ≤ 0 then 1 else min 1 (t/time)) way)
 
 /-- The greatest speed of the tip of each bone in one clip, in pixels per second. -/
 def peaks (s : Skeleton) (m : Motion) (rate : Nat := 60) : List (String × Float) :=
-  let l := (List.range ((m.seconds*rate.toFloat).ceil.toUInt64.toNat+1)).map fun i => (s.solve (m.at_ (i.toFloat/rate.toFloat)).joints).1
-  s.bones.map fun b => (b.name,(l.zip (l.drop 1)).foldl (fun x (u,v) => max x (((v.getD b.name {}).at_ b.tip-(u.getD b.name {}).at_ b.tip).norm*rate.toFloat)) 0)
+  let l := (List.range ((m.seconds*rate.real).ceil.toUInt64.toNat+1)).map fun i => (s.solve (m.at_ (i.real/rate.real)).joints).1
+  s.bones.map fun b => (b.name,(l.zip (l.drop 1)).foldl (fun x (u,v) => max x (((v.getD b.name {}).at_ b.tip-(u.getD b.name {}).at_ b.tip).norm*rate.real)) 0)
 
 /-- Check a mix from `a` to `b` that starts at the age of `a`. A tip may move with `quick` pixels per second, or with `more` times its greatest speed in the two clips. -/
 def mixIssues (s : Skeleton) (a b : Motion) (age time : Float) (way : Way := .short) (quick : Float := 1500) (more : Float := 1.5) (miss : Float := 1) : List MixIssue :=
@@ -160,7 +161,7 @@ structure Route where
 /-- Ages of the first clip at which a check starts the change, from the soonest one to the end of the clip. -/
 def Route.ages (r : Route) (phases : Nat) : List Float :=
   if r.from_.seconds ≤ r.soonest then [r.soonest] else
-  (List.range phases).map fun i => r.soonest + (r.from_.seconds-r.soonest)*i.toFloat/(max 1 (phases.toFloat-1))
+  (List.range phases).map fun i => r.soonest + (r.from_.seconds-r.soonest)*i.real/(max 1 (phases.real-1))
 
 /-- Check each route from several ages of the first clip. Report the first issue of each route and age. -/
 def allMixes (s : Skeleton) (routes : List Route) (phases : Nat := 5) (way : Way := .short) (quick : Float := 1500) : List (String × String × Float × MixIssue) :=
@@ -169,7 +170,7 @@ def allMixes (s : Skeleton) (routes : List Route) (phases : Nat := 5) (way : Way
 
 /-- Frames for a picture audit: each clip at every `every`-th tick, and each change in its middle from three ages. -/
 def stills (motions : List Motion) (routes : List Route) (every : Nat := 2) (way : Way := .short) : List (String × Frame) :=
-  (motions.flatMap fun m => (List.range (m.clip.length/every+1)).map fun i => (s!"{m.clip.name} at tick {i*every}",m.frame (i*every).toFloat)) ++
+  (motions.flatMap fun m => (List.range (m.clip.length/every+1)).map fun i => (s!"{m.clip.name} at tick {i*every}",m.frame (i*every).real)) ++
   routes.flatMap fun r => (r.ages 3).map fun age =>
     (s!"{r.from_.clip.name} into {r.to_.clip.name} after {(age*100).round/100} seconds",mix (r.from_.at_ (age+r.fade/2)) (r.to_.at_ (r.fade/2)) 0.5 way)
 
@@ -242,13 +243,13 @@ inductive Attack.Issue where
 /-- Compare a clip with the rules. `late` is the allowed difference in seconds and `near` the one in pixels. The figure looks to the right. -/
 def Attack.issues (a : Attack) (s : Skeleton) (skin : String) (late : Float := 0.034) (near : Float := 12) (step : Float := 6) : List Attack.Issue :=
   let c := a.motion.clip
-  let rate := c.rate.toFloat
-  let on := (List.range (c.length+1)).filter fun t => ((s.pose skin (a.motion.frame t.toFloat)).find? a.box).isSome
+  let rate := c.rate.real
+  let on := (List.range (c.length+1)).filter fun t => ((s.pose skin (a.motion.frame t.real)).find? a.box).isSome
   match on.head?,on.getLast? with
   | some first,some last =>
     let clock (what : String) (x y : Float) := if (x-y).abs ≤ late then [] else [Issue.clock what (x-y)]
     let hits := c.events.filter (·.event == a.event)
-    let pictures := (List.range (2*(last-first)+1)).map fun i => s.pose skin (a.motion.frame (first.toFloat+i.toFloat/2))
+    let pictures := (List.range (2*(last-first)+1)).map fun i => s.pose skin (a.motion.frame (first.real+i.real/2))
     let cells (names : List String) : List Pt := (pictures.flatMap fun p =>
       let c := Picture.cover (p.filterMap fun q => if names.contains q.name then some {q with drawn := true, clip := []} else none) step
       (List.range c.cells.size).filterMap fun k => if c.cells[k]! != 0 then some (c.spot k) else none)
@@ -257,8 +258,8 @@ def Attack.issues (a : Attack) (s : Skeleton) (skin : String) (late : Float := 0
     let root := ((s.bones.head?).map (·.joint.x)).getD 0
     let far := right [a.box] - root - a.reach
     let past := right a.by_ - right [a.box]
-    (if hits.length == 1 then hits.flatMap fun e => clock "event" (e.atTime.toFloat/rate) a.start else [.event hits.length]) ++
-    clock "box starts" (first.toFloat/rate) a.start ++ clock "box ends" ((last+1).toFloat/rate) a.stop ++
+    (if hits.length == 1 then hits.flatMap fun e => clock "event" (e.atTime.real/rate) a.start else [.event hits.length]) ++
+    clock "box starts" (first.real/rate) a.start ++ clock "box ends" ((last+1).real/rate) a.stop ++
     (if far.abs ≤ near then [] else [.reach far]) ++
     ((box.find? fun p => weapon.all fun q => near < (p-q).norm).map .empty).toList ++ if past ≤ near then [] else [.past past]
   | _,_ => [.noBox]

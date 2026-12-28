@@ -1,3 +1,4 @@
+import Gamelib.Core.Decimal
 import Gamelib.Core.Angle
 import Gamelib.Core.Foundation
 import Gamelib.Core.Spawn
@@ -45,7 +46,7 @@ namespace Shape
 /-- A box from the lower left to the upper right corner with `nx` times `ny` cells. The points run row by row from below. -/
 def grid (a b : Pt) (nx : Nat := 1) (ny : Nat := 1) : Shape where
   points := ((List.range (ny+1)).flatMap fun j => (List.range (nx+1)).map fun i =>
-    (⟨a.x+(b.x-a.x)*i.toFloat/nx.toFloat,a.y+(b.y-a.y)*j.toFloat/ny.toFloat⟩ : Pt)).toArray
+    (⟨a.x+(b.x-a.x)*i.real/nx.real,a.y+(b.y-a.y)*j.real/ny.real⟩ : Pt)).toArray
   tris := ((List.range ny).flatMap fun j => (List.range nx).flatMap fun i =>
     let k := j*(nx+1)+i
     [(k,k+1,k+nx+2),(k,k+nx+2,k+nx+1)]).toArray
@@ -53,7 +54,7 @@ def grid (a b : Pt) (nx : Nat := 1) (ny : Nat := 1) : Shape where
 /-- An ellipse with `n` corners, a point in its middle and `rings` rings of points. A deformer moves only points, so a coarse mesh slides against the layers on it. -/
 def oval (c : Pt) (rx ry : Float) (n : Nat := 12) (rings : Nat := 1) : Shape where
   points := #[c] ++ ((List.range rings).flatMap fun r => (List.range n).map fun i =>
-    let (k,a) := ((r+1).toFloat/rings.toFloat,radians (360*i.toFloat/n.toFloat))
+    let (k,a) := ((r+1).real/rings.real,radians (360*i.real/n.real))
     c + (⟨k*rx*a.cos,k*ry*a.sin⟩ : Pt)).toArray
   tris := ((List.range n).map fun i => (0,i+1,(i+1)%n+1)).toArray ++ ((List.range (rings-1)).flatMap fun r => (List.range n).flatMap fun i =>
     let (a,b) := (r*n+i+1,r*n+(i+1)%n+1)
@@ -62,7 +63,7 @@ def oval (c : Pt) (rx ry : Float) (n : Nat := 12) (rings : Nat := 1) : Shape whe
 /-- A shape with these corners against the clock and a point in their middle. Each corner must be visible from the middle. -/
 def fan (corners : List Pt) : Shape :=
   let n := corners.length
-  let c : Pt := (1/n.toFloat)*(corners.foldl (·+·) ⟨0,0⟩)
+  let c : Pt := (1/n.real)*(corners.foldl (·+·) ⟨0,0⟩)
   {points := #[c] ++ corners.toArray, tris := ((List.range n).map fun i => (0,i+1,(i+1)%n+1)).toArray}
 
 /-- A band along a line, for example a limb or a lock of hair. Each place has half of the width there. -/
@@ -306,7 +307,7 @@ def Cover.change (a b : Cover) : Float := Id.run do
       if b.at_ (a.spot k) &&& b.solid != 0 then common := common+1
   for x in b.cells do if x &&& b.solid != 0 then other := other+1
   if size == 0 then return if other == 0 then 0 else 1
-  return (size+other-2*common).toFloat/size.toFloat
+  return (size+other-2*common).real/size.real
 
 /-! ## Work order. How far the artist paints a layer under the layers in front of it. -/
 
@@ -437,7 +438,7 @@ structure Budget where
 /-- The names of the limits that the cost passes. -/
 def Budget.over (b : Budget) (c : Cost) : List String :=
   [("points",decide (b.points < c.points)),("draws",decide (b.draws < c.draws)),("masks",decide (b.masks < c.masks)),("pages",decide (b.pages < c.pages)),
-   ("texture",decide (b.side*b.side*b.pages.toFloat*b.fill < c.texture))].filterMap fun (n,x) => if x then some n else none
+   ("texture",decide (b.side*b.side*b.pages.real*b.fill < c.texture))].filterMap fun (n,x) => if x then some n else none
 
 /-! ## All poses of a puppet -/
 
