@@ -548,7 +548,8 @@ end BriefExamples.Aims
 ```
 
 Admit each row that nobody has confirmed. The check fails if the list hides a row. Mark a limit as `fitted` if you
-set it after you saw the result. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
+set it after you saw the result, and as {name Gamelib.DesignDoc.Brief.Basis.unrecorded}`Basis.unrecorded` if
+nobody knows. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
 old play tests become outdated. The check cannot tell whether an aim is good or a reason is true.
 
 Store the answers of AI evaluators as {name Gamelib.DesignDoc.Brief.Opinion}`Brief.Opinion`. They confirm nothing.

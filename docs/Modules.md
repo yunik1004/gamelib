@@ -141,7 +141,7 @@ Run `(cd manual && lake test)` to check the documentation without rendering HTML
 - [Chapters and tasks](../manual/CheckGuide.lean) must link to checked examples. The [example runner](../manual/CheckExamples.lean) compiles each example in a fresh Lean process using its listed imports. A continuation includes the preceding code. The runner also checks Lean snippets in this guide and the README.
 - [Local Markdown links](../manual/CheckLinks.lean) must resolve to a file or heading. This check skips external URLs.
 - [Package checks](../manual/CheckPackage.lean) compare installation snippets, Lake targets, toolchains and the mathlib release. They do not install the Git dependency.
-- [Module checks](../manual/CheckModules.lean) compare source files, the public import and both indexes. [Import checks](../manual/CheckImports.lean) catch duplicate imports. Run [the library tests](../GamelibTest/README.md) separately.
+- [Module checks](../manual/CheckModules.lean) compare source files, the public import and both indexes. They also reject a complete brief in a folder of `GamelibTest` that has no `guardBriefAims`. [Import checks](../manual/CheckImports.lean) catch duplicate imports. Run [the library tests](../GamelibTest/README.md) separately.
 
 The example runner uses six workers by default. On a machine with limited memory, try `(cd manual && GAMELIB_EXAMPLE_JOBS=2 lake test)`. Use a positive integer.
 
@@ -3036,7 +3036,7 @@ Computer players do not read, explore or learn, so this check finds contradictio
 
 `guardBriefFlow` stops a brief whose aim does not list these problems as gaps.
 
-In `guardBriefAims`, a sample without a basis and a review without a play entry keep their row unconfirmed.
+In `guardBriefAims`, a sample without a basis and a review without a play entry keep their row unconfirmed. Use `.unrecorded` if nobody knows whether a limit or its result came first. It counts as fitted.
 
 A revision can add or reorder labels. Duplicate labels within a row fail the check.
 Review changes to test expressions, links and manual instructions separately.

@@ -258,9 +258,16 @@ private partial def testAreas (library : Std.HashSet Lean.Name) (file : System.F
     if sameDesign name other then areas := areas ++ (← testAreas library (Lean.modToFilePath ".." other "lean"))
   return areas
 
+/-- A complete brief lies in a folder for designs. It must state its aims, or nobody can say what a play test must show. -/
+private def lacksAims (file : System.FilePath) (source : String) : Bool :=
+  3 < file.components.length && source.contains "guardBrief (" && !source.contains "guardBriefAims "
+
+#guard !lacksAims "../GamelibTest/A.lean" "run_cmd guardBrief (keys) rows"
+
 private def checkTests (library : Std.HashSet Lean.Name) : IO Unit :=
   checkIndex "../GamelibTest" "../GamelibTest/README.md" "## Test index" " tests" false
     fun file _ area => do
+      if lacksAims file (← IO.FS.readFile file) then throw <| IO.userError s!"{file}: a brief without guardBriefAims"
       let areas ← testAreas library file
       unless matchesArea area areas do
         throw <| IO.userError s!"{file}: indexed under {area}, imports {areas}"

@@ -22,6 +22,8 @@ run_cmd guardBriefAims rows (aims good [seen v]) v [2]
   some (1,[.assumed "One climb is too short",.unplayed "Watch a new player at the cliff.",.gap "No ledge yet"])
 #guard (Brief.unconfirmed rows (aims (.fitted "set to the result") [seen "old"]) v).head? ==
   some (1,[.fitted "One climb is too short",.outdated "Watch a new player at the cliff."])
+-- A limit of unknown origin counts as fitted.
+#guard (Brief.unconfirmed rows (aims .unrecorded [seen v]) v).head? == some (1,[.fitted "One climb is too short"])
 -- A change of the design changes its version.
 #guard Brief.version (climb,cliff) != Brief.version (climb,cliff+1)
 -- The last test of the current version counts.

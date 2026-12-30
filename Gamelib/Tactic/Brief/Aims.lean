@@ -22,6 +22,8 @@ inductive Brief.Basis where
 
 /-- The usual reason of a limit that follows a result. Write `.fitted` with your own reason if you know the first wish. -/
 def Brief.Basis.seen : Brief.Basis := .fitted "The limit was set after the simulation or the calculation showed the value."
+/-- The reason of a limit when nobody knows whether the limit or the result came first. It counts as fitted, because this is the weaker claim. -/
+def Brief.Basis.unrecorded : Brief.Basis := .fitted "No record tells whether the limit or the result came first."
 /-- The usual reason of a limit that the designer chose before any result. -/
 def Brief.Basis.chosen : Brief.Basis := .assumed "A choice of the designer. No play test supports it yet."
 
