@@ -43,7 +43,7 @@ def fairDecks (b : Band) : Bool := g.who.all fun i => b.judgeWins ((g.duels.get.
 /-! ## Skill and cards -/
 
 /-- A careful player with a starting deck wins at least this share against careless players with full decks. -/
-def skillFirst (least : Rat := 1/2) : Bool := g.skilled.all (least ≤ ·)
+def skillFirst (least : Rat := 1/2) : Bool := g.skilledIn ⟨least,1⟩
 /-- In the same field, a careful player with any deck stands above a careless one with any deck. -/
 def skillAbove : Bool := g.ladders.get.all fun x => x.complete && x.overtakes == []
 

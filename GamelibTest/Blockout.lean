@@ -1,3 +1,4 @@
+import Gamelib.Core.Spawn
 import Gamelib.Space.Blockout.Play
 
 namespace GamelibTest.Blockout
@@ -385,7 +386,7 @@ def lands (seed : Nat) : Bool := Id.run do
     if !(now < last + 4) || (seed%4 != 2 && l.any fun b => b.frame.at_.z < 0 && max b.frame.at_.x.abs b.frame.at_.y.abs < 10) then return false
     last := now
   return true
-#guard (((List.range 80).map fun seed => Task.spawn fun _ => lands seed).map Task.get).all id
+#guard (((List.range 80).map fun seed => Gamelib.spawn fun _ => lands seed).map Task.get).all id
 
 /-! ## Contact of two boxes -/
 def meet (a b : Vec) (at_ : Vec) (turn : Float) := boxContact a ({at_} : Frame) b (({} : Frame).turn {} Z turn)

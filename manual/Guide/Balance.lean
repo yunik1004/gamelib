@@ -105,7 +105,7 @@ def marks : List Mark := [⟨"sword",rate table table.sword,1/50⟩]
 end BalanceExamples.BalanceLab
 ```
 
-1. State a target such as “a new player wins between 10 and 30 percent”. Use {name Gamelib.Lab.Band.judge}`Band.judge` to compare it with a sample. The answer `unsure` asks for more runs or a wider target.
+1. State a target such as “a new player wins between 10 and 30 percent”. Use {name Gamelib.Lab.Band.judge}`Band.judge` to compare it with a sample. The answer `unsure` asks for more runs or a wider target. If you need only yes or no, let {name Gamelib.Lab.Band.holds}`Band.holds` play until the answer is clear.
 2. Write several plans for the player. Include a plan that chooses by chance.
 3. Use `dead` and `dominant` to find choices without a purpose. Use {name Gamelib.Lab.combos}`combos` to find sets that are worth much more than their parts.
    Use {name Gamelib.Lab.mistimed}`mistimed` to find items that help at one offer and not at another.

@@ -42,6 +42,12 @@ def band : Band := ⟨45/100,55/100⟩
 #guard (Band.mk 0 (1/10)).judge 0 100 == .inside
 #guard (Band.mk (9/10) 1).judge 100 100 == .inside
 #guard (Band.mk 0 0).judge 1 10 == .above
+/-- A game that wins `won` of each `of_` runs, and the number of the last run that the check asks for. -/
+def even (won of_ : Nat) (start count : Nat) : Rat × Nat := (((List.range count).countP fun k => (start+k)%of_ < won : Nat),count)
+#guard band.holds 4000 (even 1 2) && !band.holds 4000 (even 2 5) && !band.holds 4000 (even 3 5) && !band.holds 0 (even 1 2)
+-- A clear answer needs one round. Without a clear answer the last run decides, also exactly at an end.
+#guard !band.holds 1000000 (fun s n => if s = 0 then (0,n) else ((n : Rat)/2,n)) && (Band.mk (1/4) 1).holds 1000000 (fun s n => if s = 0 then (n,n) else (0,n))
+#guard (Band.mk (1/2) 1).holds 64 (even 1 2) && !(Band.mk (1/2) 1).holds 64 (even 15 32) && (Band.mk 0 1).holds 64 (even 0 2)
 #guard band.miss (1/2) == 0 && band.miss (2/5) == 1/20 && band.miss (3/5) == 1/20
 
 /-! Choices -/

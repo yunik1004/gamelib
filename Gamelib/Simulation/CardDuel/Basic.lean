@@ -84,14 +84,14 @@ structure Body where
 /-- Attack, defense and traits of this moment. -/
 def Body.force (b : Body) : Nat := (b.attack + b.lent.attack + b.brief.attack).toNat
 def Body.wall (b : Body) : Nat := (b.defense + b.lent.defense + b.brief.defense).toNat
-def Body.words (b : Body) : Traits := (b.traits.join b.lent.traits).join b.brief.traits
+@[inline] def Body.words (b : Body) : Traits := (b.traits.join b.lent.traits).join b.brief.traits
 /-- The number with which the unit meets an attack. -/
 def Body.guards (b : Body) : Nat := if b.pose == .attack then b.force else b.wall
 /-- The card whose abilities the unit has now. -/
 def Body.face (b : Body) : Nat := b.guise.elim b.card (·.1)
 def Body.up (b : Body) : Bool := b.pose != .hidden
 /-- The abilities and lasting effects of the unit work. -/
-def Body.speaks (b : Body) : Bool := b.up && !b.words.mute
+def Body.speaks (b : Body) : Bool := b.up && !(b.traits.mute || b.lent.traits.mute || b.brief.traits.mute)
 
 /-- The unit loses these traits, but not those of lasting effects. -/
 def Body.unlearn (b : Body) (t : Traits) : Body :=
@@ -940,13 +940,13 @@ private def Aura.gives (x : Aura) (r : Rules) (d : CardDuel) (s : Side) (id host
 does not matter. -/
 def refresh (r : Rules) (d : CardDuel) : CardDuel :=
   if !r.watch then d else
-  let bare := d.auras r
   let old := d.anySeat (·.field.any (·.lent != {}))
+  let bare := if old then [] else d.auras r
   if bare.isEmpty && !old then d else
   let over_ (d : CardDuel) (f : Side → Body → Body) : CardDuel := {d with a := {d.a with field := d.a.field.map (f 0)},b := {d.b with field := d.b.field.map (f 1)},more := d.more.zipIdx.map fun (p,k) => {p with field := p.field.map (f ⟨k+2⟩)}}
-  let clear : CardDuel := over_ d fun _ b => {b with lent := {}}
+  let clear : CardDuel := if old then over_ d fun _ b => {b with lent := {}} else d
   let sum (e : CardDuel) (l : List (Side × Nat × Nat × Aura)) (t : Side) (b : Body) : Lent := l.foldl (fun n (s,id,host,x) => (x.gives r e s id host t b).elim n n.join) {}
-  let first := clear.auras r
+  let first := if old then clear.auras r else bare
   let mute := first.filter fun x => x.2.2.2.traits.mute
   let calm : CardDuel := if mute.isEmpty then clear else over_ clear fun t b => if (sum clear mute t b).traits.mute then {b with lent := {traits := {mute := true}}} else b
   let last := if mute.isEmpty then first else calm.auras r
@@ -955,8 +955,9 @@ def refresh (r : Rules) (d : CardDuel) : CardDuel :=
     let base := {b with lent := {}}
     let lent := sum calm (if wards.isEmpty then last else last.filter fun (s,id,_,_) => id = b.id || !(wards.any fun (w,source,host,x) =>
       (x.gives r calm w source host t base).isSome && x.keeps.any fun k => k.all && !k.fight && (k.whose.sides d w).contains s && (((d.body? id).map (·.2.face)).or ((d.cover? id).map (·.2.card))).any (k.filter.card r))) t base
-    let lent := if (calm.body? b.id).any (·.2.lent.traits.mute) then lent.join {traits := {mute := true}} else lent
+    let lent := if !mute.isEmpty && (calm.body? b.id).any (·.2.lent.traits.mute) then lent.join {traits := {mute := true}} else lent
     let was := b.lent.health
+    if lent == b.lent then b else
     {b with lent,most := b.most+lent.health-was,health := if b.health = 0 then 0 else if was ≤ lent.health then b.health+lent.health-was else min b.health (b.most+lent.health-was)}
 
 /-- The player cannot do this now. -/

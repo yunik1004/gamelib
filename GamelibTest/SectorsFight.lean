@@ -7,7 +7,7 @@ open Gamelib.Lab (Dice)
 def body : Body := {height := 56, radius := 16, step := 24, eye := 41}
 def room (name : String) (x y w h : Rat) (floor : Rat := 0) : Room String := {name, shape := Menu.Shape.box x y w h, floor, ceiling := 200}
 /-- A hall, a door, a store and a low yard. -/
-def map : Sectors String := ⟨[room "hall" 0 0 512 512,{room "door" 512 224 32 64 with kind := .door, needs := ["key"]},room "store" 544 128 256 256,room "yard" 0 512 512 256 (-48)]⟩
+def map : Sectors String := {rooms := [room "hall" 0 0 512 512,{room "door" 512 224 32 64 with kind := .door, needs := ["key"]},room "store" 544 128 256 256,room "yard" 0 512 512 256 (-48)]}
 def site : Site := map.site body id
 
 /-! ## The prepared level -/
@@ -196,7 +196,7 @@ def leap : Power := {name := "leap", acts := [.dash 14 8], moment := .ball, cool
 /-! ## Low walls -/
 
 /-- A hall with a wall that is as high as a hero who bends down. -/
-def yard : Sectors String := ⟨[room "west" 0 0 400 512,room "wall" 400 100 32 312 44,room "gap" 400 412 32 100,room "north gap" 400 0 32 100,room "east" 432 0 480 512]⟩
+def yard : Sectors String := {rooms := [room "west" 0 0 400 512,room "wall" 400 100 32 312 44,room "gap" 400 412 32 100,room "north gap" 400 0 32 100,room "east" 432 0 480 512]}
 def low : Stage := {duel with site := yard.site body id, start := ⟨370,256⟩, exit := ⟨850,256⟩, posts := #[post {rifle with health := 200} ⟨850,256⟩ false,post {rifle with health := 200} ⟨850,200⟩ false]}
 def bent : Stage := {low with crouch := some ⟨30,24⟩}
 #guard low.site.sees ⟨850,256⟩ 36 ⟨376,256⟩ 0 56 (fun _ => false) && !low.site.sees ⟨850,256⟩ 36 ⟨376,256⟩ 0 30 fun _ => false

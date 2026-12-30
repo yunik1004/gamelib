@@ -2,7 +2,8 @@ import Gamelib.Space.Sectors.Fight.Parts
 import Gamelib.Tactic.Brief.Topic
 
 /-! Topics for the brief of a shooter in which one hero fights through levels full of enemies. A brief can spread over several files.
-Use `fights` for the rules, `tactics` for a game with cover, magazines and powers, `levels` for the maps and `screens` for everything that the player sees and hears. -/
+Use `fights` for the rules, `tactics` for a game with cover, magazines and powers, `levels` for the maps and `screens` for everything that the player sees and hears.
+Use `teams` for two crews who fight for a goal, and `lastSquad` for many squads of whom one stays. -/
 
 namespace Gamelib.DesignDoc.Brief.ShooterTopic
 
@@ -22,5 +23,16 @@ def levels : List Topic := [
 /-- The screens, the sound and the pictures. -/
 def screens : List Topic := [
   ⟨"Status bar",[]⟩, ⟨"Automap",[]⟩, ⟨"Menus",[]⟩, ⟨"End of a level",[]⟩, ⟨"Controls",[]⟩, ⟨"Sound",[]⟩, ⟨"Music",[]⟩, ⟨"Animation",[]⟩, ⟨"Light and color",[]⟩, ⟨"List of assets",[]⟩]
+
+/-- A match of two crews. -/
+def teams : List Topic := [
+  ⟨"Guns and distances",[``Sectors.Fight.Gun]⟩, ⟨"Heroes and roles",[``Sectors.Fight.Pack]⟩, ⟨"Powers",[``Sectors.Fight.Power]⟩, ⟨"Healing",[]⟩, ⟨"Upper floors and jumps",[``Sectors.Fight.Air]⟩, ⟨"Water, ladders and cables",[``Sectors.Rope,``Sectors.Fight.Swim]⟩, ⟨"Goals of a match",[``Sectors.Fight.Goal]⟩, ⟨"Maps",[``Sectors]⟩, ⟨"Return after a fall",[]⟩,
+  ⟨"Fair sides",[]⟩, ⟨"Worth of each hero",[]⟩, ⟨"Worth of each power",[]⟩, ⟨"Different winning crews",[]⟩, ⟨"Skill",[``Sectors.Fight.Player]⟩, ⟨"Length of a match",[]⟩, ⟨"What the player sees",[]⟩, ⟨"Parameters",[]⟩]
+
+/-- A match of many squads on a level that gets smaller. -/
+def lastSquad : List Topic := [
+  ⟨"Guns and distances",[``Sectors.Fight.Gun]⟩, ⟨"Heroes and powers",[``Sectors.Fight.Power]⟩, ⟨"Level",[``Sectors]⟩, ⟨"Upper floors and jumps",[``Sectors.Fight.Air]⟩, ⟨"Water, ladders and cables",[``Sectors.Rope,``Sectors.Fight.Swim]⟩, ⟨"Landing",[``Sectors.Fight.Flight]⟩, ⟨"Things to drive",[``Sectors.Fight.Ride]⟩, ⟨"Things on the ground",[``Sectors.Fight.Drop]⟩, ⟨"Bag",[]⟩, ⟨"Ring",[``Sectors.Fight.Ring]⟩,
+  ⟨"Down and help",[``Sectors.Fight.Down]⟩, ⟨"Return of dead friends",[]⟩, ⟨"Survivors over time",[]⟩, ⟨"Fair landings",[]⟩, ⟨"Worth of each gun",[]⟩, ⟨"Worth of each hero",[]⟩, ⟨"Skill",[``Sectors.Fight.Player]⟩,
+  ⟨"Length of a match",[]⟩, ⟨"What the player sees",[]⟩, ⟨"Parameters",[]⟩]
 
 end Gamelib.DesignDoc.Brief.ShooterTopic

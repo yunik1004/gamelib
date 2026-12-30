@@ -38,6 +38,8 @@ namespace Design
 def n (g : Design) (most : Nat) : Nat := min most g.runs
 def who (g : Design) : List Nat := List.range g.decks.length
 def deck (g : Design) (i : Nat) : Entry := g.decks.getD i default
+/-- `f` for each entry and its place, at the same time. -/
+def each {A : Type} (l : List Entry) (f : Entry → Nat → A) : List A := Lab.sweep l.length fun i => f (l.getD i default) i
 def others (g : Design) (i : Nat) : List Entry := g.decks.eraseIdx i
 def careless (g : Design) (e : Entry) : Entry := {e with style := {e.style with slip := g.slip}}
 
@@ -46,11 +48,11 @@ def of (rules : Rules) (decks : List Entry) (starters : List Entry := []) (relea
   let g : Design := {rules,decks,starters,release,words,slip,move,think,seed,runs,duels := .mk fun _ => table rules decks runs seed,ladders := .mk fun _ => []}
   let duels := g.duels
   let rate (most i : Nat) (e : Entry) := against rules e (g.others i) (g.n most) seed
-  let starts : Thunk (List Rat) := .mk fun _ => starters.zipIdx.map fun (e,i) => rate 1000 i e
-  let ladder (x : Entry × Nat) : Ladder :=
+  let starts : Thunk (List Rat) := .mk fun _ => each starters fun e i => rate 300 i e
+  let ladder (e : Entry) (i : Nat) : Ladder :=
     -- The careful player is in the other two tables.
-    ⟨["careless","careful"],["start","full"],[[rate 300 x.2 (g.careless x.1),rate 300 x.2 (g.careless (g.deck x.2))],[starts.get.getD x.2 0,duels.get.mean x.2]]⟩
-  {g with starts,ladders := .mk fun _ => starters.zipIdx.map ladder}
+    ⟨["careless","careful"],["start","full"],[[rate 300 i (g.careless e),rate 300 i (g.careless (g.deck i))],[starts.get.getD i 0,duels.get.mean i]]⟩
+  {g with starts,ladders := .mk fun _ => each starters ladder}
 
 /-- Change some fields and forget the old duels. -/
 def change (g : Design) (f : Design → Design) : Design :=
@@ -85,20 +87,26 @@ can be many. The rules `r` can hold more cards than the rules of the design, but
 def gainOf (g : Design) (r : Rules) (i : Nat) (e : Entry) (check : Nat) : Rat :=
   if e == g.deck i then 0 else against r e (g.others i) (g.n check) (g.seed+90000000) - g.duels.get.mean i
 
-/-- What a short search gains for each full deck, with `check` duels in `gainOf`. The search first tries each card in place of the weakest ones and then changes cards by chance for the other rounds.
--/
-def gains (g : Design) (rounds : Nat := 4) (brood : Nat := 12) (runs : Nat := 24) (check : Nat := 250) : List Rat := g.who.map fun i =>
+/-- What a short search gains for the full deck `i`, with `check` duels in `gainOf`. The search first tries each card in place of the weakest ones and then changes cards by chance for the other rounds.
+A rule for all decks can stop at the first deck that breaks it, for example `g.who.all fun i => g.gain i < 1/10`. -/
+def gain (g : Design) (i : Nat) (rounds : Nat := 4) (brood : Nat := 12) (runs : Nat := 24) (check : Nat := 250) : Rat :=
   let e := g.deck i
   let cards := pool g.rules ((e.deck.clans g.rules).headD 0)
   let b := refit g.rules e (g.others i) cards (g.weakest i 8) (runs/2) (g.seed+70000000)
   let b := improve g.rules b (g.others i) cards (rounds-1) brood runs g.seed
   g.gainOf g.rules i b check
 
-/-- What each new card gains for its deck against the old field. `copies` new cards take the places of weak cards, and only one new card is in the game at a time. `check` duels against each deck
+/-- `gain` for each full deck. -/
+def gains (g : Design) (rounds : Nat := 4) (brood : Nat := 12) (runs : Nat := 24) (check : Nat := 250) : List Rat := g.who.map (g.gain · rounds brood runs check)
+
+/-- What the new card for deck `i` gains against the old field. `copies` new cards take the places of weak cards, and only one new card is in the game at a time. `check` duels against each deck
 measure the gain. -/
-def creep (g : Design) (copies places : Nat) (check : Nat := 500) : List Rat :=
+def creepAt (g : Design) (copies places i : Nat) (check : Nat := 500) : Rat :=
   let r := {g.rules with cards := g.rules.cards ++ g.release}
-  g.who.map fun i => g.gainOf r i (slotIn r (g.deck i) (g.others i) (g.rules.cards.size+i) copies (g.weakest i places) (min 40 (max 1 (g.runs/4))) (g.seed+700000) 2).1 check
+  g.gainOf r i (slotIn r (g.deck i) (g.others i) (g.rules.cards.size+i) copies (g.weakest i places) (min 40 (max 1 (g.runs/4))) (g.seed+700000) 2).1 check
+
+/-- `creepAt` for each new card. -/
+def creep (g : Design) (copies places : Nat) (check : Nat := 500) : List Rat := g.who.map (g.creepAt copies places · check)
 
 /-! ## Choices of an amount -/
 
@@ -134,11 +142,22 @@ def dialField (g : Design) (now : Int) (amounts : List Int) (make : Entry → In
 /-- Starting decks of careful players against the other full decks of careful players. -/
 def poor (g : Design) : List Rat := g.starts.get
 /-- Starting decks of careful players against the other full decks of careless players. -/
-def skilled (g : Design) : List Rat := g.starters.zipIdx.map fun (e,i) => against g.rules e ((g.others i).map g.careless) (g.n 300) g.seed
+def skilled (g : Design) : List Rat := each g.starters fun e i => against g.rules e ((g.others i).map g.careless) (g.n 300) g.seed
 /-- The starting decks against each other. -/
 def beginners (g : Design) : List Rat := let t := table g.rules g.starters (g.n 400) g.seed; t.all.map t.mean
 /-- A careless player against a careful one with the same full deck. -/
-def slips (g : Design) : List Rat := g.decks.map fun e => rate (versus g.rules (g.careless e) e (g.n 600) g.seed)
+def slips (g : Design) : List Rat := each g.decks fun e _ => rate (versus g.rules (g.careless e) e (g.n 600) g.seed)
+
+/-! The same questions with a target. They stop as soon as the answer is clear, so they play far fewer duels than the lists of rates above. -/
+
+/-- Each result of `poor` lies in the target. -/
+def poorIn (g : Design) (b : Band) : Bool := (each g.starters fun e i => inBand b g.rules e (g.others i) (g.n 1000) g.seed).all id
+/-- Each result of `skilled` lies in the target. -/
+def skilledIn (g : Design) (b : Band) : Bool := (each g.starters fun e i => inBand b g.rules e ((g.others i).map g.careless) (g.n 300) g.seed).all id
+/-- Each result of `beginners` lies in the target. -/
+def beginnersIn (g : Design) (b : Band) : Bool := (each g.starters fun e i => inBand b g.rules e (g.starters.eraseIdx i) (g.n 400) g.seed).all id
+/-- Each result of `slips` lies in the target. -/
+def slipsIn (g : Design) (b : Band) : Bool := (each g.decks fun e _ => inBand b g.rules (g.careless e) [e] (g.n 600) g.seed).all id
 
 end Design
 end Gamelib.CardDuel

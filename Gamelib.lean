@@ -501,6 +501,8 @@ import Gamelib.Space.PhasePlan
 import Gamelib.Space.Sectors
 import Gamelib.Space.Sectors.Fight
 import Gamelib.Space.Sectors.Fight.Bodies
+import Gamelib.Space.Sectors.Fight.Check
+import Gamelib.Space.Sectors.Fight.Goals
 import Gamelib.Space.Sectors.Fight.Heroes
 import Gamelib.Space.Sectors.Fight.Parts
 import Gamelib.Space.Sectors.Site

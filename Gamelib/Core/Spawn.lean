@@ -15,7 +15,7 @@ def withErrors {A : Type} (to : IO.FS.Stream) (act : BaseIO A) : BaseIO A := do
   let _ ← IO.setStderr old
   return a
 
-private unsafe def spawnUnsafe {A : Type} (f : Unit → A) (prio : Task.Priority := .default) : Task A :=
+private unsafe def spawnUnsafe {A : Type} (f : Unit → A) (prio : Task.Priority := .dedicated) : Task A :=
   -- The first action needs `f`, so the compiler cannot read the stream once for all calls.
   unsafeBaseIO do
     let to ← (fun _ : Unit → A => IO.getStderr) f
@@ -28,9 +28,10 @@ has no meaning. It only makes the compiler ask again at each step. -/
   | .ok _ => return false
   | .error _ => return true
 
-/-- The same task as `Task.spawn`. Its messages go to the error stream of the caller. -/
+/-- The same task as `Task.spawn`. Its messages go to the error stream of the caller. Each task gets a thread of its own. The shared pool of Lean starts no new thread as long as one of its threads
+rests, so many long tasks at once wait there for a few threads. For thousands of short tasks, use `.default`. -/
 @[implemented_by spawnUnsafe]
-def spawn {A : Type} (f : Unit → A) (prio : Task.Priority := .default) : Task A := Task.spawn f prio
+def spawn {A : Type} (f : Unit → A) (prio : Task.Priority := .dedicated) : Task A := Task.spawn f prio
 
 @[simp] theorem get_spawn {A : Type} (f : Unit → A) (prio : Task.Priority) : (spawn f prio).get = f () := rfl
 

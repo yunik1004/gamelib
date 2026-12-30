@@ -248,7 +248,7 @@ private def compare (from_ count runs : Nat) (side : Bool) (weak : Crew → Crew
     if let .ok m := (weak c).chart then
       let r := m.reach 5000
       if r.complete then
-        let tasks := (List.range runs).map fun k => Task.spawn fun _ => play c m r 30 (seed*1000+k)
+        let tasks := (List.range runs).map fun k => Gamelib.spawn fun _ => play c m r 30 (seed*1000+k)
         let (fine,nodes) := searched c m r
         out := {out with rooms := out.rooms+1,shut := out.shut + (if (weak c).bound == .impossible then 1 else 0),nodes := out.nodes+nodes, bad := if fine then out.bad else (seed,1000) :: out.bad}
         for (t,k) in tasks.zipIdx do

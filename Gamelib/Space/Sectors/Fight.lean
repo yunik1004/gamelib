@@ -5,9 +5,16 @@ import Gamelib.Space.Sectors.Fight.Heroes
 /-! Play a level of `Sectors` with one or more heroes against many enemies or against each other, tick by tick. The caller gives the guns, the enemies, the items, the powers,
 the effects and the rules of the damage. A computer player with a given skill walks the planned way, fights what it sees and collects items. The result is a measure of the danger of a level and not a proof.
 
-Limits: a move happens in the plane, and a body stands on the highest floor that it touches. A lift takes the hero up after a wait. Aim has no error in the height. The
-computer player knows the map, does not walk through living bodies and stops at edges that its way does not go down. It takes cover behind walls with few places in view and does not shut doors as a shield.
-Friends do not talk to each other. Each one follows the same plan, leaves the line of fire of the others and does not shoot through them on purpose. Their shots still hurt a friend who walks into them. -/
+Without `Stage.air`, a move happens in the plane, a body stands on the highest floor that it touches, and aim has no error in the height. With it, bodies jump, fall and get pushed, and shots have a height.
+`Stage.roads` lets heroes drive, and `Rules.flight` brings them with a plane.
+
+Heroes swim and dive in rooms with deep water, climb the ropes of the level, drive wagons and boats, shoot from a thing with a `turret`, and set traps with `Foe.trips`.
+Friends with `Player.plans` shoot at one rival together, know what the others see, go up to a place with a view if they have a long gun, wait for friends before a place with more rivals, send one of
+three around, and set traps on ways that the rivals see late. `Player.groups`, `Player.rounds` and `Player.lurks` turn the last three off, so you can measure them.
+
+Limits: a lift takes the hero up after a wait. The computer player knows the map, does not walk through living bodies and stops at edges that its way does not go down. It takes cover behind walls with
+few places in view and does not shut doors as a shield. Friends do not talk. A driver with a turret aims like a hero on foot. A current has one direction and speed in each room. It moves
+swimmers and boats, but no items or balls. A hero stands on a thing with `Foe.carries` that does not move. -/
 
 namespace Gamelib.Sectors.Fight
 open Gamelib.Lab (Dice)
@@ -52,14 +59,14 @@ def tell (fact : String) : M Unit := modify fun w => {w with heroes := w.heroes.
 def handTick : M Unit := do
   for h in [0:g.players.size] do
     let w ← get
-    if w.heroes[h]!.alive then
+    if w.heroes[h]!.alive && !w.heroes[h]!.down then
       for i in [0:w.loot.size] do
         let w ← get
         if !w.taken[i]! then
           let (d,p) := w.loot[i]!
           let m := w.heroes[h]!
-          if wide p m.at_ < 36 && !(g.rules.stays d.name && m.got.contains d.name) then
-            if let some pack := d.use m.pack then
+          if wide p m.at_ < 36 && !(tall g && g.site.size < (floorAt g p d.high - m.z).abs) && !(g.rules.stays d.name && m.got.contains d.name) then
+            if let some pack := d.take m.pack then
               let stays := g.rules.stays d.name
               set {w with heroes := w.heroes.set! h {m with pack, plan := 0, got := if stays then d.name :: m.got else m.got}, taken := if stays then w.taken else w.taken.set! i true, gone := if i < w.gone.size then w.gone.set! i w.now else w.gone}
               if 1 < g.players.size then for n in pack.held do if !m.pack.held.contains n && common g n then tell n
@@ -84,10 +91,13 @@ def handTick : M Unit := do
 def startOf (h : Nat) : M (Option Nat) := do
   let w ← get
   let places := if g.rules.starts.isEmpty then #[g.start] else g.rules.starts
-  let free (i : Nat) : Bool := (List.range (bodies g)).all fun k => !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 places[i]!
+  -- The own starts of the team, as long as they count.
+  let own (i : Nat) : Bool := g.rules.homes[i]?.all fun x => x.team = g.rules.teamOf h && x.first ≤ w.stage && w.stage ≤ x.last
+  let free (i : Nat) : Bool := own i && (List.range (bodies g)).all fun k => !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 places[i]!
   let l := (List.range places.size).filter free
+  if g.rules.versus && !g.rules.homes.isEmpty then return l.head? else
   if g.rules.versus then
-    let gap (i : Nat) : Float := (others g w h).foldl (fun d k => min d (w.heroes[k]!.at_.far places[i]!)) 1e18
+    let gap (i : Nat) : Float := (rivals g w h).foldl (fun d k => min d (w.heroes[k]!.at_.far places[i]!)) 1e18
     let l := ((l.map fun i => (gap i,i)).mergeSort fun a b => b.1 ≤ a.1).take (max 1 g.rules.far)
     if l.length ≤ 1 then return l.head?.map (·.2) else
     let k ← roll l.length
@@ -96,35 +106,48 @@ def startOf (h : Nat) : M (Option Nat) := do
 
 /-- The dead leave the game, and those whose time has come stand up again. -/
 def lifeTick : M Unit := do
+  for i in [0:g.posts.size] do
+    if (← get).units[i]!.ends.any (· ≤ (← get).now) then modify fun w => {w with units := w.units.modify i ({· with mode := .dead, ends := none, dash := none})}
   for h in [0:g.players.size] do
     let w ← get
     let m := w.heroes[h]!
     if let some src := m.fell then
-      let own := src = lead g + h
-      let by_ := if lead g ≤ src && !own then some (src - lead g) else none
-      mine h ({· with alive := false, fell := none, target := none, shots := #[], falls := {tick := w.now, born := m.born, start := m.start, by_, own} :: m.falls, frags := m.frags - if g.rules.versus && own then 1 else 0})
-      if g.rules.versus then if let some k := by_ then
+      let storms := storm g w m.at_
+      let own := src = lead g + h && m.downer.isNone
+      let by_ := m.downer.orElse fun _ => if src = lead g + h then none else owner g w src
+      let helped := !m.down && (mates g h).any fun k => let q := w.heroes[k]!; q.alive && !q.down && q.fell.isNone
+      if let some d := if helped then g.rules.down else none then
+        mine h fun m => {m with down := true, downer := by_, fell := none, help := 0, target := none, shots := #[], reload := none, using_ := none, hide := 0, low := false, v := ⟨0,0⟩, pack := {m.pack with health := max 1 d.health, layers := m.pack.layers.map ({· with points := 0}), effects := []}}
+      else
+      mine h ({· with alive := false, down := false, downer := none, fell := none, target := none, shots := #[], falls := {tick := w.now, born := m.born, start := m.start, by_, own} :: m.falls, frags := m.frags - if g.rules.versus && own && !storms then 1 else 0})
+      for d in g.rules.spill m.pack do modify fun w => {w with loot := w.loot.push (if tall g then {d with high := some m.z} else d,m.at_), taken := w.taken.push false}
+      if g.rules.versus then if let some k := by_.filter (!g.rules.mates h ·) then
         mine k fun m => {m with frags := m.frags+1}
         let w' ← get
-        if g.rules.frags.any fun n => (n : Int) ≤ w'.heroes[k]!.frags then modify fun w => {w with over := w.over.or (some .won)}
+        let team := g.rules.teamOf k
+        let sum := if team = 0 then w'.heroes[k]!.frags else ((List.range g.players.size).filter (g.rules.teamOf · = team)).foldl (fun n i => n + w'.heroes[i]!.frags) 0
+        if g.rules.frags.any fun n => (n : Int) ≤ sum then modify fun w => {w with over := w.over.or (some .won), victor := if w.over.isNone then team else w.victor}
     else if !m.alive then
       if let some n := g.rules.back then
-        if (m.falls.head?.map (·.tick)).getD 0 + n ≤ w.now then
+        if (m.falls.head?.map (·.tick)).getD 0 + n ≤ w.now && g.rules.waves.all (fun k => w.now%(max 1 k) < 4) then
           if let some i := ← startOf g h then
             let p := (if g.rules.starts.isEmpty then #[g.start] else g.rules.starts)[i]!
-            forget (lead g + h)
-            let held := g.rules.fresh.held ++ m.pack.held.filter fun n => common g n && !g.rules.fresh.held.contains n
-            let none_ := Array.replicate (bodies g) 0
-            mine h fun m => {m with
-              at_ := p, z := ((g.site.roomAt p).map fun r => g.site.rooms[r]!.floor).getD 0, v := ⟨0,0⟩, pack := {g.rules.fresh with held}, alive := true, gun := 0, busy := 0, fresh := true, loud := false, noise := 0
-              way := #[], leg := 0, plan := 0, stall := 0, move := ⟨0,0⟩, leap := false, roam := none, stuck := false, first := none_, last := none_, got := [], born := w.now, start := i
-              hurtAt := 0, reload := none, stock := g.rules.fresh.powers.map (·.uses,0), hide := 0, low := false, rush := (0,⟨0,0⟩)}
+            let fresh := g.rules.packOf h
+            let held := fresh.held ++ m.pack.held.filter fun n => common g n && !fresh.held.contains n
+            rise g h p {fresh with held} i ((g.rules.homes[i]?).bind (·.high))
+  -- Without a friend on its feet, nobody helps the heroes on the floor.
+  if g.rules.down.isSome then
+    for h in [0:g.players.size] do
+      let w ← get
+      if w.heroes[h]!.down && w.heroes[h]!.fell.isNone && !((mates g h).any fun k => let q := w.heroes[k]!; q.alive && !q.down) then mine h fun m => {m with fell := some (lead g + h)}
   let w ← get
   if w.over.isNone then
     if !g.rules.versus && w.heroes.all (fun m => m.stuck || !m.alive) && w.heroes.any (·.stuck) then set {w with over := some .stuck}
     else if g.rules.back.isNone then
-      let left := (w.heroes.filter (·.alive)).size
-      if left = 0 then set {w with over := some .dead} else if g.rules.versus && left = 1 && 1 < g.players.size then set {w with over := some .won}
+      let left := (List.range g.players.size).filter fun h => w.heroes[h]!.alive
+      match left with
+      | [] => set {w with over := some .dead}
+      | k :: l => if g.rules.versus && l.all (g.rules.mates k ·) && !((List.range g.players.size).all (g.rules.mates k ·)) then set {w with over := some .won, victor := g.rules.teamOf k}
 
 def returnTick : M Unit := do
   if let some n := g.rules.renew then
@@ -135,12 +158,20 @@ def returnTick : M Unit := do
 
 def tick : M Unit := do
   doorTick g
-  for h in [0:g.players.size] do heroTick g h g.players[h]!
+  -- Teams take turns with the first look, so the numbers of the heroes give no team an advantage.
+  let turned := !g.rules.teams.isEmpty && (← get).now/4%2 = 1
+  for k in [0:g.players.size] do
+    let h := if turned then g.players.size-1-k else k
+    heroTick g h g.players[h]!
   noiseTick g
   for i in [0:g.posts.size] do unitTick g i
   flyBalls g
   explode g
   handTick g
+  goalTick g
+  ringTick g
+  helpTick g
+  callTick g
   effectTick g
   lifeTick g
   returnTick g
@@ -148,17 +179,62 @@ def tick : M Unit := do
 
 def start (packs : Array Pack) (dice : Dice) : World :=
   let s := g.site
-  let floorAt (q : Spot) := ((s.roomAt q).map fun i => s.rooms[i]!.floor).getD 0
   let none_ := Array.replicate (bodies g) 0
   let empty (n : Nat) := Array.replicate n 0
   {
     dice, loot := g.loot, taken := .replicate g.loot.size false, gone := empty g.loot.size
     heroes := packs.mapIdx fun h pack =>
-      let i := if g.rules.starts.isEmpty then 0 else h%g.rules.starts.size
+      let team := g.rules.teamOf h
+      let homes := (List.range g.rules.homes.size).filter fun i => let x := g.rules.homes[i]!; x.team = team && x.first = 0
+      let i := if g.rules.starts.isEmpty then 0 else if homes.isEmpty then h%g.rules.starts.size else homes[((List.range h).filter (g.rules.teamOf · = team)).length%homes.length]!
       let p := g.rules.starts[i]?.getD g.start
-      {at_ := p, z := floorAt p, pack, start := i, first := none_, last := none_, hurts := none_, wounds := empty s.rooms.size, fired := empty (pack.guns.size+pack.powers.size), hits := empty (pack.guns.size+pack.powers.size), stock := pack.powers.map (·.uses,0), used := empty pack.powers.size}
-    units := g.posts.map fun q => {at_ := q.at_, z := floorAt q.at_, health := q.foe.health, layers := q.foe.layers, target := g.posts.size, mode := if q.reserve then .dead else .sleep}
-    opens := .replicate s.rooms.size 0, shuts := .replicate s.rooms.size 0}
+      {at_ := p, z := floorAt g p ((g.rules.homes[i]?).bind (·.high)), pack, gun := pack.first, start := i, first := none_, last := none_, hurts := none_, wounds := empty s.rooms.size, fired := empty (pack.guns.size+pack.powers.size), hits := empty (pack.guns.size+pack.powers.size), stock := pack.powers.map fun x => (if x.charge.isSome then 0 else x.uses,0), used := empty pack.powers.size}
+    units := g.posts.map fun q => {at_ := q.at_, z := floorAt g q.at_, health := q.foe.health, layers := q.foe.layers, target := g.posts.size, mode := if q.reserve then .dead else .sleep}
+    crates := (Array.range g.posts.size).filter fun i => g.posts[i]!.foe.carries
+    opens := .replicate s.rooms.size 0, shuts := .replicate s.rooms.size 0
+    points := empty (teams g + 1), called := .replicate g.rules.calls.1.size false
+    holds := match g.rules.goal with | some (.control z _) | some (.assault z _ _) => .replicate z.size {} | _ => #[]
+    flags := match g.rules.goal with | some (.flags l _ _) => l.map fun x => .home x.2 | _ => #[]
+    ends := match g.rules.goal with | some (.assault _ n _) | some (.escort _ _ _ _ _ _ n _) => n | _ => 0}
+
+/-- The teams land around starts by chance, and the first circle holds the whole level. -/
+def land : M Unit := do
+  if g.rules.lands && !g.rules.starts.isEmpty then
+    -- The plane flies through a point near the middle in any direction.
+    let s := g.site
+    let size : Spot := ⟨Site.coarse*s.wide.real,Site.coarse*s.high.real⟩
+    if g.rules.flight.isSome then
+      let a := (← roll 3600).real*3.14159265/1800
+      let q ← inside ((⟨s.left,s.low⟩ : Spot).add (size.scale 0.5)) (size.size/8)
+      let dir : Spot := ⟨a.cos,a.sin⟩
+      modify fun w => {w with plane := (q.add (dir.scale (-0.5*size.size)),dir)}
+    let (from_,dir) := (← get).plane
+    let near (i : Nat) : Bool := g.rules.flight.all fun f => (dir.cross (g.rules.starts[i]!.sub from_)).abs < 0.8*f.glide*f.height/max 1e-6 f.sink
+    let mut free := (List.range g.rules.starts.size).filter near
+    let sides := (List.range g.players.size).foldl (fun l h => if l.any (g.rules.mates h ·) then l else l ++ [h]) []
+    for c in sides do
+      if free.isEmpty then free := (List.range g.rules.starts.size).filter near
+      if free.isEmpty then free := List.range g.rules.starts.size
+      let i := free.getD (← roll free.length) 0
+      free := free.filter (· != i)
+      for h in c :: mates g c do
+        let w ← get
+        let mut p := g.rules.starts[i]!
+        let mut z : Option Float := none
+        for _ in [0:12] do
+          let (q,y) ← ground g g.rules.starts[i]! 120
+          if (List.range (bodies g)).all fun k => k = lead g + h || !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 q then
+            p := q
+            z := y
+            break
+        match g.rules.flight with
+        | none => mine h fun m => {m with at_ := p, start := i, z := floorAt g p z}
+        | some f => mine h fun m => {m with at_ := from_, start := i, z := f.height, chute := some (p,floorAt g p z), aboard := 1+(dir.dot (g.rules.starts[i]!.sub from_)/max 1e-6 f.speed).toUInt64.toNat+6*(h-c)}
+  if !g.rules.rings.isEmpty then
+    let s := g.site
+    let (a,b) : Spot × Spot := (⟨s.left,s.low⟩,⟨s.left+Site.coarse*s.wide.real,s.low+Site.coarse*s.high.real⟩)
+    modify fun w => {w with circle := {at_ := (a.add b).scale 0.5, radius := a.far b/2}}
+    aimRing g 0
 
 /-- A stage with one hero. -/
 def alone (g : Stage) (guns : Array Gun) (p : Player) (pack : Pack) : Game := {g with guns, players := #[p], rules := {starts := #[g.start], fresh := pack}}
@@ -173,7 +249,7 @@ def report (g : Game) (w : World) (h : Nat := 0) (loads : Nat := 0) : Report :=
   let sumOf (n : String) : String × Nat := (n,((List.range g.posts.size).map fun i => if g.posts[i]!.foe.name == n then m.hurts[i]! else 0).sum)
   let others := ((List.range g.players.size).map fun k => if k = h then 0 else m.hurts[lead g + k]!).sum
   {
-    ending := w.over.getD .late, ticks := w.now, pack := m.pack, loads, fired := m.fired, hits := m.hits, fought := m.fought, caught := w.caught, used := m.used, reloads := m.reloads, crouched := m.crouched
+    ending := w.over.getD .late, ticks := w.now, pack := m.pack, loads, fired := m.fired, hits := m.hits, fought := m.fought, caught := w.caught, used := m.used, reloads := m.reloads, treats := m.treats, crouched := m.crouched
     killed := (w.units.zipIdx.filter fun (u,i) => u.mode == .dead && 0 < g.posts[i]!.foe.stride && !g.posts[i]!.reserve).size
     place := ((s.roomAt m.at_).map fun i => s.rooms[i]!.name).getD ""
     at_ := m.at_
@@ -224,11 +300,15 @@ open Internal in
 numbers. Give the players of a comparison all numbers in turn, because the first one also shoots first. -/
 def playCrew (g : Stage) (guns : Array Gun) (rules : Rules) (players : Array Player) (dice : Dice) (limit : Nat := 21000) : Match := Id.run do
   let g : Game := anew {g with guns, players, rules}
-  let mut w := start g (players.map fun _ => rules.fresh) dice
+  let mut w := (land g (start g (players.mapIdx fun h _ => rules.packOf h) dice)).2
   if players.isEmpty then return {ending := .stuck, ticks := 0, heroes := #[]}
   for _ in [0:limit] do
     w := (tick g w).2
     if w.over.isSome then break
-  return {ending := w.over.getD .late, ticks := w.now, heroes := (w.heroes.mapIdx fun h m => {report := report g w h, kills := m.kills, frags := m.frags, falls := m.falls.reverse})}
+  -- At the end of the time the team with the most points wins, or with the most frags in a game without a goal.
+  let sums := if g.rules.goal.isSome then w.points else (List.range (teams g + 1)).toArray.map fun t => (((List.range players.size).filter (rules.teamOf · = t)).foldl (fun n h => n + w.heroes[h]!.frags) (0 : Int)).toNat
+  let most := (List.range sums.size).foldl (fun n t => if t = 0 then n else max n sums[t]!) 0
+  let victor := if w.over.isSome || (g.rules.goal matches some (.assault ..) | some (.escort ..)) then w.victor else match (List.range sums.size).filter fun t => t != 0 && sums[t]! = most with | [t] => t | _ => 0
+  return {ending := w.over.getD .late, ticks := w.now, victor, points := sums, heroes := (w.heroes.mapIdx fun h m => {report := report g w h, kills := m.kills, frags := m.frags, falls := m.falls.reverse, dealt := m.dealt, healed := m.healed, helped := m.helped, rode := m.total, swam := m.swam, roped := m.roped, landed := m.landed, start := m.start})}
 
 end Gamelib.Sectors.Fight

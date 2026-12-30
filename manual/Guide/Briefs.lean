@@ -231,7 +231,7 @@ You can also write a topic of your own, as the example does. The lists are in `G
 *
   * Shooter with levels
   * {name Gamelib.DesignDoc.Brief.ShooterTopic.fights}`ShooterTopic.fights`, {name Gamelib.DesignDoc.Brief.ShooterTopic.levels}`ShooterTopic.levels`, {name Gamelib.DesignDoc.Brief.ShooterTopic.screens}`ShooterTopic.screens`
-  * {name Gamelib.DesignDoc.Brief.ShooterTopic.tactics}`ShooterTopic.tactics`
+  * {name Gamelib.DesignDoc.Brief.ShooterTopic.tactics}`ShooterTopic.tactics`, {name Gamelib.DesignDoc.Brief.ShooterTopic.teams}`ShooterTopic.teams`, {name Gamelib.DesignDoc.Brief.ShooterTopic.lastSquad}`ShooterTopic.lastSquad`
 *
   * Role-playing game with battles from a menu
   * {name Gamelib.DesignDoc.Brief.PartyTopic.battles}`PartyTopic.battles`

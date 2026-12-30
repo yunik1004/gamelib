@@ -12,6 +12,8 @@ import Gamelib.Simulation.Masquerade
 import Gamelib.Simulation.PartyBattle
 import Gamelib.Simulation.Pitch
 import Gamelib.Simulation.Warfront
+import Gamelib.Space.Sectors.Fight.Check
+import Gamelib.Verification.Balance.Lab
 
 open Verso.Genre Manual InlineLean
 
@@ -411,6 +413,274 @@ def fight : Clash :=
 end Genres.Warfront
 ```
 
+
+# Test a match between teams of shooters
+%%%
+tag := "genre-teams"
+%%%
+
+Give each hero a team in {name Gamelib.Sectors.Fight.Rules.teams}`teams` and a pack in {name Gamelib.Sectors.Fight.Rules.kits}`kits`. Choose a {name Gamelib.Sectors.Fight.Goal}`Goal`. Read the mistakes in the rules with {name Gamelib.Sectors.Fight.Game.issues}`Game.issues` before the first match.
+
+Import `Gamelib.Space.Sectors.Fight.Check`, `Gamelib.Verification.Balance.Lab`.
+
+```lean
+namespace Genres.Crews
+open Gamelib Gamelib.Sectors Gamelib.Sectors.Fight
+
+def body : Body :=
+  {height := 56, eye := 41, radius := 16, step := 24}
+def yard : Sectors String := {rooms := [
+  {name := "yard", shape := Menu.Shape.box 0 0 1600 640
+   floor := 0, ceiling := 160}]}
+def level : Site := yard.site body id
+def rifle : Gun := {name := "rifle", strike := {
+  times := 10, sides := 1, reach := .line 0.02
+  frames := #[(5,1)]}}
+/-- It heals friends and cannot hurt a rival. -/
+def lamp : Gun := {name := "lamp", strike := {
+  times := 14, sides := 1, reach := .touch 400
+  frames := #[(5,1)], mends := true}}
+def hero (gun : Nat) (health : Nat := 100) : Pack :=
+  {health, ammo := #[], guns := #[gun = 0, gun = 1]}
+def middle : Zone := {
+  name := "middle", at_ := ⟨800,320⟩, reach := 120, take := 70}
+/-- `last` is the third hero of team 1. -/
+def rules (last : Pack) : Rules := {
+  fresh := hero 0, versus := true, friendly := 0
+  passes := true, teams := #[1,1,1,2,2,2]
+  kits := #[hero 0, hero 0, last] ++ Array.replicate 3 (hero 0)
+  starts := #[⟨100,160⟩,⟨100,320⟩,⟨100,480⟩,
+    ⟨1500,160⟩,⟨1500,320⟩,⟨1500,480⟩]
+  homes := #[{team := 1},{team := 1},{team := 1},
+    {team := 2},{team := 2},{team := 2}]
+  back := some 105
+  -- A team that holds the middle for ten seconds wins.
+  goal := some (.control #[middle] 350)}
+def stage : Stage := {
+  site := level, start := ⟨100,320⟩, exit := ⟨100,320⟩
+  posts := #[], loot := #[]}
+def player : Player := {
+  react := 10, aim := 0.03, dodge := 50, turn := 0.3}
+def match_ (last : Pack) (seed : Nat) : Match :=
+  playCrew stage #[rifle, lamp] (rules last)
+    (Array.replicate 6 player) (.ofSeed seed) 6300
+
+/-- The wins of team 1 in 40 matches. -/
+def wins (last : Pack) : Nat :=
+  (Lab.sweep 40 (match_ last)).countP (·.victor = 1)
+-- Here the lamp is worth more than a third rifle.
+#guard 5 < wins (hero 0) && wins (hero 0) < wins (hero 1)
+-- A hero that falls at once is a gap in the team.
+#guard wins (hero 0 10) < wins (hero 0)
+
+def game (r : Rules) : Game := {stage with
+  guns := #[rifle, lamp]
+  players := Array.replicate 6 player, rules := r}
+#guard (game (rules (hero 1))).issues == []
+-- Six heroes and only five teams.
+#guard (game {rules (hero 1) with teams := #[1,1,1,2,2]}).issues
+  == [.count "teams" 5 6]
+end Genres.Crews
+```
+
+For a match of many squads on a level that gets smaller, set {name Gamelib.Sectors.Fight.Rules.rings}`rings`, {name Gamelib.Sectors.Fight.Rules.lands}`lands` and {name Gamelib.Sectors.Fight.Rules.down}`down` in place of the goal.
+
+The heroes are computer players. Friends shoot at the same rival, and a hero with a long gun looks for an upper floor. They do not talk, set traps or plan a way around the rivals. So the result compares versions of your rules. It does not tell how people will play.
+
+# Add upper floors, jumps and things to drive
+%%%
+tag := "genre-height"
+%%%
+
+Hang a {name Gamelib.Sectors.Deck}`Deck` in the rooms for a bridge, a balcony or a crate. Set {name Gamelib.Sectors.Fight.Stage.air}`air`, and prepare the site with the height of the best jump. Then heroes jump, fall and get pushed, and shots have a height.
+
+Import `Gamelib.Space.Sectors.Fight.Check`.
+
+```lean
+namespace Genres.Height
+open Gamelib Gamelib.Sectors Gamelib.Sectors.Fight
+
+def body : Body :=
+  {height := 56, eye := 41, radius := 16, step := 24}
+/-- The balcony is 96 units high. No crate leads up. -/
+def hall : Sectors String := {
+  rooms := [{
+    name := "hall", shape := Menu.Shape.box 0 0 1024 512
+    floor := 0, ceiling := 400}]
+  decks := [{
+    name := "balcony"
+    shape := Menu.Shape.box 480 0 96 512, floor := 96}]}
+#guard hall.issues body == []
+def air : Air := {gravity := 0.5, jump := 7.75}
+#guard 60 < air.rise && air.rise < 61
+
+def fist : Gun := {name := "fist", strike := {
+  times := 1, sides := 1, reach := .touch 60
+  frames := #[(9,1)]}}
+def pack (jumps : Nat) : Pack :=
+  {health := 100, ammo := #[], guns := #[true], jumps}
+/-- A zone on the balcony. -/
+def nest : Zone := {
+  name := "nest", at_ := ⟨528,256⟩, reach := 60
+  take := 35, high := some 96}
+def rules (jumps : Nat) : Rules := {
+  fresh := pack jumps, versus := true, teams := #[1,2]
+  kits := #[pack jumps, pack 1]
+  goal := some (.control #[nest] 70)}
+def stage : Stage := {
+  site := hall.site body id 120, air := some air
+  start := ⟨64,64⟩, exit := ⟨64,64⟩
+  posts := #[], loot := #[]}
+def player : Player :=
+  {react := 10, aim := 0, dodge := 50, turn := 0.3}
+/-- Both heroes walk to the balcony and never fight. -/
+def meek : Player := {player with react := 9999}
+def victor (jumps : Nat) : Nat :=
+  (playCrew stage #[fist] (rules jumps) #[meek,meek]
+    (.ofSeed 1) 1000).victor
+-- One jump is too low. A second jump in the air is enough.
+#guard victor 1 = 0 && victor 2 = 1
+
+def game (air : Option Air) : Game := {stage with
+  guns := #[fist], players := #[meek,meek]
+  rules := rules 2, air}
+#guard (game (some air)).issues == []
+#guard (game none).issues == [.grounded "pack of hero 0"]
+end Genres.Height
+```
+
+Give a power {name Gamelib.Sectors.Fight.Act.leap}`Act.leap` for a great jump and an effect with {name Gamelib.Sectors.Fight.Effect.soars}`soars` for a flight. An attack with {name Gamelib.Sectors.Fight.Strike.push}`push` throws bodies away, and {name Gamelib.Sectors.Fight.Strike.arc}`arc` bends the way of a grenade.
+
+For a thing that heroes drive, give a {name Gamelib.Sectors.Fight.Foe}`Foe` a {name Gamelib.Sectors.Fight.Ride}`Ride`. Prepare the level once more for its body and pass it as {name Gamelib.Sectors.Fight.Stage.roads}`roads`. The driver and its friends sit in the thing, and it takes the shots for them. For a plane with parachutes, set {name Gamelib.Sectors.Fight.Rules.flight}`flight` together with `lands`.
+
+# Add water, ladders and cables
+%%%
+tag := "genre-water"
+%%%
+
+Give a room the kind {name Gamelib.Sectors.Kind.water}`water` with its depth. Its floor is the surface. Add each ladder or cable as a {name Gamelib.Sectors.Rope}`Rope` with the heights of its two ends. Then compare the times of the ways, and remove a part to see if the level still works.
+
+Import `Gamelib.Space.Sectors.Fight.Check`.
+
+```lean
+namespace Genres.Water
+open Gamelib Gamelib.Sectors Gamelib.Sectors.Fight
+
+def body : Body :=
+  {height := 56, eye := 41, radius := 16, step := 24}
+def room (name : String) (x w : Rat)
+    (floor : Rat := 0) (kind : Kind := .plain) :
+    Room String := {
+  name, shape := Menu.Shape.box x 0 w 400
+  floor, ceiling := 640, kind}
+/-- A river lies before a tower that only a ladder reaches. -/
+def bank (depth : Rat) : Sectors String := {
+  rooms := [
+    room "shore" 0 400,
+    room "river" 400 800 0 (.water depth),
+    room "bank" 1200 400,
+    room "tower" 1600 200 300]
+  ropes := [{
+    name := "ladder", speed := 4
+    a := ⟨1570,200⟩, b := ⟨1640,200⟩
+    low := 0, high := 300}]}
+#guard (bank 100).issues body == []
+#guard ({bank 100 with ropes := []}).issues body ==
+  [.sealed "tower"]
+
+def fist : Gun := {name := "fist", strike := {
+  times := 1, sides := 1, reach := .touch 60
+  frames := #[(9,1)]}}
+def pack : Pack :=
+  {health := 100, ammo := #[], guns := #[true]}
+def top : Zone := {
+  name := "top", at_ := ⟨1700,200⟩, reach := 90
+  take := 35, high := some 300}
+def rules : Rules := {
+  fresh := pack, versus := true, teams := #[1,2]
+  kits := #[pack, pack]
+  goal := some (.control #[top] 70)}
+def stage (depth : Rat) : Stage := {
+  site := (bank depth).site body id
+  start := ⟨64,64⟩, exit := ⟨64,64⟩
+  posts := #[], loot := #[]}
+/-- Both heroes go to the tower and never fight. -/
+def meek : Player :=
+  {react := 9999, aim := 0, dodge := 50, turn := 0.3}
+def crossing (depth : Rat) : Match :=
+  playCrew (stage depth) #[fist] rules #[meek,meek]
+    (.ofSeed 1) 3000
+def swum (depth : Rat) : Nat :=
+  ((crossing depth).heroes.map (·.swam)).sum
+def climbed (depth : Rat) : Nat :=
+  ((crossing depth).heroes.map (·.roped)).sum
+-- Heroes walk through shallow water and swim in deep water.
+#guard swum 16 = 0 && 0 < swum 100
+#guard 0 < climbed 16 && 0 < climbed 100
+end Genres.Water
+```
+
+To give the river a current, add its way on each tick to {name Gamelib.Sectors.Kind.water}`water`. Compare the cost of the way in both directions. A current that is too strong cuts off the way back.
+
+Continue in the same file.
+
+```lean
+namespace Genres.Water
+open Gamelib Gamelib.Sectors Gamelib.Sectors.Fight
+
+/-- The cost of the way over the river and back. -/
+def ways (flow : Rat) : Option Nat × Option Nat :=
+  let river := {bank 100 with
+    rooms := (bank 100).rooms.map fun (r : Room String) =>
+      if r.name == "river"
+      then {r with kind := .water 100 ⟨flow,0⟩} else r}
+  let s := river.site body id
+  let cost (a b : Float) : Option Nat := do
+    let (x,y) := (← s.stand ⟨a,200⟩,← s.stand ⟨b,200⟩)
+    return (← s.route x y []).1
+  (cost 300 1300,cost 1300 300)
+#guard (ways 1).2.any fun back => (ways 1).1.any (· < back)
+#guard (ways 4).1.isSome && (ways 4).2.isNone
+
+/-- A crate that a hero builds under its own feet. -/
+def crate : Foe := {
+  name := "crate", kin := "crate", health := 200
+  stride := 0, beat := 0, radius := 24, height := 48
+  pain := 0, flinch := 0, carries := true}
+def climber : Pack := {pack with powers := #[{
+  name := "crate", acts := [.build "crate" 0 none]
+  moment := .ledge, cool := 100}]}
+def loft : Sectors String := {
+  rooms := [room "yard" 0 1200, room "cell" 2000 300]
+  decks := [{
+    name := "loft", shape := Menu.Shape.box 700 0 200 400
+    floor := 100}]}
+def goal : Goal := .control #[{
+  name := "loft", at_ := ⟨800,200⟩, reach := 90
+  take := 35, high := some 100}] 1
+/-- The first hero wants to get onto the loft. The other one waits in a cell. -/
+def lofty (kit : Pack) : Match :=
+  playCrew {
+    site := loft.site body id 120
+    start := ⟨100,200⟩, exit := ⟨100,200⟩
+    posts := #[{foe := crate, at_ := ⟨64,64⟩, reserve := true}]
+    loot := #[]
+    air := some {gravity := 0.5, jump := 7.75}}
+    #[fist] {rules with
+      goal := some goal, kits := #[kit,pack]
+      starts := #[⟨100,200⟩,⟨2100,200⟩]
+      homes := #[{team := 1},{team := 2}]}
+    #[meek,meek] (.ofSeed 1) 1500
+-- One jump is 60 units high, and the loft is 100 units high.
+#guard (lofty climber).victor = 1 && (lofty pack).victor = 0
+end Genres.Water
+```
+
+A thing with {name Gamelib.Sectors.Fight.Foe.carries}`carries` holds the heroes that stand on it. With {name Gamelib.Sectors.Fight.Moment.ledge}`ledge`, a computer player builds it only before a floor that its jumps do not reach. Prepare the site for the jump and the crate together.
+
+Set the breath and the guns of swimmers with {name Gamelib.Sectors.Fight.Stage.swim}`swim`. For a boat, set {name Gamelib.Sectors.Fight.Ride.sails}`sails` in the {name Gamelib.Sectors.Fight.Ride}`Ride` of a thing. For a gun on a car, set {name Gamelib.Sectors.Fight.Ride.turret}`turret`.
+
+For a trap, give a thing {name Gamelib.Sectors.Fight.Foe.trips}`trips` and a burst, and let a power build it. {name Gamelib.Sectors.Fight.Foe.veiled}`veiled` hides it from rivals that are far away. With {name Gamelib.Sectors.Fight.Rules.waves}`waves`, dead heroes come back together.
 
 # Test a team sport
 %%%

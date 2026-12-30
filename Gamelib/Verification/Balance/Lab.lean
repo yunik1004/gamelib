@@ -149,6 +149,23 @@ def Band.judge (b : Band) (won runs : Nat) (z : Rat := 2) : Verdict :=
   else if (b.low ≤ 0 ∨ (runs*b.low < won ∧ apart won runs b.low z)) ∧ (1 ≤ b.high ∨ ((won : Rat) < runs*b.high ∧ apart won runs b.high z)) then .inside
   else .unsure
 
+/-- Ask if a rate lies in the target, and play only as many games as the answer needs. `score start count` plays the games from number `start` on and gives the won games, with one half for a draw, and
+the number of games. The first round asks for `size`, and each further round doubles the sum. The answer comes as soon as the rate lies more than `z` standard deviations away from both ends. After
+`most` the measured rate decides alone. Several looks at the same games make a wrong answer more likely, so keep `z` at three or more. -/
+def Band.holds (b : Band) (most : Nat) (score : Nat → Nat → Rat × Nat) (size : Nat := 32) (z : Rat := 3) : Bool :=
+  let clear (won : Rat) (runs : Nat) (p : Rat) : Bool := let d := won - runs*p; z*z*runs*(p*(1-p)) < d*d
+  let rec go : Nat → Nat → Rat → Nat → Bool
+    | 0,_,won,runs => runs != 0 && runs*b.low ≤ won && won ≤ runs*b.high
+    | fuel+1,start,won,runs =>
+      if most ≤ start then runs != 0 && runs*b.low ≤ won && won ≤ runs*b.high else
+      let count := min (if start = 0 then max 1 size else start) (most-start)
+      let (w,n) := score start count
+      let (won,runs) := (won+w,runs+n)
+      if (won < runs*b.low && clear won runs b.low) || (runs*b.high < won && clear won runs b.high) then false else
+      if (b.low ≤ 0 || clear won runs b.low) && (1 ≤ b.high || clear won runs b.high) && runs*b.low ≤ won && won ≤ runs*b.high && runs != 0 then true else
+      go fuel (start+count) won runs
+  go most 0 0 0
+
 /-- An answer `inside` puts the measured rate inside the target. -/
 theorem Band.judge_inside (b : Band) {won runs : Nat} {z : Rat} (h : b.judge won runs z = .inside) :
     (b.low ≤ 0 ∨ (runs*b.low < won)) ∧ (1 ≤ b.high ∨ (won : Rat) < runs*b.high) := by

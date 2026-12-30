@@ -896,6 +896,15 @@ tag := "tasks-economy-and-strategy"
   * {ref "genre-warfront"}[Find a unit that beats all others for the same price, and let two armies fight]
   * {name Gamelib.Warfront.Rules.counters}`Warfront.Rules.counters`, {name Gamelib.Warfront.Counters.rulers}`Warfront.Counters.rulers`, {name Gamelib.Warfront.War.clash}`Warfront.War.clash`
 *
+  * {ref "genre-teams"}[Let two teams of shooters fight for a place, and find out what a healer is worth]
+  * {name Gamelib.Sectors.Fight.Rules.teams}`Sectors.Fight.Rules.teams`, {name Gamelib.Sectors.Fight.Goal}`Sectors.Fight.Goal`, {name Gamelib.Sectors.Fight.Game.issues}`Sectors.Fight.Game.issues`, {name Gamelib.Sectors.Fight.playCrew}`Sectors.Fight.playCrew`
+*
+  * {ref "genre-height"}[Add a balcony that only a double jump reaches, a jetpack, a car or a plane to a shooter]
+  * {name Gamelib.Sectors.Deck}`Sectors.Deck`, {name Gamelib.Sectors.Fight.Air}`Sectors.Fight.Air`, {name Gamelib.Sectors.Fight.Ride}`Sectors.Fight.Ride`, {name Gamelib.Sectors.Fight.Flight}`Sectors.Fight.Flight`
+*
+  * {ref "genre-water"}[Add a river with a current, a ladder, a cable, a boat, a trap or a crate to stand on to a shooter]
+  * {name Gamelib.Sectors.Kind.water}`Sectors.Kind.water`, {name Gamelib.Sectors.Rope}`Sectors.Rope`, {name Gamelib.Sectors.Fight.Swim}`Sectors.Fight.Swim`, {name Gamelib.Sectors.Fight.Foe.trips}`Sectors.Fight.Foe.trips`, {name Gamelib.Sectors.Fight.Foe.carries}`Sectors.Fight.Foe.carries`
+*
   * {ref "genre-pitch"}[Compare the tactics of a team sport, and find the causes of its scores]
   * {name Gamelib.Pitch.Match.trial}`Pitch.Match.trial`, {name Gamelib.Pitch.Match.duels}`Pitch.Match.duels`, {name Gamelib.Pitch.causes}`Pitch.causes`
 *
@@ -974,7 +983,7 @@ tag := "tasks-economy-and-strategy"
   * {name}`Modifier.Policy.budget`
 *
   * {ref "balance-lab"}[Test the balance of a whole game with repeatable runs and compare versions]
-  * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.dead`, {name}`Lab.mistimed`, {name}`Lab.combos`, {name}`Lab.rivals`, {name}`Lab.misplaced`, {name}`Lab.tune`, {name}`Lab.moved`
+  * {name}`Lab.trial`, {name}`Lab.Band.judge`, {name}`Lab.Band.holds`, {name}`Lab.dead`, {name}`Lab.mistimed`, {name}`Lab.combos`, {name}`Lab.rivals`, {name}`Lab.misplaced`, {name}`Lab.tune`, {name}`Lab.moved`
 *
   * {ref "balance-careers"}[Test growth and permanent upgrades over many runs]
   * {name}`Perk.issues`, {name}`Perk.offer`, {name}`Career.play`, {name}`Career.wonBy`, {name}`Career.walls`

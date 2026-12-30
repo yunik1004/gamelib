@@ -692,7 +692,9 @@ def gather (r : Rules) (d : CardDuel) : CardDuel :=
     let p := d.seat s
     -- With `order`, abilities from the hidden hand come last.
     let rank (a : Ability) : Nat := if !a.may then 0 else if r.order && a.source == .hand then 2 else 1
-    let read (zone : Zone) (id card : Nat) : List (Link × Nat) :=
+    -- A quick test, because most cards listen to nothing.
+    let listens (zone : Zone) (card : Nat) : Bool := (r.cards[card]?).any (·.abilities.any fun a => a.source == zone && match a.moment with | .when what .. => heard.any (·.what == what) | _ => false)
+    let read (zone : Zone) (id card : Nat) : List (Link × Nat) := if !listens zone card then [] else
       ((r.cards[card]?).elim [] (·.abilities)).zipIdx.filterMap fun (a,k) => if a.dormant then none else
         match a.moment with
         | .when what self whose filter =>
@@ -706,7 +708,7 @@ def gather (r : Rules) (d : CardDuel) : CardDuel :=
         (heard.find? fun h => h.what == what && (!a.prompt || h.tick = d.tick) && if self then h.side = s && h.id = b.id else (whose.sides d s).contains h.side && (h.id = 0 || h.id != b.id) && filter.card r h.card).map fun h =>
           (({owner := s,card := c,ability := k,source := b.id,about := h.id,size := h.size} : Link),rank a)
       | _ => none
-    let pile (z : Zone) := let l := p.pile z; if l.isEmpty then [] else (l.eraseDups).flatMap (read z 0)
+    let pile (z : Zone) := let l := p.pile z; if l.isEmpty then [] else ((l.filter (listens z)).eraseDups).flatMap (read z 0)
     -- A card that has left the table still tells what happened to it there.
     let gone := heard.flatMap fun h =>
       if h.side != s || h.id = 0 || (d.body? h.id).isSome || (d.cover? h.id).isSome then [] else

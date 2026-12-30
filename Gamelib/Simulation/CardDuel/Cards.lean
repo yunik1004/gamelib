@@ -133,7 +133,7 @@ structure Traits where
   post : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
-def Traits.join (a b : Traits) : Traits :=
+@[inline] def Traits.join (a b : Traits) : Traits :=
   ⟨a.guard || b.guard,a.swift || b.swift,a.shield || b.shield,a.drain || b.drain,a.venom || b.venom,a.leap || b.leap,a.pierce || b.pierce,a.double || b.double,a.firm || b.firm,a.safe || b.safe,
     a.veiled || b.veiled,a.still || b.still,a.mute || b.mute,a.whole || b.whole,a.immune || b.immune,a.calm || b.calm,a.wide || b.wide,a.silent || b.silent,
     a.lost || b.lost,a.eager || b.eager,a.shy || b.shy,a.light || b.light,a.rush || b.rush,a.gear || b.gear,a.lurk || b.lurk,a.elusive || b.elusive,a.stout || b.stout,a.mirror || b.mirror,a.loyal || b.loyal,a.precious || b.precious,a.rooted || b.rooted,

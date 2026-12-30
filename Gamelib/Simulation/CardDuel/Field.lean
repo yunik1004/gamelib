@@ -115,6 +115,14 @@ result of `table`. -/
 def against (r : Rules) (e : Entry) (field : List Entry) (runs : Nat) (first : Nat := 0) : Rat :=
   Lab.fieldRate (fun _ j => j) (Lab.sweep field.length (fun i => (rate (versus r e (field.getD i default) runs (first+100000*i)),1)) field.length) (0 : Rat)
 
+/-- The mean win rate of one entry against a field lies in the target. The duels stop as soon as the answer is clear, see `Lab.Band.holds`. `most` is the limit for each other entry. -/
+def inBand (b : Lab.Band) (r : Rules) (e : Entry) (field : List Entry) (most : Nat) (first : Nat := 0) : Bool :=
+  b.holds most fun start count => let n := count*field.length; (against r e field count (first+start/2)*n,n)
+
+/-- `against` for several entries at the same time, with the entries. -/
+def trials (r : Rules) (l : List Entry) (field : List Entry) (runs : Nat) (first : Nat := 0) : List (Entry × Rat) :=
+  Lab.sweep l.length fun i => let e := l.getD i default; (e,against r e field runs first)
+
 /-- What each card adds to its deck: the win rate of the deck minus the rate of a deck with a plain card in its place. -/
 def cardWorth (r : Rules) (e : Entry) (field : List Entry) (plain : Nat → Nat) (runs : Nat) (first : Nat := 0) : List (Nat × Rat) :=
   let base := against r e field runs first
@@ -205,7 +213,7 @@ def improve (r : Rules) (e : Entry) (field : List Entry) (pool : List Nat) (roun
       dice := d
       next := {best with deck := {best.deck with cards}} :: next
     let old := against r best field runs seeds
-    let (e,_) := (next.map fun e => (e,against r e field runs seeds)).foldl (fun a b => if a.2 < b.2 then b else a) (best,old)
+    let (e,_) := (trials r next field runs seeds).foldl (fun a b => if a.2 < b.2 then b else a) (best,old)
     best := e
   return best
 
@@ -219,8 +227,8 @@ def refit (r : Rules) (e : Entry) (field : List Entry) (pool weak : List Nat) (r
     let row := (weak.filter (· != c)).flatMap fun w => List.replicate (e.deck.cards.count w) w
     let gone := row.take (most-now)
     if gone.isEmpty then none else some {e with deck := {e.deck with cards := List.replicate gone.length c ++ gone.foldl (·.erase ·) e.deck.cards}}
-  let rows := (tries.map fun x => (x,against r x field runs first)).mergeSort fun a b => b.2 ≤ a.2
-  ((rows.take 4).map fun x => (x.1,against r x.1 field (2*runs) (first+500))).foldl (fun a b => if a.2 < b.2 then b else a) (e,against r e field (2*runs) (first+500)) |>.1
+  let rows := (trials r tries field runs first).mergeSort fun a b => b.2 ≤ a.2
+  (trials r ((rows.take 4).map (·.1)) field (2*runs) (first+500)).foldl (fun a b => if a.2 < b.2 then b else a) (e,against r e field (2*runs) (first+500)) |>.1
 
 /-- Put `copies` of a card into a deck for the same number of other cards. Try each card of `out` as the one that leaves, on the seeds from `first` on. The answer holds the best list and what it
 gains in `check` duels against each deck on other seeds, so a lucky choice does not count. Use it for the cards of a new release. -/
@@ -229,7 +237,7 @@ def slotIn (r : Rules) (e : Entry) (field : List Entry) (card copies : Nat) (out
   -- A card with fewer copies leaves together with the next one of the list.
   let row := out.flatMap fun c => List.replicate (e.deck.cards.count c) c
   let tries := ((List.range (row.length+1-copies)).map fun i => (row.drop i).take copies).eraseDups.map with_
-  let best := (tries.map fun x => (x,against r x field runs first)).foldl (fun a b => if a.2 < b.2 then b else a) (e,-1)
+  let best := (trials r tries field runs first).foldl (fun a b => if a.2 < b.2 then b else a) (e,-1)
   (best.1,against r best.1 field check (first+50000) - against r e field check (first+50000))
 
 end Gamelib.CardDuel
