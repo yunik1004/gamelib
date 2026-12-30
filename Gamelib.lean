@@ -297,6 +297,9 @@ import Gamelib.Simulation.CardDuel.Ranks
 import Gamelib.Simulation.CardDuel.Acts
 import Gamelib.Simulation.CardDuel.Recipes
 import Gamelib.Simulation.CardDuel.Basic
+import Gamelib.Simulation.CardDuel.Zones
+import Gamelib.Simulation.CardDuel.Legal
+import Gamelib.Simulation.CardDuel.Chain
 import Gamelib.Simulation.CardDuel.Play
 import Gamelib.Simulation.CardDuel.Pilot
 import Gamelib.Simulation.CardDuel.Field
@@ -500,11 +503,16 @@ import Gamelib.Space.Passage.Heading
 import Gamelib.Space.PhasePlan
 import Gamelib.Space.Sectors
 import Gamelib.Space.Sectors.Fight
+import Gamelib.Space.Sectors.Fight.Arms
 import Gamelib.Space.Sectors.Fight.Bodies
 import Gamelib.Space.Sectors.Fight.Check
 import Gamelib.Space.Sectors.Fight.Goals
 import Gamelib.Space.Sectors.Fight.Heroes
+import Gamelib.Space.Sectors.Fight.Motion
 import Gamelib.Space.Sectors.Fight.Parts
+import Gamelib.Space.Sectors.Fight.Powers
+import Gamelib.Space.Sectors.Fight.Rides
+import Gamelib.Space.Sectors.Fight.Routes
 import Gamelib.Space.Sectors.Site
 import Gamelib.Space.Space3
 import Gamelib.Space.Rotation

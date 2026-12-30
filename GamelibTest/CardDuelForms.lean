@@ -11,7 +11,6 @@ def level := 1
 def element := 2
 def rating := 3
 def lv (n : Nat) (el : Int := 1) : List (Nat × Int) := [(level,n),(element,el)]
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def unit (name : String) (attack defense : Nat) (facts : List (Nat × Int)) (abilities : List Ability := []) : Card := {name,kind := .unit,attack,defense,facts,abilities,worth := attack}
 def vaulted (c : Card) (recipes : List Recipe) : Card := {c with vault := true,plain := false,copies := 1,recipes}
 def cards : Array Card := #[
@@ -22,26 +21,26 @@ def cards : Array Card := #[
   vaulted (unit "Stack" 20 20 [(element,1)] [{moment := .act,pays := [.detach 1],aim := .thing,does := [.destroy],once := true}]) [{parts := [{filter := {kind := some .unit,facts := [.is level 4]},least := 2,most := 2}],fate := .below}],
   -- Two different named units, for a spell with the recipe 1.
   vaulted (unit "Mix" 28 10 (lv 7)) [{parts := [{filter := {only := some 0}},{filter := {only := some 1}}],key := 1}],
-  {name := "Melt",kind := .spell,abilities := [text [.build 1 [.hand,.field]]]},
+  {name := "Melt",kind := .spell,abilities := [Ability.onPlay [.build 1 [.hand,.field]]]},
   -- Points left, right and to the front. Each part counts 1 or its own rating.
   {vaulted (unit "Star" 15 0 [(rating,2),(element,3)]) [{parts := [{filter := {kind := some .unit},least := 1,most := 2}],tally := .either rating,least := 2,most := 2}] with arrows := [(-1,-1),(1,-1)],gated := true},
   {vaulted (unit "Nova" 23 0 [(rating,3)]) [{parts := [{filter := {kind := some .unit},least := 1,most := 3}],tally := .either rating,least := 3,most := 3}] with arrows := [(0,1)],gated := true},
   -- A rite from the hand: levels of at least 7.
   {unit "Rite Lord" 26 20 (lv 7) with plain := false,recipes := [{source := .hand,key := 2,parts := [{filter := {kind := some .unit},most := 5,zones := [.hand,.field]}],tally := .sum level,least := 7}]},
-  {name := "Rite",kind := .spell,abilities := [text [.build 2 [.hand,.field]]]},
+  {name := "Rite",kind := .spell,abilities := [Ability.onPlay [.build 2 [.hand,.field]]]},
   {name := "Banner",kind := .spell,stay := .stands,auras := [{source := .stand,reach := .all,filter := {facts := [.is element 1]},attack := 5}]},
-  {name := "Blade",kind := .spell,stay := .worn,abilities := [text [.wear] (.unit .own)],auras := [{source := .stand,reach := .wearer,attack := 7,traits := {pierce := true}}]},
+  {name := "Blade",kind := .spell,stay := .worn,abilities := [Ability.onPlay [.wear] (.unit .own)],auras := [{source := .stand,reach := .wearer,attack := 7,traits := {pierce := true}}]},
   {name := "Field",kind := .spell,stay := .ground,auras := [{source := .stand,whose := .both,bans := [.act .grave]}]},
   {name := "Hush",kind := .trap,stay := .stands,abilities := [{moment := .answer [.any],source := .set,does := []}],auras := [{source := .stand,reach := .all,whose := .both,traits := {mute := true}}]},
   unit "Ghost" 8 8 (lv 4) [{moment := .when .buried,source := .grave,does := [.draw 1],once := true}],
   unit "Watcher" 8 8 (lv 4) [{moment := .when .arrives (self := false) (whose := .foe),aim := .event,does := [.destroy],may := true}],
   unit "Flipper" 4 9 (lv 3) [{moment := .when .flips,aim := .unit .foe,does := [.bounce]}],
   {name := "Judge",kind := .trap,abilities := [{moment := .answer [.attempt],source := .set,aim := .event,does := [.deny]}]},
-  {name := "Jolt",kind := .spell,abilities := [text [.destroy] (.unit .foe),{moment := .answer [.any],source := .hand,pays := [.self],aim := .unit .foe,does := [.destroy]}]},
+  {name := "Jolt",kind := .spell,abilities := [Ability.onPlay [.destroy] (.unit .foe),{moment := .answer [.any],source := .hand,pays := [.self],aim := .unit .foe,does := [.destroy]}]},
   unit "Fader" 3 3 (lv 4) [{moment := .answer [.link],source := .hand,pays := [.self],aim := .event,does := [.deny],speed := some 3}],
-  {name := "Twice",kind := .spell,abilities := [{text [.banish] (.unit .both) with picks := (1,2)}]},
-  {name := "Thief",kind := .spell,abilities := [text [.seize] (.unit .foe)]},
-  {name := "Dig",kind := .spell,abilities := [{text [.take,.next 1] (.card .deck {facts := [.is level 4]}) with late := true},{moment := .follow,source := .hand,aim := .card .hand {},does := [.bury]}]},
+  {name := "Twice",kind := .spell,abilities := [{Ability.onPlay [.banish] (.unit .both) with picks := (1,2)}]},
+  {name := "Thief",kind := .spell,abilities := [Ability.onPlay [.seize] (.unit .foe)]},
+  {name := "Dig",kind := .spell,abilities := [{Ability.onPlay [.take,.next 1] (.card .deck {facts := [.is level 4]}) with late := true},{moment := .follow,source := .hand,aim := .card .hand {},does := [.bury]}]},
   {unit "Low Scale" 5 5 (lv 4) with scale := some 1},{unit "High Scale" 5 5 (lv 4) with scale := some 8},
   unit "Spool" 5 5 (lv 4) [{moment := .act,does := [.mark 9 2],once := true},{moment := .act,pays := [.unmark 9 1],does := [.burn 3]}],
   {unit "Void" 5 5 (lv 4) with auras := [{whose := .both,bans := [.grave]}]},
@@ -56,7 +55,7 @@ def r : Rules := {cards,life := 100,mana := 0,summons := 1,slots := 5,covers := 
 def scene (hand mine theirs : List String) (vault : List String := []) (deck : List String := ["Pawn","Pawn","Pawn"]) (covers : List String := []) (held : List String := []) : CardDuel :=
   ({turn := 3,fresh := 50,a := {life := 100,summons := 1,hand := hand.map n,deck := deck.map n,vault := vault.map n,field := r.line 1 (mine.map n)},
     b := {life := 100,hand := held.map n,deck := [0,0,0],field := r.line 11 (theirs.map n),covers := covers.zipIdx.map fun (c,i) => {id := 31+i,card := n c,turn := 2}}} : CardDuel).refresh r
-def names (p : Seat) : List String := p.field.map fun b => r.nameOf b.card
+def names : Seat → List String := r.units
 def force (p : Seat) : List Nat := p.field.map (·.force)
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
 def built (d : CardDuel) : List (List (Zone × Nat)) := (legal r d).filterMap fun | .build _ _ l => some l | _ => none
@@ -101,7 +100,7 @@ def stack : CardDuel := steps r (scene [] ["Pawn","Wall"] ["Big"] ["Stack"]) [.b
 -- A rite needs at least its level, from the hand and the field, and the lord is no part of itself.
 #guard (built (steps r (scene ["Rite","Rite Lord","Pawn"] ["Pawn"] []) [.play (n "Rite")])).length == 1 && !(legal r (scene ["Rite","Rite Lord","Pawn"] [] [])).contains (.play (n "Rite"))
 -- A unit with a recipe returns from the grave only if its recipe brought it before.
-#guard let d := scene ["Dig"] [] []; let a : Ability := text [.call] (.card .grave); let e : CardDuel := {d with a := {d.a with grave := [n "Sum",0]}}
+#guard let d := scene ["Dig"] [] []; let a : Ability := Ability.onPlay [.call] (.card .grave); let e : CardDuel := {d with a := {d.a with grave := [n "Sum",0]}}
   choices r e false (n "Dig") a == [.card 0] && (choices r {e with a := {e.a with proper := [n "Sum"]}} false (n "Dig") a).length == 2
 
 /-! ## Places and arrows -/
@@ -180,7 +179,7 @@ def jolt : CardDuel := steps b (scene ["Jolt","Jolt","Fader"] ["Pawn"] ["Wall","
 #guard let d := steps r (scene ["Dig","Big"] [] [] [] ["Pawn","Wall","Tuner"]) [.play (n "Dig")]; legal r d == [.aim (.card 0)] || (legal r d).length == 1 || d.choosing
 #guard let d := steps r (scene ["Dig","Big"] [] [] [] ["Pawn","Ghost","Tuner"]) [.play (n "Dig")]; legal r d == [.aim (.card 0),.aim (.card (n "Ghost"))] && (steps r d [.aim (.card 0)]).choosing && (steps r d [.aim (.card 0),.aim (.card 3)]).a.hand == [0]
 -- With `choose`, each payment is a move of its own.
-#guard let c : Card := {name := "Trade",kind := .spell,abilities := [{text [.draw 1] with pays := [.use .hand 1]}]}; let k : Rules := {r with cards := cards.push c}
+#guard let c : Card := {name := "Trade",kind := .spell,abilities := [{Ability.onPlay [.draw 1] with pays := [.use .hand 1]}]}; let k : Rules := {r with cards := cards.push c}
   let d := scene ["Pawn","Wall","Pawn"] [] []; let d : CardDuel := {d with a := {d.a with hand := cards.size :: d.a.hand}}
   ((legal k d).filter (· matches .play 31 ..)).length == 1 && ((legal {k with choose := true} d).filter (· matches .play 31 ..)).length == 2 && (steps {k with choose := true} d [.play 31 .none [[1]]]).a.grave.contains 1
 
@@ -213,20 +212,11 @@ def whole (d : CardDuel) : Bool :=
   let all := (deck.cards ++ deck.vault).mergeSort
   of_ false == all && of_ true == all
 /-- Every move of both players by chance. All places hold one unit, and nobody ever has no move. -/
-def wild (r : Rules) (k : Nat) : CardDuel × Bool := Id.run do
-  let mut d := start r deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed k)
-  let mut dice := Dice.ofSeed (k+9000)
-  let mut ok := true
-  for _ in [0:600] do
-    if d.over then break
-    let l := legal r d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step r d (l.getD i .pass)
+def wild (r : Rules) (k : Nat) : Bool :=
+  (wander r (start r deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed k)) (k+1000) fun d =>
     let places (p : Seat) := p.field.map (·.place)
-    ok := ok && !l.isEmpty && whole d && (places d.a).eraseDups.length == d.a.field.length && (places d.b).eraseDups.length == d.b.field.length && d.a.field.length ≤ 6
-  return (d,ok)
-#guard (sweep 200 fun k => (wild r k).2).all id && (sweep 200 fun k => (wild {b with choose := true} k).2).all id
+    whole d && (places d.a).eraseDups.length == d.a.field.length && (places d.b).eraseDups.length == d.b.field.length && d.a.field.length ≤ 6).2
+#guard (sweep 200 fun k => wild r k).all id && (sweep 200 fun k => wild {b with choose := true} k).all id
 -- Duels between computer players end, use the recipes and lose no card.
 def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves (if k % 2 = 0 then r else b) ⟨deck,style⟩ ⟨deck,{style with slip := 20}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless && whole d
@@ -240,8 +230,8 @@ def say (name : String) : List String := cards[n name]!.text r words
 #guard say "Stack" == ["Build: 2 units with level 4. They go below this.","Once a turn. Your turn: Pay 1 card below this. Destroy an enemy card on the table."]
 #guard r.unclear words == [] && cards.all fun c => c.kind matches .unit || !(c.text r words).isEmpty
 def fault (c : Card) (k : Rules := r) : Bool := ({k with cards := cards.push c} : Rules).issues != []
-#guard fault (vaulted (unit "a" 1 1 []) [{parts := []}]) && fault (vaulted (unit "b" 1 1 []) [{parts := [{}],key := 7}]) && fault {name := "c",kind := .spell,abilities := [text [.build 7 [.hand]]]} &&
-  fault {name := "d",kind := .spell,abilities := [text [.next 4]]} && fault {name := "e",kind := .spell,stay := .worn} && fault (vaulted (unit "f" 1 1 []) [{parts := [{least := 2}]}])
+#guard fault (vaulted (unit "a" 1 1 []) [{parts := []}]) && fault (vaulted (unit "b" 1 1 []) [{parts := [{}],key := 7}]) && fault {name := "c",kind := .spell,abilities := [Ability.onPlay [.build 7 [.hand]]]} &&
+  fault {name := "d",kind := .spell,abilities := [Ability.onPlay [.next 4]]} && fault {name := "e",kind := .spell,stay := .worn} && fault (vaulted (unit "f" 1 1 []) [{parts := [{least := 2}]}])
 #guard ({r with watch := false} : Rules).issues != [] && ({r with poses := false} : Rules).issues != [] && ({r with spots := #[]} : Rules).issues != [] && ({r with both := true,chain := false} : Rules).issues != []
 -- No limit is proved for cards that the flows of one turn do not know.
 #guard r.uncharted.contains "Sum" && !r.uncharted.contains "Pawn" && r.turnLimit? [0] == none

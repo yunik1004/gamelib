@@ -8,7 +8,6 @@ namespace GamelibTest.CardDuelPhases
 open Gamelib Gamelib.CardDuel Lab
 
 def level := 1
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def follow (does : List Effect) (aim : Aim := .none) (source : Zone := .hand) : Ability := {moment := .follow,source,aim,does}
 def unit (name : String) (attack defense : Nat) (abilities : List Ability := []) (lv : Nat := 4) : Card := {name,kind := .unit,attack,defense,facts := [(level,(lv : Int))],abilities,worth := attack}
 def spell (name : String) (abilities : List Ability) : Card := {name,kind := .spell,abilities}
@@ -26,28 +25,28 @@ def cards : Array Card := #[
   unit "Shy Echo" 1 1 [{moment := .when .buried,source := .grave,does := [.draw 1],prompt := true}],
   unit "Flipper" 4 9 [{moment := .when .flips,aim := .unit .foe,does := [.bounce]}],
   unit "Avenger" 5 5 [{moment := .when .slain,source := .field,does := [.burn 7]}],
-  spell "Burn All" [text [.destroyAll .own]],spell "Burn, Then Heal" [text [.destroyAll .own,.heal 1]],
+  spell "Burn All" [Ability.onPlay [.destroyAll .own]],spell "Burn, Then Heal" [Ability.onPlay [.destroyAll .own,.heal 1]],
   trap "Reinforce" {moment := .answer [.strike],does := [.make 0]},
   -- Places in a deck.
-  spell "Look" [text [.peek 3,.next 1],follow [.take,.sink 2] (.top 3)],
-  spell "Shelve" [text [.stack] (.card .hand)],spell "Bury Deep" [text [.stack false] (.card .hand)],spell "Search" [text [.take] (.card .deck {facts := [.is level 7]})],
+  spell "Look" [Ability.onPlay [.peek 3,.next 1],follow [.take,.sink 2] (.top 3)],
+  spell "Shelve" [Ability.onPlay [.stack] (.card .hand)],spell "Bury Deep" [Ability.onPlay [.stack false] (.card .hand)],spell "Search" [Ability.onPlay [.take] (.card .deck {facts := [.is level 7]})],
   -- Changes for a time.
-  spell "Long Oil" [text [.lend 4 0 {} [] .next] (.unit .own)],spell "Zero" [text [.times 0] (.unit .foe)],spell "Half" [text [.times 1 2 .stay] (.unit .foe)],spell "Loan" [text [.seize .turn] (.unit .foe)],
-  spell "Only Four" [text [.lock .own (.bring {facts := [.is level 4]})]],spell "Return" [text [.call] (.card .grave)],spell "Hush Now" [text [.lock .foe .answer,.draw 1]],
+  spell "Long Oil" [Ability.onPlay [.lend 4 0 {} [] .next] (.unit .own)],spell "Zero" [Ability.onPlay [.times 0] (.unit .foe)],spell "Half" [Ability.onPlay [.times 1 2 .stay] (.unit .foe)],spell "Loan" [Ability.onPlay [.seize .turn] (.unit .foe)],
+  spell "Only Four" [Ability.onPlay [.lock .own (.bring {facts := [.is level 4]})]],spell "Return" [Ability.onPlay [.call] (.card .grave)],spell "Hush Now" [Ability.onPlay [.lock .foe .answer,.draw 1]],
   -- Abilities that wait.
-  spell "Blink" [text [.banish,.wait 1] (.unit .own),follow [.call] (.kept .exile)],
-  spell "Vanish" [text [.banish,.wait 1] (.unit .foe),follow [.restore] (.kept .exile)],
-  spell "Coin" [text [.roll [1,2]],follow [.burn 10],follow [.bleed 10]],
+  spell "Blink" [Ability.onPlay [.banish,.wait 1] (.unit .own),follow [.call] (.kept .exile)],
+  spell "Vanish" [Ability.onPlay [.banish,.wait 1] (.unit .foe),follow [.restore] (.kept .exile)],
+  spell "Coin" [Ability.onPlay [.roll [1,2]],follow [.burn 10],follow [.bleed 10]],
   -- The other player chooses.
-  spell "Pick One" [{text [.destroy] (.unit .foe) with other := true}],
+  spell "Pick One" [{Ability.onPlay [.destroy] (.unit .foe) with other := true}],
   trap "Hold" {moment := .answer [.strike],does := [.halt]},trap "Curfew" {moment := .answer [.strike],does := [.cease]},trap "Decoy" {moment := .answer [.strike],aim := .unit .own,does := [.divert]},
   trap "Annul" {moment := .answer [.link],aim := .event,does := [.quiet]},
   trap "Shelter" {moment := .answer [.linkAt],aim := .event,does := [.quiet]},
   {trap "Idol" {moment := .answer [.any],does := [.rise]} with stay := .stands,attack := 12,defense := 3},
   unit "Maw" 0 0 [{moment := .act,aim := .unit .foe,does := [.mount,.next 1],once := true,forever := true},follow [.lend 9 0 {} [] .stay] .none .field],
-  spell "Rush" [{text [.burn 9] with hush := true}],
+  spell "Rush" [{Ability.onPlay [.burn 9] with hush := true}],
   {unit "Stone" 5 5 with traits := {immune := true}},{unit "Sweeper" 15 5 with traits := {wide := true}},{unit "Peace" 1 1 with traits := {calm := true}},{unit "Quiet" 30 5 with traits := {silent := true}},
-  spell "Zap" [text [.destroy] (.unit .foe)],
+  spell "Zap" [Ability.onPlay [.destroy] (.unit .foe)],
   trap "Once" {moment := .answer [.any],does := [.heal 1],lone := true},{trap "Quick Net" {moment := .answer [.strike],aim := .event,does := [.destroy],hasty := true} with name := "Quick Net"},
   trap "Early" {moment := .answer [.any],does := [.heal 1],needs := [{stage := some .start}]},trap "Tardy" {moment := .answer [.any],does := [.heal 1],needs := [{stage := some .finish}]},
   unit "Weeper" 1 1 [{moment := .when .broken,source := .field,does := [.heal 3]}],
@@ -62,10 +61,10 @@ def scene (hand mine theirs : List String) (covers : List String := []) (held : 
   let down (l : List String) (first : Nat) : List Cover := l.zipIdx.map fun (c,i) => {id := first+i,card := n c,turn := 2}
   ({turn := 3,fresh := 50,a := {life := 100,summons := 1,hand := hand.map n,deck := deck.map n,field := r.line 1 (mine.map n),covers := down own 41},
     b := {life := 100,hand := held.map n,deck := [0,0,0],field := r.line 11 (theirs.map n),covers := down covers 31}} : CardDuel).refresh r
-def names (p : Seat) : List String := p.field.map fun b => r.nameOf b.card
+def names : Seat → List String := r.units
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
 /-- Play the first legal move that fits, for each entry. A move that nobody can make gives `none`. -/
-def go (d : CardDuel) (l : List (Move → Bool)) (r : Rules := r) : Option CardDuel := l.foldlM (fun d p => ((legal r d).find? p).map (step r d)) d
+def go (d : CardDuel) (l : List (Move → Bool)) (r : Rules := r) : Option CardDuel := followBy? r d l
 def plays (name : String) : Move → Bool | .play c .. => c = n name | _ => false
 def uses (name : String) : Move → Bool | .use _ _ c .. => c = n name | _ => false
 def is (m : Move) : Move → Bool := (· == m)
@@ -106,7 +105,7 @@ def duel_ : CardDuel := scene ["Lantern"] ["Pawn"] ["Big"]
 -- The defender can use it too, and both players can answer in turns. There is only one chain at the last moment before the count.
 #guard after (scene ["Lantern"] ["Pawn"] ["Pawn"] [] ["Lantern"]) [is .battle,hit 1 (some 11),uses "Lantern",uses "Lantern"] fun d => names d.a == [] && names d.b == []
 #guard after (scene ["Lantern","Lantern"] ["Pawn"] ["Big"]) [is .battle,hit 1 (some 11),is .pass,uses "Lantern"] fun d => d.a.hand.length == 1 && names d.b == []
--- A trap without a part of the fight in its text works at the attack and not in the fight.
+-- A trap without a part of the fight in its Ability.onPlay works at the attack and not in the fight.
 #guard (go (scene [] ["Pawn"] ["Pawn"] ["Late Net"]) [is .battle,is .pass,hit 1 (some 11)]).any (can · (uses "Late Net"))
 #guard (go (scene [] ["Pawn"] ["Pawn"] ["Late Net"]) [is .battle,is .pass,hit 1 (some 11),is .pass]).any fun d => d.window.isNone && names d.a == []
 -- At the end of the fight the losers are in the grave, and the winner still stands.
@@ -234,20 +233,11 @@ def whole (d : CardDuel) : Bool :=
   -- Reinforce makes new Pawns, so leave them out.
   let mine (l : List Nat) := l.filter (· != 0)
   mine (of_ false) == mine deck.cards.mergeSort && mine (of_ true) == mine deck.cards.mergeSort
-def wild (r : Rules) (k : Nat) : CardDuel × Bool := Id.run do
-  let mut d := start r deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed k)
-  let mut dice := Dice.ofSeed (k+9000)
-  let mut ok := true
-  for _ in [0:900] do
-    if d.over then break
-    let l := legal r d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step r d (l.getD i .pass)
+def wild (r : Rules) (k : Nat) : Bool :=
+  (wander r (start r deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed k)) (k+1000) fun d =>
     let fits (p : Seat) := (p.top ++ p.bottom).all fun c => (p.top ++ p.bottom).count c ≤ p.deck.count c
-    ok := ok && !l.isEmpty && whole d && fits d.a && fits d.b && !d.endless
-  return (d,ok)
-#guard (sweep 300 fun k => (wild r k).2).all id && (sweep 100 fun k => (wild {r with beats := false,replay := false,order := false} k).2).all id
+    whole d && fits d.a && fits d.b).2
+#guard (sweep 300 fun k => wild r k).all id && (sweep 100 fun k => wild {r with beats := false,replay := false,order := false} k).all id
 def style : Style := {health := 0,attack := 10,beam := 2,depth := 6,fog := 10}
 -- Computer players start battles, answer inside fights, choose an order and discard. Their duels end.
 def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves r ⟨deck,style⟩ ⟨deck,{style with slip := 20}⟩ (Dice.ofSeed k)
@@ -263,8 +253,8 @@ def words : Words := {keys := [(1,"level")]}
 #guard cards[n "Only Four"]!.text r words == ["You can bring only a card with level 4 by effects or recipes this turn."]
 #guard cards[n "Blink"]!.text r words == ["Send your unit into exile. At the end of the turn:","Put them from exile on the field."]
 def fault (c : Card) (k : Rules := r) : Bool := ({k with cards := cards.push c} : Rules).issues != []
-#guard fault (trap "a" {moment := .answer [.fight],does := [.halt]}) && fault (spell "b" [text [.roll [4]]]) && fault (spell "c" [text [.wait 3]]) && fault (trap "d" {moment := .answer [.any],does := [.rise]}) &&
-  fault (spell "e" [text [.call] (.kept .grave)]) && fault (spell "f" [{text [.draw 1] with prompt := true}])
+#guard fault (trap "a" {moment := .answer [.fight],does := [.halt]}) && fault (spell "b" [Ability.onPlay [.roll [4]]]) && fault (spell "c" [Ability.onPlay [.wait 3]]) && fault (trap "d" {moment := .answer [.any],does := [.rise]}) &&
+  fault (spell "e" [Ability.onPlay [.call] (.kept .grave)]) && fault (spell "f" [{Ability.onPlay [.draw 1] with prompt := true}])
 #guard [{r with beats := false},{r with stages := true,phases := true},{r with watch := false},{r with full := 5},{r with chain := false}].all fun (k : Rules) => k.issues != []
 #guard r.uncharted.contains "Blink" && r.turnLimit? [0] == none
 

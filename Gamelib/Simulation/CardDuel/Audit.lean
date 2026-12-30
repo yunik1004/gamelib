@@ -29,156 +29,226 @@ def Rules.uncharted (r : Rules) : List String :=
   (r.cards.toList.filter fun c => c.stay != .gone || c.ground || !c.yields.isEmpty || c.base.isSome || !c.hues.isEmpty || !c.auras.isEmpty || !c.recipes.isEmpty || c.scale.isSome || c.traits.double || c.traits.gear || c.traits.rush || c.pays.any paid ||
     c.abilities.any fun a => (a.moment matches .when ..) || a.source == .stand || a.source == .exile || a.each || a.share.isSome || aimed a || a.pays.any paid || a.does.any newer).map (·.name)
 
+/-! ## Faults of the tables
+
+Each check names a fault and the condition that shows it. The checks of one function belong together. -/
+
+private abbrev Faults := StateM (Array String) Unit
+private def fault (text : String) (found : Bool) : Faults := if found then modify (·.push text) else pure ()
+
+/-- A card can come into play and has at most one text for it. -/
+private def Card.playFaults (r : Rules) (c : Card) : Faults := do
+  fault "has no health" (c.kind == .unit && c.health = 0)
+  fault "has two texts for its play" (1 < (c.at .play).length)
+  fault "answers, but the rules have no chain" (!r.chain && c.abilities.any (·.moment matches .answer _))
+  fault "is a trap without an answer" (c.kind == .trap && !c.abilities.any (fun a => a.source == .set && a.moment matches .answer _))
+  -- A card that a player uses from the hand as an answer.
+  let quick := c.abilities.any fun a => a.source == .hand && a.moment matches .answer _
+  fault "is a spell without a text" (c.kind == .spell && c.stay == .gone && (c.at .play).isEmpty && !quick && !c.abilities.any (·.source == .set))
+  fault "costs more than the most mana" (0 < r.mana && r.mana < c.cost && !r.cards.any (fun x => x.auras.any (·.cost < 0) || x.abilities.any (·.does.any fun e => match e.core with | .price n | .thrift _ n => n < 0 | _ => false)))
+  fault "can never come into play" ((c.vault || !c.plain) && !(quick && c.kind == .spell && !c.vault) && !c.abilities.any (fun a => a.source == .vault || a.does.contains .arrive || a.does.contains .visit) && c.recipes.isEmpty && c.scale.isNone && 0 < c.copies)
+  fault "acts from the vault, but it belongs to the deck" (c.abilities.any fun a => a.source == .vault && !c.vault)
+
+/-- An ability has an effect and the targets that it needs. -/
+private def Ability.aimFaults (c : Card) (a : Ability) : Faults := do
+  fault "has an ability without an effect" (a.does.isEmpty && c.stay == .gone)
+  fault "has an effect without a target" (a.does.any (·.needsAim) && a.aim == .none)
+  fault "asks for a target without an effect for it" (a.aim != .none && !a.does.any (·.usesAim) && !a.does.any (fun | .next _ | .wait .. | .roll _ | .toss .. => true | _ => false))
+  fault "moves a card but does not name its zone" ((a.does.any fun | .call | .take | .restore => true | _ => false) && !(a.aim matches .card .. | .top .. | .kept _ | .every .. | .rest .. | .pair .. | .offered | .tops _))
+  fault "plays a unit, but it does not aim at the own hand" (a.does.contains .enlist && !(a.aim matches .card .hand _ .own | .every .hand _ .own _))
+  fault "looks for an event without an answer" ((a.aim matches .event | .origin) && !(a.moment matches .answer _ | .when .. | .follow | .instead ..))
+  fault "waits on the table for something that finds it in another zone" ((match a.moment with | .when what true .. => [Happening.buried,.exiled,.found,.stored,.discarded,.milled,.drawn,.returned].contains what && (a.source matches .field | .set | .stand) | _ => false))
+
+/-- The rules have the mana, the colors and the front unit that an ability uses. -/
+private def Ability.supplyFaults (r : Rules) (a : Ability) : Faults := do
+  fault "saves its player, but it has a target or the rules do not watch" (a.moment == .brink && (a.aim != .none || !r.watch))
+  fault "stops a spell, but it does not wait for one, or the rules have a chain" (a.does.contains .counter && (r.chain || !(a.moment matches .when .casts false ..)))
+  fault "changes a cost, but the rules have no mana or do not watch" (a.does.any (· matches .price _ | .thrift ..) && (r.mana = 0 || !r.watch))
+  fault "counts health, but the rules have a clash" (r.clash && ((a.moment matches .when .hurt .. | .when .mended ..) || a.does.any (·.core matches .mend _)))
+  fault "changes the mana, but the rules have none" ((a.pays.any (· matches .mana _) || a.does.any (·.core matches .crystals _)) && !r.paid)
+  fault "needs colors, but the rules have no sources of mana" ((a.pays.any (· matches .tint ..) || a.does.any (·.core matches .brew _)) && !r.sources)
+  fault "changes the mana, but the rules have none" (a.pays.any (· matches .surge ..) && !r.paid)
+  fault "needs a front unit, but the rules have none" ((a.strike || !a.fuel.isEmpty || (a.aim matches .front _ | .bench ..) || a.does.any (·.core matches .smite _ | .ail _ | .lead | .claim _) || a.needs.any (·.front.isSome)) && !r.lead)
+
+/-- An ability moves cards and gives abilities in a way that the rules allow. -/
+private def Ability.moveFaults (r : Rules) (c : Card) (a : Ability) : Faults := do
+  fault "moves a card to a unit, but its pair of targets does not fit" (a.does.any (·.core matches .feed | .flow _ | .raise) && !(match a.aim,a.does.any (·.core matches .flow _),a.does.any (·.core matches .raise) with | .pair (.unit ..) (.unit ..),true,false => true | .pair (.card .hand ..) (.unit ..),false,true => true | .pair (.card ..) (.unit ..),false,false | .pair (.top ..) (.unit ..),false,false => true | _,_,_ => false))
+  fault "lets a player play more cards that give mana, but the rules have none" (a.does.any (·.core matches .sow _) && !(r.sources || r.lead))
+  fault "lets units damage each other, but the rules have a clash" (a.does.any (·.core matches .brawl) && r.clash)
+  fault "has a strike or colors that no unit uses in its turn" ((a.strike || !a.fuel.isEmpty) && (a.moment != .act || a.source != .field))
+  fault "rests, but it is not on the table" (a.pays.contains .tap && !(a.source matches .field | .stand))
+  fault "goes on with an ability that it does not have" (a.does.any (fun | .toss _ k => (c.abilities[k]?).all (·.moment != .follow) | _ => false))
+  fault "gives an ability that a unit cannot use" (a.does.any (fun e => match e.core with | .bestow k => (c.abilities[k]?).all fun x => x.source != .field || (x.moment matches .play | .enter | .follow | .instead .. | .brink) | _ => false))
+
+/-- An ability names a rule of the design, and starts at a moment and in a zone in which it can start. -/
+private def Ability.timingFaults (r : Rules) (c : Card) (a : Ability) : Faults := do
+  let missing (k : Nat) : Bool := r.customs.size ≤ k
+  fault "names a rule that the design does not have" (a.does.any (fun e => match e.core with | .rule k => missing k | _ => false) || (a.pays ++ c.pays).any (fun | .rule k => missing k | _ => false) || a.needs.any (·.rule.any missing) || (match a.moment with | .when (.rule k) .. => missing k | _ => false))
+  fault "has a rule without a target" (a.aim == .none && a.does.any (fun | .rule k => (r.customs[k]?).any (·.aims) | _ => false))
+  fault "moves a unit, but the rules have no places" (a.does.any (·.core matches .shift) && r.spots.isEmpty)
+  fault "names a rule that the design does not have" (a.does.any (fun e => match e.core with | .lock _ (.rule k) _ => missing k | _ => false))
+  fault "moves the aim of a spell, but it does not wait for one, or the rules have a chain" (a.does.contains .lure && (r.chain || !(a.moment matches .follow | .when .casts false ..)))
+  fault "has a dormant ability that nothing gives" (a.dormant && !(r.cards.any fun x => x.name == c.name && x.abilities.any fun y => y.does.any fun e => match e.core with | .bestow k => (x.abilities[k]?).any (· == a) | _ => false))
+  fault "has a text for its play outside the hand" (a.moment == .play && a.source != .hand)
+  fault "answers from a cover but is no trap" ((a.moment matches .answer _) && a.source == .set && c.kind != .trap && !(r.poses && c.kind == .spell))
+  fault "answers from the hand and does not leave it" ((a.moment matches .answer _) && a.source == .hand && c.kind != .unit && !r.linger && !a.pays.contains .self)
+  fault "makes an unknown card" (a.does.any fun e => match e.core with | .make k _ | .model k _ | .morph k => !(r.cards[k]?).any (·.kind == .unit) | .give k _ => r.cards.size ≤ k | _ => false)
+  fault "listens outside the field" (!(match a.moment,a.source with | .play,_ | .act,_ | .answer _,_ | .when ..,_ | .instead ..,_ | .brink,_ | .follow,_ => true | _,z => z == .field || (z == .stand && c.stay != .gone)))
+
+/-- An ability answers, waits and chooses in a way that a player can follow. -/
+private def Ability.choiceFaults (r : Rules) (c : Card) (a : Ability) : Faults := do
+  fault "answers inside a fight, but the rules have no parts of a fight" (!a.beats.isEmpty && !r.beats)
+  fault "answers a fight without naming its part" ((match a.moment with | .answer l => l.contains .fight && a.beats.isEmpty | _ => false))
+  fault "becomes a unit but does not stay on the table" (a.does.contains .rise && (c.kind == .unit || c.stay == .gone))
+  fault "needs targets of another ability, but none starts it" ((a.aim matches .kept _ | .rest ..) && !c.abilities.any (·.does.any follows))
+  fault "saves a card and asks for a target" ((a.moment matches .instead ..) && a.aim != .none)
+  fault "waits for a turn in the grave but works in another zone" (a.aged && a.source != .grave)
+  fault "has a pair of targets from two zones of cards" ((match a.aim with | .pair (.card x ..) (.card y ..) => x != y | .pair (.pair ..) _ | .pair _ (.pair ..) => true | _ => false))
+  if let .modes l := a.aim then
+    fault "chooses among abilities that do not follow, that cost something or that choose again" (l.isEmpty || l.any (fun k => (c.abilities[k]?).all fun x => x.moment != .follow || !x.pays.isEmpty || (x.aim matches .modes _) || x.picks != (1,1) && x.other))
+    fault "chooses among abilities but does not run them alone" (!a.does.contains .chosen || a.does.any (fun e => e.usesAim && e != .chosen))
+  else fault "runs chosen abilities without a choice" (a.does.contains .chosen)
+  fault "discovers cards, but no ability takes one of them" (a.does.any (fun | .discover n _ k => n = 0 || !(c.abilities[k]?).any (fun x => x.moment == .follow && x.aim == .offered) | _ => false))
+  fault "binds a unit but does not stay on the table" (a.does.any (· matches .bind _) && (c.kind == .unit || c.stay == .gone))
+  fault "leaves a choice to chance that nobody has" (a.blind && (a.other || a.aim matches .none | .every .. | .rest .. | .kept _ | .modes _))
+
+/-- A player can pay for an ability, and the columns, counts and stages that it names exist. -/
+private def Ability.costFaults (r : Rules) (c : Card) (a : Ability) : Faults := do
+  fault "has a cost that nobody can pay" ((a.pays ++ c.pays).any (fun | .many _ x y _ => y < x | .total z _ x y _ => y < x || x = 0 || z == .deck | .summon => r.summons = 0 | .lot z x y _ => y < x || (z matches .field | .set | .stand) | _ => false))
+  fault "pays with an attack that it does not have" (a.pays.any (· matches .force _) && a.source != .field)
+  fault "silences its column but never has one" ((a.does.any (· matches .dull _)) && (!r.lanes || c.kind == .unit))
+  fault "locks a column by its number" (a.does.any (· matches .lock _ (.column _) _))
+  fault "locks a card by its number" (a.does.any (· matches .lock _ (.hollowCard _) _))
+  fault "counts targets that nobody chooses" (a.even.isSome && (a.aim matches .none | .every .. | .rest .. | .pair .. | .kept _))
+  fault "counts the cards that it pays before it pays them" (a.even.any (fun (x,y) => (x ++ y).contains .paid) && a.moment != .follow)
+  fault "names a column, but the rules have none" ((a.aim matches .lane _) && !r.lanes)
+  fault "can miss its moment, but it does not start by itself" (a.prompt && !(a.moment matches .when ..))
+  fault "names a part of the turn, but the rules have no stages" (!r.stages && a.needs.any (·.stage.isSome))
+  -- Costs outside the hand, the field and the grave have no rule.
+  fault "has a cost in a wrong zone" ((a.pays ++ c.pays).any fun | .use .vault _ _ => true | _ => false)
+
+/-- The lasting effects of a card work under the rules. -/
+private def Card.standingFaults (r : Rules) (c : Card) : Faults := do
+  fault "is a secret that nothing can start" (c.stay == .secret && (c.kind != .spell || !r.watch || !c.abilities.any fun a => a.source == .set && (a.moment == .brink || a.moment matches .when ..)))
+  fault "doubles texts at a moment that the rules do not double" (c.auras.any fun x => !(x.twice.all fun m => m == .play || m == .enter || m == .leave))
+  fault "listens or has a lasting effect, but the rules do not watch" (!r.watch && (!c.auras.isEmpty || c.abilities.any (·.moment matches .when ..)))
+  fault "has a lasting effect that the rules do not know" (c.auras.any (fun x => x.bans.any (· matches .card _ | .column _ | .hollowCard _) || (r.mana = 0 && x.cost != 0)))
+  fault "has a lasting effect on itself, but it is not on the table" (c.auras.any (fun x => (x.source == .grave || x.source == .hand || x.source == .exile) && x.reach != .all && x.bans.isEmpty && x.cost = 0))
+  fault "has a lasting effect beside the table, but the rules are not remote" (!r.remote && c.auras.any (fun x => x.source != .field && x.source != .stand))
+
+/-- The words and the kind of a card fit the rules. -/
+private def Card.shapeFaults (r : Rules) (c : Card) : Faults := do
+  fault "has a defense, but the rules have no poses" (!r.poses && ((0 < c.defense && !r.lead) || (c.traits.pierce && !r.ranks)))
+  fault "has arrows, but the rules have no places" (!c.arrows.isEmpty && r.spots.isEmpty)
+  fault "names a rule that the design does not have" (c.recipes.any (·.rule.any (r.customs.size ≤ ·)) || c.auras.any fun x => x.rule.any (r.customs.size ≤ ·) || x.bans.any (fun | .rule k => r.customs.size ≤ k | _ => false) || x.needs.any (·.rule.any (r.customs.size ≤ ·)))
+  fault "counts health, but the rules have a clash" (r.clash && c.auras.any (·.filter.wounded.isSome))
+  fault "is a weapon or attacks in a rush, but the rules have a clash" ((c.traits.gear || c.traits.rush) && r.clash)
+  fault "is a weapon but no plain unit, or units have poses or places" (c.traits.gear && (c.kind != .unit || !c.recipes.isEmpty || r.poses || !r.spots.isEmpty))
+  fault "is a unit that stays as a spell" (c.kind == .unit && c.stay != .gone)
+  fault "is a ground without a color, with a cost, or in rules that do not use it" (c.ground && (c.kind != .spell || c.yields.isEmpty || !(r.sources || r.lead) || (r.sources && c.stay != .stands) || !c.hues.isEmpty || c.cost != 0))
+  -- An answer stops the text that a card has when it comes into play. A card that only stays needs such a text, which can be empty.
+  let stops := r.cards.toList.any fun x => x.abilities.any fun a => (match a.moment with | .answer l => l.contains .link | _ => false) && a.does.contains .deny
+  fault "comes into play without a text, so no answer can stop it. Give it an ability with the moment `play` and no effect" (r.sources && r.chain && stops && c.kind == .spell && c.stay == .stands && !c.ground && !c.hushed && !c.abilities.any (fun a => a.moment == .play && a.source == .hand))
+  fault "gives colors that nobody can use" (!c.yields.isEmpty && !c.ground && !(r.sources && (c.kind == .unit || c.stay != .gone)))
+  fault "needs colors that its cost does not hold, or the rules have no sources of mana" (!c.hues.isEmpty && (!r.sources || c.cost < (c.hues.map (·.2)).sum || c.hues.any (·.1 = 0)))
+
+/-- A card grows, retreats and is worn as the rules allow. -/
+private def Card.frontFaults (r : Rules) (c : Card) : Faults := do
+  fault "changes a retreat or a strike, but the rules have none" (c.auras.any (fun x => x.retreat != 0 || x.fuel != 0) && !r.lead)
+  fault "grows from an unknown unit" (c.base.any fun k => c.kind != .unit || !(r.cards[k]?).any (·.kind == .unit))
+  fault "needs a front unit, but the rules have none" ((!c.weak.isEmpty || c.retreat != 0) && !r.lead)
+  let t := c.traits
+  fault "has a word for attacks of several units, but the rules have none" ((t.keen || t.high || t.tall || t.dread || t.watchful || t.meek || t.post) && !r.ranks)
+  fault "is worn, but its text does not put it onto a unit" (c.stay == .worn && !(c.at .play).any (fun k => (c.abilities[k]?).any (·.does.contains .wear)) && c.kind == .spell)
+
+/-- The recipes of a card have parts that fit, and an effect uses them. -/
+private def Card.recipeFaults (r : Rules) (c : Card) : Faults := do
+  for x in c.recipes do
+    fault "has a recipe without parts" x.parts.isEmpty
+    fault "has a recipe that nothing fits" (x.parts.any (fun p => p.most < p.least) || x.most < x.least)
+    fault "has a recipe for a zone in which it never is" ((x.source == .vault) != c.vault && x.source != .grave && x.source != .exile)
+    fault "has a recipe that no effect uses" (x.key != 0 && !r.cards.any (·.abilities.any (·.does.any fun | .build k .. => k == x.key | _ => false)))
+
+/-- The abilities that a text starts exist and can follow. -/
+private def Card.linkFaults (r : Rules) (c : Card) : Faults := do
+  for a in c.abilities do for e in a.does do
+    match e with
+    | .twist k => fault "changes an effect into an ability that it does not have" ((c.abilities[k]?).all fun x => x.moment != .follow || x.aim != .none)
+    | .next k | .wait k _ => fault "goes on with an ability that it does not have" ((c.abilities[k]?).all (·.moment != .follow))
+    | .roll l => fault "goes on with an ability that it does not have" (l.isEmpty || l.any (fun k => (c.abilities[k]?).all (·.moment != .follow)))
+    | .vow k _ => fault "promises an ability that does not listen" ((c.abilities[k]?).all fun a => !(a.moment matches .when _ false ..))
+    | .on i _ => fault "names a target that it does not have" (!(a.aim matches .pair ..) && a.picks.2 ≤ i)
+    | .build k .. => fault "builds with a recipe that no card has" (!r.cards.any (·.recipes.any (·.key == k)))
+    | _ => pure ()
+
+/-- The rules fit together. -/
+private def Rules.tableFaults (r : Rules) : Faults := do
+  fault "several units attack at once, but another rule changes fights too" (r.ranks && (r.clash || r.poses || r.beats || r.replay || r.lead))
+  fault "mana comes from cards, but another rule gives it too" (r.sources && (0 < r.mana || r.lead))
+  fault "units have a front, but another rule does not know it" (r.lead && (r.chain || r.clash || r.poses || 0 < r.mana || !r.spots.isEmpty))
+  fault "the rules have prizes but no front unit" (0 < r.prizes && !r.lead)
+  fault "cards stay on the table until the chain ends, but the rules have no chain" (r.linger && !r.chain)
+  fault "a duel needs two players" (r.players < 2)
+  fault "more than two players share places, but `around` does not say where each one sits" (2 < r.players && !r.shared.isEmpty && r.around.isEmpty)
+  if !r.around.isEmpty then
+    fault "`around` does not have one entry for each player" (r.around.length != r.players)
+    let l := ((List.range r.players).flatMap fun s => (List.range r.spots.size).map (r.spot ⟨s⟩)) ++ r.shared.toList
+    fault "two places on the table are the same point" (l.eraseDups.length != l.length)
+    fault "a player sits at a side of the table, so columns do not meet" (r.lanes && r.around.any (· % 2 = 1))
+  fault "partners share their life, but the rules have no teams" (r.bond && r.teams.isEmpty)
+  fault "a team has a player who does not sit at the table" (r.players < r.teams.length)
+  fault "all players belong to one team" ((let l := (List.range r.players).map (r.teams.getD · 0); l.all fun t => t != 0 && t = l.headD 0))
+  fault "partners share their turn, but the rules have no teams" (r.joint && r.teams.all (· = 0))
+  fault "both players can answer, but the rules have no chain" (r.both && !r.chain)
+  fault "a fight has parts, but the rules have no chain or no clash" (r.beats && !(r.chain && r.clash))
+  fault "players choose an order, but no card listens" (r.order && !r.watch)
+  fault "the rules have two kinds of phases" (r.stages && r.phases)
+  fault "spells and traps have places without a column" (r.lanes && r.spots.size < r.covers)
+  fault "one arrival from the hand for each chain, but the rules have no chain or no card listens" (r.solo && !(r.chain && r.watch))
+  fault "a hand never has more cards than a player can keep" (r.keep.any (r.full < ·))
+  fault "the number of places is not the number of units" (!r.spots.isEmpty && r.spots.size != r.slots)
+  fault "the gift is an unknown card" (r.gift.any (r.cards.size ≤ ·))
+  fault "the rules have traps but no chain" (!r.chain && r.cards.any (·.kind == .trap))
+  let names := r.cards.toList.map (·.name)
+  for x in names.eraseDups do fault s!"the name '{x}' is repeated" (1 < names.count x)
+
+/-- All faults of a card. -/
+private def Card.faults (r : Rules) (c : Card) : Faults := do
+  c.playFaults r
+  for a in c.abilities do
+    a.aimFaults c
+    a.supplyFaults r
+    a.moveFaults r c
+    a.timingFaults r c
+    a.choiceFaults r c
+    a.costFaults r c
+  c.standingFaults r
+  c.shapeFaults r
+  c.frontFaults r
+  c.recipeFaults r
+  c.linkFaults r
+
 /-- Faults of the tables: a missing card, an effect without a target, a target without an effect, a card that nobody can ever play, two texts for the play of one card and answers in rules without a
 chain. -/
-def Rules.issues (r : Rules) : List String := Id.run do
-  let mut out := #[]
-  let n := r.cards.size
-  for c in r.cards do
-    let say (t : String) : String := s!"'{c.name}' {t}"
-    if c.kind == .unit && c.health = 0 then out := out.push (say "has no health")
-    if 1 < (c.at .play).length then out := out.push (say "has two texts for its play")
-    if !r.chain && c.abilities.any (·.moment matches .answer _) then out := out.push (say "answers, but the rules have no chain")
-    if c.kind == .trap && !c.abilities.any (fun a => a.source == .set && a.moment matches .answer _) then out := out.push (say "is a trap without an answer")
-    -- A card that a player uses from the hand as an answer.
-    let quick := c.abilities.any fun a => a.source == .hand && a.moment matches .answer _
-    if c.kind == .spell && c.stay == .gone && (c.at .play).isEmpty && !quick && !c.abilities.any (·.source == .set) then out := out.push (say "is a spell without a text")
-    if 0 < r.mana && r.mana < c.cost && !r.cards.any (fun x => x.auras.any (·.cost < 0) || x.abilities.any (·.does.any fun e => match e.core with | .price n | .thrift _ n => n < 0 | _ => false)) then out := out.push (say "costs more than the most mana")
-    if (c.vault || !c.plain) && !(quick && c.kind == .spell && !c.vault) && !c.abilities.any (fun a => a.source == .vault || a.does.contains .arrive || a.does.contains .visit) && c.recipes.isEmpty && c.scale.isNone && 0 < c.copies then out := out.push (say "can never come into play")
-    if c.abilities.any fun a => a.source == .vault && !c.vault then out := out.push (say "acts from the vault, but it belongs to the deck")
-    for a in c.abilities do
-      if a.does.isEmpty && c.stay == .gone then out := out.push (say "has an ability without an effect")
-      if a.does.any (·.needsAim) && a.aim == .none then out := out.push (say "has an effect without a target")
-      if a.aim != .none && !a.does.any (·.usesAim) && !a.does.any (fun | .next _ | .wait .. | .roll _ | .toss .. => true | _ => false) then out := out.push (say "asks for a target without an effect for it")
-      if (a.does.any fun | .call | .take | .restore => true | _ => false) && !(a.aim matches .card .. | .top .. | .kept _ | .every .. | .rest .. | .pair .. | .offered | .tops _) then out := out.push (say "moves a card but does not name its zone")
-      if a.does.contains .enlist && !(a.aim matches .card .hand _ .own | .every .hand _ .own _) then out := out.push (say "plays a unit, but it does not aim at the own hand")
-      if (a.aim matches .event | .origin) && !(a.moment matches .answer _ | .when .. | .follow | .instead ..) then out := out.push (say "looks for an event without an answer")
-      if (match a.moment with | .when what true .. => [Happening.buried,.exiled,.found,.stored,.discarded,.milled,.drawn,.returned].contains what && (a.source matches .field | .set | .stand) | _ => false) then
-        out := out.push (say "waits on the table for something that finds it in another zone")
-      if a.moment == .brink && (a.aim != .none || !r.watch) then out := out.push (say "saves its player, but it has a target or the rules do not watch")
-      if a.does.contains .counter && (r.chain || !(a.moment matches .when .casts false ..)) then out := out.push (say "stops a spell, but it does not wait for one, or the rules have a chain")
-      if a.does.any (· matches .price _ | .thrift ..) && (r.mana = 0 || !r.watch) then out := out.push (say "changes a cost, but the rules have no mana or do not watch")
-      if r.clash && ((a.moment matches .when .hurt .. | .when .mended ..) || a.does.any (·.core matches .mend _)) then out := out.push (say "counts health, but the rules have a clash")
-      if (a.pays.any (· matches .mana _) || a.does.any (·.core matches .crystals _)) && !r.paid then out := out.push (say "changes the mana, but the rules have none")
-      if (a.pays.any (· matches .tint ..) || a.does.any (·.core matches .brew _)) && !r.sources then out := out.push (say "needs colors, but the rules have no sources of mana")
-      if a.pays.any (· matches .surge ..) && !r.paid then out := out.push (say "changes the mana, but the rules have none")
-      if (a.strike || !a.fuel.isEmpty || (a.aim matches .front _ | .bench ..) || a.does.any (·.core matches .smite _ | .ail _ | .lead | .claim _) || a.needs.any (·.front.isSome)) && !r.lead then out := out.push (say "needs a front unit, but the rules have none")
-      if a.does.any (·.core matches .feed | .flow _ | .raise) && !(match a.aim,a.does.any (·.core matches .flow _),a.does.any (·.core matches .raise) with
-          | .pair (.unit ..) (.unit ..),true,false => true | .pair (.card .hand ..) (.unit ..),false,true => true | .pair (.card ..) (.unit ..),false,false | .pair (.top ..) (.unit ..),false,false => true | _,_,_ => false) then
-        out := out.push (say "moves a card to a unit, but its pair of targets does not fit")
-      if a.does.any (·.core matches .sow _) && !(r.sources || r.lead) then out := out.push (say "lets a player play more cards that give mana, but the rules have none")
-      if a.does.any (·.core matches .brawl) && r.clash then out := out.push (say "lets units damage each other, but the rules have a clash")
-      if (a.strike || !a.fuel.isEmpty) && (a.moment != .act || a.source != .field) then out := out.push (say "has a strike or colors that no unit uses in its turn")
-      if a.pays.contains .tap && !(a.source matches .field | .stand) then out := out.push (say "rests, but it is not on the table")
-      if a.does.any (fun | .toss _ k => (c.abilities[k]?).all (·.moment != .follow) | _ => false) then out := out.push (say "goes on with an ability that it does not have")
-      if a.does.any (fun e => match e.core with | .bestow k => (c.abilities[k]?).all fun x => x.source != .field || (x.moment matches .play | .enter | .follow | .instead .. | .brink) | _ => false) then out := out.push (say "gives an ability that a unit cannot use")
-      let missing (k : Nat) : Bool := r.customs.size ≤ k
-      if a.does.any (fun e => match e.core with | .rule k => missing k | _ => false) || (a.pays ++ c.pays).any (fun | .rule k => missing k | _ => false) || a.needs.any (·.rule.any missing) || (match a.moment with | .when (.rule k) .. => missing k | _ => false) then out := out.push (say "names a rule that the design does not have")
-      if a.aim == .none && a.does.any (fun | .rule k => (r.customs[k]?).any (·.aims) | _ => false) then out := out.push (say "has a rule without a target")
-      if a.does.any (·.core matches .shift) && r.spots.isEmpty then out := out.push (say "moves a unit, but the rules have no places")
-      if a.does.any (fun e => match e.core with | .lock _ (.rule k) _ => missing k | _ => false) then out := out.push (say "names a rule that the design does not have")
-      if a.does.contains .lure && (r.chain || !(a.moment matches .follow | .when .casts false ..)) then out := out.push (say "moves the aim of a spell, but it does not wait for one, or the rules have a chain")
-      if a.dormant && !(r.cards.any fun x => x.name == c.name && x.abilities.any fun y => y.does.any fun e => match e.core with | .bestow k => (x.abilities[k]?).any (· == a) | _ => false) then out := out.push (say "has a dormant ability that nothing gives")
-      if a.moment == .play && a.source != .hand then out := out.push (say "has a text for its play outside the hand")
-      if (a.moment matches .answer _) && a.source == .set && c.kind != .trap && !(r.poses && c.kind == .spell) then out := out.push (say "answers from a cover but is no trap")
-      if (a.moment matches .answer _) && a.source == .hand && c.kind != .unit && !r.linger && !a.pays.contains .self then out := out.push (say "answers from the hand and does not leave it")
-      if a.does.any fun e => match e.core with | .make k _ | .model k _ | .morph k => !(r.cards[k]?).any (·.kind == .unit) | .give k _ => n ≤ k | _ => false then out := out.push (say "makes an unknown card")
-      if !(match a.moment,a.source with | .play,_ | .act,_ | .answer _,_ | .when ..,_ | .instead ..,_ | .brink,_ | .follow,_ => true | _,z => z == .field || (z == .stand && c.stay != .gone)) then out := out.push (say "listens outside the field")
-      if !a.beats.isEmpty && !r.beats then out := out.push (say "answers inside a fight, but the rules have no parts of a fight")
-      if (match a.moment with | .answer l => l.contains .fight && a.beats.isEmpty | _ => false) then out := out.push (say "answers a fight without naming its part")
-      if a.does.contains .rise && (c.kind == .unit || c.stay == .gone) then out := out.push (say "becomes a unit but does not stay on the table")
-      if (a.aim matches .kept _ | .rest ..) && !c.abilities.any (·.does.any follows) then out := out.push (say "needs targets of another ability, but none starts it")
-      if (a.moment matches .instead ..) && a.aim != .none then out := out.push (say "saves a card and asks for a target")
-      if a.aged && a.source != .grave then out := out.push (say "waits for a turn in the grave but works in another zone")
-      if (match a.aim with | .pair (.card x ..) (.card y ..) => x != y | .pair (.pair ..) _ | .pair _ (.pair ..) => true | _ => false) then out := out.push (say "has a pair of targets from two zones of cards")
-      if let .modes l := a.aim then
-        if l.isEmpty || l.any (fun k => (c.abilities[k]?).all fun x => x.moment != .follow || !x.pays.isEmpty || (x.aim matches .modes _) || x.picks != (1,1) && x.other) then out := out.push (say "chooses among abilities that do not follow, that cost something or that choose again")
-        if !a.does.contains .chosen || a.does.any (fun e => e.usesAim && e != .chosen) then out := out.push (say "chooses among abilities but does not run them alone")
-      else if a.does.contains .chosen then out := out.push (say "runs chosen abilities without a choice")
-      if a.does.any (fun | .discover n _ k => n = 0 || !(c.abilities[k]?).any (fun x => x.moment == .follow && x.aim == .offered) | _ => false) then out := out.push (say "discovers cards, but no ability takes one of them")
-      if a.does.any (· matches .bind _) && (c.kind == .unit || c.stay == .gone) then out := out.push (say "binds a unit but does not stay on the table")
-      if a.blind && (a.other || a.aim matches .none | .every .. | .rest .. | .kept _ | .modes _) then out := out.push (say "leaves a choice to chance that nobody has")
-      if (a.pays ++ c.pays).any (fun | .many _ x y _ => y < x | .total z _ x y _ => y < x || x = 0 || z == .deck | .summon => r.summons = 0 | .lot z x y _ => y < x || (z matches .field | .set | .stand) | _ => false) then out := out.push (say "has a cost that nobody can pay")
-      if a.pays.any (· matches .force _) && a.source != .field then out := out.push (say "pays with an attack that it does not have")
-      if (a.does.any (· matches .dull _)) && (!r.lanes || c.kind == .unit) then out := out.push (say "silences its column but never has one")
-      if a.does.any (· matches .lock _ (.column _) _) then out := out.push (say "locks a column by its number")
-      if a.does.any (· matches .lock _ (.hollowCard _) _) then out := out.push (say "locks a card by its number")
-      if a.even.isSome && (a.aim matches .none | .every .. | .rest .. | .pair .. | .kept _) then out := out.push (say "counts targets that nobody chooses")
-      if a.even.any (fun (x,y) => (x ++ y).contains .paid) && a.moment != .follow then out := out.push (say "counts the cards that it pays before it pays them")
-      if (a.aim matches .lane _) && !r.lanes then out := out.push (say "names a column, but the rules have none")
-      if a.prompt && !(a.moment matches .when ..) then out := out.push (say "can miss its moment, but it does not start by itself")
-      if !r.stages && a.needs.any (·.stage.isSome) then out := out.push (say "names a part of the turn, but the rules have no stages")
-      -- Costs outside the hand, the field and the grave have no rule.
-      if (a.pays ++ c.pays).any fun | .use .vault _ _ => true | _ => false then out := out.push (say "has a cost in a wrong zone")
-    if c.stay == .secret && (c.kind != .spell || !r.watch || !c.abilities.any fun a => a.source == .set && (a.moment == .brink || a.moment matches .when ..)) then out := out.push (say "is a secret that nothing can start")
-    if c.auras.any fun x => !(x.twice.all fun m => m == .play || m == .enter || m == .leave) then out := out.push (say "doubles texts at a moment that the rules do not double")
-    if !r.watch && (!c.auras.isEmpty || c.abilities.any (·.moment matches .when ..)) then out := out.push (say "listens or has a lasting effect, but the rules do not watch")
-    if c.auras.any (fun x => x.bans.any (· matches .card _ | .column _ | .hollowCard _) || (r.mana = 0 && x.cost != 0)) then out := out.push (say "has a lasting effect that the rules do not know")
-    if c.auras.any (fun x => (x.source == .grave || x.source == .hand || x.source == .exile) && x.reach != .all && x.bans.isEmpty && x.cost = 0) then out := out.push (say "has a lasting effect on itself, but it is not on the table")
-    if !r.remote && c.auras.any (fun x => x.source != .field && x.source != .stand) then out := out.push (say "has a lasting effect beside the table, but the rules are not remote")
-    if !r.poses && ((0 < c.defense && !r.lead) || (c.traits.pierce && !r.ranks)) then out := out.push (say "has a defense, but the rules have no poses")
-    if !c.arrows.isEmpty && r.spots.isEmpty then out := out.push (say "has arrows, but the rules have no places")
-    if c.recipes.any (·.rule.any (r.customs.size ≤ ·)) || c.auras.any fun x => x.rule.any (r.customs.size ≤ ·) || x.bans.any (fun | .rule k => r.customs.size ≤ k | _ => false) || x.needs.any (·.rule.any (r.customs.size ≤ ·)) then out := out.push (say "names a rule that the design does not have")
-    if r.clash && c.auras.any (·.filter.wounded.isSome) then out := out.push (say "counts health, but the rules have a clash")
-    if (c.traits.gear || c.traits.rush) && r.clash then out := out.push (say "is a weapon or attacks in a rush, but the rules have a clash")
-    if c.traits.gear && (c.kind != .unit || !c.recipes.isEmpty || r.poses || !r.spots.isEmpty) then out := out.push (say "is a weapon but no plain unit, or units have poses or places")
-    if c.kind == .unit && c.stay != .gone then out := out.push (say "is a unit that stays as a spell")
-    if c.ground && (c.kind != .spell || c.yields.isEmpty || !(r.sources || r.lead) || (r.sources && c.stay != .stands) || !c.hues.isEmpty || c.cost != 0) then out := out.push (say "is a ground without a color, with a cost, or in rules that do not use it")
-    -- An answer stops the text that a card has when it comes into play. A card that only stays needs such a text, which can be empty.
-    let stops := r.cards.toList.any fun x => x.abilities.any fun a => (match a.moment with | .answer l => l.contains .link | _ => false) && a.does.contains .deny
-    if r.sources && r.chain && stops && c.kind == .spell && c.stay == .stands && !c.ground && !c.hushed && !c.abilities.any (fun a => a.moment == .play && a.source == .hand) then
-      out := out.push (say "comes into play without a text, so no answer can stop it. Give it an ability with the moment `play` and no effect")
-    if !c.yields.isEmpty && !c.ground && !(r.sources && (c.kind == .unit || c.stay != .gone)) then out := out.push (say "gives colors that nobody can use")
-    if !c.hues.isEmpty && (!r.sources || c.cost < (c.hues.map (·.2)).sum || c.hues.any (·.1 = 0)) then out := out.push (say "needs colors that its cost does not hold, or the rules have no sources of mana")
-    if c.auras.any (fun x => x.retreat != 0 || x.fuel != 0) && !r.lead then out := out.push (say "changes a retreat or a strike, but the rules have none")
-    if c.base.any fun k => c.kind != .unit || !(r.cards[k]?).any (·.kind == .unit) then out := out.push (say "grows from an unknown unit")
-    if (!c.weak.isEmpty || c.retreat != 0) && !r.lead then out := out.push (say "needs a front unit, but the rules have none")
-    let t := c.traits
-    if (t.keen || t.high || t.tall || t.dread || t.watchful || t.meek || t.post) && !r.ranks then out := out.push (say "has a word for attacks of several units, but the rules have none")
-    if c.stay == .worn && !(c.at .play).any (fun k => (c.abilities[k]?).any (·.does.contains .wear)) && c.kind == .spell then out := out.push (say "is worn, but its text does not put it onto a unit")
-    for x in c.recipes do
-      if x.parts.isEmpty then out := out.push (say "has a recipe without parts")
-      if x.parts.any (fun p => p.most < p.least) || x.most < x.least then out := out.push (say "has a recipe that nothing fits")
-      if (x.source == .vault) != c.vault && x.source != .grave && x.source != .exile then out := out.push (say "has a recipe for a zone in which it never is")
-      if x.key != 0 && !r.cards.any (·.abilities.any (·.does.any fun | .build k .. => k == x.key | _ => false)) then out := out.push (say "has a recipe that no effect uses")
-    for a in c.abilities do for e in a.does do
-      match e with
-      | .twist k => if (c.abilities[k]?).all fun x => x.moment != .follow || x.aim != .none then out := out.push (say "changes an effect into an ability that it does not have")
-      | .next k | .wait k _ => if (c.abilities[k]?).all (·.moment != .follow) then out := out.push (say "goes on with an ability that it does not have")
-      | .roll l => if l.isEmpty || l.any (fun k => (c.abilities[k]?).all (·.moment != .follow)) then out := out.push (say "goes on with an ability that it does not have")
-      | .vow k _ => if (c.abilities[k]?).all fun a => !(a.moment matches .when _ false ..) then out := out.push (say "promises an ability that does not listen")
-      | .on i _ => if !(a.aim matches .pair ..) && a.picks.2 ≤ i then out := out.push (say "names a target that it does not have")
-      | .build k .. => if !r.cards.any (·.recipes.any (·.key == k)) then out := out.push (say "builds with a recipe that no card has")
-      | _ => pure ()
-  if r.ranks && (r.clash || r.poses || r.beats || r.replay || r.lead) then out := out.push "several units attack at once, but another rule changes fights too"
-  if r.sources && (0 < r.mana || r.lead) then out := out.push "mana comes from cards, but another rule gives it too"
-  if r.lead && (r.chain || r.clash || r.poses || 0 < r.mana || !r.spots.isEmpty) then out := out.push "units have a front, but another rule does not know it"
-  if 0 < r.prizes && !r.lead then out := out.push "the rules have prizes but no front unit"
-  if r.linger && !r.chain then out := out.push "cards stay on the table until the chain ends, but the rules have no chain"
-  if r.players < 2 then out := out.push "a duel needs two players"
-  if 2 < r.players && !r.shared.isEmpty && r.around.isEmpty then out := out.push "more than two players share places, but `around` does not say where each one sits"
-  if !r.around.isEmpty then
-    if r.around.length != r.players then out := out.push "`around` does not have one entry for each player"
-    let l := ((List.range r.players).flatMap fun s => (List.range r.spots.size).map (r.spot ⟨s⟩)) ++ r.shared.toList
-    if l.eraseDups.length != l.length then out := out.push "two places on the table are the same point"
-    if r.lanes && r.around.any (· % 2 = 1) then out := out.push "a player sits at a side of the table, so columns do not meet"
-  if r.bond && r.teams.isEmpty then out := out.push "partners share their life, but the rules have no teams"
-  if r.players < r.teams.length then out := out.push "a team has a player who does not sit at the table"
-  if (let l := (List.range r.players).map (r.teams.getD · 0); l.all fun t => t != 0 && t = l.headD 0) then out := out.push "all players belong to one team"
-  if r.joint && r.teams.all (· = 0) then out := out.push "partners share their turn, but the rules have no teams"
-  if r.both && !r.chain then out := out.push "both players can answer, but the rules have no chain"
-  if r.beats && !(r.chain && r.clash) then out := out.push "a fight has parts, but the rules have no chain or no clash"
-  if r.order && !r.watch then out := out.push "players choose an order, but no card listens"
-  if r.stages && r.phases then out := out.push "the rules have two kinds of phases"
-  if r.lanes && r.spots.size < r.covers then out := out.push "spells and traps have places without a column"
-  if r.solo && !(r.chain && r.watch) then out := out.push "one arrival from the hand for each chain, but the rules have no chain or no card listens"
-  if r.keep.any (r.full < ·) then out := out.push "a hand never has more cards than a player can keep"
-  if !r.spots.isEmpty && r.spots.size != r.slots then out := out.push "the number of places is not the number of units"
-  if r.gift.any (n ≤ ·) then out := out.push "the gift is an unknown card"
-  if !r.chain && r.cards.any (·.kind == .trap) then out := out.push "the rules have traps but no chain"
-  let names := r.cards.toList.map (·.name)
-  for x in names.eraseDups do if 1 < names.count x then out := out.push s!"the name '{x}' is repeated"
-  return out.toList.eraseDups
+def Rules.issues (r : Rules) : List String :=
+  let cards := r.cards.toList.flatMap fun c => ((c.faults r).run #[]).2.toList.map (s!"'{c.name}' {·}")
+  (cards ++ ((r.tableFaults).run #[]).2.toList).eraseDups
+
+/-! ## Duels by chance -/
+
+/-- Go on with random legal moves until the duel ends or `most` moves are over. `good` looks at each state. The answer holds the last state, and whether the duel ended, each state was good and no turn
+was endless. It is a test of the rules, not of players. -/
+def wander (r : Rules) (d : CardDuel) (seed : Nat) (good : CardDuel → Bool := fun _ => true) (most : Nat := 4000) : CardDuel × Bool := Id.run do
+  let mut d := d
+  let mut dice := Lab.Dice.ofSeed seed
+  for _ in [0:most] do
+    if d.over then break
+    let l := d.legal r
+    let (k,next) := dice.roll l.length
+    dice := next
+    d := d.step r (l.getD k .pass)
+    if d.endless || !good d then return (d,false)
+  return (d,d.over)
 
 /-! ## Moves of one turn as flows of resources -/
 

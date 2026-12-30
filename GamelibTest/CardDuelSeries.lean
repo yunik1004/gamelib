@@ -4,10 +4,9 @@ import Gamelib.Simulation.CardDuel.Series
 namespace GamelibTest.CardDuelSeries
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def cards : Array Card := #[
   {name := "Pawn",kind := .unit,cost := 1,attack := 1,health := 2},{name := "Knight",kind := .unit,cost := 2,attack := 2,health := 3},{name := "Ogre",kind := .unit,cost := 4,attack := 4,health := 5},
-  {name := "Bolt",kind := .spell,cost := 1,abilities := [text [.hurt 3] .any]},{name := "Dust",kind := .unit,cost := 6,attack := 0,health := 1},{name := "Sweep",kind := .spell,cost := 3,abilities := [text [.hurtAll .foe 3]]},
+  {name := "Bolt",kind := .spell,cost := 1,abilities := [Ability.onPlay [.hurt 3] .any]},{name := "Dust",kind := .unit,cost := 6,attack := 0,health := 1},{name := "Sweep",kind := .spell,cost := 3,abilities := [Ability.onPlay [.hurtAll .foe 3]]},
   {name := "Idol",kind := .unit,vault := true,attack := 1,copies := 1},{name := "Totem",kind := .unit,vault := true,attack := 2,copies := 1}]
 def r : Rules := {cards,life := 20,firstDraw := true}
 def copies (l : List (Nat × Nat)) : List Nat := l.flatMap fun (c,n) => List.replicate n c

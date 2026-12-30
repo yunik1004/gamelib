@@ -2,14 +2,13 @@ import Gamelib.Simulation.CardDuel.Audit
 import Gamelib.Simulation.CardDuel.Pilot
 import Gamelib.Simulation.CardDuel.Text
 
-/-! A catalog of the kinds of card texts that large card games use: abilities that save a card, answers to what a text does, bans on a named card, promises for a turn, secret looks, numbers that a text
+/-! A catalog of the kinds of card texts that large card games use: abilities that save a card, answers to what a Ability.onPlay does, bans on a named card, promises for a turn, secret looks, numbers that a text
 reads from its target, arrivals on the other side, columns and more. Each kind has a card, a case that works and a case that must not work. -/
 namespace GamelibTest.CardDuelCatalog
 open Gamelib Gamelib.CardDuel Lab
 
 def level := 1
 def tribe := 2
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def follow (does : List Effect) (aim : Aim := .none) (source : Zone := .hand) : Ability := {moment := .follow,source,aim,does}
 def act (does : List Effect) (aim : Aim := .none) (source : Zone := .field) (pays : List Pay := []) : Ability := {moment := .act,source,aim,does,pays,once := true}
 def when (what : Happening) (does : List Effect) (source : Zone := .field) (whose : Whose := .foe) : Ability := {moment := .when what false whose,source,does}
@@ -22,45 +21,45 @@ def cards : Array Card := #[
   -- Saving a card.
   unit "Cloak" 1 1 [{moment := .instead false {kind := some .unit},source := .grave,pays := [.self],does := [.heal 1]}],
   unit "Phoenix" 12 5 [{moment := .instead,pays := [.use .hand 1],does := [.grow (-2)]}],
-  -- Answers to what a text does.
+  -- Answers to what a Ability.onPlay does.
   unit "Censor" 1 1 [{moment := .answer [.linkDoes [.deck]],source := .hand,pays := [.self],aim := .event,does := [.quiet],once := true}],
   unit "Sexton" 1 1 [{moment := .answer [.linkDoes [.grave]],source := .hand,pays := [.self],aim := .event,does := [.quiet],once := true}],
   unit "Porter" 1 1 [{moment := .answer [.linkFrom .hand],source := .hand,pays := [.self],aim := .event,does := [.quiet],once := true}],
-  spell "Study" [text [.draw 2]],spell "Seek" [text [.take] (.card .deck boss)],spell "Raise" [text [.call] (.card .grave {kind := some .unit})],spell "Mend" [text [.heal 5]],
+  spell "Study" [Ability.onPlay [.draw 2]],spell "Seek" [Ability.onPlay [.take] (.card .deck boss)],spell "Raise" [Ability.onPlay [.call] (.card .grave {kind := some .unit})],spell "Mend" [Ability.onPlay [.heal 5]],
   -- Bans.
-  spell "Name It" [text [.outlaw .both .next] (.named)],spell "No Search" [text [.lock .foe .search .next]],spell "One Each" [text [.lock .both (.more 1)]],spell "Dry Dawn" [text [.lock .foe .turnDraw .next]],
-  spell "Truce" [text [.lock .own .fights .next,.lock .own .burns .next]],spell "Scorch" [text [.burn 9]],
+  spell "Name It" [Ability.onPlay [.outlaw .both .next] (.named)],spell "No Search" [Ability.onPlay [.lock .foe .search .next]],spell "One Each" [Ability.onPlay [.lock .both (.more 1)]],spell "Dry Dawn" [Ability.onPlay [.lock .foe .turnDraw .next]],
+  spell "Truce" [Ability.onPlay [.lock .own .fights .next,.lock .own .burns .next]],spell "Scorch" [Ability.onPlay [.burn 9]],
   -- A promise for the rest of the turn.
-  spell "Tally" [text [.vow 1],when .arrives [.draw 1] .deck],
+  spell "Tally" [Ability.onPlay [.vow 1],when .arrives [.draw 1] .deck],
   -- Looks.
-  spell "Glance" [text [.peek 2 true]],spell "Spy" [text [.peek 2 true .foe]],spell "Search Them" [text [.show,.next 1] (.every .hand {} .foe),follow [.bury] (.card .hand {} .foe)],
+  spell "Glance" [Ability.onPlay [.peek 2 true]],spell "Spy" [Ability.onPlay [.peek 2 true .foe]],spell "Search Them" [Ability.onPlay [.show,.next 1] (.every .hand {} .foe),follow [.bury] (.card .hand {} .foe)],
   -- Numbers from the target.
-  spell "Feast" [text [.per .force (.heal 1),.destroy] (.unit .foe)],spell "Cull" [{text [.destroy,.next 1] (.unit .foe) with picks := (1,3)},follow [.per .kept (.draw 1)]],
-  spell "Meteor" [text [.bury,.next 1] (.every .field {} .both),follow [.model 3 .keptForce]],
+  spell "Feast" [Ability.onPlay [.per .force (.heal 1),.destroy] (.unit .foe)],spell "Cull" [{Ability.onPlay [.destroy,.next 1] (.unit .foe) with picks := (1,3)},follow [.per .kept (.draw 1)]],
+  spell "Meteor" [Ability.onPlay [.bury,.next 1] (.every .field {} .both),follow [.model 3 .keptForce]],
   -- Whole zones, pairs and single targets of a pair.
-  spell "Flood" [text [.bounce] (.every .field)],spell "Night" [text [.turn .hidden] (.every .field {} .both)],spell "Trade" [text [.on 0 .cede,.on 1 .seize] (.pair (.unit .own) (.unit .foe))],
+  spell "Flood" [Ability.onPlay [.bounce] (.every .field)],spell "Night" [Ability.onPlay [.turn .hidden] (.every .field {} .both)],spell "Trade" [Ability.onPlay [.on 0 .cede,.on 1 .seize] (.pair (.unit .own) (.unit .foe))],
   -- Arrivals.
-  unit "Colossus" 30 30 [{act [.visit] .none .hand [.prey 1] with once := false}] 7,spell "Ambush" [text [.lay [.hidden]] (.card .hand {kind := some .unit})],
-  spell "Settle" [text [.place] (.unit .foe)],spell "Prepare" [text [.plant true] (.card .deck {kind := some .trap})],trap "Snap" {moment := .answer [.any],does := [.heal 2]},spell "Slow Prepare" [text [.plant] (.card .deck {kind := some .trap})],
-  spell "Brief Return" [text [.call,.next 1] (.card .grave {kind := some .unit}),follow [.lend 0 0 {mute := true,lost := true} [] .stay] (.kept .field)],
+  unit "Colossus" 30 30 [{act [.visit] .none .hand [.prey 1] with once := false}] 7,spell "Ambush" [Ability.onPlay [.lay [.hidden]] (.card .hand {kind := some .unit})],
+  spell "Settle" [Ability.onPlay [.place] (.unit .foe)],spell "Prepare" [Ability.onPlay [.plant true] (.card .deck {kind := some .trap})],trap "Snap" {moment := .answer [.any],does := [.heal 2]},spell "Slow Prepare" [Ability.onPlay [.plant] (.card .deck {kind := some .trap})],
+  spell "Brief Return" [Ability.onPlay [.call,.next 1] (.card .grave {kind := some .unit}),follow [.lend 0 0 {mute := true,lost := true} [] .stay] (.kept .field)],
   -- Changes.
-  unit "Mask" 5 5 [act [.copy] (.unit .foe),act [.heal 9]],unit "Healer" 5 5 [act [.heal 20]],spell "Toad" [text [.morph 3] (.unit .foe)],spell "Paint" [text [.become [(tribe,9)] .next] (.unit .own)],
+  unit "Mask" 5 5 [act [.copy] (.unit .foe),act [.heal 9]],unit "Healer" 5 5 [act [.heal 20]],spell "Toad" [Ability.onPlay [.morph 3] (.unit .foe)],spell "Paint" [Ability.onPlay [.become [(tribe,9)] .next] (.unit .own)],
   {unit "Nine" 5 5 with abilities := [{act [.burn 9] with needs := [{filter := {facts := [.is tribe 9]},least := 1}]}]},
   -- Words.
   {unit "Berserk" 15 5 with traits := {eager := true}},{unit "Ghost" 5 5 with traits := {shy := true}},{unit "Sting" 20 5 with traits := {leap := true,light := true}},
   -- Costs.
-  spell "Greed" [{text [.draw 2] with pays := [.top 2 true]}],spell "Dig" [{text [.draw 1] with pays := [.top 2]}],spell "Boast" [{text [.draw 1] with pays := [.show 1 boss]}],spell "Give Back" [{text [.draw 1] with pays := [.deck .hand 1]}],
+  spell "Greed" [{Ability.onPlay [.draw 2] with pays := [.top 2 true]}],spell "Dig" [{Ability.onPlay [.draw 1] with pays := [.top 2]}],spell "Boast" [{Ability.onPlay [.draw 1] with pays := [.show 1 boss]}],spell "Give Back" [{Ability.onPlay [.draw 1] with pays := [.deck .hand 1]}],
   -- Conditions.
-  spell "Underdog" [{text [.draw 1] with needs := [{fewer := true}]}],spell "Last Hope" [{text [.draw 3] with needs := [{behind := true}]}],spell "Pure Call" [{text [.draw 1] with needs := [{brought := some boss}]}],
-  spell "Crowd" [{text [.destroyAll .foe] with needs := [{whose := .foe,arrivals := 2}]}],trap "Third" {moment := .answer [.any],needs := [{chain := 2}],does := [.heal 50]},
+  spell "Underdog" [{Ability.onPlay [.draw 1] with needs := [{fewer := true}]}],spell "Last Hope" [{Ability.onPlay [.draw 3] with needs := [{behind := true}]}],spell "Pure Call" [{Ability.onPlay [.draw 1] with needs := [{brought := some boss}]}],
+  spell "Crowd" [{Ability.onPlay [.destroyAll .foe] with needs := [{whose := .foe,arrivals := 2}]}],trap "Third" {moment := .answer [.any],needs := [{chain := 2}],does := [.heal 50]},
   unit "Mole" 1 1 [{act [.draw 1] .none .grave [.self] with aged := true}],
   -- Two arrivals from the hand, and what cards hear.
   unit "Twin A" 1 1 [{moment := .when .slain false .own,source := .hand,may := true,does := [.arrive]}],unit "Twin B" 1 1 [{moment := .when .slain false .own,source := .hand,may := true,does := [.arrive]}],
   unit "Tribute" 1 1 [{moment := .when .offered,does := [.heal 3]}],unit "Lucky" 1 1 [{moment := .when .drawn,source := .hand,does := [.heal 4]}],unit "Exile" 5 5 [{moment := .when .ousted,does := [.burn 6]}],
   {unit "Lord" 20 5 [] 6 with pays := [.use .field 1]},
   -- Others.
-  spell "Encore" [text [.again]],spell "Second Wind" [text [.ready] (.unit .own)],spell "Halves" [text [.halve .both]],unit "Mark Him" 1 1 [act [.markOn 5 2] (.unit .foe)],
-  {unit "Alias" 1 1 with also := [0]},spell "Pawn Call" [text [.take] (.card .deck {only := some 0})],
+  spell "Encore" [Ability.onPlay [.again]],spell "Second Wind" [Ability.onPlay [.ready] (.unit .own)],spell "Halves" [Ability.onPlay [.halve .both]],unit "Mark Him" 1 1 [act [.markOn 5 2] (.unit .foe)],
+  {unit "Alias" 1 1 with also := [0]},spell "Pawn Call" [Ability.onPlay [.take] (.card .deck {only := some 0})],
   {unit "Relic" 0 0 with triumph := some (.hand,[{zone := .hand,filter := {either := [0]},least := 2}])},
   -- A recipe with a unit of the other player, and one that keeps the cards below.
   {unit "Merge" 28 5 with vault := true,recipes := [{parts := [{},{whose := .foe}]}]},{unit "Rank Up" 30 5 with vault := true,recipes := [{parts := [{filter := {only := some 1}}],fate := .below,heap := true}]}]
@@ -73,10 +72,10 @@ def r : Rules := {cards,life := 100,mana := 0,summons := 1,slots := 5,covers := 
 def scene (hand mine theirs : List String) (covers held grave : List String := []) (deck : List String := ["Pawn","Pawn","Pawn"]) (vault : List String := []) : CardDuel :=
   ({turn := 3,fresh := 50,a := {life := 100,summons := 1,hand := hand.map n,deck := deck.map n,field := r.line 1 (mine.map n),grave := grave.map n,vault := vault.map n},
     b := {life := 100,hand := held.map n,deck := [0,0,0],field := r.line 11 (theirs.map n),covers := covers.zipIdx.map fun (c,i) => {id := 31+i,card := n c,turn := 2}}} : CardDuel).refresh r
-def names (p : Seat) : List String := p.field.map fun b => r.nameOf b.card
+def names : Seat → List String := r.units
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
 /-- Play the first legal move that fits, for each entry. A move that nobody can make gives `none`. -/
-def go (d : CardDuel) (l : List (Move → Bool)) (r : Rules := r) : Option CardDuel := l.foldlM (fun d p => ((legal r d).find? p).map (step r d)) d
+def go (d : CardDuel) (l : List (Move → Bool)) (r : Rules := r) : Option CardDuel := followBy? r d l
 def plays (name : String) : Move → Bool | .play c .. => c = n name | _ => false
 def uses (name : String) : Move → Bool | .use _ _ c .. => c = n name | _ => false
 def is (m : Move) : Move → Bool := (· == m)
@@ -95,13 +94,13 @@ def struck (grave : List String) : Option CardDuel := go (scene [] ["Pawn"] ["Bi
 #guard (struck ["Cloak"]).any fun d => after d [uses "Cloak"] fun d => names d.a == ["Pawn"] && d.a.exile == [n "Cloak"] && life d == (86,100)
 #guard (struck ["Cloak"]).any fun d => after d [is .pass] fun d => names d.a == [] && d.a.grave == [0,n "Cloak"]
 #guard (struck []).any fun d => names (quiet d).a == []
--- The unit pays for itself. The next step of the text comes after the choice, and nobody hears a fall.
+-- The unit pays for itself. The next step of the Ability.onPlay comes after the choice, and nobody hears a fall.
 #guard after (scene ["Night","Phoenix"] ["Phoenix"] []) [plays "Night"] fun d => names d.a == ["Phoenix"]
 #guard let d := {(scene [] [] ["Phoenix"] [] ["Pawn"]) with a := {(scene ["Feast"] [] []).a with field := []}}
   after d [plays "Feast",uses "Phoenix"] (fun d => names d.b == ["Phoenix"] && d.b.field.map (·.force) == [10] && d.b.hand == [] && life d == (112,100)) &&
   after {d with b := {d.b with hand := []}} [plays "Feast"] fun d => names d.b == []
 
-/-! ## Answers to what a text does -/
+/-! ## Answers to what a Ability.onPlay does -/
 
 #guard (go (scene ["Study"] [] [] [] ["Censor","Sexton"]) [plays "Study"]).any fun d => can d (uses "Censor") && !can d (uses "Sexton")
 #guard (go (scene ["Raise"] [] [] [] ["Censor","Sexton","Porter"] ["Pawn"]) [plays "Raise"]).any fun d => !can d (uses "Censor") && can d (uses "Sexton") && can d (uses "Porter")
@@ -182,7 +181,7 @@ def twins (k : Rules) : List Nat := (go (scene ["Twin A","Twin B"] ["Pawn"] ["Bi
 #guard after (scene ["Lord"] ["Tribute"] []) [plays "Lord"] fun d => life d == (103,100) && names d.a == ["Lord"]
 #guard after (scene ["Study"] [] [] [] [] [] ["Lucky","Pawn"]) [plays "Study"] fun d => life d == (104,100)
 -- A choice to save another unit comes between the blow and this moment. The moment still comes, once, and not for a unit that was saved.
-#guard let k : Rules := {r with cards := r.cards.push (spell "Ruin" [text [.destroyAll .foe]])}
+#guard let k : Rules := {r with cards := r.cards.push (spell "Ruin" [Ability.onPlay [.destroyAll .foe]])}
   let d := scene [] [] ["Exile"]
   let d : CardDuel := {d with a := {d.a with hand := [r.cards.size]},b := {d.b with grave := [n "Cloak"]}}
   let ends (m : Move → Bool) : Option (List String × Nat × Nat) := (go d [fun m => m matches .play ..,m] k).map fun d => let d := quiet d k; (names d.b,life d)
@@ -207,7 +206,7 @@ def ranked (k : Rules) : List (Nat × Nat) := let d := scene [] ["Wall"] [] [] [
 /-! ## Costs of the hand and effects from the grave -/
 
 -- Discount makes spells cheaper from the table, and Moss gives attack from the grave.
-def small : Rules := {cards := #[{name := "Bolt",kind := .spell,cost := 3,abilities := [text [.burn 2]]},{name := "Discount",kind := .unit,cost := 1,attack := 1,auras := [{reach := .all,filter := {kind := some .spell},cost := -2}]},
+def small : Rules := {cards := #[{name := "Bolt",kind := .spell,cost := 3,abilities := [Ability.onPlay [.burn 2]]},{name := "Discount",kind := .unit,cost := 1,attack := 1,auras := [{reach := .all,filter := {kind := some .spell},cost := -2}]},
   {name := "Moss",kind := .unit,cost := 9,auras := [{source := .grave,reach := .all,attack := 3}]}],watch := true,remote := true}
 def poor (field grave : List Nat) (mana : Nat) : CardDuel := ({turn := 3,a := {life := 30,hand := [0],mana,field := small.line 1 field,grave},b := {life := 30,deck := [0]}} : CardDuel).refresh small
 #guard small.issues == [] && ({small with remote := false} : Rules).issues != [] && !(legal small (poor [] [] 2)).contains (.play 0) && (legal small (poor [1] [] 1)).contains (.play 0) && (step small (poor [1] [] 2) (.play 0)).a.mana == 1 && (step small (poor [1,1] [] 2) (.play 0)).a.mana == 2
@@ -226,7 +225,7 @@ def beam (place : Nat) : CardDuel := let d := scene [] [] []; {d with a := {d.a 
 def dim : Rules := {grid with cards := cards ++ #[trap "Dim" {moment := .answer [.any],does := [.dull]},{spell "Lamp" [{moment := .act,source := .stand,does := [.heal 7],once := true}] with stay := .stands},
   {spell "Banner" [] with stay := .stands,auras := [{source := .stand,reach := .all,attack := 4}]}]}
 #guard dim.issues == []
-#guard let bad (c : Card) : Bool := ({dim with cards := dim.cards.push c} : Rules).issues != []; bad (unit "x" 1 1 [act [.dull]]) && bad (spell "x" [text [.lock .both (.column 0)]]) && ({dim with lanes := false} : Rules).issues != []
+#guard let bad (c : Card) : Bool := ({dim with cards := dim.cards.push c} : Rules).issues != []; bad (unit "x" 1 1 [act [.dull]]) && bad (spell "x" [Ability.onPlay [.lock .both (.column 0)]]) && ({dim with lanes := false} : Rules).issues != []
 /-- The second player has the trap at a place. The first one has a lamp and a banner at the place 0. -/
 def dark (place card : Nat) : CardDuel := let d := scene [] ["Pawn"] []; CardDuel.refresh dim {d with
   a := {d.a with covers := [{id := 41,card,turn := 1,up := true}]},b := {d.b with covers := [{id := 31,card := cards.size,turn := 2,place}]}}
@@ -238,8 +237,8 @@ def light (place : Nat) : Option Nat := (go (dark place lamp) [fun | .use .stand
 /-! ## As many targets as it takes -/
 
 /-- The other player sends away cards until both have the same number on the field. -/
-def level_ : Rules := {r with cards := cards.push (spell "Scales" [{text [.banish] (.every .field) with aim := .unit .foe,even := some ([.zone .foe .field],[.zone .own .field]),other := true}])}
-#guard level_.issues == [] && ({level_ with cards := cards.push (spell "x" [{text [.draw 1] with even := some ([],[])}])} : Rules).issues != []
+def level_ : Rules := {r with cards := cards.push (spell "Scales" [{Ability.onPlay [.banish] (.every .field) with aim := .unit .foe,even := some ([.zone .foe .field],[.zone .own .field]),other := true}])}
+#guard level_.issues == [] && ({level_ with cards := cards.push (spell "x" [{Ability.onPlay [.draw 1] with even := some ([],[])}])} : Rules).issues != []
 def scales (mine theirs : List String) : CardDuel := let d := scene [] mine theirs; {d with a := {d.a with hand := [cards.size]}}
 #guard let d := scales ["Pawn"] ["Pawn","Wall","Big"]; (go d [fun | .play c .. => c == cards.size | _ => false] level_).any fun d =>
   let d := (List.range 6).foldl (fun d _ => if d.b.field.length = 3 then step level_ d ((legal level_ d).headD .pass) else d) d; d.b.field.length == 1 && d.a.field.length == 1 && d.b.exile.length == 2
@@ -262,20 +261,9 @@ def known (p : Seat) : Bool := (p.top ++ p.bottom).all (fun c => (p.top ++ p.bot
   p.dark.all (fun x => (p.dark.map (·.2)).count x.2 ≤ (p.top ++ p.bottom).count x.2) && p.young.all fun c => p.young.count c ≤ p.grave.count c
 /-- The deck without Toad, so that all cards can be counted. -/
 def counted : Deck := {deck with cards := deck.cards.filter (· != n "Toad")}
-def wild (r : Rules) (k : Nat) : CardDuel × Bool := Id.run do
-  let mut d := start r counted counted (fun _ => true) (fun _ => true) (Dice.ofSeed k)
-  let mut dice := Dice.ofSeed (k+9000)
-  let mut ok := true
-  for _ in [0:900] do
-    if d.over then break
-    let l := legal r d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step r d (l.getD i .pass)
-    ok := ok && !l.isEmpty && whole d && known d.a && known d.b && !d.endless
-  return (d,ok)
-#guard (sweep 300 fun k => (wild r k).2).all id
-#guard (sweep 100 fun k => (wild {r with beats := false,order := false,solo := false} k).2).all id && (sweep 100 fun k => (wild {r with slots := 3,covers := 3,spots := grid.spots,lanes := true} k).2).all id
+def wild (r : Rules) (k : Nat) : Bool := (wander r (start r counted counted (fun _ => true) (fun _ => true) (Dice.ofSeed k)) (k+1000) fun d => whole d && known d.a && known d.b).2
+#guard (sweep 300 fun k => wild r k).all id
+#guard (sweep 100 fun k => wild {r with beats := false,order := false,solo := false} k).all id && (sweep 100 fun k => wild {r with slots := 3,covers := 3,spots := grid.spots,lanes := true} k).all id
 def style : Style := {health := 0,attack := 10,beam := 2,depth := 5,fog := 10}
 def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves r ⟨deck,style⟩ ⟨deck,{style with guess := if k % 4 = 0 then 1 else 0,slip := 20}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless
@@ -292,7 +280,7 @@ def said (name : String) : List String := cards[n name]!.text r words
 #guard said "Cloak" == ["If a unit of yours would be destroyed, you can save it from the grave: Pay this card. Heal 1."]
 #guard said "Trade" == ["First: The enemy takes control of your unit. Second: Take control of an enemy unit."] && said "Feast" == ["For each point of its attack: Heal 1. Destroy an enemy unit."]
 def fault (c : Card) (k : Rules := r) : Bool := ({k with cards := cards.push c} : Rules).issues != []
-#guard fault (spell "a" [text [.vow 0]]) && fault (spell "b" [text [.on 2 .destroy] (.unit .foe)]) && fault (spell "c" [text [.destroy] (.pair (.card .hand) (.card .grave))]) && fault (spell "d" [text [.destroy] (.lane)]) &&
+#guard fault (spell "a" [Ability.onPlay [.vow 0]]) && fault (spell "b" [Ability.onPlay [.on 2 .destroy] (.unit .foe)]) && fault (spell "c" [Ability.onPlay [.destroy] (.pair (.card .hand) (.card .grave))]) && fault (spell "d" [Ability.onPlay [.destroy] (.lane)]) &&
   fault (unit "e" 1 1 [{moment := .instead,does := [.draw 1],aged := true}]) && fault (unit "f" 1 1 [{moment := .instead,aim := .unit .foe,does := [.destroy]}]) &&
   fault {unit "g" 1 1 with auras := [{cost := 1}]} && fault {unit "h" 1 1 with auras := [{source := .grave,attack := 1}]}
 #guard ({r with solo := true,watch := false} : Rules).issues != [] && ["Cloak","Trade","Tally","Greed"].all r.uncharted.contains

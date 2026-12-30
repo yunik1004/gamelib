@@ -268,43 +268,69 @@ def Seat.forbid (q : Seat) (b : Ban) : Span → Seat
   | .stay => {q with always := b :: q.always} | .next => {q with bans := b :: q.bans,soon := b :: q.soon} | .round => {q with bans := b :: q.bans,soon := b :: q.soon}
   | .ends (n+1) => {q with bans := b :: q.bans,long := (n+1,b) :: q.long} | _ => {q with bans := b :: q.bans}
 
-/-- Do one step of a text without `per`, `on`, `flank`, `each` and `theirs`. -/
-private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel) (e : Effect) : CardDuel :=
-  let s := l.owner
-  let e := e.timed fun | .round => .ends (d.waits s) | x => x
-  -- Effects of another player do nothing to an immune unit.
-  let free (b : Body) (t : Side) : Bool := (t = s || !b.words.immune) && !d.kept r b.id false s (·.card r l.card) true
-  let all := (l.target.getD .none).all.filter fun | .body id => (d.body? id).all fun (t,b) => free b t | _ => true
-  -- One step for each target, or for the source if there is none.
-  let each (f : CardDuel → Target → CardDuel) : CardDuel := all.foldl f d
-  let own (f : CardDuel → Nat → CardDuel) : CardDuel :=
-    if (l.target.getD .none) == .none then f d l.source else all.foldl (fun d t => match t with | .body id => f d id | _ => d) d
-  let units (w : Whose) (f : Body → Body) : CardDuel := (w.sides d s).foldl (fun d p => d.edit p fun q => {q with field := q.field.map fun b => if !b.traits.gear && free b p then f b else b}) d
-  -- What a lasting effect saves from this effect.
-  let fell (b : Body) : Body := if d.kept r b.id false s (·.card r l.card) then b else b.fell
-  let wound (r : Rules) (n : Nat) (venom : Bool) (b : Body) : Body := if r.clash && d.kept r b.id false s (·.card r l.card) then b else CardDuel.wound r n venom b
-  -- A unit that loses its last health by an effect is destroyed.
-  let broken (f : CardDuel) : CardDuel := if !r.watch then f else
-    d.sides.foldl (fun e t => (e.seat t).field.foldl (fun e b => if b.health = 0 && (d.body? b.id).any (·.2.health != 0) then e.note r .broken t b.card b.id else e) e) f
-  -- Units tell which damage they took, and then whether they fall.
-  let bled (was f : CardDuel) : CardDuel := if !r.watch || r.clash then f else
-    d.sides.foldl (fun e t => (e.seat t).field.foldl (fun e b => match was.body? b.id with
-      | some (_,x) => if b.health < x.health then e.note r .hurt t b.card b.id (x.health-b.health) else e | none => e) e) f
-  let burn (d : CardDuel) (t : Side) (n : Nat) : CardDuel := if n = 0 || d.barred r t .burns then d else (d.hit t (d.halved r t n)).note r .burned t 0 0 (d.halved r t n)
-  -- A cover that an ability can save waits for the decision of its player.
-  let trash (d : CardDuel) (id : Nat) : CardDuel := (d.cover? id).elim d fun (t,c) =>
-    if (d.savers r t id fun _ _ _ _ _ => true).isEmpty then (d.scrap r id).note r .broken t c.card id else (d.touchCover id ({· with doomed := true})).note r .broken t c.card id
-  -- The changed copy of an attack against another unit.
-  -- A search for any card stays secret, and a search for a kind of card shows it.
-  let shown : Bool := match (ability? r l.card l.ability).map (·.aim) with | some (Aim.card _ f _) => f != {} | _ => false
-  let turnTo (id : Nat) : CardDuel := let side := (d.body? id).map (·.1); {d with strike := d.strike.map ({· with target := some id,side}),fight := d.fight.map ({· with target := some id,side})}
-  -- What the design does to damage and healing.
-  let scaled (n : Nat) : Nat := if n = 0 || !r.watch || r.customs.isEmpty then n else
-    (d.auras r (·.rule.isSome)).foldl (fun n (t,id,_,x) => if (x.whose.sides d t).contains s && x.filter.card r l.card then (x.rule.bind (r.customs[·]?)).elim n (·.scale d t id n) else n) n
-  let power (n : Nat) : Nat := scaled <| if n = 0 || !r.watch then n else
-    ((d.auras r (·.power != 0)).foldl (fun (n : Int) (t,id,_,x) => if (x.whose.sides d t).contains s && x.filter.card r l.card then n + x.power*(x.by_.elim 1 fun k => k.read r d t id : Nat) else n) n).toNat
-  -- Nothing cancels these effects.
-  let sure (x : Link) : Bool := (ability? r x.card x.ability).any (·.sure)
+/-- Put a link on the chain, or let it wait without one. -/
+private def enqueue (r : Rules) (d : CardDuel) (x : Link) : CardDuel := if r.chain then {d with chain := x :: d.chain} else {d with waiting := x :: d.waiting}
+/-- The number of the card of a target. -/
+private def cardOf? (d : CardDuel) : Target → Option Nat
+  | .card n _ => some n | .body id => (d.body? id).map (·.2.card) | .cover id => (d.cover? id).map (·.2.card) | _ => none
+/-- Nothing cancels a link with this ability. -/
+private def sure (r : Rules) (x : Link) : Bool := (ability? r x.card x.ability).any (·.sure)
+
+/-- What one step of a text knows: its link, the zones of its targets and of its card, and the duel before it. `s` is the player who owns the link, and `all` holds the targets that the step can change. -/
+private structure Step where
+  r : Rules
+  l : Link
+  zone : Zone
+  from_ : Zone
+  d : CardDuel
+  s : Side
+  all : List Target
+
+namespace Step
+/-- Effects of another player do nothing to an immune unit. -/
+private def spares (r : Rules) (l : Link) (d : CardDuel) (b : Body) (t : Side) : Bool := (t = l.owner || !b.words.immune) && !d.kept r b.id false l.owner (·.card r l.card) true
+private def of (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel) : Step :=
+  {r,l,zone,from_,d,s := l.owner,all := (l.target.getD .none).all.filter fun | .body id => (d.body? id).all fun (t,b) => spares r l d b t | _ => true}
+variable (x : Step)
+private def free (b : Body) (t : Side) : Bool := spares x.r x.l x.d b t
+/-- One step for each target. -/
+private def each (f : CardDuel → Target → CardDuel) : CardDuel := x.all.foldl f x.d
+/-- One step for each unit among the targets, or for the source if there is no target. -/
+private def own (f : CardDuel → Nat → CardDuel) : CardDuel :=
+  if (x.l.target.getD .none) == .none then f x.d x.l.source else x.all.foldl (fun d t => match t with | .body id => f d id | _ => d) x.d
+private def units (w : Whose) (f : Body → Body) : CardDuel :=
+  (w.sides x.d x.s).foldl (fun d p => d.edit p fun q => {q with field := q.field.map fun b => if !b.traits.gear && x.free b p then f b else b}) x.d
+/-- What a lasting effect saves from this effect. -/
+private def safe (b : Body) : Bool := x.d.kept x.r b.id false x.s (·.card x.r x.l.card)
+private def fell (b : Body) : Body := if x.safe b then b else b.fell
+private def wound (r : Rules) (n : Nat) (venom : Bool) (b : Body) : Body := if r.clash && x.safe b then b else CardDuel.wound r n venom b
+/-- A unit that loses its last health by an effect is destroyed. -/
+private def broken (f : CardDuel) : CardDuel := if !x.r.watch then f else
+  x.d.sides.foldl (fun e t => (e.seat t).field.foldl (fun e b => if b.health = 0 && (x.d.body? b.id).any (·.2.health != 0) then e.note x.r .broken t b.card b.id else e) e) f
+/-- Units tell which damage they took, and then whether they fall. -/
+private def bled (was f : CardDuel) : CardDuel := if !x.r.watch || x.r.clash then f else
+  x.d.sides.foldl (fun e t => (e.seat t).field.foldl (fun e b => match was.body? b.id with
+    | some (_,y) => if b.health < y.health then e.note x.r .hurt t b.card b.id (y.health-b.health) else e | none => e) e) f
+private def burn (d : CardDuel) (t : Side) (n : Nat) : CardDuel := if n = 0 || d.barred x.r t .burns then d else (d.hit t (d.halved x.r t n)).note x.r .burned t 0 0 (d.halved x.r t n)
+/-- A cover that an ability can save waits for the decision of its player. -/
+private def trash (d : CardDuel) (id : Nat) : CardDuel := (d.cover? id).elim d fun (t,c) =>
+  if (d.savers x.r t id fun _ _ _ _ _ => true).isEmpty then (d.scrap x.r id).note x.r .broken t c.card id else (d.touchCover id ({· with doomed := true})).note x.r .broken t c.card id
+/-- A search for any card stays secret, and a search for a kind of card shows it. -/
+private def shown : Bool := match (ability? x.r x.l.card x.l.ability).map (·.aim) with | some (Aim.card _ f _) => f != {} | _ => false
+/-- The changed copy of an attack against another unit. -/
+private def turnTo (id : Nat) : CardDuel := let side := (x.d.body? id).map (·.1); {x.d with strike := x.d.strike.map ({· with target := some id,side}),fight := x.d.fight.map ({· with target := some id,side})}
+/-- What the design does to damage and healing. -/
+private def scaled (n : Nat) : Nat := if n = 0 || !x.r.watch || x.r.customs.isEmpty then n else
+  (x.d.auras x.r (·.rule.isSome)).foldl (fun n (t,id,_,y) => if (y.whose.sides x.d t).contains x.s && y.filter.card x.r x.l.card then (y.rule.bind (x.r.customs[·]?)).elim n (·.scale x.d t id n) else n) n
+/-- The damage of an effect with the lasting effects that change it. -/
+private def power (n : Nat) : Nat := x.scaled <| if n = 0 || !x.r.watch then n else
+  ((x.d.auras x.r (·.power != 0)).foldl (fun (n : Int) (t,id,_,y) => if (y.whose.sides x.d t).contains x.s && y.filter.card x.r x.l.card then n + y.power*(y.by_.elim 1 fun k => k.read x.r x.d t id : Nat) else n) n).toNat
+
+/-- Damage, healing and the end of units. -/
+private def harm (x : Step) (e : Effect) : CardDuel :=
+  let {r,l,d,..} := x
+  let s := x.s; let free := x.free; let all := x.all; let each := x.each; let units := x.units; let fell := x.fell; let wound := x.wound
+  let broken := x.broken; let bled := x.bled; let burn := x.burn; let trash := x.trash; let scaled := x.scaled; let power := x.power
   match e with
   | .hurt n => let n := power n; broken <| bled d <| each fun d t => match t with
     | .body id => d.touch id (wound r n false)
@@ -315,20 +341,59 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
   | .burnBy c n => burn d (d.foe s) (power (n*c.of r d l))
   | .heal n => d.heal r s (scaled n)
   | .bleed n => burn d s n
-  | .draw n => if d.barred r s .draw then d else d.draw r s n
-  | .drop n => d.discard r (d.foe s) n
   | .destroy => broken <| each fun d t => match t with
     | .body id => d.touch id fell
     | .cover id => trash d id
     | _ => d
   | .destroyAll w => broken (units w fell)
+  | .smite n =>
+    let n := power n
+    if (l.target.getD .none) == .none then ((d.front? (d.foe s)).elim d fun b => if free b (d.foe s) then d.smite r l.source b.id n else d) else
+      all.foldl (fun d t => match t with | .body id => d.smite r l.source id n | _ => d) d
+  | .splash w n =>
+    let n := power n
+    let d' := broken <| bled d (units w fun b => if all.contains (.body b.id) then b else wound r n false b)
+    (w.sides d s).foldl (fun d p => if all.contains (.player p) then d else burn d p n) d'
+  | .split n w => broken <| (power n).repeat (fun d =>
+      let units : List Target := (w.sides d s).flatMap fun p => ((d.seat p).field.filter fun b => 0 < b.health && !b.traits.gear && free b p).map (.body ·.id)
+      let l : List Target := units ++ (w.sides d s).map .player
+      let (k,dice) := if d.dream.isSome then (l.length/2,d.dice) else d.dice.roll l.length
+      let d := {d with dice,news := d.news+1}
+      match l[k]? with | some (.body id) => bled d (d.touch id (wound r 1 false)) | some (.player p) => burn d p 1 | _ => d) d
+  | .brawl =>
+    let ids := (l.target.getD .none).all.filterMap fun | .body id => some id | _ => none
+    match (if ids.length = 1 then l.source :: ids else ids) with
+    | [x,y] => match d.body? x,d.body? y with
+      | some (t,a),some (u,b) =>
+        let e := (if free b u then d.touch y (wound r a.force a.words.venom) else d)
+        let e := (if free a t then e.touch x (wound r b.force b.words.venom) else e)
+        let e := broken (bled d e)
+        let e := if a.words.drain then e.heal r t a.force else e
+        if b.words.drain then e.heal r u b.force else e
+      | _,_ => d
+    | _ => d
+  | .mend n => let n := scaled n; each fun d t => match t with
+    | .body id => (d.body? id).elim d fun (p,b) =>
+      let k := if b.health = 0 then 0 else min n (b.most-b.health)
+      if k = 0 then d else let d := d.touch id ({· with health := b.health+k}); if r.clash then d else d.note r .mended p b.card id k
+    | .player p => d.heal r p n
+    | _ => d
+  | .armor n => d.edit s fun p => {p with armor := p.armor+n}
+  | .halve w => (d.heads r (w.sides d s)).foldl (fun d p => d.edit p fun p => {p with life := p.life - p.life/2}) d
+  | .fix w n => (d.heads r (w.sides d s)).foldl (fun d t => d.edit t ({· with life := n})) d
+  | _ => d
+
+/-- Cards that change their zone. -/
+private def move (x : Step) (e : Effect) : CardDuel :=
+  let {r,l,zone,from_,d,..} := x
+  let s := x.s; let each := x.each; let own := x.own; let shown := x.shown
+  match e with
+  | .draw n => if d.barred r s .draw then d else d.draw r s n
+  | .drop n => d.discard r (d.foe s) n
   | .bounce => each fun d t => match t with
     | .body _ => back r d s zone t fun d o n => d.home r o n true
     | .cover _ => back r d s zone t fun d o n => d.home r o n
     | _ => d
-  | .grow a h x => own fun d id =>
-    d.touch id fun b => {b with attack := (b.attack + a).toNat,health := b.health+h,most := b.most+h,traits := b.traits.join x,ready := b.ready || (x.swift || x.rush) && b.struck = 0}
-  | .growAll a h => d.edit s fun p => {p with field := p.field.map fun b => if b.traits.gear then b else {b with attack := (b.attack + a).toNat,health := b.health+h,most := b.most+h}}
   | .call => each fun d t => match t with
     | .card n steps => if d.shut r s n then d else (d.pick? (d.past s steps) zone n).elim d (·.land r s n false zone steps)
     | _ => d
@@ -353,59 +418,8 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
   | .banish => each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) => d.expel r o [n]
   | .shuffle => each fun d t => back r d s zone t fun d o n => d.refile r o n
   | .arrive => if d.shut r s l.card then d else (d.pick? s from_ l.card).elim d (·.land r s l.card false from_)
-  | .make c k => if d.shut r s c then d else k.repeat (fun d => d.land r s c true) d
   | .give c k => d.edit s fun p => {p with hand := List.replicate (min k (r.full - p.hand.length)) c ++ p.hand}
-  | .mana n => d.edit s fun p => {p with mana := p.mana+n}
-  | .summons n => d.edit s fun p => {p with summons := p.summons+n}
-  | .deny => each fun d t => match t with
-    | .link k =>
-      -- Positions count from the start of the chain, and the chain holds the last link first.
-      let at_ := d.chain.length-1-k
-      match d.chain[at_]? with
-      | none => d
-      | some x => if sure x then d else (({d with chain := d.chain.modify at_ ({· with denied := true})}.touch x.source fun b => {b with health := 0}).scrap r x.source)
-    | .attempt => {d with attempt := d.attempt.map fun x => {x with denied := !(r.cards[x.body.card]?).any (·.sure)}}
-    | _ => d
-  | .seize span => each fun d t => match t with
-    | .body id => match d.body? id with
-      | none => d
-      | some (t,b) => if t = s || b.words.loyal then d else match d.free r s with
-        | [] => d
-        | spot :: _ => d.shiftTo id s ({· with place := spot,ready := !d.fought,guest := if span == .stay then none else some span})
-    | _ => d
-  -- A unit with arrows always attacks.
-  | .turn p => own fun d id => if (d.body? id).any fun x => (r.cards[x.2.card]?).any (!·.arrows.isEmpty) then d else d.pose r id p
-  | .tuck => each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) => bed r d l.source o n
-  | .mark key n => d.setMarks l.source key (d.marksOf l.source key + n)
-  | .lend attack defense traits facts span => own fun d id => d.touch id fun b => {b.lend span {attack,defense,traits,facts} with ready := b.ready || (traits.swift || traits.rush) && b.struck = 0}
-  | .lendAll w f attack defense traits span => units w fun b => if f.body r b then b.lend span {attack,defense,traits} else b
-  | .lendBy c attack defense span => let k : Nat := c.of r d l; own fun d id => d.touch id fun b => b.lend span {attack := attack*k,defense := defense*k}
-  | .times num den span => own fun d id => d.touch id fun b => b.lend span {attack := ((b.force*num/den : Nat) : Int) - b.force,defense := ((b.wall*num/den : Nat) : Int) - b.wall}
-  | .wear => each fun d t => match t with | .body id => d.touchCover l.source fun c => {c with host := id} | _ => d
-  | .build key zones whose => {d with forges := d.forges ++ [{side := s,key,zones,whose}]}
   | .mill w n => (w.sides d s).foldl (fun d p => d.mill r p n) d
-  | .lock w b span => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid b span) d
-  | .next k =>
-    let x : Link := follower l k
-    if r.chain then {d with chain := x :: d.chain} else {d with waiting := x :: d.waiting}
-  | .sweep w => ((w.sides d s).flatMap fun p => (d.seat p).covers.map (·.id)).foldl (fun d id => if id = l.source then d else trash d id) d
-  | .wait k turns => {d with delayed := d.delayed ++ [(turns,follower l k)]}
-  | .roll ks =>
-    -- Nobody knows the result before the roll, so a dream stops here.
-    if d.dream.isSome || ks.isEmpty then d else
-    let (i,dice) := d.dice.roll ks.length
-    let x : Link := follower l (ks.getD i 0)
-    let d := {d with dice,news := d.news+1}
-    if r.chain then {d with chain := x :: d.chain} else {d with waiting := x :: d.waiting}
-  | .quiet => each fun d t => match t with
-    | .link k => let at_ := d.chain.length-1-k; if (d.chain[at_]?).any (!sure ·) then {d with chain := d.chain.modify at_ ({· with denied := true})} else d
-    | _ => d
-  | .twist k => each fun d t => match t with
-    | .link n => let at_ := d.chain.length-1-n; if (d.chain[at_]?).any (!sure ·) then {d with chain := d.chain.modify at_ ({· with card := l.card,ability := k,target := none,source := 0,step := 0,column := none,agreed := true})} else d
-    | _ => d
-  | .halt => {d with strike := none,fight := none,war := none}
-  | .cease => ({d with strike := none,fight := none,war := none,late := true,fought := true,stage := if r.stages then .last else d.stage} : CardDuel).note r .truce d.active 0
-  | .divert => match all.find? fun | .body id => (d.body? id).any (·.1 != d.active) | _ => false with | some (.body id) => turnTo id | _ => d
   | .stack up => each fun d t =>
     let dark : List (Side × Nat) := match t with | .card n foe => if zone == .deck then (d.seat (d.past s foe)).dark.filter (·.2 = n) else [] | _ => []
     back r d s zone t fun d o n => match r.cards[n]? with
@@ -414,29 +428,21 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
       d.edit o fun p => if up then {p with deck := n :: p.deck,top := n :: p.top,dark := dark.take 1 ++ p.dark} else {p with deck := n :: p.deck,bottom := p.bottom ++ [n],dark := dark.take 1 ++ p.dark}
   | .peek n secret w => (w.sides d s).foldl (fun d p => d.peek r p n (if secret then some s else none)) d
   | .sink n => d.sink r s n
-  | .rise => match d.unset? l.source,r.cards[l.card]? with
-    | some (_,x,e),some c => if d.shut r s l.card then d else match e.free r s with
-      | [] => d
-      | spot :: _ =>
-        let e : CardDuel := if r.lays then {e with placing := e.placing ++ [({side := s,id := l.source} : Placing)]} else e
-        e.enterBody r s c {c.body l.source l.card with place := spot,stolen := x.stolen}
-    | _,_ => d
-  | .mount => if (d.body? l.source).isNone then d else each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) =>
-    if (r.cards[n]?).all fun c => c.copies = 0 && !c.vault then d else
-    d.rack r s o n true d.turn l.source
-  | .per .. | .on .. | .theirs _ | .each _ | .flank _ => d
-  | .brew colors => d.edit s fun p => {p with pool := p.pool ++ colors}
-  | .swell a h => own fun d id => d.touch id fun b => if b.health = 0 then b else
-      {b.lend .turn {attack := a} with health := (b.health+h).toNat,most := (b.most+h).toNat,swollen := b.swollen+h}
-  | .tire => each fun d t => match t with | .body id => d.touch id ({· with rested := true}) | .cover id => d.touchCover id ({· with rested := true}) | _ => d
-  | .smite n =>
-    let n := power n
-    if (l.target.getD .none) == .none then ((d.front? (d.foe s)).elim d fun b => if free b (d.foe s) then d.smite r l.source b.id n else d) else
-      all.foldl (fun d t => match t with | .body id => d.smite r l.source id n | _ => d) d
-  | .ail x => each fun d t => match t with | .body id => if d.anySeat (·.front = id) then d.touch id (·.sicken x) else d | _ => d
-  | .cure => own fun d id => d.touch id ({· with ails := []})
-  | .lead => each fun d t => match t with | .body id => (d.body? id).elim d fun x => d.setFront x.1 id | _ => d
-  | .unload n => own fun d id => (d.body? id).elim d fun (_,b) => let l := b.wells r; d.unload r id ((l.drop (l.length-n)).map (·.id))
+  | .vanish => each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) => d.lose o n
+  | .shed => each fun d t => match t with
+    | .card n steps => if zone != .hand then d else let o := d.past s steps; (d.pick? o .hand n).elim d fun d => (d.inter r o [n]).note r .discarded o n
+    | _ => d
+  | .clone to_ => each fun d t =>
+    match d.cardOf? t with
+    | none => d
+    | some n => match to_ with
+      | .field => if d.shut r s n then d else d.land r s n true
+      | .deck => d.edit s fun p => {p with deck := n :: p.deck}.stir
+      | _ => d.edit s fun p => if r.full ≤ p.hand.length then p else {p with hand := n :: p.hand}
+  | .claim n => d.claim s n
+  | .raise => match (l.target.getD .none).all with
+    | [.card n _,.body id] => if !d.raises r id n then d else (d.pick? s .hand n).elim d fun d => d.growInto r s id n
+    | _ => d
   | .feed => match (l.target.getD .none).all with
     | [t,.body id] => if (d.body? id).isNone then d else (seizeCard? r d s zone t).elim d fun (o,n,d) =>
       let d := bed r d id o n
@@ -451,53 +457,56 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
         (d.touch x ({· with below := rest.map (·.1)})).touch y fun b => {b with below := out.map (·.1) ++ b.below}
       | _,_ => d
     | _ => d
-  | .raise => match (l.target.getD .none).all with
-    | [.card n _,.body id] => if !d.raises r id n then d else (d.pick? s .hand n).elim d fun d => d.growInto r s id n
+  | .unload n => own fun d id => (d.body? id).elim d fun (_,b) => let l := b.wells r; d.unload r id ((l.drop (l.length-n)).map (·.id))
+  | .tuck => each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) => bed r d l.source o n
+  | .mount => if (d.body? l.source).isNone then d else each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) =>
+    if (r.cards[n]?).all fun c => c.copies = 0 && !c.vault then d else
+    d.rack r s o n true d.turn l.source
+  | .place => each fun d t => if (d.slotsOf r s).isEmpty then d else carry r d s zone t fun d o n => d.rack r s o n true
+  | .plant now => each fun d t => if (d.slotsOf r s).isEmpty || (match t with | .card n _ => (r.cards[n]?).any (d.barred r s <| .set ·.kind) | _ => false) then d else carry r d s zone t fun d o n => d.rack r s o n false (if now then d.turn-1 else d.turn)
+  | .visit => let t := d.foe s; if d.shut r s l.card || (d.free r t).isEmpty then d else (d.pick? s from_ l.card).elim d fun d => d.land r t l.card false from_ (d.hops t s) [] s
+  | .lay poses => each fun d t => match t with
+    | .card n steps => if d.shut r s n then d else (d.pick? (d.past s steps) zone n).elim d (·.land r s n false zone steps poses)
     | _ => d
-  | .claim n => d.claim s n
-  | .brawl =>
-    let ids := (l.target.getD .none).all.filterMap fun | .body id => some id | _ => none
-    match (if ids.length = 1 then l.source :: ids else ids) with
-    | [x,y] => match d.body? x,d.body? y with
-      | some (t,a),some (u,b) =>
-        let e := (if free b u then d.touch y (wound r a.force a.words.venom) else d)
-        let e := (if free a t then e.touch x (wound r b.force b.words.venom) else e)
-        let e := broken (bled d e)
-        let e := if a.words.drain then e.heal r t a.force else e
-        if b.words.drain then e.heal r u b.force else e
-      | _,_ => d
+  | _ => d
+
+/-- Numbers, words, places and owners of what is on the table. -/
+private def alter (x : Step) (e : Effect) : CardDuel :=
+  let {r,l,d,..} := x
+  let s := x.s; let all := x.all; let each := x.each; let own := x.own; let units := x.units; let trash := x.trash
+  match e with
+  | .grow a h x => own fun d id =>
+    d.touch id fun b => {b with attack := (b.attack + a).toNat,health := b.health+h,most := b.most+h,traits := b.traits.join x,ready := b.ready || (x.swift || x.rush) && b.struck = 0}
+  | .growAll a h => d.edit s fun p => {p with field := p.field.map fun b => if b.traits.gear then b else {b with attack := (b.attack + a).toNat,health := b.health+h,most := b.most+h}}
+  | .seize span => each fun d t => match t with
+    | .body id => match d.body? id with
+      | none => d
+      | some (t,b) => if t = s || b.words.loyal then d else match d.free r s with
+        | [] => d
+        | spot :: _ => d.shiftTo id s ({· with place := spot,ready := !d.fought,guest := if span == .stay then none else some span})
     | _ => d
-  | .sow n => d.edit s fun p => {p with sows := p.sows+n}
-  | .toss n k =>
-    let (heads,dice) := if n = 0 then (if d.dream.isSome then (1,d.dice) else
-        -- More than forty heads in a row do not happen in practice.
-        let (k,dice,_) := (40).repeat (fun ((k,dice,more) : Nat × Lab.Dice × Bool) => if !more then (k,dice,more) else let (x,dice) := dice.roll 2; (k+x,dice,x = 1)) (0,d.dice,true)
-        (k,dice)) else if d.dream.isSome then (n/2,d.dice) else n.repeat (fun ((k,dice) : Nat × Lab.Dice) => let (x,dice) := dice.roll 2; (k+x,dice)) (0,d.dice)
-    let x : Link := {follower l k with paid := heads}
-    let d := {d with dice,news := d.news+1}
-    if r.chain then {d with chain := x :: d.chain} else {d with waiting := x :: d.waiting}
-  | .mend n => let n := scaled n; each fun d t => match t with
-    | .body id => (d.body? id).elim d fun (p,b) =>
-      let k := if b.health = 0 then 0 else min n (b.most-b.health)
-      if k = 0 then d else let d := d.touch id ({· with health := b.health+k}); if r.clash then d else d.note r .mended p b.card id k
-    | .player p => d.heal r p n
+  -- A unit with arrows always attacks.
+  | .turn p => own fun d id => if (d.body? id).any fun x => (r.cards[x.2.card]?).any (!·.arrows.isEmpty) then d else d.pose r id p
+  | .mark key n => d.setMarks l.source key (d.marksOf l.source key + n)
+  | .lend attack defense traits facts span => own fun d id => d.touch id fun b => {b.lend span {attack,defense,traits,facts} with ready := b.ready || (traits.swift || traits.rush) && b.struck = 0}
+  | .lendAll w f attack defense traits span => units w fun b => if f.body r b then b.lend span {attack,defense,traits} else b
+  | .lendBy c attack defense span => let k : Nat := c.of r d l; own fun d id => d.touch id fun b => b.lend span {attack := attack*k,defense := defense*k}
+  | .times num den span => own fun d id => d.touch id fun b => b.lend span {attack := ((b.force*num/den : Nat) : Int) - b.force,defense := ((b.wall*num/den : Nat) : Int) - b.wall}
+  | .wear => each fun d t => match t with | .body id => d.touchCover l.source fun c => {c with host := id} | _ => d
+  | .bind back => match all.head? with
+    | some (.body id) => if (d.cover? l.source).isNone then d else (d.touchCover l.source ({· with host := id})).touch id ({· with tie := some (l.source,back)})
     | _ => d
-  | .armor n => d.edit s fun p => {p with armor := p.armor+n}
-  | .splash w n =>
-    let n := power n
-    let d' := broken <| bled d (units w fun b => if all.contains (.body b.id) then b else wound r n false b)
-    (w.sides d s).foldl (fun d p => if all.contains (.player p) then d else burn d p n) d'
+  | .swell a h => own fun d id => d.touch id fun b => if b.health = 0 then b else
+      {b.lend .turn {attack := a} with health := (b.health+h).toNat,most := (b.most+h).toNat,swollen := b.swollen+h}
+  | .tire => each fun d t => match t with | .body id => d.touch id ({· with rested := true}) | .cover id => d.touchCover id ({· with rested := true}) | _ => d
+  | .ail x => each fun d t => match t with | .body id => if d.anySeat (·.front = id) then d.touch id (·.sicken x) else d | _ => d
+  | .cure => own fun d id => d.touch id ({· with ails := []})
+  | .lead => each fun d t => match t with | .body id => (d.body? id).elim d fun x => d.setFront x.1 id | _ => d
   -- No card has the number after the last one, so the unit has no ability.
   | .blank => own fun d id => d.touch id fun b => let c := (r.cards[b.card]?).getD default
     {b with attack := c.attack,defense := c.defense,most := c.health+b.lent.health,health := min b.health (c.health+b.lent.health),traits := {gear := b.traits.gear},brief := {},loans := [],gained := [],guise := some (r.cards.size,.stay)}
   | .unlearn t => own fun d id => d.touch id (·.unlearn t)
   | .bestow k => own fun d id => d.touch id fun b => {b with gained := b.gained ++ [(l.card,k)]}
-  | .crystals n => d.edit s fun p => let most := min r.mana (p.most+n).toNat; {p with most,mana := if n < 0 then min p.mana most else p.mana}
-  | .gain key n => d.edit s fun p => {p with marks := (key,(p.marks.lookup key).getD 0+n) :: p.marks.filter (·.1 != key)}
-  | .lure => match all.head?,d.waiting.findIdx? fun x => x.owner != s && (r.cards[x.card]?).any (·.kind == .spell) && (ability? r x.card x.ability).any (·.moment == .play) && (x.target matches some (.body _)) with
-    | some (.body id),some i => {d with waiting := d.waiting.modify i ({· with target := some (.body id)})}
-    | _,_ => d
-  | .rule k => (r.customs[k]?).elim d (·.act l d)
   | .invert => own fun d id => d.touch id fun b => if r.clash then b.lend .stay {attack := (b.wall : Int)-b.force,defense := (b.force : Int)-b.wall} else
       {b.lend .stay {attack := (b.health : Int)-b.force} with health := b.force,most := b.force}
   | .mimic => match all.head? with
@@ -505,89 +514,6 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
       | some (_,x) => d.touch l.source fun b => {x with id := b.id,place := b.place,pose := b.pose,stolen := b.stolen,below := b.below,since := b.since,struck := b.struck,turned := b.turned,ready := b.ready,met := b.met,guest := b.guest,tie := b.tie,parts := b.parts}
       | none => d
     | _ => d
-  | .chosen =>
-    -- Each chosen ability has the targets that follow it. The first one works first, so it comes last on the chain.
-    let l' : List (Nat × List Target) := (l.target.getD .none).all.foldl (init := []) fun out t => match t,out with
-      | .mode k,_ => (k,[]) :: out | t,(k,ts) :: rest => (k,ts ++ [t]) :: rest | _,[] => []
-    let links := l'.map fun (k,ts) => let x : Link := {follower l k with kept := ts ++ l.kept}; if ts.isEmpty then x else {x with target := some (.of ts),agreed := true}
-    if r.chain then links.foldl (fun d x => {d with chain := x :: d.chain}) d else {d with waiting := links.reverse ++ d.waiting}
-  | .vanish => each fun d t => (seizeCard? r d s zone t).elim d fun (o,n,d) => d.lose o n
-  | .shed => each fun d t => match t with
-    | .card n steps => if zone != .hand then d else let o := d.past s steps; (d.pick? o .hand n).elim d fun d => (d.inter r o [n]).note r .discarded o n
-    | _ => d
-  | .bind back => match all.head? with
-    | some (.body id) => if (d.cover? l.source).isNone then d else (d.touchCover l.source ({· with host := id})).touch id ({· with tie := some (l.source,back)})
-    | _ => d
-  | .equal c health span =>
-    let k := c.of r d l
-    own fun d id => d.touch id fun b => if health then {b with health := k,most := k} else b.lend span {attack := (k : Int) - b.force}
-  | .price n =>
-    -- With several equal targets, each one is another copy.
-    let cards := all.filterMap fun | .card c foe => some (d.past s foe,c) | _ => none
-    if zone != .hand then d else cards.eraseDups.foldl (init := d) fun d (t,c) => d.edit t fun p =>
-      let old := (p.costs.filter (·.1 = c)).map (·.2)
-      let old := old ++ List.replicate (p.hand.count c - old.length) 0
-      let k := cards.count (t,c)
-      {p with costs := ((old.take k).map fun x => (c,x+n)) ++ (((old.drop k).filter (· != 0)).map (c,·)) ++ p.costs.filter (·.1 != c)}
-  | .thrift f n => d.edit s fun p => {p with thrift := (f,n) :: p.thrift}
-  | .fix w n => (d.heads r (w.sides d s)).foldl (fun d t => d.edit t ({· with life := n})) d
-  | .counter => match d.waiting.findIdx? fun x => x.owner != s && (r.cards[x.card]?).any (·.kind == .spell) && (ability? r x.card x.ability).any (·.moment == .play) with
-    | some i => if (d.waiting[i]?).any sure then d else {d with waiting := d.waiting.modify i ({· with denied := true})} | none => d
-  | .split n w => broken <| (power n).repeat (fun d =>
-      let units : List Target := (w.sides d s).flatMap fun p => ((d.seat p).field.filter fun b => 0 < b.health && !b.traits.gear && free b p).map (.body ·.id)
-      let l : List Target := units ++ (w.sides d s).map .player
-      let (k,dice) := if d.dream.isSome then (l.length/2,d.dice) else d.dice.roll l.length
-      let d := {d with dice,news := d.news+1}
-      match l[k]? with | some (.body id) => bled d (d.touch id (wound r 1 false)) | some (.player p) => burn d p 1 | _ => d) d
-  | .discover count f k own =>
-    let pool := match own with
-      | some z => (((d.seat s).pile z).eraseDups).filter (f.card r)
-      | none => (List.range r.cards.size).filter fun n => f.card r n && (r.cards[n]?).any fun (c : Card) => 0 < c.copies
-    if pool.isEmpty then d else
-    -- Nobody knows the cards before they come.
-    let (picks,dice) := if d.dream.isSome then ([r.cards.size],d.dice) else
-      let (l,_,dice) := (min count pool.length).repeat (fun ((l,pool,dice) : List Nat × List Nat × Lab.Dice) => let (i,dice) := dice.roll pool.length; (pool.getD i 0 :: l,pool.eraseIdx i,dice)) ([],pool,d.dice); (l.reverse,dice)
-    let x : Link := {follower l k with kept := picks.map (Target.card ·)}
-    let d := {d with dice,news := d.news+1}
-    if r.chain then {d with chain := x :: d.chain} else {d with waiting := x :: d.waiting}
-  | .clone to_ => each fun d t =>
-    match (match t with | .card n _ => some n | .body id => (d.body? id).map (·.2.card) | .cover id => (d.cover? id).map (·.2.card) | _ => none) with
-    | none => d
-    | some n => match to_ with
-      | .field => if d.shut r s n then d else d.land r s n true
-      | .deck => d.edit s fun p => {p with deck := n :: p.deck}.stir
-      | _ => d.edit s fun p => if r.full ≤ p.hand.length then p else {p with hand := n :: p.hand}
-  | .owe n => d.edit s fun p => {p with owed := p.owed+n}
-  | .hollow w span => each fun d t =>
-    match (match t with | .card n _ => some n | .body id => (d.body? id).map (·.2.card) | .cover id => (d.cover? id).map (·.2.card) | _ => none) with
-    | some n => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid (.hollowCard n) span) d
-    | none => d
-  | .visit => let t := d.foe s; if d.shut r s l.card || (d.free r t).isEmpty then d else (d.pick? s from_ l.card).elim d fun d => d.land r t l.card false from_ (d.hops t s) [] s
-  | .shift => own fun d id => match d.body? id with
-    | none => d
-    | some (t,b) => match (d.free r t).filter (· != b.place) with
-      | [] => d
-      | spot :: _ => if r.spots.isEmpty then d else if r.lays then {d with placing := d.placing ++ [({side := s,id,poses := [b.pose],past := some b.place} : Placing)]} else
-        (d.touch id ({· with place := spot})).note r .moved t b.card id
-  | .cede => each fun d t => match t with
-    | .body id => match d.body? id with
-      | none => d
-      | some (t,b) => if t != s || b.words.loyal then d else match d.free r (d.foe s) with
-        | [] => d
-        | spot :: _ => d.shiftTo id (d.foe s) ({· with place := spot,ready := false,guest := none})
-    | _ => d
-  | .lay poses => each fun d t => match t with
-    | .card n steps => if d.shut r s n then d else (d.pick? (d.past s steps) zone n).elim d (·.land r s n false zone steps poses)
-    | _ => d
-  | .place => each fun d t => if (d.slotsOf r s).isEmpty then d else carry r d s zone t fun d o n => d.rack r s o n true
-  | .plant now => each fun d t => if (d.slotsOf r s).isEmpty || (match t with | .card n _ => (r.cards[n]?).any (d.barred r s <| .set ·.kind) | _ => false) then d else carry r d s zone t fun d o n => d.rack r s o n false (if now then d.turn-1 else d.turn)
-  | .dull span => match l.column.or (d.column? r l.source) with
-    | some x => d.mapSeats (·.forbid (.column x) span)
-    | none => d
-  | .outlaw w span => each fun d t => match t with
-    | .card n _ => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid (.card n) span) d
-    | _ => d
-  | .vow k span => d.edit s fun p => {p with vows := p.vows ++ [(span,l.card,k)]}
   | .become sets span => own fun d id => d.touch id (·.lend span {sets})
   | .copy span => match all.head? with
     | some (.body id) => (d.body? id).elim d fun x => d.touch l.source ({· with guise := some (x.2.face,span)})
@@ -602,17 +528,165 @@ private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel)
     | .body id | .cover id => d.setMarks id key (d.marksOf id key + n)
     | _ => d
   | .ready => own fun d id => d.touch id ({· with ready := true})
-  | .again => d.edit s fun p => {p with extra := p.extra+1}
-  | .show => all.foldl (fun d t => match t with
-    | .card n steps => d.edit (d.past s steps) fun p => if p.seen.count n < p.hand.count n then {p with seen := n :: p.seen} else p
-    | _ => d) d
-  | .halve w => (d.heads r (w.sides d s)).foldl (fun d p => d.edit p fun p => {p with life := p.life - p.life/2}) d
+  | .equal c health span =>
+    let k := c.of r d l
+    own fun d id => d.touch id fun b => if health then {b with health := k,most := k} else b.lend span {attack := (k : Int) - b.force}
+  | .shift => own fun d id => match d.body? id with
+    | none => d
+    | some (t,b) => match (d.free r t).filter (· != b.place) with
+      | [] => d
+      | spot :: _ => if r.spots.isEmpty then d else if r.lays then {d with placing := d.placing ++ [({side := s,id,poses := [b.pose],past := some b.place} : Placing)]} else
+        (d.touch id ({· with place := spot})).note r .moved t b.card id
+  | .cede => each fun d t => match t with
+    | .body id => match d.body? id with
+      | none => d
+      | some (t,b) => if t != s || b.words.loyal then d else match d.free r (d.foe s) with
+        | [] => d
+        | spot :: _ => d.shiftTo id (d.foe s) ({· with place := spot,ready := false,guest := none})
+    | _ => d
+  | .sweep w => ((w.sides d s).flatMap fun p => (d.seat p).covers.map (·.id)).foldl (fun d id => if id = l.source then d else trash d id) d
+  | .rise => match d.unset? l.source,r.cards[l.card]? with
+    | some (_,x,e),some c => if d.shut r s l.card then d else match e.free r s with
+      | [] => d
+      | spot :: _ =>
+        let e : CardDuel := if r.lays then {e with placing := e.placing ++ [({side := s,id := l.source} : Placing)]} else e
+        e.enterBody r s c {c.body l.source l.card with place := spot,stolen := x.stolen}
+    | _,_ => d
+  | .make c k => if d.shut r s c then d else k.repeat (fun d => d.land r s c true) d
   | .model n c =>
     if d.shut r s n || (d.free r s).isEmpty then d else
     let id := d.fresh
     let k := c.of r d l
     (d.land r s n true).touch id ({· with attack := k,defense := k})
+  | _ => d
+
+/-- The chain, the fight and the abilities that go on later. -/
+private def link (x : Step) (e : Effect) : CardDuel :=
+  let {r,l,d,..} := x
+  let s := x.s; let all := x.all; let each := x.each; let turnTo := x.turnTo; let sure := sure r
+  match e with
+  | .deny => each fun d t => match t with
+    | .link k =>
+      -- Positions count from the start of the chain, and the chain holds the last link first.
+      let at_ := d.chain.length-1-k
+      match d.chain[at_]? with
+      | none => d
+      | some x => if sure x then d else (({d with chain := d.chain.modify at_ ({· with denied := true})}.touch x.source fun b => {b with health := 0}).scrap r x.source)
+    | .attempt => {d with attempt := d.attempt.map fun x => {x with denied := !(r.cards[x.body.card]?).any (·.sure)}}
+    | _ => d
+  | .next k =>
+    let x : Link := follower l k
+    d.enqueue r x
+  | .wait k turns => {d with delayed := d.delayed ++ [(turns,follower l k)]}
+  | .roll ks =>
+    -- Nobody knows the result before the roll, so a dream stops here.
+    if d.dream.isSome || ks.isEmpty then d else
+    let (i,dice) := d.dice.roll ks.length
+    let x : Link := follower l (ks.getD i 0)
+    let d := {d with dice,news := d.news+1}
+    d.enqueue r x
+  | .toss n k =>
+    let (heads,dice) := if n = 0 then (if d.dream.isSome then (1,d.dice) else
+        -- More than forty heads in a row do not happen in practice.
+        let (k,dice,_) := (40).repeat (fun ((k,dice,more) : Nat × Lab.Dice × Bool) => if !more then (k,dice,more) else let (x,dice) := dice.roll 2; (k+x,dice,x = 1)) (0,d.dice,true)
+        (k,dice)) else if d.dream.isSome then (n/2,d.dice) else n.repeat (fun ((k,dice) : Nat × Lab.Dice) => let (x,dice) := dice.roll 2; (k+x,dice)) (0,d.dice)
+    let x : Link := {follower l k with paid := heads}
+    let d := {d with dice,news := d.news+1}
+    d.enqueue r x
+  | .quiet => each fun d t => match t with
+    | .link k => let at_ := d.chain.length-1-k; if (d.chain[at_]?).any (!sure ·) then {d with chain := d.chain.modify at_ ({· with denied := true})} else d
+    | _ => d
+  | .twist k => each fun d t => match t with
+    | .link n => let at_ := d.chain.length-1-n; if (d.chain[at_]?).any (!sure ·) then {d with chain := d.chain.modify at_ ({· with card := l.card,ability := k,target := none,source := 0,step := 0,column := none,agreed := true})} else d
+    | _ => d
+  | .halt => {d with strike := none,fight := none,war := none}
+  | .cease => ({d with strike := none,fight := none,war := none,late := true,fought := true,stage := if r.stages then .last else d.stage} : CardDuel).note r .truce d.active 0
+  | .divert => match all.find? fun | .body id => (d.body? id).any (·.1 != d.active) | _ => false with | some (.body id) => turnTo id | _ => d
+  | .chosen =>
+    -- Each chosen ability has the targets that follow it. The first one works first, so it comes last on the chain.
+    let l' : List (Nat × List Target) := (l.target.getD .none).all.foldl (init := []) fun out t => match t,out with
+      | .mode k,_ => (k,[]) :: out | t,(k,ts) :: rest => (k,ts ++ [t]) :: rest | _,[] => []
+    let links := l'.map fun (k,ts) => let x : Link := {follower l k with kept := ts ++ l.kept}; if ts.isEmpty then x else {x with target := some (.of ts),agreed := true}
+    if r.chain then links.foldl (fun d x => {d with chain := x :: d.chain}) d else {d with waiting := links.reverse ++ d.waiting}
+  | .discover count f k own =>
+    let pool := match own with
+      | some z => (((d.seat s).pile z).eraseDups).filter (f.card r)
+      | none => (List.range r.cards.size).filter fun n => f.card r n && (r.cards[n]?).any fun (c : Card) => 0 < c.copies
+    if pool.isEmpty then d else
+    -- Nobody knows the cards before they come.
+    let (picks,dice) := if d.dream.isSome then ([r.cards.size],d.dice) else
+      let (l,_,dice) := (min count pool.length).repeat (fun ((l,pool,dice) : List Nat × List Nat × Lab.Dice) => let (i,dice) := dice.roll pool.length; (pool.getD i 0 :: l,pool.eraseIdx i,dice)) ([],pool,d.dice); (l.reverse,dice)
+    let x : Link := {follower l k with kept := picks.map (Target.card ·)}
+    let d := {d with dice,news := d.news+1}
+    d.enqueue r x
+  | .lure => match all.head?,d.waiting.findIdx? fun x => x.owner != s && (r.cards[x.card]?).any (·.kind == .spell) && (ability? r x.card x.ability).any (·.moment == .play) && (x.target matches some (.body _)) with
+    | some (.body id),some i => {d with waiting := d.waiting.modify i ({· with target := some (.body id)})}
+    | _,_ => d
+  | .counter => match d.waiting.findIdx? fun x => x.owner != s && (r.cards[x.card]?).any (·.kind == .spell) && (ability? r x.card x.ability).any (·.moment == .play) with
+    | some i => if (d.waiting[i]?).any sure then d else {d with waiting := d.waiting.modify i ({· with denied := true})} | none => d
+  | .vow k span => d.edit s fun p => {p with vows := p.vows ++ [(span,l.card,k)]}
+  | .rule k => (r.customs[k]?).elim d (·.act l d)
+  | _ => d
+
+/-- What players have and may do: mana, summons, costs and bans. -/
+private def grant (x : Step) (e : Effect) : CardDuel :=
+  let {r,l,zone,d,..} := x
+  let s := x.s; let all := x.all; let each := x.each
+  match e with
+  | .mana n => d.edit s fun p => {p with mana := p.mana+n}
+  | .summons n => d.edit s fun p => {p with summons := p.summons+n}
+  | .build key zones whose => {d with forges := d.forges ++ [{side := s,key,zones,whose}]}
+  | .lock w b span => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid b span) d
+  | .brew colors => d.edit s fun p => {p with pool := p.pool ++ colors}
+  | .sow n => d.edit s fun p => {p with sows := p.sows+n}
+  | .crystals n => d.edit s fun p => let most := min r.mana (p.most+n).toNat; {p with most,mana := if n < 0 then min p.mana most else p.mana}
+  | .gain key n => d.edit s fun p => {p with marks := (key,(p.marks.lookup key).getD 0+n) :: p.marks.filter (·.1 != key)}
+  | .price n =>
+    -- With several equal targets, each one is another copy.
+    let cards := all.filterMap fun | .card c foe => some (d.past s foe,c) | _ => none
+    if zone != .hand then d else cards.eraseDups.foldl (init := d) fun d (t,c) => d.edit t fun p =>
+      let old := (p.costs.filter (·.1 = c)).map (·.2)
+      let old := old ++ List.replicate (p.hand.count c - old.length) 0
+      let k := cards.count (t,c)
+      {p with costs := ((old.take k).map fun x => (c,x+n)) ++ (((old.drop k).filter (· != 0)).map (c,·)) ++ p.costs.filter (·.1 != c)}
+  | .thrift f n => d.edit s fun p => {p with thrift := (f,n) :: p.thrift}
+  | .owe n => d.edit s fun p => {p with owed := p.owed+n}
+  | .hollow w span => each fun d t =>
+    match d.cardOf? t with
+    | some n => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid (.hollowCard n) span) d
+    | none => d
+  | .outlaw w span => each fun d t => match t with
+    | .card n _ => (w.sides d s).foldl (fun d p => d.edit p fun q => q.forbid (.card n) span) d
+    | _ => d
+  | .dull span => match l.column.or (d.column? r l.source) with
+    | some x => d.mapSeats (·.forbid (.column x) span)
+    | none => d
+  | .again => d.edit s fun p => {p with extra := p.extra+1}
+  | .show => all.foldl (fun d t => match t with
+    | .card n steps => d.edit (d.past s steps) fun p => if p.seen.count n < p.hand.count n then {p with seen := n :: p.seen} else p
+    | _ => d) d
   | .win => {d with result := d.result.or (some (.won s))}
+  | _ => d
+
+end Step
+
+/-- Do one step of a text without `per`, `on`, `flank`, `each` and `theirs`. -/
+private def Effect.act (r : Rules) (l : Link) (zone from_ : Zone) (d : CardDuel) (e : Effect) : CardDuel :=
+  let e := e.timed fun | .round => .ends (d.waits l.owner) | x => x
+  let x := Step.of r l zone from_ d
+  match e with
+  | .hurt .. | .hurtAll .. | .burn .. | .burnBy .. | .heal .. | .bleed .. | .destroy | .destroyAll .. | .smite .. | .splash .. | .split .. | .brawl | .mend ..
+  | .armor .. | .halve .. | .fix .. => x.harm e
+  | .draw .. | .drop .. | .bounce | .call | .enlist | .restore | .take | .bury | .banish | .shuffle | .arrive | .give .. | .mill .. | .stack .. | .peek ..
+  | .sink .. | .vanish | .shed | .clone .. | .claim .. | .raise | .feed | .flow .. | .unload .. | .tuck | .mount | .place | .plant .. | .visit | .lay .. => x.move e
+  | .grow .. | .growAll .. | .seize .. | .turn .. | .mark .. | .lend .. | .lendAll .. | .lendBy .. | .times .. | .wear | .bind .. | .swell .. | .tire | .ail ..
+  | .cure | .lead | .blank | .unlearn .. | .bestow .. | .invert | .mimic | .become .. | .copy .. | .morph .. | .markOn .. | .ready | .equal .. | .shift | .cede
+  | .sweep .. | .rise | .make .. | .model .. => x.alter e
+  | .deny | .next .. | .wait .. | .roll .. | .toss .. | .quiet | .twist .. | .halt | .cease | .divert | .chosen | .discover .. | .lure | .counter | .vow ..
+  | .rule .. => x.link e
+  | .mana .. | .summons .. | .build .. | .lock .. | .brew .. | .sow .. | .crystals .. | .gain .. | .price .. | .thrift .. | .owe .. | .hollow .. | .outlaw ..
+  | .dull .. | .again | .show | .win => x.grant e
+  | .per .. | .on .. | .theirs _ | .each _ | .flank _ => d
 
 /-- Do one step of a text. A target that has gone makes the step empty, and the other steps still happen. An effect without a number that grows repeats at most 100 times. -/
 def Effect.run (r : Rules) : Link → Zone → Zone → CardDuel → Effect → CardDuel
@@ -624,7 +698,7 @@ def Effect.run (r : Rules) : Link → Zone → Zone → CardDuel → Effect → 
   | l,zone,from_,d,.theirs e =>
     -- Effects of the other player still do nothing to an immune unit.
     let ts := (l.target.getD .none).all
-    let ts := ts.filter fun | .body id => (d.body? id).all fun (t,b) => (t = l.owner || !b.words.immune) && !d.kept r b.id false l.owner (·.card r l.card) true | _ => true
+    let ts := ts.filter fun | .body id => (d.body? id).all fun (t,b) => Step.spares r l d b t | _ => true
     if ts.isEmpty && !(l.target.getD .none).all.isEmpty then d else
     let t := d.foe l.owner
     d.against t l.owner fun e' => e.run r {l with owner := t,target := some (Target.of (ts.map (·.mirror d l.owner t))),kept := l.kept.map (·.mirror d l.owner t)} zone from_ e'

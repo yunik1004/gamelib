@@ -441,26 +441,22 @@ def frontier (g : Game) (v : View) : Option Spot :=
     if 0 < v.stocks.getD i 0 && stores.all fun b => !b.at_.within d.at_ 900 then some d.at_ else none
   l.foldl (fun best p => if best.all fun q => home.far p < home.far q then some p else best) none
 
-/-- The commands of the plan for one view. `Mind.note` holds the state of the army: one while it attacks. -/
-def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) × Mind := Id.run do
-  let (lazy_,m) := mind.roll 100
-  let mut mind := m
-  if lazy_ < p.slack then return (none,mind)
+/-- The place of the first store of a side, or of its first body. -/
+private def homeOf (g : Game) (v : View) : Spot := ((v.own.find? fun b => g.table.store.getD b.kind false).or v.own[0]?).elim (0,0) (·.at_)
+private def tradeOf (e : Economy) (n : String) : Nat := (e.trades.findIdx? (·.name == n)).getD e.trades.size
+
+/-- What a plan wants to buy, the most urgent first. A wish that holds `true` keeps its goods until it can start. -/
+private def wishes (p : Plan) (g : Game) (v : View) : List (Nat × Bool) := Id.run do
   let e := g.economy
-  let trade (n : String) := (e.trades.findIdx? (·.name == n)).getD e.trades.size
-  let mut out : Array Move := #[]
-  let mut c := v.camp
-  let mut used := v.used
-  let count (c : Camp) (i : Nat) := g.count v.own c i
-  let home : Spot := ((v.own.find? fun b => g.table.store.getD b.kind false).or v.own[0]?).elim (0,0) (·.at_)
-  let raid := v.foes.find? fun f => v.own.any fun b => (g.war.kind b.kind).speed = 0 && b.at_.within f.at_ 1000
+  let c := v.camp
+  let trade := tradeOf e
+  let count := g.count v.own c
   -- Fighters of a foe at the own buildings. Workers who look around do not count.
   let alarm := v.foes.any fun f => let k := g.war.kind f.kind; 0 < k.speed && !k.attacks.isEmpty && (g.table.digs.getD f.kind []).isEmpty && v.own.any fun b => (g.war.kind b.kind).speed = 0 && b.at_.within f.at_ 1000
   let known (n : String) := v.camp.sights.any fun x => (g.war.kind x.kind).name == n
   let mix := ((p.answers.find? fun a => known a.1).map (·.2)).getD p.mix
   -- The unit that is the farthest behind its share comes first.
-  let units := ((mix.map fun (n,k) => (trade n,count c (trade n)*1000/max 1 k)).mergeSort fun a b => a.2 ≤ b.2).flatMap fun (i,_) => [(i,false),(i,false)]
-  -- Goods for the wishes, the most urgent one first.
+  let units := ((mix.map fun (n,k) => (trade n,count (trade n)*1000/max 1 k)).mergeSort fun a b => a.2 ≤ b.2).flatMap fun (i,_) => [(i,false),(i,false)]
   let mut wishes : List (Nat × Bool) := []
   if let some h := p.house then
     -- Each building that makes units can fill more room before the next house stands.
@@ -469,13 +465,32 @@ def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) �
     if soon < e.most && soon < v.used+p.margin+2*makers then wishes := [(trade h,true)]
   if alarm then wishes := wishes ++ units
   -- A step without a trade in this game must not stop the plan.
-  let next := p.steps.find? fun (n,k) => trade n < e.trades.size && count c (trade n) < k
+  let next := p.steps.find? fun (n,k) => trade n < e.trades.size && count (trade n) < k
   match next with
-  | some (n,_) => wishes := wishes ++ [(trade n,true)] ++ if count c (trade p.worker) < p.workers then [(trade p.worker,false)] else []
+  | some (n,_) => wishes := wishes ++ [(trade n,true)] ++ if count (trade p.worker) < p.workers then [(trade p.worker,false)] else []
   | none =>
-    if count c (trade p.worker) < p.workers then wishes := wishes ++ [(trade p.worker,false)]
-    wishes := wishes ++ units ++ (p.spare.filter fun (n,k) => count c (trade n) < k).map fun (n,_) => (trade n,false)
-  for (i,saves) in wishes do
+    if count (trade p.worker) < p.workers then wishes := wishes ++ [(trade p.worker,false)]
+    wishes := wishes ++ units ++ (p.spare.filter fun (n,k) => count (trade n) < k).map fun (n,_) => (trade n,false)
+  return wishes
+
+/-- A place for a new building, and the free worker who is the nearest one. -/
+private def site? (g : Game) (v : View) (c : Camp) (i : Nat) (trader : String) : Option (Spot × Body) := do
+  let home := homeOf g v
+  let k := g.table.kindOf.getD i 0
+  let store := g.table.store.getD k false
+  let base := if store then (frontier g v).getD home else home
+  let at_ ← (spots base (if store then 260 else 420) (if 2*home.1 ≤ g.realm.ground.wide then 1 else -1)).find? (g.fits (v.own++v.foes) c k)
+  let free := v.own.filter fun b => g.war.nameOf b == trader && !c.works.any (·.id = b.id)
+  let b ← free.foldl (fun (best : Option Body) b => if best.all fun o => b.at_.far at_ < o.at_.far at_ then some b else best) none
+  return (at_,b)
+
+/-- Buy what the plan wants as long as the goods last. The answer holds the commands and the camp after them. -/
+private def buys (p : Plan) (g : Game) (v : View) : Array Move × Camp := Id.run do
+  let e := g.economy
+  let mut out : Array Move := #[]
+  let mut c := v.camp
+  let mut used := v.used
+  for (i,saves) in p.wishes g v do
     let some t := e.trades[i]? | continue
     if !g.allows v.own c i then continue
     let price := g.price i
@@ -485,15 +500,10 @@ def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) �
     match t.makes with
     | .building _ =>
       if ready then
-        let k := g.table.kindOf.getD i 0
-        let base := if g.table.store.getD k false then (frontier g v).getD home else home
-        if let some at_ := (spots base (if g.table.store.getD k false then 260 else 420) (if 2*home.1 ≤ g.realm.ground.wide then 1 else -1)).find? (g.fits (v.own++v.foes) c k) then
-          -- The free worker who is the nearest one goes.
-          let l := v.own.filter fun b => g.war.nameOf b == t.at_ && !c.works.any (·.id = b.id)
-          if let some b := l.foldl (fun (best : Option Body) b => if best.all fun o => b.at_.far at_ < o.at_.far at_ then some b else best) none then
-            out := out.push (.build i at_ (some b.id))
-            c := {done with works := c.works ++ [{id := b.id,trade := i,at_}],digs := c.digs.filter (·.id != b.id)}
-            continue
+        if let some (at_,b) := site? g v c i t.at_ then
+          out := out.push (.build i at_ (some b.id))
+          c := {done with works := c.works ++ [{id := b.id,trade := i,at_}],digs := c.digs.filter (·.id != b.id)}
+          continue
     | _ =>
       if ready then
         if let some b := g.maker? v.own c i then
@@ -503,11 +513,16 @@ def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) �
           continue
     -- Keep the goods for a step of the plan. A step that waits for a free building needs them later.
     if saves then c := done
-  -- Workers without work, and workers at an empty deposit.
-  let scouts := mind.note.getD 1 (-1)
+  return (out,c)
+
+/-- Send workers without work, and workers at an empty deposit, to the goods that are the farthest behind their share. -/
+private def digging (p : Plan) (g : Game) (v : View) (scout : Int) (out : Array Move) (camp : Camp) : Array Move × Camp := Id.run do
+  let e := g.economy
+  let mut out := out
+  let mut c := camp
   for b in v.own do
     let items := g.table.digs.getD b.kind []
-    if items.isEmpty || c.works.any (·.id = b.id) || c.digs.any (·.id = b.id) || scouts = b.id then continue
+    if items.isEmpty || c.works.any (·.id = b.id) || c.digs.any (·.id = b.id) || scout = b.id then continue
     let on (i : Nat) := c.digs.countP fun d => (g.realm.deposits[d.deposit]?).any fun x => e.items.idxOf x.item = i
     let stores := v.own.filter fun b => g.table.store.getD b.kind false
     let free := (List.range g.realm.deposits.size).filterMap fun i => (g.realm.deposits[i]?).bind fun d =>
@@ -518,23 +533,20 @@ def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) �
     if let some (i,_,_) := free.foldl (fun (best : Option (Nat × Nat × Nat)) x => if best.all fun o => x.2.1 < o.2.1 || (x.2.1 = o.2.1 && x.2.2 < o.2.2) then some x else best) none then
       out := out.push (.dig b.id i)
       c := {c with digs := {id := b.id,deposit := i} :: c.digs}
-  -- The scout.
-  let goalOf (i : Nat) : Spot := ((g.realm.starts.getD i [])[0]?).elim (0,0) (·.2)
-  let foe := (v.side+1)%max 1 g.realm.starts.size
-  if let some t := p.scout then
-    if t ≤ v.time && scouts < 0 then
-      if let some b := v.own.find? fun b => !(g.table.digs.getD b.kind []).isEmpty && !c.works.any (·.id = b.id) then
-        mind := {mind with note := #[mind.note.getD 0 0,b.id]}
-        out := out.push (.field (.order b.id (.go (goalOf foe))))
-  -- The army.
+  return (out,c)
+
+/-- The orders of the army, and whether it attacks. `was` tells whether it attacked before, and `foe` is the place where the foe starts. -/
+private def marches (p : Plan) (g : Game) (v : View) (c : Camp) (was : Bool) (foe : Spot) : Array Move × Bool := Id.run do
+  let e := g.economy
+  let home := homeOf g v
+  let mut out : Array Move := #[]
+  let raid := v.foes.find? fun f => v.own.any fun b => (g.war.kind b.kind).speed = 0 && b.at_.within f.at_ 1000
   let army := v.own.filter fun b => let k := g.war.kind b.kind; 0 < k.speed && !k.attacks.isEmpty && (g.table.digs.getD b.kind []).isEmpty
   let worth := (army.map g.war.worthOf).foldl (·+·) 0
   let target := (c.sights.toList.filter fun x => (g.war.kind x.kind).speed = 0).foldl (fun (best : Option Sight) x => if best.all fun o => home.far x.at_ < home.far o.at_ then some x else best) none
-  let goal := target.elim (goalOf foe) (·.at_)
+  let goal := target.elim foe (·.at_)
   let danger := ((c.sights.filter fun x => let k := g.war.kind x.kind; !k.attacks.isEmpty && x.at_.within goal 1200 && v.time ≤ x.time+600).map fun x => (g.war.kind x.kind).worth).foldl (·+·) 0
-  let was := 0 < mind.note.getD 0 0
   let go := if was then p.attack*p.flee ≤ 100*worth else (p.attack ≤ worth || e.most ≤ v.used+2) && (!p.careful || danger ≤ worth)
-  mind := {mind with note := #[if go then 1 else 0,mind.note.getD 1 (-1)]}
   let mid : Spot := (g.realm.ground.wide/2,g.realm.ground.deep/2)
   let wait := home.toward mid 600
   let to := match raid with
@@ -547,7 +559,21 @@ def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) �
     let to := if stays then wait else to
     let order := if was && !go then .go to else .push to
     if b.order != order && !(b.at_.within to 250 && (!go || stays)) then out := out.push (.field (.order b.id order))
-  return (some out.toList,mind)
+  return (out,go)
+
+/-- The commands of the plan for one view. `Mind.note` holds the state of the army, one while it attacks, and the worker who looks around. -/
+def choose (p : Plan) (g : Game) (v : View) (mind : Mind) : Option (List Move) × Mind :=
+  let (lazy_,mind) := mind.roll 100
+  if lazy_ < p.slack then (none,mind) else
+  let scout := mind.note.getD 1 (-1)
+  let was := 0 < mind.note.getD 0 0
+  let (out,c) := p.buys g v
+  let (out,c) := p.digging g v scout out c
+  let foe : Spot := ((g.realm.starts.getD ((v.side+1)%max 1 g.realm.starts.size) [])[0]?).elim (0,0) (·.2)
+  let leaves := if p.scout.any (· ≤ v.time) && scout < 0 then v.own.find? fun b => !(g.table.digs.getD b.kind []).isEmpty && !c.works.any (·.id = b.id) else none
+  let (out,scout) := match leaves with | some b => (out.push (.field (.order b.id (.go foe))),(b.id : Int)) | none => (out,scout)
+  let (l,go) := p.marches g v c was foe
+  (some (out ++ l).toList,{mind with note := #[if go then 1 else 0,scout]})
 
 /-- A computer player with this plan. `late` is its reaction time in moments of choice. -/
 def player (p : Plan) (g : Game) (late : Nat := 0) : Player View (List Move) := {name := p.name,choose := p.choose g,late}

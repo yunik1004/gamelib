@@ -1,16 +1,6 @@
 import Gamelib.Core.Foundation.Checks
 namespace Gamelib
 
-structure Entity (Id Kind : Type) where
-  id : Id
-  kind : Kind
-  deriving Repr
-
-/-- The owner and component payload have independent types. -/
-structure Component (Owner Data : Type) where
-  owner : Owner
-  data : Data
-
 structure Relation (Source Target : Type) where
   name : String
   related : Source → Target → Prop

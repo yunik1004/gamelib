@@ -812,6 +812,9 @@ structure Ability where
   fuel : List (Nat × Nat) := []
   deriving Repr, DecidableEq, Inhabited
 
+/-- What a card does when a player plays it from the hand. -/
+def Ability.onPlay (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
+
 /-- What cannot destroy a unit. With `fight` it is a fight against a unit that fits, and otherwise an effect of a card that fits. The unit in the fight, or the card of the effect, belongs to a player of
 `whose`, seen from the card with the lasting effect. Damage counts only in rules with a clash, because it defeats units there. With `all`, such an effect does nothing at all to the unit, and neither does a
 lasting effect of such a card on the table. -/

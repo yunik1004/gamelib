@@ -488,7 +488,7 @@ def duels : Table := table rules [fast,slow] 200
 /-- A spell that draws a card and pays for itself. -/
 def spring : Card := {
   name := "Spring",kind := .spell,cost := 1
-  abilities := [{moment := .play,source := .hand,does := [.draw 1,.mana 1]}]}
+  abilities := [.onPlay [.draw 1,.mana 1]]}
 #guard ({rules with cards := cards.push spring} : Rules).loops [5] == ["Spring"]
 
 -- The exact chance of a first hand of three cards without a Squire or a Runner.
@@ -525,7 +525,7 @@ open Gamelib.CardDuel
 
 def spell (name : String) (cost : Nat) (step : Effect) : Card := {
   name,kind := .spell,cost
-  abilities := [{moment := .play,source := .hand,does := [step]}]}
+  abilities := [.onPlay [step]]}
 def cards : Array Card := #[
   {name := "Scout",kind := .unit,cost := 1,attack := 2,health := 1},
   {name := "Guard",kind := .unit,cost := 2,attack := 2,health := 3

@@ -340,8 +340,6 @@ structure Moment where
 namespace Moment
 /-- The player has the ball and an opponent is at most this near. -/
 def pressed (near : Nat) : Moment := ⟨fun v => v.holds && v.nearest ≤ near⟩
-/-- The player has the ball and more than this distance is free. -/
-def freeRun (near : Nat) : Moment := ⟨fun v => v.holds && near < v.nearest⟩
 /-- An opponent with the ball is at most this near. -/
 def rivalNear (near : Nat) : Moment := ⟨fun v => v.rival.any fun m => m.at_.far v.self.at_ ≤ near⟩
 /-- Any opponent is at most this near. -/
@@ -350,8 +348,6 @@ def close (near : Nat) : Moment := ⟨fun v => v.nearest ≤ near⟩
 def loose (least most : Nat) : Moment := ⟨fun v => v.holder.isNone && !v.danger && !v.passing && (let d := v.ball.at_.far v.self.at_; least ≤ d && d ≤ most)⟩
 /-- A shot of the other side is on its way. -/
 def danger : Moment := ⟨fun v => v.danger⟩
-/-- The player has the ball and is at most `near` before the end line that the side attacks. `long` is half of the length of the field. -/
-def closeTo (long near : Nat) : Moment := ⟨fun v => v.holds && (long : Int)-near ≤ (v.self.at_.seen v.first).x⟩
 /-- The own side has the ball, and this player does not. -/
 def support : Moment := ⟨fun v => v.ours && !v.holds⟩
 def both (a b : Moment) : Moment := ⟨fun v => a.holds v && b.holds v⟩

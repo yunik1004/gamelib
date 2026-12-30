@@ -45,7 +45,7 @@ These cases are frequent. Put `Gamelib.` before each module.
 |---|---|---|
 | `Logic.Contract`, `Presentation.Lifecycle` | specifications and reachable states | `Logic.Specification` |
 | `Verification.Balance`, `Verification.Search` | specifications | `Logic.Specification` |
-| `Space.Navigation` | entities, components, relations and requirements | `Core.Structure` |
+| `Space.Navigation` | relations and requirements | `Core.Structure` |
 | `Time.Ducking` | fade samples and voice gain measurements | `Time.Fade.Voices` |
 | `Time.Runs.Bookings` | calendar indexes, capacity admission and ranking | `Time.Capacity.Calendar` |
 | `Interaction.Input` | `Input` | `Interaction.Controls` |
@@ -338,12 +338,13 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 |---|---|---|
 | card fights of a run: a hero with a deck against enemies, and endless plays in one turn | `CardFight`, `CardFight.Rules.loops` | [Simulation.CardFight](../Gamelib/Simulation/CardFight.lean) |
 | a whole run with a deck through a branching map with fights, rewards and shops | `DeckRun` | [Simulation.DeckRun](../Gamelib/Simulation/DeckRun.lean) |
-| the cards of a duel between built decks: texts that can never act, and turns without an end | `CardDuel.Rules.issues`, `CardDuel.Rules.loops`, `CardDuel.Rules.turnLimit?` | [Simulation.CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) |
+| the cards of a duel between built decks: texts that can never act, turns without an end, and faulty states in duels by chance | `CardDuel.Rules.issues`, `CardDuel.wander`, `CardDuel.Rules.loops`, `CardDuel.Rules.turnLimit?` | [Simulation.CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) |
 | the decks of a card duel against each other: win rates, the worth of a card and the length of a duel | `CardDuel.table`, `CardDuel.cardWorth`, `CardDuel.Report.turns` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
 | card duels of three or more players and of teams: win rates of decks and seats, and the time that a loser waits | `CardDuel.seatings`, `CardDuel.entryRate`, `CardDuel.seatRate`, `CardDuel.Seating.wait` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
 | a unit that comes with other cards: fusions, levels that add up, units below it, arrows and rites | `CardDuel.Recipe.sets` | [Simulation.CardDuel.Recipes](../Gamelib/Simulation/CardDuel/Recipes.lean) |
 | two decks in a match of several duels with side decks | `CardDuel.versusSeries`, `CardDuel.Kit.plan`, `CardDuel.Kit.issues` | [Simulation.CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) |
-| the moments at which a card can answer: the parts of a turn and of a fight, abilities that start together, and a second choice for an attack | `CardDuel.legal`, `CardDuel.beat`, `CardDuel.ties` | [Simulation.CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) |
+| the moments at which a card can answer, abilities that start together, and a second choice for an attack | `CardDuel.legal`, `CardDuel.ties` | [Simulation.CardDuel.Legal](../Gamelib/Simulation/CardDuel/Legal.lean) |
+| the parts of a fight between two units, and what happens in each one | `CardDuel.beat`, `CardDuel.meet` | [Simulation.CardDuel.Chain](../Gamelib/Simulation/CardDuel/Chain.lean) |
 | mana of several colors from cards on the table | `CardDuel.payHues?`, `CardDuel.draw?`, `CardDuel.Body.fueled` | [Simulation.CardDuel.Sources](../Gamelib/Simulation/CardDuel/Sources.lean) |
 | attacks with several units at once, blocks and first strikes | `CardDuel.simpleBlocks`, `CardDuel.War.blows`, `CardDuel.War.strike` | [Simulation.CardDuel.Ranks](../Gamelib/Simulation/CardDuel/Ranks.lean) |
 | one unit in front, others behind it, strikes, ails and prizes | `CardDuel.smite`, `CardDuel.checkup`, `CardDuel.award` | [Simulation.CardDuel.Front](../Gamelib/Simulation/CardDuel/Front.lean) |
@@ -359,7 +360,7 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | I want to check … | Use | Module |
 |---|---|---|
 | a team sport with one ball: goals, hoops, a net or a zone at the end, fouls, clocks, tactics and powers | `Pitch.Match.trial`, `Pitch.Match.issues`, `Pitch.Match.faults` | [Simulation.Pitch](../Gamelib/Simulation/Pitch.lean) |
-| a tactic of a sport that beats all others, the weaker team, comebacks and the causes of scores | `Pitch.Match.duels`, `Pitch.unanswered`, `Pitch.turned`, `Pitch.causes`, `Pitch.passMap` | [Simulation.Pitch.Check](../Gamelib/Simulation/Pitch/Check.lean) |
+| a tactic of a sport that beats all others, the weaker team, comebacks and the causes of scores | `Pitch.Match.duels`, `Pitch.unanswered`, `Pitch.turned`, `Pitch.causes` | [Simulation.Pitch.Check](../Gamelib/Simulation/Pitch/Check.lean) |
 | bodies that push each other in a sport, hard hits, illegal hits and blocks above a net | `Pitch.Contact`, `Pitch.Block` | [Simulation.Pitch.Basic](../Gamelib/Simulation/Pitch/Basic.lean) |
 | the chance that a player withstands a hit | `Pitch.Contact.sturdy` | [Simulation.Pitch.Kit](../Gamelib/Simulation/Pitch/Kit.lean) |
 | a season of a sport with squads, tired players and transfers | `Pitch.League.season`, `Pitch.League.titles`, `Pitch.Match.quick` | [Simulation.Pitch.League](../Gamelib/Simulation/Pitch/League.lean) |
@@ -370,7 +371,7 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a claim that proves a team, that is always safe or that nobody believes | `Masquerade.tells`, `Masquerade.sayings` | [Simulation.Masquerade.Run](../Gamelib/Simulation/Masquerade/Run.lean) |
 | how long a player without a seat waits, and tables on which a team has no more hope | `Masquerade.away`, `Masquerade.hopeless` | [Simulation.Masquerade.Run](../Gamelib/Simulation/Masquerade/Run.lean) |
 | a vote without a rule for a tie, or a table size without a set of roles | `Masquerade.issues` | [Simulation.Masquerade.Run](../Gamelib/Simulation/Masquerade/Run.lean) |
-| a bluffing game with hidden hands, claims and challenges | `Masquerade.Bluff`, `Masquerade.Bluff.trial`, `Masquerade.Bluff.moveWorth`, `Masquerade.Bluff.alwaysSafe` | [Simulation.Masquerade.Bluff](../Gamelib/Simulation/Masquerade/Bluff.lean) |
+| a bluffing game with hidden hands, claims and challenges | `Masquerade.Bluff`, `Masquerade.Bluff.trial`, `Masquerade.Bluff.rate`, `Masquerade.Bluff.alwaysSafe` | [Simulation.Masquerade.Bluff](../Gamelib/Simulation/Masquerade/Bluff.lean) |
 
 #### Economy and production
 
@@ -672,7 +673,7 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [StableSort](../Gamelib/Core/StableSort.lean) | Prove that filtering before or after a stable sort preserves the same sequence |
 | [Spawn](../Gamelib/Core/Spawn.lean) | Start a task as `Task.spawn` does, but send its error messages to the error stream of the caller. A check can then keep the messages of a bad version quiet. `anew` copies a value into new memory. Give each task or each long game its own copy, because tasks that share one object wait for each other. Texts and functions stay shared. `stopped` tells a long search that its caller needs no answer any more. Each task has a thread of its own, because the shared pool of Lean can leave many long tasks to a few threads |
 | [Stock](../Gamelib/Core/Stock.lean) | Check and deduct costs by resource kind |
-| [Structure](../Gamelib/Core/Structure.lean) | Composition of entities, components and relations |
+| [Structure](../Gamelib/Core/Structure.lean) | Composition of relations, and requirements that a relation carries from one type to another |
 | [SublistCost](../Gamelib/Core/SublistCost.lean) | Minimum-cost accepted subsequence, filtering with `cheapest_filter`, coverage and capacity pruning, [ties and budget changes](../manual/Guide/Modeling/Selection.lean) |
 | [SublistCost.Length](../Gamelib/Core/SublistCost/Length.lean) | Compare total cost, then item count, and preserve the inclusive budget |
 | [NatRange](../Gamelib/Core/NatRange.lean) | Find a match, minimize cost or check every value in a range without building a list |
@@ -1569,20 +1570,23 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Belts](../Gamelib/Simulation/Belts.lean) | Conveyor belts, splitters, sorters, bridges, machines, stores and power with back-pressure. Find the exact steady rate of a layout, a deadlock, the bottleneck and the reason why a machine stands still. Place machines and route belts by search |
 | [CardFight](../Gamelib/Simulation/CardFight.lean) | Play fights with a deck, energy, relics and enemies that announce their moves. Search each turn, find cards that feed themselves and check the tables |
 | [CardDuel.Cards](../Gamelib/Simulation/CardDuel/Cards.lean) | Describe the cards of a duel as data: abilities, costs, lasting effects, recipes, arrows and scales |
-| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Hold the rules and the state of a duel between two or more players with own decks, places, lasting effects and events. Find, list and change cards by their names. Add steps, conditions, costs and numbers of your own |
+| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Hold the rules and the state of a duel between two or more players with own decks, places and events. Find, list and change cards by their names. Add steps, conditions, costs and numbers of your own |
+| [CardDuel.Zones](../Gamelib/Simulation/CardDuel/Zones.lean) | Work out lasting effects, prices and free places, and move cards between the zones |
 | [CardDuel.Sources](../Gamelib/Simulation/CardDuel/Sources.lean) | Pay costs in colors with cards on the table, and check the colors below a unit |
 | [CardDuel.Front](../Gamelib/Simulation/CardDuel/Front.lean) | Keep one unit in front. Work out strikes, weak points, ails, growth and prizes |
 | [CardDuel.Ranks](../Gamelib/Simulation/CardDuel/Ranks.lean) | Decide which units can block, and share the damage of an attack with several units |
 | [CardDuel.Acts](../Gamelib/Simulation/CardDuel/Acts.lean) | Work out each effect and each cost, and list the cards for a cost |
 | [CardDuel.Recipes](../Gamelib/Simulation/CardDuel/Recipes.lean) | Find all sets of cards that a recipe accepts, and bring the card into play with them |
-| [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Play a duel by legal moves with the parts of a turn and of a fight, waiting effects, a chain of answers and limits for each turn |
+| [CardDuel.Legal](../Gamelib/Simulation/CardDuel/Legal.lean) | List the legal targets and moves of the player who must decide |
+| [CardDuel.Chain](../Gamelib/Simulation/CardDuel/Chain.lean) | Go on until a player must decide: waiting effects, a chain of answers, the parts of a fight and the ends of units |
+| [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Start a duel, and play its turns by legal moves with limits for each turn |
 | [CardDuel.Pilot](../Gamelib/Simulation/CardDuel/Pilot.lean) | Computer players that search their turn and see no hidden card |
 | [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players, also at tables of three or more. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card |
 | [CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) | Play matches of several duels. Change cards from a side deck between them, check these changes and search for a good one |
 | [CardDuel.Design](../Gamelib/Simulation/CardDuel/Design.lean) | Hold a whole game with its decks, starting decks, new cards and seeds in one value, so that a faulty version runs through the same checks. Compare skill with cards |
 | [CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) | Answer the usual questions of a card duel with your limits: legal lists, fair pairs, a fair start, long turns, cards against skill and moved results. Run the same checks on faulty versions |
 | [CardDuel.Text](../Gamelib/Simulation/CardDuel/Text.lean) | Write the text of a card from its data. Count words and lines, find equal words with different effects and count new ideas in each lesson |
-| [CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) | Find broken card tables, a limit for the moves of a turn and cards that can feed each other |
+| [CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) | Find broken card tables, a limit for the moves of a turn, cards that can feed each other, and faulty states in duels by chance |
 | [DeckRun](../Gamelib/Simulation/DeckRun.lean) | Play a run over a branching map with card fights, rewards, shops, rests and events. Compare players with different routes and card ratings |
 | [RecipeBook](../Gamelib/Simulation/RecipeBook.lean) | Recipe ratios: how many machines a production goal needs, with by-products, loops, raw demand and power. Find items without a maker or a use |
 | [RangeDuel](../Gamelib/Simulation/RangeDuel.lean) | Play battles of up to three characters with hidden action cards, a distance, skills and dice. Record the exact mean of each roll next to its result |
@@ -1736,7 +1740,12 @@ Compiled `Exchange.runChecked` performs one lookup and at most one insertion per
 | [Sectors.Fight.Bodies](../Gamelib/Space/Sectors/Fight/Bodies.lean) | Hold the state of a fight. Give damage, effects, blasts and balls to enemies and heroes, and let the enemies choose, chase and attack a hero |
 | [Sectors.Fight.Goals](../Gamelib/Space/Sectors/Fight/Goals.lean) | Hold zones, a cart, flags, the ring, the help on the floor, the calls for dead friends and the plane. Tell each computer player where its team needs it |
 | [Sectors.Fight.Check](../Gamelib/Space/Sectors/Fight/Check.lean) | Find mistakes in the rules of a match: lists with the wrong length, heroes without a gun, starts and goals in walls, teams without a start or a way, items that nobody can carry, a boat on land, a turret without a gun, heroes that swim slower in a current than the site assumes, a crate that cannot carry, and jumps, cars or planes on a stage that is not prepared for them |
-| [Sectors.Fight.Heroes](../Gamelib/Space/Sectors/Fight/Heroes.lean) | Let a computer player look, choose a gun, reload, use powers, bend down behind low walls, avoid shots, keep out of the line of friends, jump, fly, swim, climb, drive, go up to a place with a view, plan its way and look for rivals |
+| [Sectors.Fight.Arms](../Gamelib/Space/Sectors/Fight/Arms.lean) | Let a computer player look, choose a target and a gun, avoid shots, keep out of the line of friends and shoot |
+| [Sectors.Fight.Routes](../Gamelib/Space/Sectors/Fight/Routes.lean) | Plan the way of a computer player to items, goals, things to ride and the places of rivals |
+| [Sectors.Fight.Powers](../Gamelib/Space/Sectors/Fight/Powers.lean) | Use powers and items in their moments, reload, and bend down behind low walls |
+| [Sectors.Fight.Motion](../Gamelib/Space/Sectors/Fight/Motion.lean) | Walk, jump, fly and swim, and drift in a current |
+| [Sectors.Fight.Rides](../Gamelib/Space/Sectors/Fight/Rides.lean) | Drive a thing on roads or water, shoot from it and leave it |
+| [Sectors.Fight.Heroes](../Gamelib/Space/Sectors/Fight/Heroes.lean) | Lead a hero through one tick with all of these parts, and wait for friends, climb and dive |
 | [Tiles](../Gamelib/Space/Tiles.lean) | Build a world from maps with square steps, gates, ledges, ice, belts and doors. Search what a hero reaches, places without a way back, sight lines, persons in motion and boulders |
 | [Blockout.Basic](../Gamelib/Space/Blockout/Basic.lean) | Build a level from solids that turn, swing, follow a path, tilt under players or roll by their weight. Add items, doors with keys, doors with plates, clouds, vines, water, breaking solids, conveyors, warps, portals, flight and animals to ride. Move a player with a real size |
 | [Blockout.Bodies](../Gamelib/Space/Blockout/Bodies.lean) | Move free, hinged and pressed solids by one tick |
@@ -3824,7 +3833,7 @@ Set `Rules.players` for a table of three or more, and start it with `CardDuel.st
 - With `Rules.joint`, partners also share their turns. All of them draw and wake up together, `Move.yield` gives the word to a partner, and `Move.pass` ends the turn of the team. With `ranks`, they attack and block together. Partners need no common life and can sit apart. The team of the first player begins, and the others follow in the order of their first players. With `lead`, a strike ends the part of one partner. A unit with `eager` holds the turn of the whole team until it attacks.
 - `Rules.around` puts the grids of all players on one table, with a number of quarter turns for each seat. Then arrows reach other fields, and `Rules.shared` gives places in the middle for all.
 
-`CardDuel.playTable` plays a duel with computer players. `CardDuel.seatings` plays many duels in which each entry sits in each seat equally often. Then `entryRate` compares decks, `seatRate` compares seats, and `Seating.wait` counts the turns that the first loser only watches. `versus`, `table`, `Report` and `Series` remain for two players. `Rules.turnLimit?` counts the answers of all opponents the turns to another opponent and the partners in a common turn too.
+`CardDuel.playTableMoves` plays a duel with computer players and keeps its moves. `CardDuel.seatings` plays many duels in which each entry sits in each seat equally often. Then `entryRate` compares decks, `seatRate` compares seats, and `Seating.wait` counts the turns that the first loser only watches. `versus`, `table`, `Report` and `Series` remain for two players. `Rules.turnLimit?` counts the answers of all opponents the turns to another opponent and the partners in a common turn too.
 
 A duel of many players is longer. If an empty deck deals damage, give the computer players a value for `Style.deck`. Without it they draw too many cards and can lose against players who move by chance. With `Style.leader`, a computer player turns against the opponent who has the most. Raise it to see how much worse the lead becomes when others attack it together.
 
@@ -3894,6 +3903,8 @@ A text can do more than change numbers. These parts cover kinds of texts that la
 - `Effect.enlist` plays a unit from the hand at once, without the normal summon of the turn. `Card.joins` lets a card be a part of some recipes only.
 - `Aura.opens` lets spells and traps answer from the hand. The trait `mirror` sends the damage of a player from a fight to the other player too, and `Happening.stored` tells that a card went to a vault.
 - `CardDuel.faults` checks one state: a player without a legal move, a move that is listed two times, two units in one place, a player who is out but still decides or has cards, and a legal move that changes nothing. Call it in duels by chance, above all if `Rules.customs` holds costs of the design. It checks only the states that you give.
+- `CardDuel.wander` plays random legal moves until the duel ends and checks each state with a test of your own, for example `CardDuel.faults`. It finds turns without an end and states that break the test. It says nothing about players.
+- `CardDuel.follow?` plays a list of moves and answers `none` after a move that is not legal. `CardDuel.followBy?` takes conditions in place of moves and plays the first legal move that fits. Use them for the cases that a rule names.
 - `Ban.rule` names a ban of the design. `Custom.bars` says which moves the player cannot make. It does not reach a choice that an effect asks for, and a player can always pass.
 - `Happening.rule` names an event of the design. `Custom.tells` finds it in the states before and after a change, such as an attack that an effect stops. A `Cause` tells whether the change was a step of an effect, a fight or a play with its costs. A step in `Custom.act` can also tell it with `CardDuel.note`. The start and the end of a turn have ready happenings and do not ask `Custom.tells`.
 - `Happening.turns`, `laid`, `returned` and `moved` tell about a new pose, a card put face down, a card that goes from the table to a hand or a deck, and a unit at a new place. `Effect.shift` moves a unit to another free place.

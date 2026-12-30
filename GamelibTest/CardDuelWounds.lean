@@ -7,7 +7,6 @@ and a case that must not work. -/
 namespace GamelibTest.CardDuelWounds
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def when (what : Happening) (does : List Effect) (self : Bool := true) (whose : Whose := .both) (filter : Filter := {}) : Ability := {moment := .when what self whose filter,does}
 def man (name : String) (cost attack health : Nat) (abilities : List Ability := []) (traits : Traits := {}) : Card := {name,kind := .unit,cost,attack,health,abilities,traits}
 def spell (name : String) (cost : Nat) (abilities : List Ability) : Card := {name,kind := .spell,cost,abilities}
@@ -16,27 +15,27 @@ def units : Filter := {kind := some .unit}
 def cards : Array Card := #[
   man "Page" 1 1 2,man "Giant" 6 6 7,man "Watch" 2 2 3 [] {guard := true},man "Bubble" 2 2 2 [] {shield := true},
   -- Lost health.
-  spell "Knife" 0 [text [.hurt 2] (.unit .foe {wounded := some false})],spell "Finish" 1 [text [.destroy] (.unit .foe {wounded := some true})],
+  spell "Knife" 0 [Ability.onPlay [.hurt 2] (.unit .foe {wounded := some false})],spell "Finish" 1 [Ability.onPlay [.destroy] (.unit .foe {wounded := some true})],
   {man "Berserk" 2 2 4 with auras := [{filter := {wounded := some true},attack := 3}]},
-  man "Acolyte" 3 1 3 [when .hurt [.draw 1]],man "Smith" 2 1 4 [when .hurt [.armor 1] false .own],spell "Storm" 1 [text [.hurtAll .both 1]],
+  man "Acolyte" 3 1 3 [when .hurt [.draw 1]],man "Smith" 2 1 4 [when .hurt [.armor 1] false .own],spell "Storm" 1 [Ability.onPlay [.hurtAll .both 1]],
   -- Health comes back.
-  spell "Balm" 1 [text [.mend 4] (.any .both)],spell "Rain" 1 [text [.mend 4] (.every .field {} .both)],
+  spell "Balm" 1 [Ability.onPlay [.mend 4] (.any .both)],spell "Rain" 1 [Ability.onPlay [.mend 4] (.every .field {} .both)],
   man "Cleric" 1 1 3 [when .mended [.draw 1] false .both units],man "Warden" 2 1 5 [when .mended [.grow 2] false],
   -- Armor and life.
-  spell "Block" 3 [text [.armor 5]],spell "Slam" 1 [text [.per (.armor) (.hurt 1)] (.unit .foe)],spell "Blast" 4 [text [.burn 6]],
+  spell "Block" 3 [Ability.onPlay [.armor 5]],spell "Slam" 1 [Ability.onPlay [.per (.armor) (.hurt 1)] (.unit .foe)],spell "Blast" 4 [Ability.onPlay [.burn 6]],
   {man "Molten" 20 8 8 with auras := [{source := .hand,reach := .all,filter := {only := some 17},cost := -1,by_ := some .missing}]},
   -- Neighbors.
   man "Argus" 4 2 3 [{moment := .play,source := .hand,does := [.flank (.grow 1 1 {guard := true})]}],{man "Wolf" 2 2 2 with auras := [{reach := .beside,attack := 1}]},
-  spell "Shell" 5 [text [.hurt 5,.flank (.hurt 2)] (.unit .foe)],spell "Swipe" 4 [text [.hurt 4,.splash .foe 1] (.any)],
+  spell "Shell" 5 [Ability.onPlay [.hurt 5,.flank (.hurt 2)] (.unit .foe)],spell "Swipe" 4 [Ability.onPlay [.hurt 4,.splash .foe 1] (.any)],
   man "Turncoat" 1 3 3 [{moment := .act,does := [.flank (.hurt 1)],once := true}],
   -- Texts that go and come.
-  spell "Silence" 0 [text [.blank] (.unit .both)],spell "Rally" 1 [text [.grow 2 2 {guard := true}] (.unit .own)],man "Hunter" 5 4 2 [text [.destroy] (.unit .foe {words := some {guard := true}})],
-  spell "Dispel" 1 [text [.unlearn {shield := true,guard := true}] (.unit .foe)],
-  spell "Spirit" 2 [text [.bestow 1] (.unit .own),{moment := .leave,aim := .kept .grave,does := [.call]}],spell "Wisdom" 1 [text [.bestow 1] (.unit .both),when .attacks [.draw 1]],
+  spell "Silence" 0 [Ability.onPlay [.blank] (.unit .both)],spell "Rally" 1 [Ability.onPlay [.grow 2 2 {guard := true}] (.unit .own)],man "Hunter" 5 4 2 [Ability.onPlay [.destroy] (.unit .foe {words := some {guard := true}})],
+  spell "Dispel" 1 [Ability.onPlay [.unlearn {shield := true,guard := true}] (.unit .foe)],
+  spell "Spirit" 2 [Ability.onPlay [.bestow 1] (.unit .own),{moment := .leave,aim := .kept .grave,does := [.call]}],spell "Wisdom" 1 [Ability.onPlay [.bestow 1] (.unit .both),when .attacks [.draw 1]],
   -- The mana of later turns.
-  spell "Growth" 2 [text [.crystals 1]],man "Felon" 3 3 5 [text [.crystals (-1)]],
+  spell "Growth" 2 [Ability.onPlay [.crystals 1]],man "Felon" 3 3 5 [Ability.onPlay [.crystals (-1)]],
   -- Units that lurk, that swap their numbers and that copy.
-  man "Thief" 2 3 2 [] {lurk := true},man "Guardian" 2 1 5 [] {lurk := true,guard := true},spell "Swap" 0 [text [.invert] (.unit .both)],man "Mimic" 5 3 3 [text [.mimic] (.unit .both)],
+  man "Thief" 2 3 2 [] {lurk := true},man "Guardian" 2 1 5 [] {lurk := true,guard := true},spell "Swap" 0 [Ability.onPlay [.invert] (.unit .both)],man "Mimic" 5 3 3 [Ability.onPlay [.mimic] (.unit .both)],
   -- Attacks on a player, and the number of an event.
   secret "Barrier" {moment := .when .attacks false .foe,needs := [{direct := some true}],does := [.armor 8]},secret "Snakes" {moment := .when .attacks false .foe,needs := [{direct := some false}],does := [.make 0 3]},
   secret "Eye" {moment := .when .scores false .foe,does := [.per .event (.burn 1)]}]
@@ -48,11 +47,11 @@ def board (hand mine theirs : List String) (down : List String := []) (mana : Na
   ({turn := 3,fresh := 50,dice := Dice.ofSeed 1,a := {life := 30,mana,most := mana,hand := hand.map c,deck := [0,0,0,0,0],field := (m.line 1 (mine.map c)).map ({· with ready := true})},
     b := {life := 30,deck := [0,0,0],field := m.line 11 (theirs.map c),covers := down.zipIdx.map fun (x,i) => {id := 31+i,card := c x,turn := 2}}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 /-- Attack and health of the units of a player. -/
 def stand (p : Seat) : List (Nat × Nat) := p.field.map fun b => (b.force,b.health)
 def worn (d : CardDuel) (id n : Nat) : CardDuel := (d.touch id fun b => {b with health := b.health-n}).refresh m
@@ -130,18 +129,8 @@ def worn (d : CardDuel) (id n : Nat) : CardDuel := (d.touch id fun b => {b with 
 /-! ## Whole duels -/
 
 def deck : Deck := {name := "All",cards := List.range cards.size ++ List.range cards.size}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 1500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !l.isEmpty && !d.endless && [d.a,d.b].all fun p => p.life ≤ 30 && p.most ≤ 10 && p.field.all fun b => b.health ≤ b.most && (d.choosing || 0 < b.health)
-  return good && d.over
+def wild (seed : Nat) : Bool :=
+  (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => [d.a,d.b].all fun p => p.life ≤ 30 && p.most ≤ 10 && p.field.all fun b => b.health ≤ b.most && (d.choosing || 0 < b.health)).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless
@@ -156,9 +145,9 @@ def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves m ⟨dec
 #guard cards[c "Eye"]!.text m == ["Secret: this lies face down until it works.","When an enemy card damages a player in a fight: For each point of it: 1 damage to the enemy."]
 def faults (x : Card) (k : Rules := m) : List String := ({k with cards := #[x]} : Rules).issues
 def clash : Rules := {m with clash := true}
-#guard faults (man "a" 1 1 1 [when .hurt [.draw 1]]) clash != [] && faults (spell "b" 1 [text [.mend 1] (.any .own)]) clash != [] && faults (spell "c" 1 [text [.mend 1]]) != []
+#guard faults (man "a" 1 1 1 [when .hurt [.draw 1]]) clash != [] && faults (spell "b" 1 [Ability.onPlay [.mend 1] (.any .own)]) clash != [] && faults (spell "c" 1 [Ability.onPlay [.mend 1]]) != []
 #guard !(({m with cards := m.cards.map ({· with auras := []})} : Rules).issues.isEmpty) && faults {man "Dear" 20 1 1 with auras := []} == ["'Dear' costs more than the most mana"]
-#guard faults (spell "d" 1 [text [.crystals 1]]) {m with mana := 0} != [] && faults (spell "e" 1 [text [.bestow 0] (.unit .own)]) != [] && faults (spell "f" 1 [text [.bestow 3] (.unit .own)]) != []
+#guard faults (spell "d" 1 [Ability.onPlay [.crystals 1]]) {m with mana := 0} != [] && faults (spell "e" 1 [Ability.onPlay [.bestow 0] (.unit .own)]) != [] && faults (spell "f" 1 [Ability.onPlay [.bestow 3] (.unit .own)]) != []
 #guard faults {man "g" 1 1 1 with auras := [{filter := {wounded := some true},attack := 1}]} clash != [] && faults {man "g" 1 1 1 with auras := [{filter := {wounded := some true},attack := 1}]} == []
 
 end GamelibTest.CardDuelWounds

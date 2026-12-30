@@ -33,108 +33,131 @@ def worth (s : State) (turns : Nat) : Int :=
     + (s.heals-100)/5 + (if s.mirrors.isEmpty then 0 else 15) + (if s.hides then 15 else 0) + (if s.raises = 0 then 0 else 40) + (if s.control == .own then 0 else -50) - (if s.bars.isEmpty then 0 else 30) + (if s.counter.isSome then 15 else 0)
     + s.pools.foldl (fun n (_,c) => n+c) 0 - s.with_.foldl (fun n (_,c) => n+(100-c)/6) 0 + s.against.foldl (fun n (_,c) => n+(100-c)/6) 0
   n*t/3
+/-- The points of a state on a unit in the eyes of the unit `i`. -/
+private def Rules.statePoints (b : Battle) (i j : Nat) (t : State) (turns chance : Nat) : Int :=
+  let u := b.unit j
+  if u.states.any (fun a => a.state.name == t.name && t.most ≤ a.stacks) || r.bounces b j t then 0 else
+  let w := worth t turns*chance/100
+  if u.side = (b.unit i).side then w else -w
+
+/-- The damage that friends of the unit `i` have promised already in this round. -/
+private def Rules.promised (b : Battle) (i j : Nat) : Int :=
+  b.told.foldl (init := 0) fun n (x,o) => match o with
+  | .use q y _ => if x != i && (r.worked b x q).aim == .foe && y = j then n+r.expect b x j (r.worked b x q) else n
+  | _ => n
+
+/-- The points for the damage of a skill. A known weakness also gives the states and the gauge points of the rules. An unknown element is worth a try. -/
+private def Rules.harmPoints (b : Battle) (i j : Nat) (s : Skill) (harm : Int) : Int :=
+  let u := b.unit j
+  let friend : Bool := u.side = (b.unit i).side
+  let left := (u.health:Int) - (if s.aim == .foe && b.choosing then r.promised b i j else 0)
+  if left ≤ 0 then 3 else
+  let d := min harm left
+  let p := 45*d/left + 45*d/(max 1 u.most:Nat) + if left ≤ harm then 30 else 0
+  let more : Int := if friend || s.element.isEmpty then 0 else
+    if u.veil.any (!·.contains s.element) then 8 else
+    if r.factorOf u s.element ≤ 100 then 0 else
+      r.onWeak.foldl (fun n e => match e.act with | .give t turns _ => if u.has t.name then n else n-worth t turns | _ => n) 0 + if r.gauge.any (0 < u.pool ·.pool) then 10 else 0
+  if friend then -p else p+more
+
+/-- The points `n` with those for one effect of the skill `s` on its target `j`. The skill has the number `k`. -/
+private def Rules.effectPoints (b : Battle) (i j k : Nat) (s : Skill) (e : Effect) (n : Int) : Int :=
+  let me := b.unit i
+  let u := b.unit j
+  let friend : Bool := u.side = me.side
+  match e.act with
+  | .heal _ | .part .. =>
+    let m : Int := match e.act with | .heal p => max 0 (r.mend (r.blow b i j s p)) | .part p w => if 0 < p then part u p w else 0 | _ => 0
+    let g : Int := min m ((u.most-u.health : Nat):Int)
+    let g := 100*g/max 1 u.most
+    let g := if friend && b.choosing && b.told.any (fun | (x,.use q y _) => x != i && y = j && q = k && (r.worked b x q).aim == s.aim | _ => false) then g/4 else g
+    let p := if 3*u.health < u.most then 3*g/2 else if 3*u.health < 2*u.most then g else g/3
+    if friend then n+p else n-p
+  | .trade keeps => if keeps then n+8*me.stages.foldl (· + ·) 0 else n
+  | .copy _ => if me.self.isSome then n else n+20+(u.values.foldl (· + ·) 0-me.values.foldl (· + ·) 0)/4
+  | .seal t turns => if u.last.isNone || friend then n else n+20-worth t turns
+  | .encore _ => if friend || u.last.isNone || u.busy.isSome || u.last.any (fun k => (r.skill k).aim.hostile) then n else n+30
+  | .raise _ => if u.vital && !(b.told.any fun | (_,.use q y _) => y = j && q = k | _ => false) then n+90 else n
+  | .give t turns _ => n + r.statePoints b i j t turns (e.chance*r.chance b i j s/r.parts)
+  | .cure names => if u.states.any (fun a => !a.state.good && !a.innate && worth a.state 3 < 0 && (names.isEmpty || names.any fun x => x == a.state.name || x == a.state.group)) then (if friend then n+35 else n-35) else n
+  | .pool p m => if r.gauge.any (·.pool = p) && m < 0 && !friend then n+min (u.pool p) m.natAbs*10 else if friend && 0 < m then n+15*(min m ((u.caps.getD p 0-u.pool p:Nat):Int))/max 1 (u.caps.getD p 0) else n
+  | .restage how =>
+    let sum (u : Fighter) : Int := u.stages.foldl (· + ·) 0
+    let gain : Int := match how with
+      | .clear => if friend then -sum u else sum u
+      | .flip => if friend then -2*sum u else 2*sum u
+      | .copy => sum u-sum me
+      | .swap => 2*(sum u-sum me)
+      | .steal => 2*u.stages.foldl (fun n x => n+max 0 x) 0
+    n+8*gain
+  | .stage _ m => if u.alive then let m := if friend then m else -m; if 6 ≤ m*(u.stages.foldl (· + ·) 0) then n else n+10*m else n
+  | _ => n
+
+/-- The price of a state of a side for the bench: what one more layer takes from all who come in. Each unit of a bench comes at least once, as a rule. -/
+private def Rules.groundPoints (b : Battle) (side : Nat) (t : State) : Int :=
+  if t.enter = 0 then 0 else
+  let old := (b.side side).states.find? (·.state.name == t.name)
+  if old.any (fun a => t.most ≤ a.stacks) then 0 else
+  let next : Active := {state := t,stacks := old.elim 1 (·.stacks+1)}
+  (b.bench side).foldl (init := 0) fun n j => let u := b.unit j; n+90*(r.toll u next true-old.elim 0 (r.toll u · true))/max 1 u.most
+
+/-- The points `n` with those for one effect of a skill that does not work on the target: on its user, on a side or on the field. -/
+private def Rules.widePoints (b : Battle) (i : Nat) (e : Effect) (n : Int) : Int :=
+  let me := b.unit i
+  match e.on,e.act with
+  | .user,.give t turns _ => n+r.statePoints b i i t turns e.chance
+  | .user,.part p w => let p := p*100/(max 1 w : Nat); if p < 0 then n+p*2/3 else n+min p (100-me.share)/2
+  | .user,.stage _ m => n+10*m
+  | .user,.fall => n-80
+  | .ours,.give t turns _ => if (b.side me.side).states.any (·.state.name == t.name) then n+r.groundPoints b me.side t else n+worth t turns+r.groundPoints b me.side t
+  | .theirs,.give t turns _ => if (b.side (1-me.side)).states.any (·.state.name == t.name) then n-r.groundPoints b (1-me.side) t else n-worth t turns-r.groundPoints b (1-me.side) t
+  | spot,.lift names =>
+    let l := match spot with | .ours => (b.side me.side).states | .theirs => (b.side (1-me.side)).states | .field => [] | _ => []
+    let sum := l.foldl (init := (0:Int)) fun n a => if names.isEmpty || names.contains a.state.name || names.contains a.state.group then n+worth a.state (a.left.getD 0)+(b.bench (if spot == .ours then me.side else 1-me.side)).foldl (fun n j => let u := b.unit j; n+90*r.toll u a true/max 1 u.most) 0 else n
+    if spot == .ours then n-sum else n+sum
+  | _,_ => n
+
+/-- The points for a skill at a target. `boost` is the number of points of the pool that the player adds. -/
+private def Rules.skillPoints (b : Battle) (i k t boost : Nat) (item : Bool) : Int :=
+  let me := b.unit i
+  let s := r.worked b i k
+  let s := if boost = 0 then s else match r.boost with | some x => x.change s boost | none => s
+  let l := if s.aim.single then [t] else r.targets b i s
+  let points := l.foldl (init := 0) fun n j =>
+    let harm := r.expect b i j s
+    let n := if harm = 0 then n else n+r.harmPoints b i j s harm
+    s.effects.foldl (init := n) fun n e => if e.on != .target then n else r.effectPoints b i j k s e n
+  let points := s.effects.foldl (init := points) fun n e => r.widePoints b i e n
+  -- Prices: a full pool is worth 25 points, and an item 15.
+  let points := s.costs.foldl (init := points) fun n (p,c) => n-(25*c/max 1 (me.caps.getD p 0) : Nat)
+  let points := if s.windup = 0 then points else points*2/3
+  points-7*boost-(if item then 15 else 0)
+
+/-- The points for a change of the unit on the field. It counts the turns that each side needs in an exchange of the best blows. -/
+private def Rules.swapPoints (b : Battle) (i j : Nat) : Int :=
+  let me := b.unit i
+  let best (x y : Nat) : Int := (b.unit x).skills.foldl (fun n k => max n (r.expect b x y (r.worked b x k))) 1
+  match b.foes i with
+  | [] => -1000
+  | foes =>
+    -- The mean over all enemies on the field.
+    let toll (x : Nat) : Int := if x = i then 0 else ((b.side me.side).states ++ b.field).foldl (fun n a => n-r.toll (b.unit x) a) 0
+    let lead (x : Nat) (late : Int) : Int := (foes.foldl (init := 0) fun n f => n+(let hurt := best f x; let h := ((b.unit x).health:Int)-toll x-late*hurt; 100*(max 0 h)/hurt-100*(b.unit f).health/best x f))/foes.length
+    let now := lead i 0
+    if me.turns < 1 || -100 ≤ now then -1000 else if now+150 ≤ lead j 1 then 200 else -1000
+
 /-- The points of `fair` for an order: about 100 for a fall, and the lost part of the health for everything less. -/
 def Rules.pointsOf (b : Battle) (i : Nat) (o : Order) : Int :=
-  let me := b.unit i
-  let usual (k t boost : Nat) (item : Bool) : Int :=
-    let s := r.worked b i k
-    let s := if boost = 0 then s else match r.boost with | some x => x.change s boost | none => s
-    let l := if s.aim.single then [t] else r.targets b i s
-    -- The damage that friends have promised already in this round.
-    let promised (j : Nat) : Int := b.told.foldl (init := 0) fun n (x,o) => match o with
-      | .use q y _ => if x != i && (r.worked b x q).aim == .foe && y = j then n+r.expect b x j (r.worked b x q) else n
-      | _ => n
-    let state (j : Nat) (t : State) (turns chance : Nat) : Int :=
-      let u := b.unit j
-      if u.states.any (fun a => a.state.name == t.name && t.most ≤ a.stacks) || r.bounces b j t then 0 else
-      let w := worth t turns*chance/100
-      if u.side = me.side then w else -w
-    let points := l.foldl (init := 0) fun n j =>
-      let u := b.unit j
-      let friend := u.side = me.side
-      let harm := r.expect b i j s
-      let n := if harm = 0 then n else
-        let left := (u.health:Int) - (if s.aim == .foe && b.choosing then promised j else 0)
-        if left ≤ 0 then n+3 else
-        let d := min harm left
-        let p := 45*d/left + 45*d/(max 1 u.most:Nat) + if left ≤ harm then 30 else 0
-        -- A known weakness also gives the states and the gauge points of the rules. An unknown element is worth a try.
-        let more : Int := if friend || s.element.isEmpty then 0 else
-          if u.veil.any (!·.contains s.element) then 8 else
-          if r.factorOf u s.element ≤ 100 then 0 else
-            r.onWeak.foldl (fun n e => match e.act with | .give t turns _ => if u.has t.name then n else n-worth t turns | _ => n) 0 + if r.gauge.any (0 < u.pool ·.pool) then 10 else 0
-        if friend then n-p else n+p+more
-      s.effects.foldl (init := n) fun n e =>
-        if e.on != .target then n else match e.act with
-        | .heal _ | .part .. =>
-          let m : Int := match e.act with | .heal p => max 0 (r.mend (r.blow b i j s p)) | .part p w => if 0 < p then part u p w else 0 | _ => 0
-          let g : Int := min m ((u.most-u.health : Nat):Int)
-          let g := 100*g/max 1 u.most
-          let g := if friend && b.choosing && b.told.any (fun | (x,.use q y _) => x != i && y = j && q = k && (r.worked b x q).aim == s.aim | _ => false) then g/4 else g
-          let p := if 3*u.health < u.most then 3*g/2 else if 3*u.health < 2*u.most then g else g/3
-          if friend then n+p else n-p
-        | .trade keeps => if keeps then n+8*me.stages.foldl (· + ·) 0 else n
-        | .copy _ => if me.self.isSome then n else n+20+(u.values.foldl (· + ·) 0-me.values.foldl (· + ·) 0)/4
-        | .seal t turns => if u.last.isNone || friend then n else n+20-worth t turns
-        | .encore _ => if friend || u.last.isNone || u.busy.isSome || u.last.any (fun k => (r.skill k).aim.hostile) then n else n+30
-        | .raise _ => if u.vital && !(b.told.any fun | (_,.use q y _) => y = j && q = k | _ => false) then n+90 else n
-        | .give t turns _ => n + state j t turns (e.chance*r.chance b i j s/r.parts)
-        | .cure names => if u.states.any (fun a => !a.state.good && !a.innate && worth a.state 3 < 0 && (names.isEmpty || names.any fun x => x == a.state.name || x == a.state.group)) then (if friend then n+35 else n-35) else n
-        | .pool p m => if r.gauge.any (·.pool = p) && m < 0 && !friend then n+min (u.pool p) m.natAbs*10 else if friend && 0 < m then n+15*(min m ((u.caps.getD p 0-u.pool p:Nat):Int))/max 1 (u.caps.getD p 0) else n
-        | .restage how =>
-          let sum (u : Fighter) : Int := u.stages.foldl (· + ·) 0
-          let gain : Int := match how with
-            | .clear => if friend then -sum u else sum u
-            | .flip => if friend then -2*sum u else 2*sum u
-            | .copy => sum u-sum me
-            | .swap => 2*(sum u-sum me)
-            | .steal => 2*u.stages.foldl (fun n x => n+max 0 x) 0
-          n+8*gain
-        | .stage _ m => if u.alive then let m := if friend then m else -m; if 6 ≤ m*(u.stages.foldl (· + ·) 0) then n else n+10*m else n
-        | _ => n
-    -- Each unit of a bench comes at least once, as a rule. The price is what one more layer takes from all of them.
-    let ground (side : Nat) (t : State) : Int :=
-      if t.enter = 0 then 0 else
-      let old := (b.side side).states.find? (·.state.name == t.name)
-      if old.any (fun a => t.most ≤ a.stacks) then 0 else
-      let next : Active := {state := t,stacks := old.elim 1 (·.stacks+1)}
-      (b.bench side).foldl (init := 0) fun n j => let u := b.unit j; n+90*(r.toll u next true-old.elim 0 (r.toll u · true))/max 1 u.most
-    let points := s.effects.foldl (init := points) fun n e => match e.on,e.act with
-      | .user,.give t turns _ => n+state i t turns e.chance
-      | .user,.part p w => let p := p*100/(max 1 w : Nat); if p < 0 then n+p*2/3 else n+min p (100-me.share)/2
-      | .user,.stage _ m => n+10*m
-      | .user,.fall => n-80
-      | .ours,.give t turns _ => if (b.side me.side).states.any (·.state.name == t.name) then n+ground me.side t else n+worth t turns+ground me.side t
-      | .theirs,.give t turns _ => if (b.side (1-me.side)).states.any (·.state.name == t.name) then n-ground (1-me.side) t else n-worth t turns-ground (1-me.side) t
-      | spot,.lift names =>
-        let l := match spot with | .ours => (b.side me.side).states | .theirs => (b.side (1-me.side)).states | .field => [] | _ => []
-        let sum := l.foldl (init := (0:Int)) fun n a => if names.isEmpty || names.contains a.state.name || names.contains a.state.group then n+worth a.state (a.left.getD 0)+(b.bench (if spot == .ours then me.side else 1-me.side)).foldl (fun n j => let u := b.unit j; n+90*r.toll u a true/max 1 u.most) 0 else n
-        if spot == .ours then n-sum else n+sum
-      | _,_ => n
-    -- Prices: a full pool is worth 25 points, and an item 15.
-    let points := s.costs.foldl (init := points) fun n (p,c) => n-(25*c/max 1 (me.caps.getD p 0) : Nat)
-    let points := if s.windup = 0 then points else points*2/3
-    points-7*boost-(if item then 15 else 0)
   match o with
   | .pass | .shift .. => 1
   | .use k t n => match (r.skill k).calls with
-    | none => usual k t n false
+    | none => r.skillPoints b i k t n false
     | some f =>
       let l := (f b i).filter fun q => (r.skill q).calls.isNone
-      l.foldl (fun p q => let own := r.targets b i (r.worked b i q); p+usual q (if own.contains t then t else own.headD t) 0 false) 0/max 1 l.length
-  | .item k t => usual k t 0 true
+      l.foldl (fun p q => let own := r.targets b i (r.worked b i q); p+r.skillPoints b i q (if own.contains t then t else own.headD t) 0 false) 0/max 1 l.length
+  | .item k t => r.skillPoints b i k t 0 true
   | .flee => -1000
-  | .swap j =>
-    -- The turns that each side needs in an exchange of the best blows.
-    let best (x y : Nat) : Int := (b.unit x).skills.foldl (fun n k => max n (r.expect b x y (r.worked b x k))) 1
-    match b.foes i with
-    | [] => -1000
-    | foes =>
-      -- The mean over all enemies on the field.
-      let toll (x : Nat) : Int := if x = i then 0 else ((b.side me.side).states ++ b.field).foldl (fun n a => n-r.toll (b.unit x) a) 0
-      let lead (x : Nat) (late : Int) : Int := (foes.foldl (init := 0) fun n f => n+(let hurt := best f x; let h := ((b.unit x).health:Int)-toll x-late*hurt; 100*(max 0 h)/hurt-100*(b.unit f).health/best x f))/foes.length
-      let now := lead i 0
-      if me.turns < 1 || -100 ≤ now then -1000 else if now+150 ≤ lead j 1 then 200 else -1000
+  | .swap j => r.swapPoints b i j
 
 /-- The points of `fair` for an order. A form counts with the points of its skill afterwards and a little more, because a form that nobody takes is lost. -/
 def Rules.points (b : Battle) (i : Nat) (o : Order) : Int := match o with

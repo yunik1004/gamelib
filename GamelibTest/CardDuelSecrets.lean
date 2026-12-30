@@ -7,29 +7,28 @@ texts that repeat. Each kind has a case that works and a case that must not work
 namespace GamelibTest.CardDuelSecrets
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def follow (does : List Effect) (aim : Aim := .none) : Ability := {moment := .follow,source := .hand,aim,does}
 def man (name : String) (cost attack health : Nat) (abilities : List Ability := []) (traits : Traits := {}) : Card := {name,kind := .unit,cost,attack,health,abilities,traits}
 def spell (name : String) (cost : Nat) (abilities : List Ability) : Card := {name,kind := .spell,cost,abilities}
 /-- A secret works in the turn of the other player. -/
 def secret (name : String) (a : Ability) : Card := {name,kind := .spell,cost := 3,stay := .secret,abilities := [{a with source := .set,needs := [{mine := some false}]}]}
 def cards : Array Card := #[
-  man "Page" 1 1 2,man "Giant" 6 6 7,spell "Bolt" 1 [text [.hurt 3] (.any .both)],spell "Blast" 4 [text [.burn 6]],man "Swift" 1 2 1 [] {swift := true},
+  man "Page" 1 1 2,man "Giant" 6 6 7,spell "Bolt" 1 [Ability.onPlay [.hurt 3] (.any .both)],spell "Blast" 4 [Ability.onPlay [.burn 6]],man "Swift" 1 2 1 [] {swift := true},
   secret "Hush" {moment := .when .casts false .foe,does := [.counter]},
   secret "Mirror" {moment := .when .arrives false .foe,aim := .event,does := [.clone .field]},
   secret "Trap" {moment := .when .attacks false .foe,does := [.hurtAll .foe 2,.burn 2]},
   secret "Shell" {moment := .brink,does := [.lock .own .fights,.lock .own .burns]},
   man "Emperor" 5 4 4 [{moment := .dusk,aim := .every .hand {} .own,does := [.price (-1)]}],
-  spell "Step" 0 [text [.bounce,.next 1] (.unit .own),follow [.price (-2)] (.kept .hand)],
-  spell "Ready" 0 [text [.thrift {kind := some .spell} (-2)]],
+  spell "Step" 0 [Ability.onPlay [.bounce,.next 1] (.unit .own),follow [.price (-2)] (.kept .hand)],
+  spell "Ready" 0 [Ability.onPlay [.thrift {kind := some .spell} (-2)]],
   {man "Clerk" 2 3 2 with auras := [{reach := .all,filter := {kind := some .spell},cost := -1,floor := 1}]},
-  man "Archer" 3 2 2 [text [.hurt 1] (.any)],man "Hoarder" 2 2 1 [{moment := .leave,does := [.draw 1]}],
+  man "Archer" 3 2 2 [Ability.onPlay [.hurt 1] (.any)],man "Hoarder" 2 2 1 [{moment := .leave,does := [.draw 1]}],
   {man "Herald" 3 2 4 with auras := [{reach := .all,filter := {kind := some .unit},twice := some .play}]},{man "Baron" 4 1 7 with auras := [{reach := .all,filter := {kind := some .unit},twice := some .leave}]},
-  spell "Hail" 1 [text [.split 3]],{man "Mage" 2 1 1 with auras := [{reach := .all,filter := {kind := some .spell},power := 1}]},
-  man "Miser" 6 4 6 [{text [.heal 30] with needs := [{zone := .deck,single := true}]}],spell "Decree" 9 [text [.fix .foe 15]],
-  spell "Rot" 2 [text [.hurtAll .both 1,.next 1],{follow [.hurtAll .both 1,.next 1] with needs := [{fell := true}]}],
-  spell "Favor" 3 [{text [.per (.short .hand) (.draw 1)] with needs := [{zone := .hand,fewer := true}]}],
-  spell "Track" 1 [text [.discover 3 {} 1 (some .deck)],follow [.take] .offered]]
+  spell "Hail" 1 [Ability.onPlay [.split 3]],{man "Mage" 2 1 1 with auras := [{reach := .all,filter := {kind := some .spell},power := 1}]},
+  man "Miser" 6 4 6 [{Ability.onPlay [.heal 30] with needs := [{zone := .deck,single := true}]}],spell "Decree" 9 [Ability.onPlay [.fix .foe 15]],
+  spell "Rot" 2 [Ability.onPlay [.hurtAll .both 1,.next 1],{follow [.hurtAll .both 1,.next 1] with needs := [{fell := true}]}],
+  spell "Favor" 3 [{Ability.onPlay [.per (.short .hand) (.draw 1)] with needs := [{zone := .hand,fewer := true}]}],
+  spell "Track" 1 [Ability.onPlay [.discover 3 {} 1 (some .deck)],follow [.take] .offered]]
 def m : Rules := {cards,watch := true,choose := true}
 #guard m.issues == []
 def c (name : String) : Nat := cards.toList.findIdx (·.name == name)
@@ -37,11 +36,11 @@ def c (name : String) : Nat := cards.toList.findIdx (·.name == name)
 def board (hand mine theirs held : List String) (down : List String := []) (mana : Nat := 10) (seed : Nat := 1) (deck : List String := ["Page","Page","Page"]) : CardDuel :=
   ({turn := 3,fresh := 50,dice := Dice.ofSeed seed,a := {life := 30,mana,most := mana,hand := hand.map c,deck := deck.map c,field := (m.line 1 (mine.map c)).map ({· with ready := true})},
     b := {life := 30,hand := held.map c,deck := [0,0,0],field := m.line 11 (theirs.map c),covers := down.zipIdx.map fun (x,i) => {id := 31+i,card := c x,turn := 2}}} : CardDuel).refresh m
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if (legal m d).contains x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 def health (p : Seat) : List Nat := p.field.map (·.health)
 
 /-! ## Secrets -/
@@ -88,7 +87,7 @@ def low (n : Nat) (d : CardDuel) : CardDuel := {d with b := {d.b with life := n}
 /-! ## Two times, by chance and again -/
 
 #guard ok (board ["Archer"] ["Herald"] [] []) [cast "Archer" (.player true)] (fun d => life d == (30,28)) && ok (board ["Archer"] [] [] []) [cast "Archer" (.player true)] fun d => life d == (30,29)
--- The doubled text of a spell stays single, and so does the text of a unit of the other player.
+-- The doubled Ability.onPlay of a spell stays single, and so does the Ability.onPlay of a unit of the other player.
 #guard ok (board ["Blast"] ["Herald"] [] []) [cast "Blast"] (fun d => life d == (30,24)) && ok (board ["Archer"] [] ["Herald"] []) [cast "Archer" (.player true)] fun d => life d == (30,29)
 #guard ok (board ["Bolt"] ["Hoarder","Baron"] [] []) [cast "Bolt" (.body 1)] (fun d => d.a.hand.length = 2) && ok (board ["Bolt"] ["Hoarder"] ["Baron"] []) [cast "Bolt" (.body 1)] fun d => d.a.hand.length = 1
 -- Three points, or four with one more point of damage. A dead unit takes no point.
@@ -107,18 +106,8 @@ def shots (mine : List String) : List (Nat × Nat) := (List.range 40).filterMap 
 /-! ## Whole duels -/
 
 def deck : Deck := {name := "All",cards := List.range cards.size ++ List.range cards.size}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 1500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !l.isEmpty && !d.endless && [d.a,d.b].all fun p => p.covers.all (!·.up) && (p.covers.map (·.card)).eraseDups.length = p.covers.length && (d.choosing || p.costs.all fun x => p.hand.contains x.1)
-  return good && d.over
+def wild (seed : Nat) : Bool :=
+  (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => [d.a,d.b].all fun p => p.covers.all (!·.up) && (p.covers.map (·.card)).eraseDups.length = p.covers.length && (d.choosing || p.costs.all fun x => p.hand.contains x.1)).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless
@@ -127,8 +116,8 @@ def games : List (CardDuel × List Move) := sweep 24 fun k => playMoves m ⟨dec
 #guard m.unclear == [] && cards.all fun x => (x.text m).all fun t => (t.splitOn "  ").length == 1
 #guard cards[c "Shell"]!.text m == ["Secret: this lies face down until it works.","If damage would take your last life, you keep the life from before: If it is the turn of the enemy: You cannot lose life in fights this turn. You cannot lose life by effects this turn."]
 def faults (x : Card) (k : Rules := m) : List String := ({k with cards := #[x]} : Rules).issues
-#guard faults {spell "a" 1 [text [.draw 1]] with stay := .secret} == ["'a' is a secret that nothing can start"]
-#guard faults (spell "b" 1 [text [.counter]]) != [] && faults (secret "c" {moment := .when .casts false .foe,does := [.counter]}) {m with chain := true} != []
-#guard faults (spell "d" 1 [text [.thrift {} (-1)]]) {m with mana := 0} != [] && faults {man "e" 1 1 1 with auras := [{twice := some .dawn}]} != [] && faults (secret "f" {moment := .brink,aim := .unit .foe,does := [.destroy]}) != []
+#guard faults {spell "a" 1 [Ability.onPlay [.draw 1]] with stay := .secret} == ["'a' is a secret that nothing can start"]
+#guard faults (spell "b" 1 [Ability.onPlay [.counter]]) != [] && faults (secret "c" {moment := .when .casts false .foe,does := [.counter]}) {m with chain := true} != []
+#guard faults (spell "d" 1 [Ability.onPlay [.thrift {} (-1)]]) {m with mana := 0} != [] && faults {man "e" 1 1 1 with auras := [{twice := some .dawn}]} != [] && faults (secret "f" {moment := .brink,aim := .unit .foe,does := [.destroy]}) != []
 
 end GamelibTest.CardDuelSecrets

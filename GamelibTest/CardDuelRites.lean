@@ -9,7 +9,6 @@ open Gamelib Gamelib.CardDuel Lab
 
 def level := 1
 def tributes := 2
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def unit (name : String) (attack lv : Nat) (abilities : List Ability := []) (traits : Traits := {}) : Card := {name,kind := .unit,attack,defense := 5,facts := [(level,(lv : Int))],abilities,traits,worth := attack}
 def spell (name : String) (abilities : List Ability) : Card := {name,kind := .spell,abilities}
 def trap (name : String) (a : Ability) : Card := {name,kind := .trap,abilities := [{a with source := .set}]}
@@ -18,18 +17,18 @@ def cards : Array Card := #[
   -- Two tributes, or one unit that stands for two.
   {unit "King" 40 8 with pays := [.total .field tributes 2 3]},
   -- Exactly seven levels from the grave.
-  spell "Furnace" [{text [.per .paid (.burn 1)] with pays := [.total .grave level 7 7]}],
+  spell "Furnace" [{Ability.onPlay [.per .paid (.burn 1)] with pays := [.total .grave level 7 7]}],
   -- A second summon wakes the unit.
   unit "Twin Soul" 15 4 [{moment := .act,pays := [.summon],aim := .this,does := [.bestow 1,.grow 0 0 {double := true}],once := true,each := true},{moment := .act,does := [.burn 5],once := true,dormant := true}],
   -- Effects that nothing cancels, and an arrival that nothing stops.
-  spell "Study" [text [.draw 2]],spell "Oath" [{text [.draw 2] with sure := true}],trap "Veto" {moment := .answer [.link],aim := .event,does := [.quiet]},
+  spell "Study" [Ability.onPlay [.draw 2]],spell "Oath" [{Ability.onPlay [.draw 2] with sure := true}],trap "Veto" {moment := .answer [.link],aim := .event,does := [.quiet]},
   {unit "Comet" 25 4 with sure := true},trap "Bar" {moment := .answer [.attempt],aim := .event,does := [.deny]},
   -- The hand of the enemy must be empty now and later.
-  spell "Bare" [{text [.burn 9] with needs := [{whose := .foe,zone := .hand,most := 0}],proven := true}],spell "Once Bare" [{text [.burn 9] with needs := [{whose := .foe,zone := .hand,most := 0}]}],trap "Gift" {moment := .answer [.link],does := [.draw 1]},
+  spell "Bare" [{Ability.onPlay [.burn 9] with needs := [{whose := .foe,zone := .hand,most := 0}],proven := true}],spell "Once Bare" [{Ability.onPlay [.burn 9] with needs := [{whose := .foe,zone := .hand,most := 0}]}],trap "Gift" {moment := .answer [.link],does := [.draw 1]},
   -- Units that stay.
-  unit "Vassal" 10 4 [] {loyal := true},unit "Idol" 10 4 [] {precious := true},spell "Bribe" [text [.seize] (.unit .foe)],spell "Rite" [{text [.draw 1] with pays := [.use .field 1]}],
+  unit "Vassal" 10 4 [] {loyal := true},unit "Idol" 10 4 [] {precious := true},spell "Bribe" [Ability.onPlay [.seize] (.unit .foe)],spell "Rite" [{Ability.onPlay [.draw 1] with pays := [.use .field 1]}],
   -- Units that no effect sends away, and an arrival without an answer.
-  unit "Oak" 10 4 [] {rooted := true},spell "Gale" [text [.bounce] (.unit .foe)],spell "Rift" [text [.banish] (.unit .foe)],spell "Axe" [text [.destroy] (.unit .foe)],
+  unit "Oak" 10 4 [] {rooted := true},spell "Gale" [Ability.onPlay [.bounce] (.unit .foe)],spell "Rift" [Ability.onPlay [.banish] (.unit .foe)],spell "Axe" [Ability.onPlay [.destroy] (.unit .foe)],
   trap "Pit" {moment := .answer [.arrival],aim := .event,does := [.destroy]},{unit "Ghost" 10 4 with hushed := true},
   -- Two units, and one of them can come from the hand if the guide is the other one.
   unit "Guide" 6 3,{unit "Dragon" 30 6 with vault := true,recipes := [{parts := [{least := 2,most := 2,zones := [.field,.hand],filter := {kind := some .unit}}],tally := .sum level,least := 6,most := 6,rule := some 0}]}]
@@ -40,7 +39,7 @@ def m : Rules := {cards,life := 80,mana := 0,summons := 1,slots := 4,covers := 4
 def board (hand mine theirs : List String) (down grave : List String := []) : CardDuel :=
   ({turn := 5,fresh := 60,dice := Dice.ofSeed 1,stage := .main,a := {life := 80,summons := 1,hand := hand.map c,deck := [0,0,0,0],grave := grave.map c,field := (m.line 1 (mine.map c)).map ({· with ready := true}),vault := [c "Dragon"]},
     b := {life := 80,deck := [0,0,0],field := m.line 11 (theirs.map c),covers := down.zipIdx.map fun (x,i) => {id := 31+i,card := c x,turn := 2}}} : CardDuel).refresh m
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 /-- All ways to play this card, as the cards that go. -/
 def ways (d : CardDuel) (x : String) : List (List (List Nat)) := (legal m d).filterMap fun | .play n _ paid => if n = c x then some paid else none | _ => none
 /-- Make the first legal move that fits, for each entry. With `answers` the other player uses its first cover. Then all pass, and units arrive in attack. -/
@@ -92,18 +91,7 @@ def dragon (hand mine : List String) : Bool := (legal m (board hand mine [])).an
 /-! ## Whole duels, texts and faults -/
 
 def deck : Deck := {name := "All",cards := ((List.range cards.size).filter fun k => !(cards.getD k default).vault).flatMap (List.replicate 2),vault := [c "Dragon"]}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 2500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && (faults m d).isEmpty && !d.endless
-  return good && d.over
+def wild (seed : Nat) : Bool := (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => (faults m d).isEmpty).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless

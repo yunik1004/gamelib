@@ -158,12 +158,6 @@ def powered (n : Nat) : Rat :=
 def finish : Rat :=
   let hope := (l.map fun r => r.one.hope+r.two.hope).sum
   if hope = 0 then 0 else (1000*(l.map fun r => ((r.scores.toList.filter fun s => s.scorer.isSome && 0 < s.far).map (·.points)).sum).sum : Nat)/(hope : Rat)
-/-- Passes from one zone to another one with the share that arrives, for one side. A zone is a position in the list of `Rules.zone`. -/
-def passMap (first : Bool) (zones : Nat) : List ((Nat × Nat) × Nat × Nat) :=
-  (List.range (zones*zones)).filterMap fun k =>
-    let sum (f : Tally → Array Nat) := (l.map fun r => ((f (r.tally first))[k]?).getD 0).sum
-    let n := sum (·.passes)
-    if n = 0 then none else some ((k/max 1 zones,k%max 1 zones),n,sum (·.good))
 
 end Trials
 

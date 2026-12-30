@@ -145,12 +145,6 @@ def teamRate (l : List Result) (t : Nat) : Rat :=
   let l := l.filter fun r => !(mine r).isEmpty
   part (l.countP fun r => (mine r).any fun i => r.won.getD i false) l.length
 
-/-- The share of players with this first card who win. -/
-def roleRate (l : List Result) (role : String) : Rat :=
-  let k := (g.cast.find? role).getD g.cast.roles.size
-  let rows := l.flatMap fun r => (List.range r.seats).filterMap fun i => if r.start.getD i 0 == k then some (r.won.getD i false) else none
-  part (rows.countP id) rows.length
-
 /-- How often each goal ended a game. The name is empty if no goal did. -/
 def endings (_ : Masquerade) (l : List Result) : List (String × Nat) := let names := l.map fun r => r.why.getD ""; names.eraseDups.map fun w => (w,names.count w)
 

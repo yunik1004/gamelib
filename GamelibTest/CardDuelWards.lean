@@ -8,7 +8,6 @@ namespace GamelibTest.CardDuelWards
 open Gamelib Gamelib.CardDuel Lab
 
 def level := 1
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def unit (name : String) (attack : Nat) (auras : List Aura := []) (abilities : List Ability := []) : Card := {name,kind := .unit,attack,defense := 5,facts := [(level,4)],auras,abilities,worth := attack}
 def spell (name : String) (abilities : List Ability) : Card := {name,kind := .spell,abilities}
 def trap (name : String) (l : List Ability) : Card := {name,kind := .trap,abilities := l.map ({· with source := .set})}
@@ -17,21 +16,21 @@ def cards : Array Card := #[
   unit "Pawn" 10,unit "Ox" 20,unit "Giant" 30,
   -- Weak units cannot defeat it, effects of the enemy cannot destroy it, and traps cannot destroy its friends.
   unit "Saint" 8 [{keeps := [{fight := true,filter := {weak := some 20}}]}],unit "Idol" 8 [{keeps := [{whose := .foe}]}],unit "Banner" 5 [{reach := .others,keeps := [{filter := {kind := some .trap}}]}],
-  spell "Smash" [text [.destroy] (.unit .both)],spell "Storm" [text [.destroyAll .both]],spell "Bolt" [text [.hurt 50] (.unit .both)],trap "Pit" [answer .strike [.destroy]],
+  spell "Smash" [Ability.onPlay [.destroy] (.unit .both)],spell "Storm" [Ability.onPlay [.destroyAll .both]],spell "Bolt" [Ability.onPlay [.hurt 50] (.unit .both)],trap "Pit" [answer .strike [.destroy]],
   -- Places and face-down cards.
-  spell "Fence" [text [.lock .foe (.fewer true 2) .next]],spell "Lock" [text [.lock .foe (.fewer false 1) .next]],unit "Warden" 5 [{whose := .both,bans := [.set .trap,.set .unit]}],
-  spell "Ready" [text [.plant] (.card .deck {kind := some .trap})],
+  spell "Fence" [Ability.onPlay [.lock .foe (.fewer true 2) .next]],spell "Lock" [Ability.onPlay [.lock .foe (.fewer false 1) .next]],unit "Warden" 5 [{whose := .both,bans := [.set .trap,.set .unit]}],
+  spell "Ready" [Ability.onPlay [.plant] (.card .deck {kind := some .trap})],
   -- Recipes.
   {unit "Trio" 40 with vault := true,recipes := [{parts := [{least := 3,most := 3}],apart := true}]},{unit "Mass" 40 with vault := true,recipes := [{parts := [{least := 3,most := 3}]}]},
   -- Answers.
-  spell "Study" [text [.draw 2]],trap "Veto" [answer .link [.quiet]],trap "Counter Veto" [{answer (.linkDoes [.deny]) [.quiet] with speed := some 2}],
+  spell "Study" [Ability.onPlay [.draw 2]],trap "Veto" [answer .link [.quiet]],trap "Counter Veto" [{answer (.linkDoes [.deny]) [.quiet] with speed := some 2}],
   trap "Dark Deal" [answer (.linkOf .spell) [.twist 1],{moment := .follow,does := [.burn 7]}],
   -- A card from the grave in place of the draw.
   unit "Ember" 6 [] [{moment := .when .dusk false .foe,source := .grave,may := true,once := true,does := [.lock .own .turnDraw .next,.next 1]},{moment := .follow,source := .grave,aim := .card .grave {only := some 21},does := [.take]}],
   unit "Skull" 1,
   -- Spells of any player do nothing to it, and neither does a spell that stays on the table.
   unit "Sky" 8 [{keeps := [{all := true,filter := {kind := some .spell}}]}],{spell "Anthem" [] with stay := .stands,auras := [{source := .stand,reach := .all,whose := .both,attack := 5}]},
-  spell "Boost" [text [.lend 9] (.unit .both)],spell "Send Back" [text [.bounce] (.unit .both)],trap "Snare" [answer .strike [.lend (-6)]],
+  spell "Boost" [Ability.onPlay [.lend 9] (.unit .both)],spell "Send Back" [Ability.onPlay [.bounce] (.unit .both)],trap "Snare" [answer .strike [.lend (-6)]],
   -- A play at once, and a unit that is a part of one recipe only.
   unit "Herald" 5 [] [{moment := .act,source := .field,aim := .card .hand {kind := some .unit},does := [.enlist],once := true}],{unit "Duke" 25 with pays := [.use .field 1]},{unit "Mite" 1 with joins := some {only := some 14}},
   -- Traps from the hand, damage for both players, and a card that waits for the vault.
@@ -51,7 +50,7 @@ def go (d : CardDuel) (l : List Move) : Option CardDuel :=
   let rest (d : CardDuel) : CardDuel := (List.range 12).foldl (fun d _ => if d.window.isSome then step m d .pass else d) d
   l.foldlM (fun d x => if can d x then some (rest (step m d x)) else none) d
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 
 /-! ## Causes -/
@@ -155,18 +154,8 @@ def dawns (grave : List String) (yes : Bool) : CardDuel := Id.run do
 /-! ## Whole duels, texts and faults -/
 
 def deck : Deck := {name := "All",cards := ((List.range cards.size).filter fun k => !(cards.getD k default).vault).flatMap (List.replicate 2),vault := [c "Trio",c "Mass"]}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 2500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && (faults m d).isEmpty && !d.endless && [d.a,d.b].all fun p => p.field.length ≤ 3 && p.covers.length ≤ 4
-  return good && d.over
+def wild (seed : Nat) : Bool :=
+  (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => (faults m d).isEmpty && [d.a,d.b].all fun p => p.field.length ≤ 3 && p.covers.length ≤ 4).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless
@@ -176,7 +165,7 @@ def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨dec
 #guard cards[c "Marshal"]!.text m == ["Always: You can answer with a trap from the hand."]
 #guard cards[c "Mite"]!.text m == ["This can be a part only for a Trio."]
 #guard cards[c "Sky"]!.text m == ["Always: This: feels no effects of a spell."]
-#guard (({m with cards := #[spell "b" [text [.enlist] (.card .grave)]]} : Rules).issues) == ["'b' plays a unit, but it does not aim at the own hand"]
+#guard (({m with cards := #[spell "b" [Ability.onPlay [.enlist] (.card .grave)]]} : Rules).issues) == ["'b' plays a unit, but it does not aim at the own hand"]
 #guard ["Idol","Herald","Trio","Dark Deal"].all m.uncharted.contains
 
 end GamelibTest.CardDuelWards

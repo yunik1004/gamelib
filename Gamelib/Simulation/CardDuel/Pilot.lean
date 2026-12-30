@@ -329,8 +329,6 @@ def playTableMoves (r : Rules) (l : List Entry) (dice : Dice) : CardDuel × List
     if d.news != news then fresh := true
   return (d,done.reverse)
 
-def playTable (r : Rules) (l : List Entry) (dice : Dice) : CardDuel := (playTableMoves r l dice).1
-
 /-- `playTableMoves` for two players, after `start`. -/
 def playMoves (r : Rules) (x y : Entry) (dice : Dice) : CardDuel × List Move := playTableMoves r [x,y] dice
 

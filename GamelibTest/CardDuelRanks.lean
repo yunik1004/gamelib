@@ -31,10 +31,10 @@ def cards : Array Card := #[
   rite "Study" 3 [(blue,1)] [.draw 2],rite "Blaze" 1 [(red,1)] [.per .paid (.hurt 1)] (.any .foe) [.surge 0 10],rite "Ritual" 1 [(red,1)] [.brew [red,red,red]],
   {man "Oracle" 4 [(blue,1)] 0 3 {post := true} with abilities := [{act [.grow 0 1,.draw 1] [] with once := true,each := true,share := some 0},{act [.bounce] [.wound 2] (.unit .foe) with once := true,each := true,share := some 0}]},
   man "Archer" 3 [(red,1)] 1 2 {} [act [.hurt 1] [.tap] (.any .foe)],man "Elder" 3 [(green,2)] 2 3 {} [{moment := .when .slays,does := [.draw 1]}],
-  {source "Spring" [0] with ground := false,cost := 1,gush := 2,copies := 4,abilities := [{moment := .play,source := .hand,does := []}]},
-  {name := "Banner",kind := .spell,stay := .stands,cost := 2,hues := [(green,1)],copies := 4,abilities := [{moment := .play,source := .hand,does := []}],auras := [{source := .stand,reach := .all,filter := {kind := some .unit},attack := 1}]},
+  {source "Spring" [0] with ground := false,cost := 1,gush := 2,copies := 4,abilities := [.onPlay []]},
+  {name := "Banner",kind := .spell,stay := .stands,cost := 2,hues := [(green,1)],copies := 4,abilities := [.onPlay []],auras := [{source := .stand,reach := .all,filter := {kind := some .unit},attack := 1}]},
   -- The player chooses when this one rests, and which color it gives.
-  {name := "Prism",kind := .spell,stay := .stands,cost := 2,copies := 4,abilities := [{moment := .play,source := .hand,does := []},{moment := .act,source := .stand,pays := [.tap],does := [.brew [red]]},{moment := .act,source := .stand,pays := [.tap],does := [.brew [blue]]}]}]
+  {name := "Prism",kind := .spell,stay := .stands,cost := 2,copies := 4,abilities := [.onPlay [],{moment := .act,source := .stand,pays := [.tap],does := [.brew [red]]},{moment := .act,source := .stand,pays := [.tap],does := [.brew [blue]]}]}]
 def m : Rules := {cards,life := 20,hand := 7,second := 7,mana := 0,sources := true,ranks := true,mends := true,chain := true,both := true,watch := true,choose := true,slots := 40,covers := 40,full := 60,keep := some 7,dry := true,
                   firstDraw := false,order := true}
 def c (name : String) : Nat := cards.toList.findIdx (·.name == name)
@@ -46,12 +46,12 @@ def board (grounds hand mine theirs : List String) (foreign : List String := [])
   ({turn := 3,fresh := 100,dice := Dice.ofSeed 1,a := {life := 20,hand := hand.map c,deck := [0,0,0,0,0],covers := lay 30 grounds,field := (m.line 1 (mine.map c)).map ({· with ready := true})}
     b := {life := 20,deck := [0,0,0],hand := their.map c,covers := lay 60 foreign,field := (m.line 11 (theirs.map c)).map ({· with ready := true})}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) (paid : List (List Nat) := []) : Move := .play (c name) t paid
 /-- An answer from the hand. -/
 def fast (name : String) (t : Target) : Move := .use .hand (c name) (c name) 0 t
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
 def resting (d : CardDuel) : List Nat := (d.a.covers.filter (·.rested)).map (·.id) ++ (d.a.field.filter (·.rested)).map (·.id)
 
@@ -149,35 +149,17 @@ def fire : Deck := {name := "Fire",cards := m.list [("Hill",20),("Runner",4),("C
 def tide : Deck := {name := "Tide",cards := m.list [("Lake",12),("Wood",10),("Hawk",4),("Guard",4),("Shade",4),("Oracle",2),("Bear",4),("Spider",4),("Elder",4),("Boar",4),("Study",4),("Deny",4)]}
 def all : Deck := {name := "All",cards := (List.range cards.size) ++ (List.range cards.size) ++ m.list [("Reef",10),("Wood",8)]}
 /-- Random play breaks no rule: no card is lost or made, and nothing breaks. -/
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m all (if seed % 2 = 0 then fire else tide) (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
+def wild (seed : Nat) : Bool :=
+  let d := start m all (if seed % 2 = 0 then fire else tide) (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
   let count (p : Seat) : Nat := p.deck.length+p.hand.length+p.field.length+p.covers.length+p.grave.length+p.exile.length+(p.field.map (·.below.length)).sum
   let size := count d.a + count d.b
-  let mut good := true
-  for _ in List.range 3000 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !d.endless && (d.attempt.isSome || count d.a + count d.b = size) && d.a.sown ≤ 1 && [d.a,d.b].all fun p => p.field.all fun b => b.health ≤ b.most
-  return good && d.over
+  (wander m d (seed+1000) fun d => (d.attempt.isSome || count d.a + count d.b = size) && d.a.sown ≤ 1 && [d.a,d.b].all fun p => p.field.all fun b => b.health ≤ b.most).2
 #guard (sweep 60 wild).all id
 /-- The same rules with four players, and with two teams of two: no state has a fault, and each duel ends. -/
-def many (seed : Nat) : Bool := Id.run do
+def many (seed : Nat) : Bool :=
   let k : Rules := {m with players := 4,turns := 400,teams := if seed % 2 = 0 then [] else [1,2,1,2]}
-  let mut d := startTable k ([all,fire,tide,all].map (·,fun _ => true)) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good : Bool := d.width = 4
-  for i in List.range 6000 do
-    if d.over then break
-    let l := legal k d
-    if i % 10 = 0 && !d.choosing then good := good && d.faults k == []
-    let (n,x) := dice.roll l.length
-    dice := x
-    d := step k d (l.getD n .pass)
-  return good && d.over && !d.endless
+  let d := startTable k ([all,fire,tide,all].map (·,fun _ => true)) (Dice.ofSeed seed)
+  d.width = 4 && (wander k d (seed+1000) (fun d => d.moves % 10 != 0 || d.faults k == []) 6000).2
 #guard (sweep 16 many).all id
 def games : List CardDuel := sweep 12 fun k => let x : Entry := ⟨fire,{beam := 2}⟩; let y : Entry := ⟨tide,{beam := 2}⟩; if k % 2 = 0 then play m x y (Dice.ofSeed k) else play m y x (Dice.ofSeed k)
 #guard games.all fun d => d.over && !d.endless && d.result != some .tie

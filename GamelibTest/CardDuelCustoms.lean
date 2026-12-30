@@ -8,22 +8,21 @@ namespace GamelibTest.CardDuelCustoms
 open Gamelib Gamelib.CardDuel Lab
 
 def souls := 1
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def follow (does : List Effect) (aim : Aim := .none) : Ability := {moment := .follow,source := .set,aim,does}
 def man (name : String) (cost attack health : Nat) (abilities : List Ability := []) (traits : Traits := {}) : Card := {name,kind := .unit,cost,attack,health,abilities,traits}
 def spell (name : String) (cost : Nat) (abilities : List Ability) : Card := {name,kind := .spell,cost,abilities}
 def secret (name : String) (l : List Ability) : Card := {name,kind := .spell,cost := 2,stay := .secret,abilities := l}
 def cards : Array Card := #[
-  man "Page" 1 1 2,man "Giant" 6 6 7,spell "Bolt" 1 [text [.hurt 3] (.any .both)],spell "Balm" 1 [text [.heal 4]],
+  man "Page" 1 1 2,man "Giant" 6 6 7,spell "Bolt" 1 [Ability.onPlay [.hurt 3] (.any .both)],spell "Balm" 1 [Ability.onPlay [.heal 4]],
   -- Rules of the design.
-  spell "Trade" 3 [text [.rule 0]],spell "Even" 1 [{text [.draw 2] with needs := [{rule := some 1}]}],spell "Offer" 2 [{text [.draw 3] with pays := [.rule 2]}],
-  spell "Echoes" 1 [text [.per (.rule 3) (.burn 1)]],{man "Prophet" 7 7 7 with auras := [{reach := .all,filter := {kind := some .spell},rule := some 4}]},spell "Fold" 1 [text [.rule 5] (.unit .foe)],
+  spell "Trade" 3 [Ability.onPlay [.rule 0]],spell "Even" 1 [{Ability.onPlay [.draw 2] with needs := [{rule := some 1}]}],spell "Offer" 2 [{Ability.onPlay [.draw 3] with pays := [.rule 2]}],
+  spell "Echoes" 1 [Ability.onPlay [.per (.rule 3) (.burn 1)]],{man "Prophet" 7 7 7 with auras := [{reach := .all,filter := {kind := some .spell},rule := some 4}]},spell "Fold" 1 [Ability.onPlay [.rule 5] (.unit .foe)],
   -- Marks of a player.
-  man "Reaper" 2 2 2 [{moment := .fall,does := [.gain souls 1]}],spell "Raise" 0 [{text [.make 0 2] with pays := [.spend souls 2]}],spell "Toll" 1 [text [.per (.purse .own souls) (.burn 2)]],
+  man "Reaper" 2 2 2 [{moment := .fall,does := [.gain souls 1]}],spell "Raise" 0 [{Ability.onPlay [.make 0 2] with pays := [.spend souls 2]}],spell "Toll" 1 [Ability.onPlay [.per (.purse .own souls) (.burn 2)]],
   -- A new unit takes the spell or the attack.
   secret "Decoy" [{moment := .when .casts false .foe,source := .set,does := [.make 0,.next 1]},follow [.lure] .newest],
   secret "Squire" [{moment := .when .attacks false .foe,source := .set,does := [.make 0,.next 1]},follow [.divert] .newest],
-  man "Sprite" 2 3 2 [] {elusive := true},spell "Stand" 1 [text [.lendAll .own {} 0 0 {stout := true}]],spell "Wave" 3 [text [.hurtAll .both 4]]]
+  man "Sprite" 2 3 2 [] {elusive := true},spell "Stand" 1 [Ability.onPlay [.lendAll .own {} 0 0 {stout := true}]],spell "Wave" 3 [Ability.onPlay [.hurtAll .both 4]]]
 /-- The rules without the parts of the design. These parts use them. -/
 def plain : Rules := {cards,watch := true,choose := true}
 def customs : Array Custom := #[
@@ -42,11 +41,11 @@ def board (hand mine theirs : List String) (down : List String := []) (held : Li
   ({turn := 3,fresh := 50,dice := Dice.ofSeed 1,a := {life := 20,mana := 10,most := 10,hand := hand.map c,deck := [0,0,0,0,0],grave := grave.map c,field := (m.line 1 (mine.map c)).map ({· with ready := true})},
     b := {life := 30,deck := [0,0,0],hand := held.map c,field := m.line 11 (theirs.map c),covers := down.zipIdx.map fun (x,i) => {id := 31+i,card := c x,turn := 2}}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def life (d : CardDuel) : Nat × Nat := (d.a.life,d.b.life)
-def names (p : Seat) : List String := p.field.map fun b => m.nameOf b.card
+def names : Seat → List String := m.units
 def health (p : Seat) : List Nat := p.field.map (·.health)
 
 /-! ## Rules of the design -/
@@ -78,18 +77,7 @@ def health (p : Seat) : List Nat := p.field.map (·.health)
 /-! ## Whole duels, texts and faults -/
 
 def deck : Deck := {name := "All",cards := List.range cards.size ++ List.range cards.size}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 1500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && (faults m d).isEmpty && !d.endless
-  return good && d.over
+def wild (seed : Nat) : Bool := (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => (faults m d).isEmpty).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless
@@ -99,6 +87,6 @@ def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨dec
 -- The flows of a turn do not know these parts, and the audit names each part that is missing.
 #guard ["Trade","Offer","Echoes","Reaper","Raise"].all m.uncharted.contains
 #guard ["Trade","Even","Offer","Prophet","Fold"].all fun x => plain.issues.contains s!"'{x}' names a rule that the design does not have"
-#guard ({m with cards := #[spell "a" 1 [text [.rule 5]]]} : Rules).issues == ["'a' has a rule without a target"] && ({m with cards := #[spell "b" 1 [text [.lure] (.unit .own)]]} : Rules).issues != []
+#guard ({m with cards := #[spell "a" 1 [Ability.onPlay [.rule 5]]]} : Rules).issues == ["'a' has a rule without a target"] && ({m with cards := #[spell "b" 1 [Ability.onPlay [.lure] (.unit .own)]]} : Rules).issues != []
 
 end GamelibTest.CardDuelCustoms

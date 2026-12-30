@@ -6,7 +6,6 @@ import Gamelib.Simulation.CardDuel.Text
 namespace GamelibTest.CardDuelMoves
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def unit (name : String) (attack : Nat) (abilities : List Ability := []) (auras : List Aura := []) : Card := {name,kind := .unit,attack,defense := 5,abilities,auras,worth := attack}
 def spell (name : String) (abilities : List Ability) : Card := {name,kind := .spell,abilities}
 def hears (what : Happening) (whose : Whose := .both) (does : List Effect := [.burn 1]) : Ability := {moment := .when what false whose,does}
@@ -14,15 +13,15 @@ def core : Ability := {moment := .act,needs := [{under := true,filter := {only :
 def cards : Array Card := #[
   unit "Pawn" 10,unit "Ox" 20,
   -- Units that listen.
-  unit "Dancer" 1 [hears .turns],unit "Spy" 1 [hears .laid .foe],unit "Porter" 1 [hears .returned],unit "Scout" 1 [hears .moved],unit "Bell" 1 [hears (.rule 0)],unit "Critic" 1 [hears (.rule 3) .own],unit "Medic" 1 [hears (.rule 5) .foe [.heal 3]],unit "Miser" 1 [hears (.rule 6) .own [.heal 9]],{spell "Debt" [text [.burn 2]] with pays := [.life 79]},
-  {spell "Double Debt" [{text [.burn 2] with pays := [.life 45]}] with pays := [.life 30]},
-  spell "Spin" [text [.turn .defense] (.unit .both)],spell "Gale" [text [.bounce] (.unit .both)],spell "Study" [text [.draw 1]],
+  unit "Dancer" 1 [hears .turns],unit "Spy" 1 [hears .laid .foe],unit "Porter" 1 [hears .returned],unit "Scout" 1 [hears .moved],unit "Bell" 1 [hears (.rule 0)],unit "Critic" 1 [hears (.rule 3) .own],unit "Medic" 1 [hears (.rule 5) .foe [.heal 3]],unit "Miser" 1 [hears (.rule 6) .own [.heal 9]],{spell "Debt" [Ability.onPlay [.burn 2]] with pays := [.life 79]},
+  {spell "Double Debt" [{Ability.onPlay [.burn 2] with pays := [.life 45]}] with pays := [.life 30]},
+  spell "Spin" [Ability.onPlay [.turn .defense] (.unit .both)],spell "Gale" [Ability.onPlay [.bounce] (.unit .both)],spell "Study" [Ability.onPlay [.draw 1]],
   -- Another place, for a target and for the unit itself.
-  spell "March" [text [.shift] (.unit .own)],unit "Rover" 12 [{moment := .act,does := [.shift],once := true}],
+  spell "March" [Ability.onPlay [.shift] (.unit .own)],unit "Rover" 12 [{moment := .act,does := [.shift],once := true}],
   -- A step of the design tells its own event.
-  spell "Ring" [text [.rule 0]],
+  spell "Ring" [Ability.onPlay [.rule 0]],
   -- Units with less than 15 attack cannot attack, and only one spell in a turn. The second one binds the enemy for a turn.
-  unit "Idol" 30 [] [{whose := .both,bans := [.rule 1]}],spell "Hush" [text [.lock .foe (.rule 2) .next]],
+  unit "Idol" 30 [] [{whose := .both,bans := [.rule 1]}],spell "Hush" [Ability.onPlay [.lock .foe (.rule 2) .next]],
   -- Cards below the source.
   unit "Reactor" 15 [core] [{needs := [{under := true,least := 2}],attack := 50}],unit "Oracle" 15 [{moment := .act,needs := [{rule := some 4}],does := [.burn 7],once := true}],
   {name := "Ditch",kind := .trap,abilities := [{moment := .answer [.strike],source := .set,does := [.halt]}]}]
@@ -79,10 +78,10 @@ def attack (down : List String) (answer : Bool) : Option Nat := (go (board [] ["
 -- A spell that lies face down asks for its cost too. Nobody can turn it up without the life.
 #guard [80,79].map (fun n => (legal m (let d := board [] ["Miser"] []; {d with a := {d.a with life := n,covers := [{id := 41,card := c "Debt",turn := 2}]}})).contains (.reveal 41)) == [true,false]
 
--- The costs of the card and of its text count together.
+-- The costs of the card and of its Ability.onPlay count together.
 #guard [80,75].map (fun n => (legal m (let d := board ["Double Debt"] [] []; {d with a := {d.a with life := n}})).contains (cast "Double Debt")) == [true,false]
 
--- The check of a state finds a cost of the design that takes nothing, for a text that does nothing.
+-- The check of a state finds a cost of the design that takes nothing, for a Ability.onPlay that does nothing.
 #guard let k : Rules := {m with cards := #[unit "Idler" 5 [{moment := .act,pays := [.rule 0],does := [.rule 0]}]],customs := #[{words := "nothing"}]}
        let d : CardDuel := {(board [] ["Pawn"] []) with b := {life := 80,deck := [0]}}
        (faults k d).length = 1 && (faults m (board [] ["Pawn"] [])) == []
@@ -114,18 +113,7 @@ def fights (d : CardDuel) (id : Nat) : Bool := (legal m d).any fun | .attack i _
 /-! ## Whole duels, texts and faults -/
 
 def deck : Deck := {name := "All",cards := (List.range cards.size).flatMap (List.replicate 2)}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 2500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && (faults m d).isEmpty && !d.endless
-  return good && d.over
+def wild (seed : Nat) : Bool := (wander m (start m deck deck (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => (faults m d).isEmpty).2
 #guard (sweep 200 wild).all id
 def games : List (CardDuel × List Move) := sweep 16 fun k => playMoves m ⟨deck,{beam := 3}⟩ ⟨deck,{beam := 3}⟩ (Dice.ofSeed k)
 #guard games.all fun (d,_) => d.over && !d.endless

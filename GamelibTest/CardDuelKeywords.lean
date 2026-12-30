@@ -27,7 +27,7 @@ def cards : Array Card := #[
   rite "Echo" 1 [.burn 2] .none [{moment := .act,source := .grave,pays := [.tint 2 [],.self],does := [.burn 2]}],
   rite "Relic" 3 [.burn 5] .none [{moment := .act,source := .hand,pays := [.tint 1 [],.self],does := [.draw 1]}],
   -- A weapon that stays when its unit falls.
-  {name := "Axe",kind := .spell,stay := .stands,cost := 1,copies := 4,abilities := [{moment := .play,source := .hand,does := []},{moment := .act,source := .stand,pays := [.tint 1 []],aim := .unit .own,does := [.wear]}],
+  {name := "Axe",kind := .spell,stay := .stands,cost := 1,copies := 4,abilities := [.onPlay [],{moment := .act,source := .stand,pays := [.tint 1 []],aim := .unit .own,does := [.wear]}],
    auras := [{source := .stand,reach := .wearer,attack := 2}]},
   {name := "Mist",kind := .spell,cost := 1,plain := false,copies := 4,abilities := [{moment := .answer [.any],source := .hand,pays := [.tint 1 [],.self],does := [.cease]}]}]
 def m : Rules := {cards,life := 20,hand := 7,second := 7,mana := 0,sources := true,ranks := true,mends := true,chain := true,both := true,watch := true,choose := true,slots := 40,covers := 40,full := 60,dry := true,order := true}
@@ -38,7 +38,7 @@ def board (grounds : Nat) (hand mine theirs : List String) (their : List String 
   ({turn := 3,fresh := 100,dice := Dice.ofSeed 1,a := {life := 20,hand := hand.map c,deck := [2,0,2,2],covers := lay 30,field := (m.line 1 (mine.map c)).map ({· with ready := true})}
     b := {life := 20,deck := [2,2,2],hand := their.map c,covers := lay 60,field := (m.line 11 (theirs.map c)).map ({· with ready := true})}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def stand (p : Seat) : List (Nat × Nat) := p.field.map fun b => (b.force,b.health)
@@ -91,7 +91,7 @@ def board (hand : List String) (mine theirs : List Body) (grave : List String :=
   ({turn := 3,fresh := 100,dice := Dice.ofSeed seed,a := {life := 1,hand := hand.map c,deck := [0,0,0,0],grave := grave.map c,field := mine,front := (mine.headD default).id,prizes := [0,0,0,0,0,0]}
     b := {life := 1,deck := [0,0,0,0],field := theirs,front := (theirs.headD default).id,prizes := [0,0,0,0,0,0]}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target) : Move := .play (c name) t
 def hit (id : Nat) (name : String) (k : Nat) : Move := .use .field id (c name) k
@@ -126,19 +126,9 @@ def heads : List Nat := (List.range 400).map fun seed => (go (board [] [unit 1 "
 
 /-- Random play loses no card. -/
 def deck (name : String) : Deck := {name,cards := List.replicate 20 0 ++ (List.range 40).map (1 + · % 9)}
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m (deck "A") (deck "B") (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
+def wild (seed : Nat) : Bool :=
   let count (p : Seat) : Nat := p.deck.length+p.hand.length+p.field.length+p.covers.length+p.grave.length+p.prizes.length+(p.field.map (·.below.length)).sum
-  let mut good := true
-  for _ in List.range 4000 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !l.isEmpty && !d.endless && count d.a = 60 && count d.b = 60
-  return good && d.over
+  (wander m (start m (deck "A") (deck "B") (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => count d.a = 60 && count d.b = 60).2
 #guard (sweep 60 wild).all id
 end Front
 

@@ -154,6 +154,43 @@ private def source? (a : Ask) (item dest : Nat) : Option Nat :=
     let d := cost r floor s dest
     if has && s != dest && d < noWay && best.all (d < ·.2) then some (s,d) else best).map (·.1)
 
+/-- A worker who is on the way to `dest` with this item. -/
+private def carrier? (a : Ask) (item dest : Nat) : Option Nat := (List.range st.people.size).find? fun j => !flag a.hands j && match (st.people.getD j default).job with
+  | some (.move _ _ g i _) => g == dest && i == item | _ => false
+
+/-- The nearest free worker who holds this item. -/
+private def holder? (a : Ask) (item dest : Nat) : Option Nat :=
+  let holds := (List.range st.people.size).filter fun j =>
+    let p := st.people.getD j default
+    !flag a.hands j && p.job.isNone && p.held == some item && !p.gone
+  (holds.foldl (init := (none : Option (Nat × Nat))) fun best j =>
+      let d := min (r.walk floor dest (st.people.getD j default).cell) (noWay-1)
+      if best.all (d < ·.2) then some (j,d) else best).map (·.1)
+
+/-- A batch of the step `made` that is on its way. The one that needs the least comes first. -/
+private def batch? (a : Ask) (made dest : Nat) (t : Task) : Option Nat :=
+  ((List.range r.places.size).foldl (init := (none : Option (Nat × Nat))) fun best s =>
+    match a.slots.getD s .empty with
+    | .batch u have_ phase => if u != made || flag a.taken s || (phase matches .ruined _) then best else
+        let left := match phase with
+        | .ready .. => 0 | .alone l => 1+l | .work l => 10000+l | _ => 20000 + 100*((t.inputs.map (·.2)).sum - have_.sum)
+      let left := left + min 9000 (cost r floor s dest)/4
+      if best.all (left < ·.2) then some (s,left) else best
+    | _ => best).map (·.1)
+
+/-- The best free station for a new batch: near the goal and near the inputs. -/
+private def station? (a : Ask) (dest : Nat) (t : Task) : Option Nat :=
+  ((List.range r.places.size).foldl (init := (none : Option (Nat × Nat))) fun best s =>
+    let slot := a.slots.getD s .empty
+    let (fits,shelf) := match r.places.getD s .bin with | .bench k => (k == t.kind,false) | .shelf k => (k == t.kind,true) | _ => (false,false)
+    if !fits || flag a.busy s then best else
+    let adopts := match slot with | .loose i => shelf && !flag a.taken s && t.inputs.any (·.1 == i) | _ => false
+    if slot != .empty && !adopts then best else
+    let parts := t.inputs.foldl (init := cost r floor s dest) fun sum (i,n) => match source? r c now floor a i s with
+      | some o => sum + n*min noWay (cost r floor o s) | none => sum
+    let total := parts + (if flag r.passes s then 3000 else 0) + (if adopts then 0 else 100)
+    if total < noWay && best.all (total < ·.2) then some (s,total) else best).map (·.1)
+
 /-- Find a way to bring one more `item` to `dest` for an order with the number `prio`. Items, stations and workers that already serve an earlier need are taken.
 `role` is the step at `dest`, and `start` starts it there. -/
 private def want (item dest prio role : Nat) (start : Option Nat) : (fuel : Nat) → Ask → Ask
@@ -162,16 +199,9 @@ private def want (item dest prio role : Nat) (start : Option Nat) : (fuel : Nat)
     let pass := if st.people.size < 2 then none else c.pass
     let offer (a : Ask) (o : Offer) : Ask := {a with offers := a.offers.push o}
     -- A worker is on the way with this item.
-    if let some j := (List.range st.people.size).find? fun j => !flag a.hands j && match (st.people.getD j default).job with
-        | some (.move _ _ g i _) => g == dest && i == item | _ => false then
-      return {a with hands := a.hands.set! j true}
+    if let some j := carrier? st a item dest then return {a with hands := a.hands.set! j true}
     -- A free worker holds it.
-    let holds := (List.range st.people.size).filter fun j =>
-      let p := st.people.getD j default
-      !flag a.hands j && p.job.isNone && p.held == some item && !p.gone
-    if let some j := (holds.foldl (init := (none : Option (Nat × Nat))) fun best j =>
-        let d := min (r.walk floor dest (st.people.getD j default).cell) (noWay-1)
-        if best.all (d < ·.2) then some (j,d) else best).map (·.1) then
+    if let some j := holder? r floor st a item dest then
       let cell := (st.people.getD j default).cell
       let ways := if r.far.any fun f => (f.getD dest #[]).getD cell noWay < noWay then 1 else noWay
       match r.hop floor dest ways pass (r.walk floor · cell) (idleShelf r a) with
@@ -197,17 +227,7 @@ private def want (item dest prio role : Nat) (start : Option Nat) : (fuel : Nat)
       return {a with belts := a.belts.modify b fun l => l.eraseIdxIfInBounds ((l.findIdx? (·.1 == item)).getD 0)}
     let some made := r.maker.getD item none | return a
     let some t := r.tasks[made]? | return a
-    -- A batch that is on its way.
-    let batch := (List.range r.places.size).foldl (init := (none : Option (Nat × Nat))) fun best s =>
-      match a.slots.getD s .empty with
-      | .batch u have_ phase => if u != made || flag a.taken s || (phase matches .ruined _) then best else
-        -- The batch that needs the least comes first.
-        let left := match phase with
-          | .ready .. => 0 | .alone l => 1+l | .work l => 10000+l | _ => 20000 + 100*((t.inputs.map (·.2)).sum - have_.sum)
-        let left := left + min 9000 (cost r floor s dest)/4
-        if best.all (left < ·.2) then some (s,left) else best
-      | _ => best
-    if let some (s,_) := batch then
+    if let some s := batch? r floor a made dest t then
       let mut a := {a with taken := a.taken.set! s true}
       match a.slots.getD s .empty with
       | .batch _ have_ phase => match phase with
@@ -223,17 +243,7 @@ private def want (item dest prio role : Nat) (start : Option Nat) : (fuel : Nat)
       | _ => pure ()
       return a
     -- A new batch.
-    let choice := (List.range r.places.size).foldl (init := (none : Option (Nat × Nat))) fun best s =>
-      let slot := a.slots.getD s .empty
-      let (fits,shelf) := match r.places.getD s .bin with | .bench k => (k == t.kind,false) | .shelf k => (k == t.kind,true) | _ => (false,false)
-      if !fits || flag a.busy s then best else
-      let adopts := match slot with | .loose i => shelf && !flag a.taken s && t.inputs.any (·.1 == i) | _ => false
-      if slot != .empty && !adopts then best else
-      let parts := t.inputs.foldl (init := cost r floor s dest) fun sum (i,n) => match source? r c now floor a i s with
-        | some o => sum + n*min noWay (cost r floor o s) | none => sum
-      let total := parts + (if flag r.passes s then 3000 else 0) + (if adopts then 0 else 100)
-      if total < noWay && best.all (total < ·.2) then some (s,total) else best
-    let some (s,_) := choice | do
+    let some s := station? r c now floor a dest t | do
       let mut a := {a with lack := if a.lack.contains t.kind then a.lack else t.kind :: a.lack}
       -- All stations of this kind are full. Prepare the inputs, but do not bring them.
       if let some s := (List.range r.places.size).find? fun s => (match r.places.getD s .bin with | .bench k => k == t.kind | _ => false) then

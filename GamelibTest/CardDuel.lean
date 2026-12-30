@@ -4,24 +4,23 @@ import Gamelib.Simulation.CardDuel.Pilot
 namespace GamelibTest.CardDuel
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def cards : Array Card := #[
   {name := "Pawn",kind := .unit,cost := 1,attack := 2,health := 2,clan := 1},
   {name := "Wall",kind := .unit,cost := 2,attack := 1,health := 4,traits := {guard := true}},
   {name := "Imp",kind := .unit,cost := 1,attack := 1,health := 1,clan := 1,abilities := [{moment := .leave,does := [.burn 1]}]},
   {name := "Clerk",kind := .unit,cost := 2,attack := 1,health := 1,clan := 1,abilities := [{moment := .fall,does := [.draw 1]}]},
-  {name := "Bolt",kind := .spell,cost := 1,abilities := [text [.hurt 3] .any]},
-  {name := "Wave",kind := .spell,cost := 3,abilities := [text [.hurtAll .both 2]]},
+  {name := "Bolt",kind := .spell,cost := 1,abilities := [Ability.onPlay [.hurt 3] .any]},
+  {name := "Wave",kind := .spell,cost := 3,abilities := [Ability.onPlay [.hurtAll .both 2]]},
   {name := "Drain Fly",kind := .unit,cost := 2,attack := 2,health := 1,traits := {drain := true,leap := true,swift := true}},
   {name := "Snake",kind := .unit,cost := 2,attack := 1,health := 1,traits := {venom := true}},
   {name := "Glass",kind := .unit,cost := 2,attack := 1,health := 1,traits := {shield := true}},
   {name := "Trapdoor",kind := .trap,abilities := [{moment := .answer [.arrival,.strike],source := .set,aim := .event,does := [.destroy]}]},
   {name := "Silence",kind := .trap,abilities := [{moment := .answer [.link],source := .set,aim := .event,does := [.deny]}]},
-  {name := "Rebuild",kind := .spell,cost := 2,abilities := [text [.call] (.card .grave {kind := some .unit})]},
+  {name := "Rebuild",kind := .spell,cost := 2,abilities := [Ability.onPlay [.call] (.card .grave {kind := some .unit})]},
   {name := "Giant",kind := .unit,vault := true,plain := false,copies := 1,attack := 9,health := 9,
     abilities := [{moment := .act,source := .vault,pays := [.use .field 2],does := [.arrive]}]},
   {name := "Seer",kind := .unit,cost := 1,attack := 1,health := 1,abilities := [{moment := .act,does := [.draw 1],once := true}]},
-  {name := "Tally",kind := .spell,cost := 0,abilities := [text [.burnBy .cast 2]]},
+  {name := "Tally",kind := .spell,cost := 0,abilities := [Ability.onPlay [.burnBy .cast 2]]},
   {name := "Scout",kind := .unit,cost := 1,attack := 1,health := 1,abilities := [{moment := .enter,aim := .card .deck {clan := 1},does := [.take],once := true}]},
   {name := "Mirror",kind := .unit,cost := 0,attack := 1,health := 1,abilities := [{moment := .enter,does := [.make 16]}]},
   {name := "Spring",kind := .spell,cost := 0,abilities := [{moment := .play,source := .hand,does := [.draw 1,.mana 1],once := true}]}]

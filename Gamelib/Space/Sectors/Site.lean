@@ -583,9 +583,15 @@ def path (back : Table) (goal : Nat) : Array Nat := Id.run do
   return out.reverse
 end Site
 
-/-- Prepare a level for the simulation. `climb` is the height that a body gains with its best jump. With it the ways also lead up ledges and over gaps.
-`pace` is the way of a walking body in one tick. It tells whether a rope is faster than a walk, and whether a body can swim against a current. A swimmer has half of this speed. -/
-def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb : Rat := 0) (pace : Rat := 6) : Site := Id.run do
+/-- Work out `n` entries. A long list is prepared in parts at the same time. -/
+private def spread_ {A : Type} (n : Nat) (f : Nat → A) : Array A :=
+  if n < 2000 then (Array.range n).map f else
+    let part := n/32+1
+    let tasks := (List.range 32).map fun k => Gamelib.spawn fun _ => (Array.range' (k*part) (min part (n-k*part))).map f
+    tasks.foldl (fun out t => out ++ t.get) (Array.mkEmpty n)
+
+/-- The rooms with their neighbors, and the borders between them. -/
+private def roomsOf {F : Type} (l : Sectors F) (body : Body) (name : F → String) : Array Site.Room × Array Site.Edge := Id.run do
   let n := l.rooms.length
   let kinds := (l.rooms.map (·.kind)).toArray
   let mut rooms : Array Site.Room := (l.rooms.map fun r => {
@@ -598,6 +604,52 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb :
   for e in edges do
     if e.beside < n && !rooms[e.room]!.next.contains e.beside then
       rooms := rooms.modify e.room fun r => {r with next := r.next.push e.beside}
+  return (rooms,edges)
+
+/-- The decks. Each one lies one level above the decks below it. -/
+private def decksOf {F : Type} (l : Sectors F) : Array Site.Deck := Id.run do
+  let mut decks : Array Site.Deck := #[]
+  for d in l.decks do
+    let (a,b,c,e) := Menu.Shape.bounds d.shape
+    let (least,most) : Spot × Spot := (⟨toFloat a,toFloat b⟩,⟨toFloat c,toFloat e⟩)
+    let under := decks.filter fun q => q.least.x < most.x && least.x < q.most.x && q.least.y < most.y && least.y < q.most.y
+    decks := decks.push {name := d.name, floor := toFloat d.floor, under := toFloat (d.floor-d.thick), least, most, level := under.foldl (fun n q => max n (q.level+1)) 1, pieces := (d.shape.map fun c => (c.map spot).toArray).toArray}
+  return decks
+
+/-- The place on the ground at the middle of a cell. Without room for the body the cell belongs to no room. -/
+private def groundCell (s : Site) (body : Body) (c : Nat) : Site.Cell :=
+  let n := s.rooms.size
+  let p := s.spotOf c
+  match (s.feel p (toFloat body.radius) fun _ => false).bind (fun x => s.feelAt p (toFloat body.radius) x.1 (toFloat body.height) fun _ => false),s.roomAt p with
+  | some (top,roof,_),some i => if roof - top < toFloat body.height then ⟨n,0,0⟩ else ⟨i,top,roof⟩
+  | _,_ => ⟨n,0,0⟩
+
+/-- The places on the decks of each level, one level after the other. -/
+private def deckCells (s : Site) (body : Body) (cells : Array Site.Cell) : Array Site.Cell :=
+  let n := s.rooms.size
+  let levels := s.decks.foldl (fun n d => max n d.level) 0
+  (Array.range levels).flatMap fun k => spread_ (s.cols*s.rows) fun c =>
+    let p := s.spotOf c
+    match s.decks.find? (fun d => d.level = k+1 && d.touches p 0.01),s.roomAt p with
+    | some d,some i => match s.feelAt p (toFloat body.radius) d.floor (toFloat body.height) fun _ => false with
+      | some (top,roof,_) => if roof - top < toFloat body.height || top == cells[c]!.floor && cells[c]!.room < n then ⟨n,0,0⟩ else ⟨i,top,roof⟩
+      | none => ⟨n,0,0⟩
+    | _,_ => ⟨n,0,0⟩
+
+/-- The ropes whose two ends a body can reach. The cost of a rope compares it with a walk. -/
+private def ropesOf {F : Type} (l : Sectors F) (s : Site) (pace : Rat) : Array Site.Rope :=
+  (l.ropes.filterMap fun q => do
+    let (a,b,low,high) := (spot q.a,spot q.b,toFloat q.low,toFloat q.high)
+    let (c,d) := (← s.stand a (some low),← s.stand b (some high))
+    let size := ((a.far b)*(a.far b)+(high-low)*(high-low)).sqrt
+    return {name := q.name, a, b, low, high, speed := toFloat q.speed, back := q.back, free := q.free, from_ := c, to := d
+            cost := max 1 (min 4000 (size/8*toFloat pace/max 0.01 (toFloat q.speed)).ceil.toUInt64.toNat)}).toArray
+
+/-- Prepare a level for the simulation. `climb` is the height that a body gains with its best jump. With it the ways also lead up ledges and over gaps.
+`pace` is the way of a walking body in one tick. It tells whether a rope is faster than a walk, and whether a body can swim against a current. A swimmer has half of this speed. -/
+def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb : Rat := 0) (pace : Rat := 6) : Site := Id.run do
+  let n := l.rooms.length
+  let (rooms,edges) := roomsOf l body name
   let (a,b,c,d) := Menu.Shape.bounds (l.rooms.flatMap (·.shape))
   let left := (toFloat a/Site.coarse).floor*Site.coarse - Site.coarse
   let low := (toFloat b/Site.coarse).floor*Site.coarse - Site.coarse
@@ -607,25 +659,14 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb :
   let middle (k : Nat) : Spot := ⟨left+Site.coarse*(k%wide).real+half,low+Site.coarse*(k/wide).real+half⟩
   -- A cell lies in a circle of this radius around its middle.
   let ring := half*1.42
-  -- Large levels are prepared in parts at the same time.
-  let each {A : Type} (n : Nat) (f : Nat → A) : Array A :=
-    if n < 2000 then (Array.range n).map f else
-      let part := n/32+1
-      let tasks := (List.range 32).map fun k => Gamelib.spawn fun _ => (Array.range' (k*part) (min part (n-k*part))).map f
-      tasks.foldl (fun out t => out ++ t.get) (Array.mkEmpty n)
-  let near := each (wide*high) fun k => (Array.range edges.size).filter fun i => edges[i]!.far (middle k) ≤ ring + Site.reach
-  let inside := each (wide*high) fun k =>
+  let near := spread_ (wide*high) fun k => (Array.range edges.size).filter fun i => edges[i]!.far (middle k) ≤ ring + Site.reach
+  let inside := spread_ (wide*high) fun k =>
     let l := near[k]!
     let around := l.filterMap fun i => if edges[i]!.far (middle k) ≤ ring then some edges[i]!.room else none
     (Array.range n).filter fun i => around.contains i || rooms[i]!.holds (middle k)
   let (cols,rows) := (wide*8,high*8)
   let plain : Site := {body, pace := toFloat pace, size := toFloat body.height, step := toFloat body.step, radius := toFloat body.radius, rooms, edges, lines := edges.foldl (fun l e => (((l.push e.a.x).push e.a.y).push e.b.x).push e.b.y) .empty, left, low, wide, high, near, inside, cols, rows, cells := {}, climb := toFloat climb}
-  let mut decks : Array Site.Deck := #[]
-  for d in l.decks do
-    let (a,b,c,e) := Menu.Shape.bounds d.shape
-    let (least,most) : Spot × Spot := (⟨toFloat a,toFloat b⟩,⟨toFloat c,toFloat e⟩)
-    let under := decks.filter fun q => q.least.x < most.x && least.x < q.most.x && q.least.y < most.y && least.y < q.most.y
-    decks := decks.push {name := d.name, floor := toFloat d.floor, under := toFloat (d.floor-d.thick), least, most, level := under.foldl (fun n q => max n (q.level+1)) 1, pieces := (d.shape.map fun c => (c.map spot).toArray).toArray}
+  let decks := decksOf l
   let panels : Array Site.Panel := (l.panels.map fun p => {a := spot p.a, b := spot p.b, low := toFloat p.low, high := toFloat p.high, clear := p.clear}).toArray
   let wideReach := ring + Site.reach
   let near_ (f : Spot → Bool) (k : Nat) : Bool := f (middle k)
@@ -633,29 +674,11 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb :
   let fences := if panels.isEmpty then #[] else (Array.range (wide*high)).map fun k => (Array.range panels.size).filter fun i =>
     near_ (fun p => let f := panels[i]!; Site.Edge.far {a := f.a, b := f.b, room := 0, beside := 0, glass := 0} p ≤ wideReach) k
   let plain := {plain with decks, panels, over, fences}
-  let cells := each (cols*rows) fun c =>
-    let p := plain.spotOf c
-    match (plain.feel p (toFloat body.radius) fun _ => false).bind (fun x => plain.feelAt p (toFloat body.radius) x.1 (toFloat body.height) fun _ => false),plain.roomAt p with
-    | some (top,roof,_),some i => if roof - top < toFloat body.height then ⟨n,0,0⟩ else ⟨i,top,roof⟩
-    | _,_ => ⟨n,0,0⟩
-  -- The places on the decks of each level.
-  let levels := decks.foldl (fun n d => max n d.level) 0
-  let upper := (Array.range levels).flatMap fun k => each (cols*rows) fun c =>
-    let p := plain.spotOf c
-    match decks.find? (fun d => d.level = k+1 && d.touches p 0.01),plain.roomAt p with
-    | some d,some i => match plain.feelAt p (toFloat body.radius) d.floor (toFloat body.height) fun _ => false with
-      | some (top,roof,_) => if roof - top < toFloat body.height || top == cells[c]!.floor && cells[c]!.room < n then ⟨n,0,0⟩ else ⟨i,top,roof⟩
-      | none => ⟨n,0,0⟩
-    | _,_ => ⟨n,0,0⟩
-  let s := {plain with cells := Site.Grid.of (cells ++ upper)}
-  let ropes : Array Site.Rope := (l.ropes.filterMap fun q => do
-    let (a,b,low,high) := (spot q.a,spot q.b,toFloat q.low,toFloat q.high)
-    let (c,d) := (← s.stand a (some low),← s.stand b (some high))
-    let size := ((a.far b)*(a.far b)+(high-low)*(high-low)).sqrt
-    return {name := q.name, a, b, low, high, speed := toFloat q.speed, back := q.back, free := q.free, from_ := c, to := d
-            cost := max 1 (min 4000 (size/8*toFloat pace/max 0.01 (toFloat q.speed)).ceil.toUInt64.toNat)}).toArray
+  let cells := spread_ (cols*rows) (groundCell plain body)
+  let s := {plain with cells := Site.Grid.of (cells ++ deckCells plain body cells)}
+  let ropes := ropesOf l s pace
   let s := {s with ropes, span := ropes.foldl (fun n (r : Site.Rope) => max n (r.cost+1)) 16, haste := ropes.foldl (fun n (r : Site.Rope) => min n (256*r.cost/max 1 (s.bound r.from_ r.to))) 256, pools := rooms.any (·.swims)}
-  let steps := each s.cells.size fun c => if s.cells[c]!.room < n then
+  let steps := spread_ s.cells.size fun c => if s.cells[c]!.room < n then
       (if ropes.isEmpty then s.stepsOf c else s.stepsOf c ++ ropes.flatMap fun r => (if r.from_ = c then #[r.to*Site.unit+r.cost] else #[]) ++ if r.back && r.to = c then #[r.from_*Site.unit+r.cost] else #[])
     else #[]
   let first := steps.foldl (fun (l : Array Nat × Nat) x => (l.1.push l.2,l.2+x.size)) (Array.mkEmpty (steps.size+1),0)

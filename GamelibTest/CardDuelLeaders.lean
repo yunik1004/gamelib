@@ -15,7 +15,7 @@ def man (name : String) (cost attack health : Nat) (traits : Traits := {}) (abil
 def spell (name : String) (cost : Nat) (does : List Effect) (aim : Aim := .none) : Card := {name,kind := .spell,cost,abilities := [{moment := .play,source := .hand,aim,does}]}
 /-- A card that stays for some turns. Then it goes to the grave, and its last text works. -/
 def urn (name : String) (cost time : Nat) (last : List Effect) (faster : List Ability := []) : Card :=
-  {name,kind := .spell,cost,stay := .stands,abilities := [{moment := .play,source := .hand,does := [.mark clock time]},
+  {name,kind := .spell,cost,stay := .stands,abilities := [.onPlay [.mark clock time],
     {moment := .dawn,source := .stand,pays := [.unmark clock 1],does := [.next 2]},{moment := .follow,source := .stand,needs := [{rule := some 0}],pays := [.self],does := .next 3 :: []},{moment := .follow,source := .stand,does := last}] ++ faster}
 /-- A leader is a card that no deck holds. -/
 def leader (name : String) (cost : Nat) (does : List Effect) (aim : Aim := .none) : Card := {name,kind := .spell,stay := .stands,plain := false,copies := 0,abilities := [{moment := .act,source := .stand,aim,pays := [.mana cost],does,once := true}]}
@@ -33,7 +33,7 @@ def board (hand mine theirs : List String) (turn : Nat := 9) : CardDuel :=
   ({turn,fresh := 100,dice := Dice.ofSeed 1,a := {life := 20,mana := 10,most := 10,hand := hand.map c,deck := [0,0,0,0,0],marks := m.purse,field := (m.line 1 (mine.map c)).map ({· with ready := true})}
     b := {life := 20,mana := 10,most := 10,deck := [0,0,0],marks := m.secondPurse,field := m.line 11 (theirs.map c)}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def grow (id : Nat) (name : String) : Move := .use .field id (c name) 0
@@ -65,18 +65,8 @@ def oath : Deck := {name := "Oath",table := [c "Warden"],cards := (List.range 10
 
 /-! ## Whole duels, texts and faults -/
 
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m fire oath (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good := true
-  for _ in List.range 1500 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !l.isEmpty && !d.endless && (faults m d).isEmpty && [d.a,d.b].all fun p => p.field.length ≤ 5 && 1 ≤ p.covers.length && (p.marks.lookup points).getD 0 ≤ 3
-  return good && d.over
+def wild (seed : Nat) : Bool :=
+  (wander m (start m fire oath (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => (faults m d).isEmpty && [d.a,d.b].all fun p => p.field.length ≤ 5 && 1 ≤ p.covers.length && (p.marks.lookup points).getD 0 ≤ 3).2
 #guard (sweep 60 wild).all id
 def games : List (CardDuel × List Move) := sweep 12 fun k => playMoves m ⟨fire,{beam := 3}⟩ ⟨oath,{beam := 3}⟩ (Dice.ofSeed k)
 -- Computer players grow units and use their leaders.

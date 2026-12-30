@@ -185,20 +185,32 @@ private def Moment.now (v : View) (caught : Bool) : Moment → Bool
   | .target far => 1 ≤ v.within far
   | .weak p => v.me.health*100 < p*v.me.kit.health
 
-/-- One decision: a walk, a target and maybe a power. -/
-def decide_ (g : @& Horde) (s : Skill) (style : Style) (v : View) (m : Lab.Mind) : Order × Lab.Mind := Id.run do
+/-- The nearest enemy with its distance and whether the hero sees it, and the danger in each of 16 directions. An enemy behind a wall comes first only if there is no other one. -/
+private def scan (s : Skill) (v : View) (shy : Nat) : Option (Nat × Bool × Target) × Array Nat := Id.run do
+  let h := v.me
+  let (x,y) := h.at_
+  let long := Condition.over h.statuses (·.speed) h.kit.speed*s.ahead+1
+  let mut sides := Array.replicate 16 0
+  -- A target behind a wall counts only if there is no other one.
+  let mut first : Option (Nat × Bool × Target) := none
+  for e in v.foes do
+    let (dx,dy) := (e.x-x,e.y-y)
+    let n := length dx dy
+    let r := n-e.radius
+    if first.all fun f => r < f.1 || !f.2.1 then
+      let open_ := v.stage.sees (x,y) (e.x,e.y)
+      if first.all fun f => if f.2.1 = open_ then r < f.1 else open_ then first := some (r,open_,e)
+    if 0 < e.harm && 0 < shy && r < 4*long then
+      let k := ((angle dx dy+112)/225%16).toNat
+      sides := sides.modify k (·+100*long/(r+long))
+  return (first,sides)
+
+/-- The wishes of the player as one direction with a weight. `way` gives the next place on the way to a point. The second part is the exact direction of a way around a wall, because a gap can be
+between two of the 16 directions. -/
+private def wishes (g : @& Horde) (style : Style) (v : View) (way : Point → Point) (first : Option (Nat × Bool × Target)) : Point × Array (Int × Point) := Id.run do
   let h := v.me
   let (x,y) := h.at_
   let speed := Condition.over h.statuses (·.speed) h.kit.speed
-  let slack := s.margin*speed/10
-  -- The next place on the way, for example around a wall.
-  let way := fun (p : Point) => toward v.maps v.stage.toFlatGround h.kit.radius (x,y) p
-  let reach := 2*speed*s.ahead+slack
-  let threats := if style.blind then #[] else nearestThreats (v.shots ++ (v.foes.filter fun e => 0 < e.harm).map (·.toThreat)) x y reach s.attention
-  -- Dangers that no walk can meet in time count nothing, so they need no further look.
-  let threats := threats.filter fun t => t.length != 0 || (length (t.x-x) (t.y-y) : Int) ≤ ((t.radius+h.kit.radius+slack+2*s.blur*speed/10+(length t.dx t.dy+speed+2)*(s.ahead+1)+2 : Nat) : Int)
-  -- The wishes of the player are one direction with a weight.
-  -- The exact direction of a way around a wall, because a gap can be between two of the 16 directions.
   let mut lead : Array (Int × Point) := #[]
   let mut wx : Int := 0
   let mut wy : Int := 0
@@ -225,22 +237,6 @@ def decide_ (g : @& Horde) (s : Skill) (style : Style) (v : View) (m : Lab.Mind)
       let v := scaled (p.1-x) (p.2-y) style.homely
       wx := wx+v.1
       wy := wy+v.2
-  -- The enemies in each of 16 directions, near ones with more weight.
-  let shy := part style.shy s.outlook
-  let long := speed*s.ahead+1
-  let mut sides := Array.replicate 16 0
-  -- A target behind a wall counts only if there is no other one.
-  let mut first : Option (Nat × Bool × Target) := none
-  for e in v.foes do
-    let (dx,dy) := (e.x-x,e.y-y)
-    let n := length dx dy
-    let r := n-e.radius
-    if first.all fun f => r < f.1 || !f.2.1 then
-      let open_ := v.stage.sees (x,y) (e.x,e.y)
-      if first.all fun f => if f.2.1 = open_ then r < f.1 else open_ then first := some (r,open_,e)
-    if 0 < e.harm && 0 < shy && r < 4*long then
-      let k := ((angle dx dy+112)/225%16).toNat
-      sides := sides.modify k (·+100*long/(r+long))
   if let some (r,open_,e) := first then
     -- A weapon with a fixed direction wants its target in this line.
     match h.kit.weapons.findSome? fun w => match w.aim,w.hand with | .fixed a,.auto | .fixed a,.held => if w.count*w.spread < 3000 then some a else none | _,_ => none with
@@ -258,45 +254,58 @@ def decide_ (g : @& Horde) (s : Skill) (style : Style) (v : View) (m : Lab.Mind)
         let v := scaled (p.1-x) (p.2-y) (if p == (e.x,e.y) then style.eager else 2*style.eager)
         wx := wx+v.1
         wy := wy+v.2
+  return ((wx,wy),lead)
+
+/-- Compare standing still with walks in 16 directions and along `lead` by their dangers, the walls and the wishes. The answer holds the worth, the direction, whether the hero walks slowly, and the
+place at which it stops. -/
+private def walk (s : Skill) (style : Style) (v : View) (threats : Array Threat) (shy : Nat) (sides : Array Nat) (pull : Point) (lead : Array (Int × Point)) (m : Lab.Mind) :
+    (Int × Option Int × Bool × Option Point) × Lab.Mind := Id.run do
+  let h := v.me
+  let (x,y) := h.at_
+  let (wx,wy) := pull
+  let speed := Condition.over h.statuses (·.speed) h.kit.speed
+  let slack := s.margin*speed/10
   let mut mind := m
   let mut best : Int × Option Int × Bool × Option Point := (0,none,false,none)
-  if !style.still then
-    let (blur,m) := mind.roll (2*s.blur*speed/10+1)
-    mind := m
-    let calm := danger threats x y 0 0 h.kit.radius h.health slack s.ahead ((blur : Int)-s.blur*speed/10)
-    best := (-(calm : Int),none,false,none)
-    for slow in (if style.focus then [false,true] else [false]) do
-      let speed := if slow then part speed h.kit.focus else speed
-      for (a,stop) in ways.map (·,none) ++ lead.map (fun (a,p) => (a,some p)), k in [0:17] do
-        let i := if k < 16 then k else ((a+112)/225%16).toNat
-        let c := heading a speed
-        let (blur,m) := mind.roll (2*s.blur*speed/10+1)
-        mind := m
-        let n := danger threats x y c.1 c.2 h.kit.radius h.health slack s.ahead ((blur : Int)-s.blur*speed/10)
-        -- A wall soon ends the walk.
-        let far : Int := s.ahead/2+1
-        let end_ : Point := match stop with
-          | some q => if (length (q.1-x) (q.2-y) : Int) ≤ speed*far then q else (x+c.1*far,y+c.2*far)
-          | none => (x+c.1*far,y+c.2*far)
-        let wall : Int := if v.stage.free (x+c.1) (y+c.2) h.kit.radius then (if v.stage.free end_.1 end_.2 h.kit.radius then 0 else 90) else 900
-        let wish := (c.1*wx+c.2*wy)/(max 1 speed : Nat)
-        let same : Int := if h.face = a then 15 else 0
-        let crowd := if shy = 0 then 0 else (2*sides[i]!+sides[(i+1)%16]!+sides[(i+15)%16]!)*shy/200
-        let value := wish+same-wall-(n+min crowd (5*shy) : Nat)
-        if best.1 < value then best := (value,some a,slow,stop)
-  let (_,go,slow,stop) := best
-  let step := match go with | some a => heading a (if slow then part speed h.kit.focus else speed) | none => (0,0)
-  let hit := (h.kit.weapons.any (·.hand == .power)) && caught threats x y step.1 step.2 h.kit.radius s.ahead
-  -- The hand leads the target by the time of the flight.
-  let mut aim := (x+1,y)
-  if let some (_,_,e) := first then
-    let fast := (h.kit.weapons.findSome? fun w => if w.aim matches .hand && 0 < w.shot.speed then some w.shot.speed else none).getD 1000000
-    let k : Int := length (e.x-x) (e.y-y)/max 1 fast
-    let (err,m) := mind.roll (2*s.aim+1)
-    mind := m
-    let (dx,dy) := (e.x+e.dx*k-x,e.y+e.dy*k-y)
-    let p := heading (angle dx dy+err-s.aim) (length dx dy)
-    aim := (x+p.1,y+p.2)
+  let (blur,m) := mind.roll (2*s.blur*speed/10+1)
+  mind := m
+  let calm := danger threats x y 0 0 h.kit.radius h.health slack s.ahead ((blur : Int)-s.blur*speed/10)
+  best := (-(calm : Int),none,false,none)
+  for slow in (if style.focus then [false,true] else [false]) do
+    let speed := if slow then part speed h.kit.focus else speed
+    for (a,stop) in ways.map (·,none) ++ lead.map (fun (a,p) => (a,some p)), k in [0:17] do
+      let i := if k < 16 then k else ((a+112)/225%16).toNat
+      let c := heading a speed
+      let (blur,m) := mind.roll (2*s.blur*speed/10+1)
+      mind := m
+      let n := danger threats x y c.1 c.2 h.kit.radius h.health slack s.ahead ((blur : Int)-s.blur*speed/10)
+      -- A wall soon ends the walk.
+      let far : Int := s.ahead/2+1
+      let end_ : Point := match stop with
+        | some q => if (length (q.1-x) (q.2-y) : Int) ≤ speed*far then q else (x+c.1*far,y+c.2*far)
+        | none => (x+c.1*far,y+c.2*far)
+      let wall : Int := if v.stage.free (x+c.1) (y+c.2) h.kit.radius then (if v.stage.free end_.1 end_.2 h.kit.radius then 0 else 90) else 900
+      let wish := (c.1*wx+c.2*wy)/(max 1 speed : Nat)
+      let same : Int := if h.face = a then 15 else 0
+      let crowd := if shy = 0 then 0 else (2*sides[i]!+sides[(i+1)%16]!+sides[(i+15)%16]!)*shy/200
+      let value := wish+same-wall-(n+min crowd (5*shy) : Nat)
+      if best.1 < value then best := (value,some a,slow,stop)
+  return (best,mind)
+
+/-- The place at which the hand aims. It leads the target by the time of the flight. -/
+private def aimAt (s : Skill) (h : Hero) (e : Target) (mind : Lab.Mind) : Point × Lab.Mind :=
+  let (x,y) := h.at_
+  let fast := (h.kit.weapons.findSome? fun w => if w.aim matches .hand && 0 < w.shot.speed then some w.shot.speed else none).getD 1000000
+  let k : Int := length (e.x-x) (e.y-y)/max 1 fast
+  let (err,m) := mind.roll (2*s.aim+1)
+  let (dx,dy) := (e.x+e.dx*k-x,e.y+e.dy*k-y)
+  let p := heading (angle dx dy+err-s.aim) (length dx dy)
+  ((x+p.1,y+p.2),m)
+
+/-- The first power that is ready in its moment. `hit` tells that the next step ends in a danger. -/
+private def castOf (s : Skill) (v : View) (hit : Bool) (m : Lab.Mind) : Option Nat × Lab.Mind := Id.run do
+  let h := v.me
+  let mut mind := m
   let mut cast := none
   for k in [0:h.kit.weapons.size] do
     let w := h.kit.weapons[k]!
@@ -305,7 +314,29 @@ def decide_ (g : @& Horde) (s : Skill) (style : Style) (v : View) (m : Lab.Mind)
       let (t,m) := mind.roll 100
       mind := m
       if t < s.casts then cast := some k
-  return ({go, stop, slow, aim, fire := first.any (·.2.1), cast},mind)
+  return (cast,mind)
+
+/-- One decision: a walk, a target and maybe a power. -/
+def decide_ (g : @& Horde) (s : Skill) (style : Style) (v : View) (m : Lab.Mind) : Order × Lab.Mind :=
+  let h := v.me
+  let (x,y) := h.at_
+  let speed := Condition.over h.statuses (·.speed) h.kit.speed
+  let slack := s.margin*speed/10
+  -- The next place on the way, for example around a wall.
+  let way := fun (p : Point) => toward v.maps v.stage.toFlatGround h.kit.radius (x,y) p
+  let reach := 2*speed*s.ahead+slack
+  let threats := if style.blind then #[] else nearestThreats (v.shots ++ (v.foes.filter fun e => 0 < e.harm).map (·.toThreat)) x y reach s.attention
+  -- Dangers that no walk can meet in time count nothing, so they need no further look.
+  let threats := threats.filter fun t => t.length != 0 || (length (t.x-x) (t.y-y) : Int) ≤ ((t.radius+h.kit.radius+slack+2*s.blur*speed/10+(length t.dx t.dy+speed+2)*(s.ahead+1)+2 : Nat) : Int)
+  let shy := part style.shy s.outlook
+  let (first,sides) := scan s v shy
+  let (pull,lead) := wishes g style v way first
+  let ((_,go,slow,stop),mind) := if style.still then ((0,none,false,none),m) else walk s style v threats shy sides pull lead m
+  let step := match go with | some a => heading a (if slow then part speed h.kit.focus else speed) | none => (0,0)
+  let hit := (h.kit.weapons.any (·.hand == .power)) && caught threats x y step.1 step.2 h.kit.radius s.ahead
+  let (aim,mind) := match first with | some (_,_,e) => aimAt s h e mind | none => ((x+1,y),mind)
+  let (cast,mind) := castOf s v hit mind
+  ({go, stop, slow, aim, fire := first.any (·.2.1), cast},mind)
 
 /-- The answer of a plan to an offer. -/
 def Plan.pick (p : Plan) (h : Hero) (offer : Array (Upgrade × Thunk Hero)) (m : Lab.Mind) : Option Nat × Lab.Mind :=

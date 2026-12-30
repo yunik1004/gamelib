@@ -46,7 +46,7 @@ def board (hand : List String) (mine theirs : List Body) (deck : List String := 
   ({turn := 3,fresh := 100,dice := Dice.ofSeed seed,a := {life := 1,hand := hand.map c,deck := deck.map c,field := mine,front := (mine.headD default).id,prizes := [0,0,0,0,0,0]}
     b := {life := 1,deck := [0,0,0,0,0],field := theirs,front := (theirs.headD default).id,prizes := [0,0,0,0,0,0]}} : CardDuel).refresh m
 def can (d : CardDuel) (x : Move) : Bool := (legal m d).contains x
-def go (d : CardDuel) (l : List Move) : Option CardDuel := l.foldlM (fun d x => if can d x then some (step m d x) else none) d
+def go (d : CardDuel) (l : List Move) : Option CardDuel := follow? m d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) : Bool := (go d l).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def hit (id : Nat) (name : String) (k : Nat) (t : Target := .none) : Move := .use .field id (c name) k t
@@ -132,19 +132,9 @@ def poor : Deck := {name := "Poor",cards := m.list [("Fire",54),("Emberling",4),
   d.opening == [0,1] && d.a.prizes.length = 6 && 7 ≤ d.b.hand.length && 7 ≤ d.a.hand.length && (d.a.hand.length = 7 || d.b.hand.length = 7) && !(basics m d.b.hand).isEmpty && !(legal m d).contains .pass &&
     let d := step m d ((legal m d).headD .pass); d.a.field.length = 1 && d.a.front = 1 && (legal m d).contains .pass && ok d [.pass] fun d => d.turnOf = 1 && let d := step m (step m d ((legal m d).headD .pass)) .pass; d.turn = 1 && d.opening == [] && d.active = 0
 #guard (List.range 20).any fun seed => 7 < (start m blaze poor (fun _ => true) (fun _ => true) (Dice.ofSeed seed)).a.hand.length
-def wild (seed : Nat) : Bool := Id.run do
-  let mut d := start m blaze flood (fun _ => true) (fun _ => true) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
+def wild (seed : Nat) : Bool :=
   let count (p : Seat) : Nat := p.deck.length+p.hand.length+p.field.length+p.covers.length+p.grave.length+p.prizes.length+(p.field.map (·.below.length)).sum
-  let mut good := count d.a = 60 && count d.b = 60
-  for _ in List.range 4000 do
-    if d.over then break
-    let l := legal m d
-    let (i,x) := dice.roll l.length
-    dice := x
-    d := step m d (l.getD i .pass)
-    good := good && !d.endless && count d.a = 60 && count d.b = 60 && (d.over || !d.opening.isEmpty || d.choosing || ((d.front? false).isSome && (d.front? true).isSome)) && [d.a,d.b].all fun p => p.field.length ≤ 6 && p.field.all fun b => b.ails.isEmpty || b.id = p.front
-  return good && d.over
+  (wander m (start m blaze flood (fun _ => true) (fun _ => true) (Dice.ofSeed seed)) (seed+1000) fun d => count d.a = 60 && count d.b = 60 && (d.over || !d.opening.isEmpty || d.choosing || ((d.front? false).isSome && (d.front? true).isSome)) && [d.a,d.b].all fun p => p.field.length ≤ 6 && p.field.all fun b => b.ails.isEmpty || b.id = p.front).2
 #guard (sweep 60 wild).all id
 -- In a common turn, a strike ends the part of one partner. The other one can still strike, and then the turn of the team is over.
 #guard let r := {m with players := 4,teams := [1,1,2,2],joint := true}
@@ -155,19 +145,10 @@ def wild (seed : Nat) : Bool := Id.run do
   let two := step r one (hit 11 "Emberling" 0)
   r.issues == [] && one.active = 1 && one.turn = d.turn && health one 21 = 7 && !(legal r one).contains (.yield 0) && two.active = 2 && health two 21 = 6
 /-- The same rules with four players, and with two teams of two: no state has a fault, and each duel ends. -/
-def many (seed : Nat) : Bool := Id.run do
+def many (seed : Nat) : Bool :=
   let k : Rules := {m with players := 4,turns := 400,teams := if seed % 2 = 0 then [] else [1,2,1,2],joint := seed % 4 = 1}
-  let mut d := startTable k ([blaze,flood,blaze,flood].map (·,fun _ => true)) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+1000)
-  let mut good : Bool := d.width = 4
-  for i in List.range 6000 do
-    if d.over then break
-    let l := legal k d
-    if i % 10 = 0 && !d.choosing then good := good && d.faults k == []
-    let (n,x) := dice.roll l.length
-    dice := x
-    d := step k d (l.getD n .pass)
-  return good && d.over && !d.endless
+  let d := startTable k ([blaze,flood,blaze,flood].map (·,fun _ => true)) (Dice.ofSeed seed)
+  d.width = 4 && (wander k d (seed+1000) (fun d => d.moves % 10 != 0 || d.faults k == []) 6000).2
 #guard (sweep 16 many).all id
 def games : List (CardDuel × List Move) := sweep 12 fun k => let x : Entry := ⟨blaze,{beam := 2}⟩; let y : Entry := ⟨flood,{beam := 2}⟩; if k % 2 = 0 then playMoves m x y (Dice.ofSeed k) else playMoves m y x (Dice.ofSeed k)
 #guard games.all fun (d,l) => d.over && !d.endless && 2 < l.countP fun | .use .field .. => true | _ => false

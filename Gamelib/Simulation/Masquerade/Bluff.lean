@@ -306,11 +306,6 @@ def winRate (l : List Result) (seat : Nat) : Rat := (l.countP (·.winner == some
 def rate (players : Nat) (one others : Skill) (runs : Nat := 200) (ban : List String := []) (first : Nat := 0) : Rat :=
   ((List.range players).map fun p => winRate (g.trial players (fun i => if i == p then one else others) (runs/players) (fun i => if i == p then ban else []) first) p).sum/max 1 players
 
-/-- How many win shares a player loses without each move. A move with zero or less has no use for this player. -/
-def moveWorth (players : Nat) (k : Skill) (runs : Nat := 400) : List (String × Rat) :=
-  let base := g.rate players k k runs
-  g.moves.toList.map fun m => (m.name,base-g.rate players k k runs [m.name])
-
 /-- For each card: claims, false claims, challenges, and false claims that stood. -/
 def claims (l : List Result) : List (String × Nat × Nat × Nat × Nat) :=
   let all := l.flatMap (·.said.toList)

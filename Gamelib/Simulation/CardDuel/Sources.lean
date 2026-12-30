@@ -1,4 +1,4 @@
-import Gamelib.Simulation.CardDuel.Basic
+import Gamelib.Simulation.CardDuel.Zones
 
 /-! Mana from cards on the table, in rules with `sources`, and the cards below a unit that give colors to its strikes. Both use one search: find cards that give the colors, and then enough of any kind. -/
 

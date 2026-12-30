@@ -4,12 +4,11 @@ import Gamelib.Simulation.CardDuel.Review
 namespace GamelibTest.CardDuelField
 open Gamelib Gamelib.CardDuel Lab
 
-def text (does : List Effect) (aim : Aim := .none) : Ability := {moment := .play,source := .hand,aim,does}
 def cards : Array Card := #[
   {name := "Pawn",kind := .unit,cost := 1,attack := 1,health := 2},{name := "Knight",kind := .unit,cost := 2,attack := 2,health := 3},
-  {name := "Ogre",kind := .unit,cost := 4,attack := 4,health := 5},{name := "Bolt",kind := .spell,cost := 1,abilities := [text [.hurt 3] .any]},
+  {name := "Ogre",kind := .unit,cost := 4,attack := 4,health := 5},{name := "Bolt",kind := .spell,cost := 1,abilities := [Ability.onPlay [.hurt 3] .any]},
   {name := "Titan",kind := .unit,cost := 1,attack := 9,health := 9},{name := "Dust",kind := .unit,cost := 6,attack := 0,health := 1},
-  {name := "Blast",kind := .spell,cost := 2,abilities := [text [.burn 10]]}]
+  {name := "Blast",kind := .spell,cost := 2,abilities := [Ability.onPlay [.burn 10]]}]
 def r : Rules := {cards,life := 20,hand := 3,second := 4,firstDraw := true}
 def copies (l : List (Nat × Nat)) : List Nat := l.flatMap fun (c,n) => List.replicate n c
 def fair : Entry := ⟨{name := "fair",cards := copies [(0,3),(1,3),(2,3),(3,3)]},{}⟩
@@ -96,8 +95,8 @@ def list (cards : List Nat) (vault : List Nat := []) : Deck := {name := "x",card
 #guard (list [2,0,0]).clans clans == [1] && (list [2]).clans clans == [] && (list [0] [1]).clans clans == [1,2] && (list [0,99]).clans clans == [1]
 #guard (list [0,2]).legal clans 2 && !(list [0,2]).legal clans 3 && !(list [0,1]).legal clans 2 && !(list [0,2] [2]).legal clans 2
 #guard g.legal 12 && !g.legal 11 && !(g.change ({· with starters := [⟨list [0],{}⟩]})).legal 12
-#guard g.limited && !(g.change ({· with rules := {r with cards := cards.push {name := "Well",kind := .spell,abilities := [{text [.draw 1] with source := .hand}]}}})).limited
-#guard g.clear && !(g.change ({· with rules := {r with cards := #[{name := "a",kind := .spell,abilities := [text [.take] (.card .deck {clan := 1})]},{name := "b",kind := .spell,abilities := [text [.take] (.card .deck {clan := 2})]}]}})).clear
+#guard g.limited && !(g.change ({· with rules := {r with cards := cards.push {name := "Well",kind := .spell,abilities := [{Ability.onPlay [.draw 1] with source := .hand}]}}})).limited
+#guard g.clear && !(g.change ({· with rules := {r with cards := #[{name := "a",kind := .spell,abilities := [Ability.onPlay [.take] (.card .deck {clan := 1})]},{name := "b",kind := .spell,abilities := [Ability.onPlay [.take] (.card .deck {clan := 2})]}]}})).clear
 #guard g.gentle [[0],[1]] 0 && g.gentle [[3]] 1 && !g.gentle [[3]] 0
 #guard g.calm 99 && !g.calm 0 && g.seconds.length == g.reports.length && (g.seconds.zip g.waits).all fun (all,wait) => wait ≤ all
 #guard g.fairStart ⟨0,1⟩ && !g.fairStart ⟨0,1/10⟩ && !(g.again 100 1).fairStart ⟨45/100,55/100⟩
@@ -111,7 +110,7 @@ def list (cards : List Nat) (vault : List Nat := []) : Deck := {name := "x",card
 #guard cards[3]!.text r {mana := "coal"} == ["3 damage to an enemy unit or the enemy."]
 #guard cards[0]!.text r == [] && cards[0]!.words r == 0 && 0 < cards[3]!.words r && cards[3]!.lines r 1000 == 1 && cards[3]!.lines r 8 > 1
 -- Clans without a name give equal words to cards that search different clans.
-def seek (clan : Nat) (name : String) : Card := {name,kind := .spell,abilities := [text [.take] (.card .deck {clan})]}
+def seek (clan : Nat) (name : String) : Card := {name,kind := .spell,abilities := [Ability.onPlay [.take] (.card .deck {clan})]}
 #guard ({r with cards := #[seek 1 "a",seek 2 "b"]} : Rules).unclear {clans := [(1,"Red"),(2,"Blue")]} == []
 #guard ({r with cards := #[seek 1 "a",seek 2 "b"]} : Rules).unclear {clans := [(1,"Red"),(2,"Red")]} == [("a","b")]
 #guard ({either := [0,3]} : Filter).text r {} == "Pawn or Bolt"
@@ -121,17 +120,17 @@ def seek (clan : Nat) (name : String) : Card := {name,kind := .spell,abilities :
 def fault (c : Card) : Bool := ({r with cards := cards.push c} : Rules).issues != []
 #guard r.issues == []
 #guard [{name := "a",kind := .unit,health := 0},{name := "b",kind := .spell},{name := "c",kind := .trap},{name := "d",kind := .unit,cost := 11},{name := "e",kind := .unit,plain := false},
-  {name := "f",kind := .spell,abilities := [text [.hurt 1]]},{name := "g",kind := .spell,abilities := [text [.draw 1] .cover]},{name := "h",kind := .spell,abilities := [text [.take] (.unit .own)]},
-  {name := "i",kind := .spell,abilities := [text [.make 3]]},{name := "Pawn",kind := .unit},{name := "j",kind := .spell,abilities := [text []]}].all fault
-#guard !fault {name := "k",kind := .spell,abilities := [text [.make 0]]} && ({r with gift := [9]} : Rules).issues != []
+  {name := "f",kind := .spell,abilities := [Ability.onPlay [.hurt 1]]},{name := "g",kind := .spell,abilities := [Ability.onPlay [.draw 1] .cover]},{name := "h",kind := .spell,abilities := [Ability.onPlay [.take] (.unit .own)]},
+  {name := "i",kind := .spell,abilities := [Ability.onPlay [.make 3]]},{name := "Pawn",kind := .unit},{name := "j",kind := .spell,abilities := [Ability.onPlay []]}].all fault
+#guard !fault {name := "k",kind := .spell,abilities := [Ability.onPlay [.make 0]]} && ({r with gift := [9]} : Rules).issues != []
 
 /-! Turns without an end -/
 #guard (r.turnLimit? [0,1,2,3]).isSome && r.loops [0,1,2,3] == []
-def well : Card := {name := "Well",kind := .spell,cost := 1,abilities := [text [.draw 1,.mana 1]]}
+def well : Card := {name := "Well",kind := .spell,cost := 1,abilities := [Ability.onPlay [.draw 1,.mana 1]]}
 def spring : Card := {name := "Spring",kind := .unit,abilities := [{moment := .act,does := [.draw 1]}]}
 -- A spell that pays for itself and draws another one has no limit in the model. One use in each turn repairs it.
 #guard let r := {r with cards := cards.push well}; r.turnLimit? [7] == none && r.loops [7] == ["Well"]
-#guard let r := {r with cards := cards.push {well with abilities := [{text [.draw 1,.mana 1] with once := true}]}}; (r.turnLimit? [7]).isSome && r.loops [7] == []
+#guard let r := {r with cards := cards.push {well with abilities := [{Ability.onPlay [.draw 1,.mana 1] with once := true}]}}; (r.turnLimit? [7]).isSome && r.loops [7] == []
 #guard let r := {r with cards := cards.push spring}; r.turnLimit? [7] == none && r.loops [7] != []
 -- Each simulated turn stays below the limit of the model.
 #guard (r.turnLimit? (List.range 7)).any fun n => t.reports.all (·.longest ≤ n)

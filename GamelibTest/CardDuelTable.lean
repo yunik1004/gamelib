@@ -32,11 +32,11 @@ def seat (s : Nat) (hand units : List String) (covers : List String := []) (life
 /-- The first player is in the second turn of the table. -/
 def table (a b : Seat) (more : List Seat) : CardDuel := let d : CardDuel := {turn := more.length+3,fresh := 100,dice := Dice.ofSeed 1,a,b,more}; d.refresh m
 def can (d : CardDuel) (x : Move) (r : Rules := m) : Bool := (legal r d).contains x
-def go (d : CardDuel) (l : List Move) (r : Rules := m) : Option CardDuel := l.foldlM (fun d x => if can d x r then some (step r d x) else none) d
+def go (d : CardDuel) (l : List Move) (r : Rules := m) : Option CardDuel := follow? r d l
 def ok (d : CardDuel) (l : List Move) (p : CardDuel → Bool) (r : Rules := m) : Bool := (go d l r).any p
 def cast (name : String) (t : Target := .none) : Move := .play (c name) t
 def lives (d : CardDuel) : List Nat := (List.range d.width).map fun s => (d.seat ⟨s⟩).life
-def names (d : CardDuel) (s : Side) : List String := (d.seat s).field.map fun b => m.nameOf b.card
+def names (d : CardDuel) (s : Side) : List String := m.units (d.seat s)
 def force (d : CardDuel) (id : Nat) : Nat := (d.body? id).elim 99 (·.2.force)
 
 /-! ## Turns and opponents -/
@@ -214,20 +214,10 @@ def owned (d : CardDuel) (s : Side) : Nat :=
   let p := d.seat s
   p.deck.length+p.hand.length+p.grave.length+p.exile.length+(d.sides.map fun t => ((d.seat t).field.countP (d.owner t · = s))+(d.seat t).covers.countP (d.past t ·.stolen = s)).sum
 /-- Random legal moves: no state has a fault, no player who stays loses a card, and each duel ends. -/
-def wild (r : Rules) (seed : Nat) : Bool := Id.run do
+def wild (r : Rules) (seed : Nat) : Bool :=
   let deck := if r.chain then {deck with cards := deck.cards ++ [c "Deny",c "Ember",c "Ember"]} else deck
-  let mut d := startTable r (List.replicate r.players (deck,fun _ => seed % 2 = 0)) (Dice.ofSeed seed)
-  let mut dice := Dice.ofSeed (seed+500)
-  let mut good : Bool := d.width = r.players
-  for i in [0:3000] do
-    if d.over || !good then break
-    let l := legal r d
-    if i % 5 = 0 then good := d.faults r == []
-    let (n,x) := dice.roll l.length
-    dice := x
-    d := step r d (l.getD n .pass)
-    if !d.over && !d.choosing && d.window.isNone then good := good && d.sides.all (owned d · = deck.cards.length)
-  return good && d.over && !d.endless
+  let d := startTable r (List.replicate r.players (deck,fun _ => seed % 2 = 0)) (Dice.ofSeed seed)
+  d.width = r.players && (wander r d (seed+500) fun d => (d.moves % 5 != 0 || d.faults r == []) && (d.over || d.choosing || d.window.isSome || d.sides.all (owned d · = deck.cards.length))).2
 #guard (sweep 16 (wild m)).all id && (sweep 16 (wild k)).all id && (sweep 16 (wild {pair with cards,chain := true,both := true})).all id && (sweep 16 (wild {k with turns := 240,players := 4,teams := [1,1,2,2],bond := true})).all id && (sweep 16 (wild crew)).all id && (sweep 16 (wild {crew with teams := [1,2,1,2],bond := false})).all id && (sweep 8 (wild front)).all id && (sweep 8 (wild w)).all id && (sweep 8 (wild {m with players := 6,turns := 360})).all id
 
 def style : Style := {beam := 3,deck := 60}
