@@ -126,6 +126,23 @@ def heat : Heat := race rules loop (seats [.ace,.novice,.regular,.casual]) 5
 #guard heat.times == (race rules loop (seats [.ace,.novice,.regular,.casual]) 5).times && heat.times != (race rules loop (seats [.ace,.novice,.regular,.casual]) 6).times
 -- A race that ends too early is no result.
 #guard let h := race rules loop (seats [.ace,.novice]) 5 10; !h.complete && h.spread?.isNone && h.places == [0,0]
+-- A box directly behind the start line gives as many items as a box in the middle of the straight.
+#guard let used (box : Float) := ((races rules #[{loop with boxes := [box]}] (seats [.ace,.ace,.regular,.regular]) 12).map fun r => r.heat.used.sum).sum
+  used 40 ≤ used 0.1 + 6 && 24 < used 0.1
+-- The start line lies between two places. A trap one meter before it is hit, and a place that is not on the way is not.
+#guard let l := loop.main.length
+  loop.wrap (-1) == l-1 && loop.wrap 3 == 3 && loop.wrap 0 == 0 &&
+    loop.meets (l-1.5) (l+0.5) (loop.wrap (-1)) && loop.meets (l-1) (l+1) 0.5 && !loop.meets (l-1) (l+1) 1.5 && !loop.meets 3 4 2 && loop.meets 3 4 4
+-- Two karts that touch over the start line push each other to the side. Karts on a way or far away do not.
+#guard let touch (way : Nat) (s t : Float) := (Racing.shoulder loop (seats [.ace,.ace]) #[{way,ride := {s,d := 0.2}},{way,ride := {s := t}}]).2
+  let l := loop.main.length
+  [touch 0 (l-0.4) 0.4,touch 0 0.4 (l-0.4),touch 0 40 40.5,touch 1 (l-0.4) 0.4,touch 0 (l-9) 9] == [1,1,1,0,0]
+-- A vehicle of any speed gets the choice of a way in at least one tick, wherever the ticks begin.
+#guard [5,20,40,90].all fun (v : Float) => (List.range 10).all fun k =>
+  (List.range 400).any fun n => way.chooses (way.fork-30+k.toFloat*v*0.005+n.toFloat*v*0.05) v 0.05
+-- A boost pad directly behind the start line makes a lone driver faster too.
+#guard let time (pads : List Float) := ((race {rules with items := []} {loop with pads} (seats [calm .ace]) 1).times.head?.join).getD 1e9
+  [0.02,0.1,0.2,0.3,0.4].all fun pad => (time [pad] - time [2]).abs < 0.1 && time [pad] + 0.2 < time []
 def r : Racer := {}
 #guard (r.hit rules).hits == 1 && ((r.hit rules).hit rules).hits == 1 && ({r with sure := 1}.hit rules).hits == 0
 #guard let h := {r with item := some ⟨"wall",.shield,[]⟩}.hit rules; h.hits == 0 && h.blocked == 1 && h.item.isNone

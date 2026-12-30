@@ -71,7 +71,7 @@ def Rules.refresh (rises : Nat) (u : Fighter) : Fighter :=
   let u := u.restore
   let health := if u.health = 0 then u.most*rises/100 else u.health
   {u with
-    health,down := health = 0,here := true,arrives := 0,stages := u.stages.map fun _ => 0,busy := none,last := none,streak := 0,turns := 0,extra := 0,phase := 0,clock := 0,came := 1,struck := (0,0,0),took := 0,dealt := 0,taken := 0,mended := 0,gave := (0,0),got := (0,0),
+    health,down := health = 0,here := true,arrives := 0,stages := u.stages.map fun _ => 0,busy := none,last := none,streak := 0,turns := 0,stay := 0,extra := 0,phase := 0,clock := 0,came := 1,struck := (0,0,0),took := 0,dealt := 0,taken := 0,mended := 0,gave := (0,0),got := (0,0),
     states := (u.states.filter fun a => a.state.carries || a.innate).map fun a => {a with fresh := false},
     cool := u.cool.map fun _ => 0,uses := if r.lasting then u.uses else u.skills.map fun k => (r.skill k).uses,
     pools := (Array.range u.pools.size).map fun p => let x := r.pools.getD p default; if x.carries then u.pool p else min (u.caps.getD p 0) (x.start.getD (u.caps.getD p 0))}
@@ -210,16 +210,18 @@ inductive Issue where
   | noElement (owner element : String)
   /-- A hook waits for a state that nothing gives. -/
   | idleHook (state : String)
+  /-- A form that nobody can take. -/
+  | idle (name : String)
   /-- Phases must fall from the first one to the last one. -/
   | phases (kind : String)
   /-- The enemy kind has no script line for a skill. -/
   | silent (kind skill : String)
   deriving Repr, BEq
-def Act.state? : Act → Option State | .give s _ _ | .seal s _ => some s | _ => none
+def Act.state? : Act → Option State | .give s _ _ | .seal s _ | .imbue s => some s | _ => none
 /-- All states of the content. States that your own functions make are not here. -/
 def Rules.states : List State :=
   let of (l : List Effect) := l.filterMap (·.act.state?)
-  (r.skills.toList.flatMap fun s => of s.effects ++ s.shelter.toList) ++ (r.kinds.toList.flatMap fun k => k.traits ++ k.phases.flatMap fun p => of p.effects) ++ of r.onWeak ++ (r.gauge.map (·.state)).toList
+  (r.skills.toList.flatMap fun s => of s.effects ++ s.shelter.toList) ++ (r.kinds.toList.flatMap fun k => k.traits ++ k.phases.flatMap fun p => of p.effects) ++ of r.onWeak ++ (r.gauge.map (·.state)).toList ++ of (r.hooks.flatMap (·.does))
 /-- Mistakes in the content. `loose` names states that your own functions give, and skills that only a hook uses. An empty list does not say that a battle is fair. -/
 def Rules.issues (loose : List String := []) : List Issue :=
   let skills := r.skills.toList
@@ -239,7 +241,7 @@ def Rules.issues (loose : List String := []) : List Issue :=
     s.effects.filterMap fun e => match e.act with
       | .stage v _ => if r.values.size ≤ v then some (.noValue s.name v) else none
       | .pool p _ => if r.pools.size ≤ p then some (.noPool s.name p) else none
-      | .summon k _ => if (r.kindOf k).isNone then some (.noKind s.name k) else none
+      | .summon k _ | .become k => if (r.kindOf k).isNone then some (.noKind s.name k) else none
       | _ => none
   let ofKinds := kinds.flatMap fun k =>
     ((k.skills.map (·.2) ++ k.habits.map (·.skill)).eraseDups.filter missing).map (.noSkill k.name) ++
@@ -252,13 +254,19 @@ def Rules.issues (loose : List String := []) : List Issue :=
     (s.values.filterMap fun (v,_) => if r.values.size ≤ v then some (.noValue s.name v) else none) ++
     (s.pools.filterMap fun (p,_) => if r.pools.size ≤ p then some (.noPool s.name p) else none) ++
     ((s.with_ ++ s.against).filterMap fun (e,_) => if words.contains e then none else some (.noElement s.name e)) ++
+    (if s.sharp.isEmpty || words.contains s.sharp then [] else [.noElement s.name s.sharp]) ++
+    ((s.mirrors.filterMap fun e => if words.contains e then none else some (.noElement s.name e))) ++
+    ((s.pulls.filterMap fun e => if words.contains e then none else some (.noElement s.name e))) ++
+    (s.firm.filterMap fun v => if r.values.size ≤ v then some (.noValue s.name v) else none) ++
     ((s.counter.toList.filter missing).map (.noSkill s.name)) ++
     (if s.when matches .opens | .closes | .round then [] else [.uncounted s.name])
   let forever := (skills.flatMap (·.effects)).filterMap fun e => match e.act with
     | .give s 0 _ => if 100 ≤ s.skips && s.wears = 0 && !s.wakes then some (.forever s.name) else none
     | _ => none
   let hooks := (r.hooks.map (·.state)).eraseDups.filterMap fun n => if states.any (·.name == n) || loose.contains n then none else some (.idleHook n)
-  (twice ++ ofSkills ++ ofKinds ++ ofStates ++ forever ++ hooks).eraseDups
+  let likes := r.hooks.filterMap fun h => h.like.bind fun n => if missing n then some (.noSkill h.state n) else none
+  let forms := r.forms.filterMap fun f => if f.uses = 0 then some (.idle f.name) else none
+  (twice ++ ofSkills ++ ofKinds ++ ofStates ++ forever ++ hooks ++ likes ++ forms).eraseDups
 
 inductive JourneyIssue where
   | noKind (name : String) | noItem (name : String)
@@ -273,7 +281,7 @@ def Journey.issues (j : Journey) : List JourneyIssue :=
   let foes := j.stops.flatMap fun | .fight a b => a ++ b.map (·.2) | _ => []
   let items := j.bag ++ j.stops.flatMap fun | .find l => l | _ => []
   let hurts (u v : Fighter) : Bool := u.skills.any fun k => let s := r.skill k; s.aim.hostile && s.effects.any fun e => match e.act with
-    | .harm p _ _ | .flurry p _ => (0 < p || s.exact.isSome || s.force.isSome) && (s.element.isEmpty || 0 < r.factor s.element v) | .part p => p < 0 | .give t _ _ => t.pulse < 0 || t.flat < 0 | .run _ | .fall => true | _ => false
+    | .harm p _ _ | .flurry p _ => (0 < p || s.exact.isSome || s.force.isSome) && (s.element.isEmpty || 0 < r.factor s.element v) | .part p _ => p < 0 | .give t _ _ => t.pulse < 0 || t.flat < 0 | .run _ | .fall => true | _ => false
   let own := j.party.map fun (n,l) => r.make n l
   ((j.party ++ foes).map (·.1)).eraseDups.filterMap (fun n => if (r.kindOf n).isNone then some (.noKind n) else none) ++
   (items.map (·.1)).eraseDups.filterMap (fun n => if (r.skillOf n).any fun k => (r.skill k).item then none else some (.noItem n)) ++

@@ -207,6 +207,13 @@ def renew (s : State) (i : Nat) (back : List Nat) : State := Id.run do
       deck := deck.eraseIdx k
   return {s with hands := s.hands.setIfInBounds i hand, deck, dice, heard := s.heard.modify i fun h => back.foldl (·.erase ·) h}
 
+/-- Change up to `count` cards of a hand. Equal cards go first, then the others from the left. A hand of two or more cards keeps one of them.
+Nobody knows the new hand, so the old claims of the seat do not count any more. -/
+def exchange (s : State) (i count : Nat) : State :=
+  let hand := s.hands.getD i []
+  let (equal,single) := hand.partition fun c => 1 < hand.count c
+  renew {s with heard := s.heard.setIfInBounds i []} i ((equal ++ single).take (min count (max 1 (hand.length-1))))
+
 /-- The number of cards in all places. -/
 def total (s : State) : Nat := (s.hands.toList.map (·.length)).sum+s.open_.length+s.deck.length
 
@@ -276,12 +283,9 @@ def play (players : Nat) (skill : Nat → Skill) (dice : Dice) (banned : Nat →
     if m.strike && !(s.hands.getD target []).isEmpty then
       s := lose s target
       r := {r with struck := r.struck+1}
-    if 0 < m.swap then
-      let hand := s.hands.getD me []
-      -- Give back equal cards first, then the first card.
-      let back := ((hand.filter fun c => 1 < hand.count c) ++ hand).take (min m.swap (hand.length))
-      s := renew {s with heard := s.heard.setIfInBounds me []} me (if back.length = hand.length then back.take (max 1 (hand.length-1)) else back)
-  return {r with turns := g.limit}
+    if 0 < m.swap then s := exchange s me m.swap
+  let all := living s
+  return {r with turns := g.limit, winner := if all.length ≤ 1 then all.head? else none}
 
 /-- A card on the table comes from the hand, so the number of cards of a seat falls by one. -/
 theorem lose_open (s : State) (i : Nat) (h : (s.hands.getD i []) ≠ []) : (lose s i).open_.length = s.open_.length+1 := by

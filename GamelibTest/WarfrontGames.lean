@@ -51,6 +51,10 @@ def built : State := game.obey rich 0 (.build 5 (1200,1500) (some 1))
 #guard (mine built).works.length == 1 && (mine built).purse[0]! == 880 && number (game.run 150 built) "yard" == 0 && number (game.run 260 built) "yard" == 1 && (mine (game.run 260 built)).works == []
 #guard number (game.run 260 {built with world := built.world.modify 1 ({· with health := 0})}) "yard" == 0
 #guard let bad (p : Spot) := (mine (game.obey rich 0 (.build 5 p))).works == []; bad (750,1500) && bad (260,1460) && bad (2500,1500) && bad (-50,100) && !bad (1200,2000)
+-- Both sides build at one place. One building comes, and the other side gets its goods back.
+#guard let near := {rich with world := (rich.world.modify 1 ({· with at_ := (2000,2400)})).modify 7 ({· with at_ := (2000,2500)})}
+  let s := game.run 260 (game.obey (game.obey near 0 (.build 5 (2000,2450) (some 1))) 1 (.build 5 (2000,2450) (some 7)))
+  number s "yard"+number s "yard" 1 == 1 && s.camps.all (·.works.isEmpty) && (s.camps.toList.map (·.purse[0]!)).mergeSort == [880,1000]
 -- A study needs its building, opens a trade and makes the units stronger.
 #guard let s := game.run 260 built; let t := game.run 200 (game.obey s 0 (.make 6)); (mine t).done == ["steel"] && (mine (game.obey s 0 (.make 2))).jobs == [] && (mine (game.obey t 0 (.make 2))).jobs.length == 1 && (mine (game.obey t 0 (.make 6))).jobs == [] &&
   ((game.run 90 (game.obey t 0 (.make 1))).world.bodies.toList.filter fun b => game.war.nameOf b == "pike").map (·.boost.deals) == [120]

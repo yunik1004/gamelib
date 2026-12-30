@@ -13,8 +13,22 @@ open Lab
 inductive Moment where
   | opens | closes | round
   | enters | leaves | hurt | falls
+  /-- The unit begins to work a skill. `Battle.deed` holds the order. -/
+  | uses
+  /-- A blow of the unit felled another one. -/
+  | fells
+  /-- An enemy lowered a stage of the unit. -/
+  | lowered
+  /-- A stage of the unit rose. -/
+  | raised
+  /-- The unit got a state. -/
+  | got
+  /-- `Rules.stops` stopped a skill on the unit. -/
+  | stopped
   /-- The own action is over. `Battle.deed` tells what happened. -/
   | acts
+  /-- Another unit has used a skill. `Battle.deed` tells what happened. A skill that came by `Act.mimic` does not count. -/
+  | watches
   /-- The state ends. -/
   | ends
   deriving Repr, DecidableEq, Inhabited
@@ -43,6 +57,10 @@ structure State where
   grows : Bool := false
   /-- A value and its change in percent for each stack. -/
   values : List (Nat × Int) := []
+  /-- Percent of all health that the owner gets. Zero stops each healing. -/
+  heals : Int := 100
+  /-- Only blows hurt the owner. The counts of states, the ground under a new unit and the recoil of its own skills do nothing. The end of a state still hurts. -/
+  unhurt : Bool := false
   /-- Percent of all damage that the owner deals or takes. -/
   deals : Int := 100
   takes : Int := 100
@@ -70,6 +88,8 @@ structure State where
   wears : Nat := 0
   /-- A hit ends it. -/
   wakes : Bool := false
+  /-- The other side sees the owner as the last living unit of its bench: name, kind and elements. Use it with `shown := false`. -/
+  mimics : Bool := false
   /-- Damage that it takes in place of the owner: a fixed number and percent of the full health. It ends when nothing is left. -/
   soak : Nat := 0
   soakPart : Nat := 0
@@ -85,20 +105,44 @@ structure State where
   draws : Bool := false
   /-- The owner cannot change places or escape. -/
   locks : Bool := false
-  /-- It ends when the unit that gave it falls or leaves the field. With `Rules.lapses`, a fall ends it after the end of the round. -/
+  /-- It ends when the unit that gave it falls or leaves the field, also on a side or on the field. With `Rules.lapses`, a fall ends it after the end of the round. -/
   bound : Bool := false
   /-- The chance, a part of `Rules.parts`, to act before all orders of the same phase in `Tempo.together`. -/
   first : Nat := 0
   /-- A hit leaves one health. -/
   endures : Bool := false
+  /-- The same, but only for a hit on full health. -/
+  holds : Bool := false
+  /-- The state is gone after `endures` or `holds` has saved the owner. `Act.regain` can bring an inborn one back. -/
+  spent : Bool := false
   /-- The owner answers a near skill of an enemy with this skill. -/
   counter : Option String := none
   /-- Names or groups of states that the owner cannot get. -/
   immune : List String := []
+  /-- Enemies cannot lower the stages of these values. -/
+  firm : List Nat := []
+  /-- Percent of each change of a stage. With -100, a rise becomes a fall. -/
+  bends : Int := 100
+  /-- Skills of enemies for one target with one of these elements or tags go to the owner instead. Players still choose freely, because they may not know the state. -/
+  pulls : List String := []
+  /-- The skills of the owner do not feel the states of the target with these names or groups. This holds for `takes` and `against`. -/
+  ignores : List String := []
+  /-- Skills of enemies with one of these elements or tags work on their user instead, with the values of the user. What such a skill does to the side of the owner, it does to the side of the user. -/
+  mirrors : List String := []
+  /-- Blows from and at the owner do not feel the stages of the other unit. -/
+  unmoved : Bool := false
+  /-- It belongs to the place. When the unit leaves or falls, the next unit that comes to its side gets it. It counts down while the place is free. -/
+  remains : Bool := false
+  /-- On a side or on the field, it does not work on the unit that gave it. -/
+  apart : Bool := false
   /-- Units of these kinds do not feel the pulse and `enter`. -/
   spares : List String := []
   /-- Percent of the full health for each unit that enters under this state. -/
   enter : Int := 0
+  /-- The same for two stacks, for three stacks and so on. A missing number is the one before it. -/
+  layers : List Int := []
+  /-- The element of the damage by `enter`. Its factor against the unit counts. -/
+  sharp : String := ""
   /-- The health in percent and as a number at the end of the state. -/
   last : Int := 0
   lastFlat : Int := 0
@@ -125,6 +169,8 @@ structure Active where
   fresh : Bool := false
   /-- A trait or a piece of equipment. It stays when the unit changes places, falls or ends the battle, and `cure` does not end it. -/
   innate : Bool := false
+  /-- The other side knows it although `State.shown` is false, because it has worked. -/
+  known : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- Where a state lies. -/
@@ -193,12 +239,23 @@ structure Fighter where
   busy : Option Busy := none
   /-- The own form while the unit is a copy. It comes back when the unit leaves the field, falls or ends the battle. -/
   self : Option Self := none
+  /-- Own traits that are away until the unit leaves the field, and the names of the traits that it has instead. -/
+  aside : List Active := []
+  guests : List String := []
+  /-- The own elements and resistances while `Act.retype` works. -/
+  born : Option (List String × List (String × Int)) := none
+  /-- Traits and things that a hook used up, the last one first. -/
+  spent : List Active := []
   /-- The last skill and how often it came in a row. -/
   last : Option Nat := none
   streak : Nat := 0
+  /-- The target of the last skill. -/
+  aimed : Nat := 0
   /-- Own turns in this battle, extra actions in this turn and phases that are over. -/
   turns : Nat := 0
   extra : Nat := 0
+  /-- Own turns since it came onto the field, with the present one. -/
+  stay : Nat := 0
   phase : Nat := 0
   /-- The first round in which it chooses for itself. A unit that comes by an order chooses from the next round on. -/
   came : Nat := 1
@@ -225,8 +282,11 @@ structure Fighter where
 @[inline] def Fighter.active (u : Fighter) : Bool := u.here && u.alive
 def Fighter.lose (u : Fighter) (n : Nat) : Fighter := {u with health := u.health-n}
 def Fighter.gain (u : Fighter) (n : Nat) : Fighter := {u with health := min u.most (u.health+n)}
-/-- End a copy. -/
-def Fighter.restore (u : Fighter) : Fighter := match u.self with
+/-- End a copy, and take the own traits back. -/
+def Fighter.restore (u : Fighter) : Fighter :=
+  let u := if u.aside.isEmpty && u.guests.isEmpty then u else {u with states := u.states.filter (fun a => !u.guests.contains a.state.name) ++ u.aside,aside := [],guests := []}
+  let u := match u.born with | some (kinds,resists) => {u with kinds,resists,born := none} | none => u
+  match u.self with
   | some x => {u with self := none,kinds := x.kinds,resists := x.resists,values := x.values,skills := x.skills,uses := x.uses,cool := x.cool}
   | none => u
 def Fighter.share (u : Fighter) : Nat := 100*u.health/max 1 u.most
@@ -241,8 +301,12 @@ theorem Fighter.lose_le (u : Fighter) (n : Nat) : (u.lose n).health ≤ u.health
 structure Side where
   slots : Nat := 4
   states : List Active := []
+  /-- States with `State.remains` of units that left, for the next units that come. -/
+  left : List (List Active) := []
   /-- Items: the number of the skill and the stock. -/
   bag : Array (Nat × Nat) := #[]
+  /-- The numbers of the forms that its units took. -/
+  forms : List Nat := []
   deriving Repr, Inhabited
 
 /-- What a unit does in its turn. An item is a skill that takes its cost from the bag of the side. -/
@@ -251,6 +315,8 @@ inductive Order where
   | use (skill target : Nat) (boost : Nat := 0)
   | item (skill target : Nat)
   | swap (unit : Nat)
+  /-- Take a form of `Rules.forms`, and use a skill in the same turn. In `Tempo.together`, all forms come before the first action. -/
+  | shift (form skill target : Nat)
   | flee
   deriving Repr, BEq, DecidableEq, Inhabited
 
@@ -269,6 +335,12 @@ structure Deed where
   healed : Nat := 0
   /-- The targets of near skills, for answers. -/
   near : List Nat := []
+  /-- The skill works on more than one unit. -/
+  wide : Bool := false
+  /-- The skill came by `Act.mimic`. -/
+  echo : Bool := false
+  /-- The skill came by `Act.redo`. -/
+  redone : Bool := false
   deriving Repr, Inhabited
 
 /-- The actions of a side in one phase: whole ones and half ones. -/
@@ -289,6 +361,14 @@ structure Entry where
   unit : Nat
   order : Option Order := none
   extra : Bool := false
+  /-- `State.first` worked. -/
+  soon : Bool := false
+  /-- `Act.hurry` moved the turn: `false` to the front, `true` to the end. -/
+  moved : Option Bool := none
+  /-- The skill came by `Act.mimic`: the unit need not know it and pays nothing. -/
+  echo : Bool := false
+  /-- The skill came by `Act.redo`. -/
+  redone : Bool := false
   deriving Repr, Inhabited
 
 inductive Ending where
@@ -308,6 +388,13 @@ structure Count where
   weak : Nat := 0
   missed : Nat := 0
   deriving Repr, DecidableEq, Inhabited
+
+/-- Effects that wait because a hook asked for them: the number of the hook, the owner of the state and the target. -/
+structure Reaction where
+  hook : Nat
+  owner : Nat
+  target : Nat
+  deriving Repr, Inhabited
 
 structure Battle where
   units : Array Fighter
@@ -333,6 +420,10 @@ structure Battle where
   icons : Icons := {}
   cursor : Array Nat := #[1000,1000]
   deed : Deed := {}
+  /-- Effects of hooks that come after the running effect. -/
+  waiting : List Reaction := []
+  /-- Units that went to the bench by `Act.retreat` and that nobody has replaced yet. -/
+  vacant : List Nat := []
   result : Option Ending := none
   /-- Side, name of the unit and element whose effect the side has seen. -/
   known : List (Nat × String × String) := []
@@ -373,8 +464,12 @@ def bench (s : Nat) : List Nat := (List.range b.units.size).filter fun i => let 
 /-- Go through the states that work on a unit: its own ones, those of its side and those of the field. -/
 @[inline] def over {A : Type} (i : Nat) (init : A) (f : A → Active → A) : A :=
   let u := b.unit i
-  b.field.foldl f ((b.side u.side).states.foldl f (u.states.foldl f init))
-def any (i : Nat) (p : State → Bool) : Bool := let u := b.unit i; u.states.any (p ·.state) || (b.side u.side).states.any (p ·.state) || b.field.any (p ·.state)
+  let g (x : A) (a : Active) : A := if a.state.apart && a.by_ = i then x else f x a
+  b.field.foldl g ((b.side u.side).states.foldl g (u.states.foldl f init))
+def any (i : Nat) (p : State → Bool) : Bool :=
+  let u := b.unit i
+  let q (a : Active) : Bool := p a.state && !(a.state.apart && a.by_ = i)
+  u.states.any (p ·.state) || (b.side u.side).states.any q || b.field.any q
 def statesAt : Place → List Active | .unit i => (b.unit i).states | .side s => (b.side s).states | .field => b.field
 def editAt (f : List Active → List Active) : Place → Battle
   | .unit i => b.change i fun u => {u with states := f u.states}
@@ -418,6 +513,20 @@ inductive Spot where
   | target | user | ours | theirs | field
   deriving Repr, DecidableEq, Inhabited
 
+/-- What `Act.restage` does with all stages. -/
+inductive Restage where
+  /-- The stages of the target go back to zero. -/
+  | clear
+  /-- The stages of the target change their sign. -/
+  | flip
+  /-- The user gets the stages of the target, and the target keeps them. -/
+  | copy
+  /-- The user and the target exchange their stages. -/
+  | swap
+  /-- The user takes the stages above zero from the target and adds them to its own ones. -/
+  | steal
+  deriving Repr, DecidableEq, Inhabited
+
 inductive Act where
   /-- Damage by the rule `amount`, in `blows` blows and up to `more` further ones. -/
   | harm (power : Nat) (blows : Nat := 1) (more : Nat := 0)
@@ -425,10 +534,10 @@ inductive Act where
   | flurry (power : Nat) (blows : List Nat)
   /-- Health by the rule `mend`. -/
   | heal (power : Nat)
-  /-- Percent of the full health. A negative number hurts. -/
-  | part (percent : Int)
-  /-- Percent of the damage of this action as health. A negative number is a recoil. -/
-  | share (percent : Int)
+  /-- Percent of the full health. A negative number hurts. With `whole` it is a part of that number, so `part 1 3` is one third. -/
+  | part (percent : Int) (whole : Nat := 100)
+  /-- Percent of the damage of this action as health, or with `whole` a part of that number. A negative number is a recoil. -/
+  | share (percent : Int) (whole : Nat := 100)
   /-- Stand up with this part of the health. -/
   | raise (percent : Nat)
   /-- Give a state for `turns` turns and up to `more` further ones. Zero turns do not end. -/
@@ -437,8 +546,14 @@ inductive Act where
   | cure (names : List String := [])
   /-- End the states that help. -/
   | strip
+  /-- End states of a side or of the field with these names or groups. An empty list ends all. Use `Spot.ours`, `Spot.theirs` or `Spot.field`. On a unit it means the side of the unit. -/
+  | lift (names : List String := [])
+  /-- Both sides exchange their states with these names or groups. An empty list means all. -/
+  | exchange (names : List String := [])
   /-- Move the stage of a value. -/
   | stage (value : Nat) (n : Int)
+  /-- Change all stages at once. No state of the target stops it, and it runs no hook. -/
+  | restage (how : Restage)
   | pool (pool : Nat) (n : Int)
   /-- Move the next turn on a timeline by percent of a usual wait. A negative number brings it nearer. -/
   | delay (percent : Int)
@@ -452,8 +567,32 @@ inductive Act where
   | seal (state : State) (turns : Nat)
   /-- The target repeats its last skill for this number of turns. It fails if the target has not used a skill or is busy. -/
   | encore (turns : Nat)
+  /-- The turn of the target comes next in this round, or last with `late`. It fails if the target has no turn left in this round. -/
+  | hurry (late : Bool := false)
+  /-- The target uses its last skill once more at once, on the same target and at its usual cost. It fails if the target has not used a skill or is busy, and in a skill that came by `redo` or `mimic`. -/
+  | redo
+  /-- The user works the last skill of the target at once and without costs, at the same target if it can. It fails if the target has not used a skill or if the user is busy, and in a skill that came by `redo` or `mimic`. -/
+  | mimic
+  /-- Other elements until the unit leaves the field, and other resistances if the list is given. -/
+  | retype (kinds : List String) (resists : Option (List (String × Int)) := none)
+  /-- Stand in this row. -/
+  | row (n : Nat)
   /-- A unit of this kind joins the side of the user. -/
   | summon (kind : String) (level : Nat)
+  /-- The unit goes to the bench after the action, and its player chooses who takes the place. It fails without a reserve. -/
+  | retreat
+  /-- Become this kind for the rest of the battle: elements, values, resistances and traits. A new trait takes the place of an old one of the same group. The skills stay. -/
+  | become (kind : String)
+  /-- The traits with these names or groups do not work until the unit leaves the field. -/
+  | hush (names : List String)
+  /-- The user and the target exchange the traits of this group until they leave the field, or for good with `lasts`. -/
+  | barter (group : String) (lasts : Bool := false)
+  /-- The unit has this trait in place of its own one of the same group until it leaves the field. -/
+  | imbue (state : State)
+  /-- The unit gets back the last thing of this group that `Hook.spends` used up. It fails if the unit has another one. -/
+  | regain (group : String)
+  /-- The target loses the traits of this group for good, for example what it carries. With `takes`, the user gets them if it has none of this group. -/
+  | rob (group : String) (takes : Bool := false)
   | flee
   | fall
   /-- Your own effect: the battle, the user and the target. It cannot be printed or compared. -/
@@ -597,6 +736,8 @@ structure Blow where
   critical : Bool := false
   mine : Nat → Int
   theirs : Nat → Int
+  /-- The skill works on more than one unit. -/
+  wide : Bool := false
 
 /-- One point for a blow with a weakness. -/
 def onlyWeak (_ : Blow) (f : Int) : Nat := if 100 < f then 1 else 0
@@ -614,11 +755,37 @@ structure Boost where
   most : Nat
   change : Skill → Nat → Skill
 
-/-- Your own reaction of a state at a moment. A hook gets the place of the state, or `.unit i` at the moments of the unit `i`. -/
+/-- The usual hook function changes nothing. -/
+def unchanged (b : Battle) (_ : Place) (_ : Active) : Battle := b
+def whenever (_ : Battle) (_ : Place) (_ : Active) : Bool := true
+/-- A reaction of a state at a moment. A hook gets the place of the state, or `.unit i` at the moments of the unit `i`. -/
 structure Hook where
   state : String
   on : Moment
-  run : Battle → Place → Active → Battle
+  /-- Your own function. It works at once. -/
+  run : Battle → Place → Active → Battle := unchanged
+  /-- Effects of the owner. They come after the running skill or count. The target is the unit that acts, or the owner itself if nobody else acts. -/
+  does : List Effect := []
+  /-- The condition for `does`. `Battle.deed` tells what happens now. -/
+  when_ : Battle → Place → Active → Bool := whenever
+  /-- The state ends when `does` begins. Use it for a thing that a unit carries once. -/
+  spends : Bool := false
+  /-- The effects belong to the unit that gave the state, and the owner is their target. The giver need not live or stand on the field. Use it for a blow that comes later. -/
+  giver : Bool := false
+  /-- The effects have the element, the tags and the values of this skill. -/
+  like : Option String := none
+
+/-- A stronger or other form that a unit takes with its order. -/
+structure Form where
+  name : String
+  /-- How many units of a side can take it in one battle. -/
+  uses : Nat := 1
+  able : Battle → Nat → Bool := always
+  /-- The new kind of the unit. `none` keeps the kind. -/
+  into : Fighter → Option String := fun _ => none
+  /-- Your own change after that, for example another element. -/
+  run : Battle → Nat → Battle := fun b _ => b
+instance : Inhabited Form := ⟨{name := ""}⟩
 
 /-- What the player sees of the other side. A hidden effect of an element becomes known with the first blow. A hidden value counts as the mean of the own side, and the damage of real blows corrects the
 result. -/
@@ -641,9 +808,16 @@ def critical (h : Blow) : Nat := h.skill.critical
 def refuses (_ : Fighter) (_ : State) : Bool := false
 def again (_ : Battle) (_ : Deed) : Bool := false
 def windup (_ : Battle) (_ : Nat) (s : Skill) : Nat := s.windup
+def recast (_ : Battle) (_ : Nat) (s : Skill) : Skill := s
+def drain (_ : Battle) (_ _ : Nat) (_ : Skill) : Nat := 1
 def phase (_ : Battle) (_ : Nat) (_ : Order) : Option Nat := none
 def flee (_ : Battle) (_ : Nat) : Option Nat := none
 def both (_ : Battle) : Option Nat := none
+def stops (_ : Battle) (_ _ : Nat) (_ : Skill) : Option String := none
+def likely (_ : Battle) (_ _ : Nat) (_ : Skill) (e : Effect) : Nat := e.chance
+def haste (_ : Battle) (_ : Nat) (n : Int) : Int := n
+def turns (_ : Battle) (_ : Nat) (_ : State) (n : Nat) : Nat := n
+def slips (_ : Battle) (_ : Nat) : Bool := false
 end Usual
 /-- The power itself. -/
 def Blow.plain (h : Blow) : Int := h.power
@@ -669,6 +843,8 @@ structure Rules where
   /-- The chances of `sure`, `critical` and `State.first` are parts of this number. -/
   parts : Nat := 100
   mend : Blow → Int := Blow.plain
+  /-- Percent of the damage of a skill that works on more than one unit. -/
+  spread : Int := 100
   /-- Percent for an element against a unit. -/
   factor : String → Fighter → Int := Usual.factor
   /-- Percent for a stage of a value. -/
@@ -692,6 +868,26 @@ structure Rules where
   gauge : Option Gauge := none
   boost : Option Boost := none
   hooks : List Hook := []
+  /-- Forms that units take with `Order.shift`. -/
+  forms : List Form := []
+  /-- Something stops the skill of the user on the target: the battle, the user and the target. The result is the name of the state that does it, and the other side knows this state from then on. Use it for
+  a trait that takes no damage from an element, or for a guard against one group of skills. -/
+  stops : Battle → Nat → Nat → Skill → Option String := Usual.stops
+  /-- The chance of an effect in percent: the battle, the user, the target, the skill and the effect. -/
+  likely : Battle → Nat → Nat → Skill → Effect → Nat := Usual.likely
+  /-- The speed that counts for the order of the turns, for example the negative one while the slow units act first. -/
+  haste : Battle → Nat → Int → Int := Usual.haste
+  /-- The turns of a state that a unit gives by an effect, for example more turns with a thing: the battle, the giver, the state and the usual number. Zero turns do not end. -/
+  turns : Battle → Nat → State → Nat → Nat := Usual.turns
+  /-- No state holds the unit in its place, for example because of its element. -/
+  slips : Battle → Nat → Bool := Usual.slips
+  /-- In `Tempo.together`, sort the waiting turns again after each turn, because speeds change. -/
+  live : Bool := false
+  /-- The skill as this unit works it: the battle, the user and the skill. Use it for a trait that changes the element, the tags, the rank, the reach, the blows or the effects of the own skills. It must keep the
+  name and `Skill.uses`. Orders, turns and the computer players use the result. It does not change items. -/
+  recast : Battle → Nat → Skill → Skill := Usual.recast
+  /-- How many uses an order takes from a skill that counts them: the battle, the user, the target and the skill. A skill with fewer uses left still works. -/
+  drain : Battle → Nat → Nat → Skill → Nat := Usual.drain
   /-- Turns of preparation, for example none in the sun. -/
   windup : Battle → Nat → Skill → Nat := Usual.windup
   /-- The phase of an order in `Tempo.together`. A lower phase acts first. All chosen orders are known here. -/
@@ -725,6 +921,8 @@ instance : Inhabited Rules := ⟨{values := #[],skills := #[],amount := Blow.pla
 
 variable (r : Rules)
 @[inline] def Rules.skill (k : Nat) : Skill := r.skills.getD k default
+/-- The skill as the unit `i` works it, by `Rules.recast`. -/
+@[inline] def Rules.worked (b : Battle) (i k : Nat) : Skill := let s := r.skill k; if s.item then s else r.recast b i s
 def Rules.skillOf (name : String) : Option Nat := r.skills.findIdx? (·.name == name)
 def Rules.kindOf (name : String) : Option Nat := r.kinds.findIdx? (·.name == name)
 

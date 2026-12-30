@@ -46,6 +46,27 @@ def door : List Solid := [west,east 6,{box "door" 8 10 0 4 with needs := ["key"]
 #guard (course door 13).bars (part 18) matches .open_ _
 #guard ((course door 13).shut ["door"]).barred (part 18)
 
+-- The top of a spring throws and its side is a wall. A box that lies on its side throws to the side.
+#guard let push (s : Solid) := ((course [box "floor" (-20) 20 (-3) 0,s] 19).replay [⟨{move := ⟨1,0,0⟩},32⟩]).player
+  let p := push {box "spring" 3 5 0 1 with launch := 12}
+  let q := push {box "bumper" 3 5 0 1 with launch := 12,turns := [(⟨0,1,0⟩,-90)]}
+  2.6 < p.at_.x && p.at_.x < 2.7 && q.at_.x < 2
+-- A belt on a moving solid hits like the solid itself. A run beside springs and belts stays within the limits.
+def beside : List Solid := [{box "spring" 5 7 0 4 with launch := 12},{box "bumper" 7 9 0.5 3 with drive := .path #[{},⟨-3,0,1⟩] 3,launch := 10},
+  {box "belt" 7 10 0.3 1.4 with drive := .path #[{},⟨-3.4,0,2.2⟩] 2.8,belt := ⟨-2.5,0,0⟩}]
+#guard beside.all fun s => let c := course [west,east 6,s] 22
+  match c.limits (part 40 18) with
+  | .ok e => (List.range 40).all fun k => (c.strays (part 40 18) e (mash k 80)).isNone
+  | .error _ => false
+-- A spring that comes down on a player throws only once in each tick. The player does not get faster and faster between the spring and the ground.
+#guard let c := course [box "floor" (-60) 60 (-3) 0,{box "spring" 1 5 0.1 0.6 with drive := .path #[{},⟨-1.8,0,3.4⟩] 3.1,launch := 12,turns := [(⟨0,1,0⟩,-8)]}] 40
+  (List.range 40).all fun k => Id.run do
+    let mut r := c.begin_
+    for h in mash k 120 do
+      r := c.replay [{h with steps := 5}] r
+      if 22 < r.player.velocity.flat.length then return false
+    return true
+
 /-! ## Hits, solids that turn and warps -/
 def cactus : Solid := {box "cactus" 6.5 7.5 0 1 with hurts := true}
 -- A hit at the foot of a wall helps, but not over a wall of eight meters.

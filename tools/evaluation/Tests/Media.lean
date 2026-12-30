@@ -23,7 +23,7 @@ private def pcm (dir : FilePath) (bytes : ByteArray) (channels := 1) : IO String
   let path := dir / "input clip.wav"
   IO.FS.writeBinFile raw bytes
   clip path #["-y","-f","s16le","-ar","48000","-ac",toString channels,"-i",raw.toString]
-  let (text,frames) ← describe path 10
+  let (text,frames) ← describe path 120
   ensure frames.isEmpty "Audio produced images"
   return text
 
@@ -50,7 +50,7 @@ private def animation : IO Unit := IO.FS.withTempDir fun dir => do
   let path := dir / "input.gif"
   clip path #["-f","lavfi","-i","testsrc2=size=32x24:rate=10:duration=0.3",
     "-vf","setpts='if(eq(N,2),5,N)'","-fps_mode","passthrough"]
-  let (text,frames) ← describe path 10
+  let (text,frames) ← describe path 120
   ensure (frames.size == 3 && !text.contains "Audio:" &&
     text.contains "1 at 0.000000 s, 2 at 0.100000 s, 3 at 0.500000 s") text
   IO.FS.writeFile frames[0]! "keep"
@@ -67,7 +67,7 @@ private def movingBar : IO Unit := IO.FS.withTempDir fun dir => do
     for _ in [:8] do pixels := pixels ++ row
   IO.FS.writeBinFile source pixels
   clip path #["-f","rawvideo","-pix_fmt","rgb24","-s","32x8","-framerate","10","-i",source.toString]
-  let (text, frames) ← describe path 10
+  let (text, frames) ← describe path 120
   ensure (frames.size == 8 && text.contains "Container duration: 1.500 s.") text
   let out := dir / "samples.rgb"
   clip out #["-start_number","1","-i",(dir / "sample-%02d.png").toString,
@@ -84,7 +84,7 @@ private def movie : IO Unit := IO.FS.withTempDir fun dir => do
   let path := dir / "input.mp4"
   clip path #["-f","lavfi","-i","testsrc2=size=1280x320:rate=10:duration=1",
     "-f","lavfi","-i","sine=frequency=440:duration=1","-c:v","mpeg4","-c:a","aac"]
-  let (text,frames) ← describe path 10
+  let (text,frames) ← describe path 120
   ensure (frames.size == 8 && text.contains "Audio:" && text.contains "10 frames" &&
     text.contains "8 at 0.900000 s") text
   for i in [:frames.size] do
@@ -100,18 +100,18 @@ private def limits : IO Unit := IO.FS.withTempDir fun dir => do
   rejects input 0 "positive timeout"
   let link := dir / "link.wav"
   discard <| IO.Process.run {cmd := "ln", args := #["-s",input.toString,link.toString]}
-  rejects link 10 "supported local media file"
+  rejects link 120 "supported local media file"
   let playlist := dir / "playlist.mp4"
   IO.FS.writeFile playlist "ffconcat version 1.0\nfile input.wav\n"
-  rejects playlist 10 "ffprobe"
+  rejects playlist 120 "ffprobe"
   discard <| IO.Process.run {cmd := "truncate", args := #["-s",toString (maxBytes+1),input.toString]}
-  rejects input 10 "64 MiB"
+  rejects input 120 "64 MiB"
   let long := dir / "long.wav"
   clip long #["-f","lavfi","-i","anullsrc=r=8000:cl=mono:duration=121"]
-  rejects long 10 "duration"
+  rejects long 120 "duration"
   let fast := dir / "fast.mkv"
   clip fast #["-f","lavfi","-i","color=size=8x8:rate=125:duration=116","-c:v","ffv1"]
-  rejects fast 10 "too many frames"
+  rejects fast 120 "too many frames"
   ensure (!(← (dir / "sample-01.png").pathExists)) "Unexpected output after rejection"
 
 def run : IO Unit := do

@@ -139,14 +139,15 @@ def alone (name : String) (finish : Zone := c.finish) : Option Trail :=
     let kept := c.level.solids.filter fun s => !c.hidden.contains s.name
     {level := {c.level with runner := m.body,solids := kept},start := m.start,finish}
 
-/-- The solid as it stands at a time, without its movement. -/
+/-- The solid as it stands at a time, without its movement. It stays a guided solid on a way without a length. A still solid could press a player
+whom it already touches through the floor. -/
 def frozen (s : Solid) (time : Float) : Solid :=
   let u := max 0 (time - s.wait)
   let turns := match s.drive with
     | .spin axis rate _ phase => s.turns ++ [(axis,rate*u + phase)]
     | .swing axis angle period _ phase => s.turns ++ [(axis,angle * (radians (360*(u/period) + phase)).sin)]
     | _ => s.turns
-  {s with drive := .still,at_ := (s.pose time).at_,turns,gone := none}
+  {s with drive := .path #[{},{}] 1,at_ := (s.pose time).at_,turns,gone := none}
 
 /-- A crew with everything that all its runs share. A run ends after the last of the `beats`. -/
 structure Stage where

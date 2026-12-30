@@ -57,6 +57,9 @@ def Course.of? (name : String) (road : Road) (swaps : List Swap := []) (boxes pa
     return {lane, best := lane.racing, fork, join := fork+long ((r.pieces.drop x.first).take x.pieces.length), saves := main.length-lane.length}
   return {name, main, best := main.racing, ways := ways.toArray, boxes, pads, laps}
 
+/-- A driver at `s` with the speed `v` chooses a way here, about 15 meters before its fork. The place is longer than one tick of a fast vehicle, so nobody jumps over it. -/
+def Way.chooses (w : Way) (s v tick : Float) : Bool := let half := max 1 (0.6*v*tick); w.fork-15-half ≤ s && s < w.fork-15+half
+
 namespace Course
 variable (c : Course)
 
@@ -68,6 +71,15 @@ def along (way : Nat) (s : Float) : Float :=
   if way == 0 then s else match c.ways[way-1]? with
   | none => s
   | some w => if s < w.fork then s else if s < w.join then w.fork+(s-w.fork)*(w.join-w.fork+w.saves)/(w.join-w.fork) else s+w.saves
+
+/-- A vehicle that drives from `before` to `after` on the main road passes the place `b`. At the end of a round `after` can be more than the length of the road. -/
+def meets (before after b : Float) : Bool := (before < b && b ≤ after) || (before < b+c.main.length && b+c.main.length ≤ after)
+
+/-- The place `s` of the main road, also for a number just before the start line. -/
+def wrap (s : Float) : Float := if s < 0 then s+c.main.length else s
+
+/-- Meters between two places of one way. On the main road the start line can lie between them. -/
+def apart (way : Nat) (s t : Float) : Float := let long := (s-t).abs; if way == 0 then min long (c.main.length-long).abs else long
 
 /-- Seconds from 40 meters before the fork to 40 meters after the join, first on the main road and then on the way. The vehicle has its top speed at the start and gets `boost` seconds of boost 12 meters before the fork. -/
 def detour (w : Way) (v : Vehicle) (g : World) (dr : Driver) (boost : Float := 0) : Option (Float × Float) := do

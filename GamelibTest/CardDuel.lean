@@ -76,7 +76,7 @@ def clash (mine theirs : Nat) : Nat × Nat × Nat × Nat :=
 /-! Answers and the chain -/
 /-- The other player holds both traps, and the first player plays a unit. -/
 def ambush : CardDuel := steps k (scene [0] [] [] [9,10]) [.play 0]
-#guard ambush.window == some true && ambush.turnOf && legal k ambush == [.use .set 31 9 0 (.body 50),.pass]
+#guard ambush.window == some true && ambush.turnOf = 1 && legal k ambush == [.use .set 31 9 0 (.body 50),.pass]
 #guard let d := steps k ambush [.use .set 31 9 0 (.body 50)]; field d.a == [] && d.a.grave == [0] && d.b.grave == [9] && d.window == none
 #guard (steps k ambush [.pass]).a.field.length == 1
 -- A trap from this turn cannot answer yet.
@@ -128,7 +128,7 @@ def trapped (y : Style) : Move := reply k y ambush
 /-! Phases, empty decks and effects without an end -/
 #guard (legal k (steps k (scene [4] [0,0] []) [.attack 1 none,.play 4 (.player true)])) == [.pass] && (legal k (steps k (scene [4] [0,0] []) [.attack 1 none])).any (· matches .attack ..)
 #guard (steps k {scene [] [] [] with b := {(scene [] [] []).b with deck := []}} [.pass]).result == some (.won false)
-#guard let d := steps r {scene [] [] [] with b := {(scene [] [] []).b with deck := []}} [.pass]; life d == (20,19) && d.active
+#guard let d := steps r {scene [] [] [] with b := {(scene [] [] []).b with deck := []}} [.pass]; life d == (20,19) && d.active = 1
 -- A Mirror makes a Mirror. The field is full after seven units, so the effect ends without a victim. With no limit of places, the rules stop the duel and mark it.
 #guard (steps r (scene [16] [] []) [.play 16]).a.field.length == 7 && !(steps r (scene [16] [] []) [.play 16]).endless
 #guard let d := steps {r with slots := 10000} (scene [16] [] []) [.play 16]; d.endless && d.result == some .tie
@@ -163,15 +163,16 @@ def owned (p : Seat) : List Nat := (p.deck ++ p.hand ++ p.grave ++ p.field.map (
 
 /-! Both sides follow the same rules -/
 
-def flipTarget : Target → Target | .player s => .player !s | t => t
+def turned (s : Side) : Side := ⟨1-s.place⟩
+def flipTarget : Target → Target | .player s => .player (turned s) | t => t
 def flipMove : Move → Move | .play c t => .play c (flipTarget t) | .use z i c a t => .use z i c a (flipTarget t) | .aim t => .aim (flipTarget t) | m => m
 /-- The same duel with the two sides exchanged. -/
 def flip (d : CardDuel) : CardDuel :=
-  let link (l : Link) : Link := {l with owner := !l.owner,target := l.target.map flipTarget}
+  let link (l : Link) : Link := {l with owner := turned l.owner,target := l.target.map flipTarget}
   {d with
-    a := d.b,b := d.a,active := !d.active,waiting := d.waiting.map link,chain := d.chain.map link,came := d.came.map fun (s,i) => (!s,i)
-    window := d.window.map (!·),dream := d.dream.map (!·),result := d.result.map fun | .won s => .won !s | .tie => .tie
-    log := d.log.map fun t => {t with side := !t.side,life := (t.life.2,t.life.1),lead := -t.lead}}
+    a := d.b,b := d.a,active := turned d.active,waiting := d.waiting.map link,chain := d.chain.map link,came := d.came.map fun (s,i) => (turned s,i)
+    window := d.window.map turned,dream := d.dream.map turned,result := d.result.map fun | .won s => .won (turned s) | .tie => .tie
+    log := d.log.map fun t => {t with side := turned t.side,life := (t.life.2,t.life.1),lead := -t.lead}}
 /-- At each moment of a duel, the exchanged duel has the exchanged legal moves, and each of them leads to the exchanged state. A computer player gives the exchanged reply. -/
 def fair (r : Rules) (x y : Deck) (seed : Nat) : Bool :=
   let dice := Dice.ofSeed seed

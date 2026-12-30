@@ -131,6 +131,8 @@ private structure Motion where
   pushed : Bool := false
   /-- A solid or a portal throws the player, so the speed has no limit. -/
   thrown : Bool := false
+  /-- The solids that threw the player in this step. Each one throws only once, so a player between a spring and the ground does not get faster and faster. -/
+  flung : List Nat := []
   /-- The last pass found no contact. -/
   clear : Bool := true
   armor : Nat
@@ -149,13 +151,14 @@ variable (x : @& Stride)
 /-- The middle of the body above the feet. -/
 private def Stride.mid : Float := x.r.height/2
 
-/-- A solid with `launch` throws the player. A stomp on a solid that hurts throws straight up, and the top of a box throws along its own axis. `before` is the velocity before the contact. -/
+/-- A solid with `launch` throws the player. A stomp on a solid that hurts throws straight up. The top of a box throws along its own axis, and another shape throws away from the contact. `before` is the velocity before the contact. -/
 private def fling (c : Scene) (f : Frame) (n under before : Vec) (m : Motion) : Motion :=
-  if c.solid.hurts then {m with thrown := true,v := {before with z := c.solid.launch + max 0 under.z}} else
-  let top := (c.solid.shape matches .box _) && 0.5 < n.dot f.ez
-  let axis := if top then f.ez else n
-  let v := if top then before else m.v
-  {m with thrown := true,v := v + axis.scale (c.solid.launch - (v - under).dot axis)}
+  let m := {m with thrown := true,flung := c.index :: m.flung}
+  if c.solid.hurts then {m with v := {before with z := c.solid.launch + max 0 under.z}} else
+  let box := c.solid.shape matches .box _
+  let axis := if box then f.ez else n
+  let v := if box then before else m.v
+  {m with v := v + axis.scale (c.solid.launch - (v - under).dot axis)}
 
 /-- A contact takes the speed into the solid away. A body with a mass gets the impulse. `spot` is the place of the contact. -/
 private def stop (c : Scene) (n spot under : Vec) (body : Option Body) (m : Motion) : Motion :=
@@ -192,7 +195,9 @@ private def meet (c : Scene) (f : Frame) (h : Float) (m : Motion) : Motion := Id
   if let some s := c.solid.breaks then
     if !m.cracked.any (·.1 == c.index) then
       m := {m with cracked := (c.index,x.w.steps + (s/x.g.tick).round.toUInt64.toNat) :: m.cracked}
-  if 0 < c.solid.launch && (stomp || !c.solid.hurts) then return fling c f n under before m
+  -- The side and the bottom of a box throw nobody.
+  let throws := if c.solid.hurts then stomp else !(c.solid.shape matches .box _) || 0.5 < n.dot f.ez
+  if 0 < c.solid.launch && throws then return if m.flung.contains c.index then m else fling c f n under before m
   if (radians r.slope).cos ≤ n.z then return {m with ground := some n,base := under,grip := c.solid.grip}
   return if -0.3 < n.z then {m with wall := some (n,c.index)} else m
 

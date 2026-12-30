@@ -212,7 +212,7 @@ private def toss (s : Solid) : Float := if s.straight then x.clip s.launch else 
 
 /-- The upward speed of a hit at a place where the solid hurts or strikes the player. -/
 private def knock (s : Solid) (v : Visits) : Float :=
-  let fast := v.fastest x.tick + x.whirl s
+  let fast := v.fastest x.tick + x.whirl s + s.belt.length
   if s.kind.stands && (s.hurts || x.body.sturdy < fast) then 0.4*(max (x.body.sturdy+1) fast) else 0
 
 /-- The solid touches a player whose feet are in the cell with the middle `p`. -/
@@ -294,19 +294,25 @@ private def rest (k : Envelope.Cell) (m : Marks) : Marks := Id.run do
   let best := max best (x.swim p)
   return if 0 < best then m.hold k (natural (best*x.tick)) else m
 
+/-- A player who jumps on or beside a moving solid can touch its edge in the same tick. The edge then adds up to this upward speed. -/
+private def nudge : Float := 0.75
+
 /-- Mark the cells next to all places of a solid that moves. It never blocks a cell. -/
 private def move (s : Solid) (v : Visits) (m : Marks) : Marks := Id.run do
   if !(s.kind.stands || s.kind == .vine) then return m
   let blow := x.knock s v
   let mut m := if 0 < blow then {m with hard := max m.hard blow} else m
   let far := x.span s + soon + 0.2
+  let before := m.support
   for (now,next) in v do
     for k in x.around now.at_ ⟨far,far,far⟩ do
       if m.free.contains k then
         let p := x.r.middle k
+        if let some up := before[k]? then
+          if x.touches s now p || x.touches s now (p + ⟨0,0,x.body.jump*x.tick⟩) then m := m.hold k (up + natural (nudge*x.tick))
         if 0 < blow && x.touches s now p then m := m.hurt k
         let up := x.lift s now next p
-        if 0 < up then m := m.hold k (natural (up*x.tick))
+        if 0 < up then m := m.hold k (natural ((up+nudge)*x.tick))
   return m
 
 /-- Mark the cells next to the pen of a solid with weight, because the solid can be at any place of it. -/
@@ -337,8 +343,11 @@ private def marks : Marks :=
   let m := x.loose.foldl (fun m s => x.roam s m) m
   x.g.solids.foldl (fun m s => x.warp s m) m
 
+/-- The greatest launch to the side. An upright box throws only from its top and straight up. -/
+private def aside : Float := x.g.solids.foldl (fun m s => if !s.straight && s.kind.stands && 0 < s.launch then max m (s.launch + s.belt.length + x.speed) else m) 0
+
 /-- The greatest speed of a sudden push to the side. A solid with a slope can squeeze the player with its whole speed. The player soon slows down again. -/
-private def shove : Float := x.moving.foldl (init := (0 : Float)) fun m (s,v) =>
+private def shove : Float := x.moving.foldl (init := x.aside) fun m (s,v) =>
   if s.stomps then max m (x.whirl s + v.pace x.tick)
   else if s.kind.stands && !s.upright then max m (v.fastest x.tick) else m
 

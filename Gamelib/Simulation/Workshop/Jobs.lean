@@ -81,6 +81,8 @@ structure Person where
   spot : Option Nat := none
   /-- Ticks behind a partner. -/
   behind : Nat := 0
+  /-- The cell of that partner. -/
+  front : Nat := 0
   /-- The worker has fallen and comes back when `wait` ends. -/
   gone : Bool := false
   /-- The worker walks in this tick. -/

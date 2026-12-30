@@ -55,7 +55,7 @@ structure Zone where
 
 /-- One solid. `turns` lists rotations around the world axes through the center, in order.
 `grip` is one on normal ground and near zero on ice. `launch` throws a player who touches it,
-in meters per second. A turn, a swing or a path starts after
+in meters per second. A box throws only from its top and along its own axis, so turn a box to throw to the side. A turn, a swing or a path starts after
 `wait` seconds. The solid disappears `gone` seconds after the start of the level. With `hurts` each
 contact knocks the player down. If `launch` is set too, a contact from above is a stomp. It throws the
 player up and removes the solid. `belt` is the speed of a conveyor in meters per second. The solid

@@ -127,6 +127,17 @@ private def acts (walks : Bool) (before : Act) : Bool := Id.run do
   return !y.live.isEmpty
 #guard acts false {} && !acts false right && !acts false {input := {jump := true}} && acts true right && acts true {input := {jump := true}}
 
+-- A friend stops a low press at each height. It never presses the player below it through the ground, whatever this player does.
+#guard let press : Solid := {Solid.box "press" ⟨-3,0,3.1⟩ ⟨3,3,3⟩ with drive := .path #[{},⟨0,0,-1.6⟩] 1.2}
+  let low := able {solid := "press", effect := .pin, reach := 9} [press]
+  (List.range 24).all fun k => [0,1,2].all fun (jump : Nat) => Id.run do
+    let s := low.stage 2
+    let mut x := s.begin_
+    for t in [0:60] do
+      x := s.step x fun i => if i = 0 then {use := k ≤ t && t % 24 < 20} else {input := {jump := jump != 0 && t % (4*jump) == 0}}
+      if (at_ (s,x) 1).z < -0.05 then return false
+    return true
+
 private def gone (r : Stage × State) (name : String) : Bool := r.2.world.absent ((r.1.crew.level.index? name).getD 0)
 private def bridge : Crew := able {solid := "stone", effect := .show_} [stone] ["stone"]
 #guard bridge.issues == [] && gone (play bridge 0.2) "stone" && !gone (play bridge 0.2 (use 0 1)) "stone" && gone (play bridge 0.6 (use 0 0.2)) "stone"

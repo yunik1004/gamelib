@@ -214,12 +214,15 @@ export Supply (pays minus)
 def maker? (own : Array Body) (c : Camp) (trade : Nat) : Option Body :=
   let k := g.war.rules.kind (g.economy.trades.getD trade default).at_
   own.find? fun b => b.kind = k && !Supply.busy c.jobs b.id && !c.works.any (·.id = b.id)
+/-- No building stands too near to a new one of this kind. -/
+def vacant (bodies : Array Body) (kind : Nat) (at_ : Spot) : Bool :=
+  bodies.all fun b => let k := g.war.kind b.kind; 0 < k.speed || !at_.within b.at_ ((g.war.kind kind).radius+k.radius+g.economy.apart)
 /-- A building of this kind fits here: on open ground, away from the listed bodies, the deposits and the places of the side that are in work. -/
 def fits (bodies : Array Body) (c : Camp) (kind : Nat) (at_ : Spot) : Bool :=
   let r := (g.war.kind kind).radius
   let free (p : Spot) (o : Nat) := !p.within at_ (r+o+g.economy.apart)
   g.war.open_ at_ && ([(1,0),(-1,0),(0,1),(0,-1)] : List (Int × Int)).all (fun d => g.war.open_ (at_.1+d.1*r,at_.2+d.2*r)) &&
-  bodies.all (fun b => let k := g.war.kind b.kind; 0 < k.speed || free b.at_ k.radius) && g.realm.deposits.all (fun d => free d.at_ 60) &&
+  g.vacant bodies kind at_ && g.realm.deposits.all (fun d => free d.at_ 60) &&
   c.works.all fun w => free w.at_ (g.war.kind (g.table.kindOf.getD w.trade 0)).radius
 
 private def ofSide (w : World) (side : Nat) : Array Body := w.bodies.filter (·.side = side)
@@ -320,6 +323,11 @@ private def work (s : State) : State := Id.run do
     let mut works := []
     for x in c.works do
       let some b := s.world.body? x.id | continue
+      -- The other side can finish a building here first. Then the work ends, and the goods come back.
+      let ready := match x.ends with | some e => e ≤ t | none => b.at_.within x.at_ 60
+      if ready && !g.vacant world.bodies (g.table.kindOf.getD x.trade 0) x.at_ then
+        c := {c with purse := c.purse.mapIdx fun i n => n+(g.price x.trade).getD i 0}
+        continue
       match x.ends with
       | some e =>
         if e ≤ t then world := (g.war.add world (g.table.kindOf.getD x.trade 0) side x.at_).1

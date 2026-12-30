@@ -235,6 +235,13 @@ def deskView : Bluff.View := {me := 0, own := [0,1], sizes := #[2,2], shown := [
 -- A trade and a lost card keep all cards.
 #guard let s : Bluff.State := {hands := #[[0,1],[2,3]], coins := #[2,2], deck := [0,1,2,3,4,4], heard := #[[],[]], dice := .ofSeed 1}
   Bluff.total (Bluff.renew s 0 [0]) = 10 && Bluff.total (Bluff.lose s 0) = 10 && (Bluff.lose {s with hands := #[[3,1,1],[2]]} 0).open_ == [1]
+-- An exchange makes and loses no card, also with equal cards in a large hand.
+#guard let s : Bluff.State := {hands := #[[0,0,1,2]], coins := #[2], deck := [3,3,4], heard := #[[0]], dice := .ofSeed 1}
+  let all (s : Bluff.State) := (s.hands.toList.flatten ++ s.deck).mergeSort
+  [1,2,3,4,5].all fun n => let x := Bluff.exchange s 0 n; all x == all s && (x.hands.getD 0 []).length == 4 && x.heard == #[[]]
+-- A game that ends in its last turn has a winner.
+#guard let r := court.play 2 (fun _ => .regular) (.ofSeed 3); let last := {court with limit := r.turns}
+  r.turns < court.limit && last.play 2 (fun _ => .regular) (.ofSeed 3) == r
 #guard let l := court.trial 2 (fun _ => .regular) 100; l.all fun (r : Bluff.Result) => r.winner.isSome
 #guard 7/10 < court.rate 2 .expert .novice 200 && 11/20 < court.rate 2 .expert .regular 400
 -- If nobody doubts a claim, a false thief is always safe. A false blade against the last card still meets a challenge.

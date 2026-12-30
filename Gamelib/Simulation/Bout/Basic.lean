@@ -128,7 +128,7 @@ structure Rules where
   growth : Nat := 0
   /-- At the wall the attacker moves back by this percent of the push that the wall stops. -/
   recoil : Nat := 0
-  /-- Ticks on the ground after a hit in the air that sends nobody up. -/
+  /-- Ticks on the ground after a hit in the air that sends nobody up. Over solid ground the target lies down at once. Beside or below the ground it goes on falling. -/
   drop : Nat := 30
   deriving Repr, Inhabited
 
@@ -298,10 +298,11 @@ def Rules.suffer (g f : Fighter) (i : Nat) (way : Int) : Fighter :=
     let up : Int := (b.send.2*far/10000 : Nat)
     let floats := 0 < b.send.2
     let down := if g.flies && !floats then max r.drop b.down else b.down
-    let lies := !floats && 0 < down
+    -- Only the ground can hold a fighter who lies. Beyond it, or below it, the hit fighter goes on falling.
+    let lies := !floats && 0 < down && (!g.flies || (0 < g.y && r.solid x))
     {g with mode := if lies then .down else .stun,t := if lies then down else b.hit - r.decay*(taken-1),
             x,y := if lies then 0 else if floats && g.y = 0 then 1 else g.y,vx := if floats then way*(b.send.1*far/10000 : Nat) else 0,vy := if floats then up else 0,
-            fall := if floats then down else 0,harm := g.harm+damage,meter := min r.meter (g.meter+damage*r.pain/100),taken := taken+1,run,opened := if taken = 0 then g.opened+1 else g.opened,
+            fall := if lies then 0 else down,harm := g.harm+damage,meter := min r.meter (g.meter+damage*r.pain/100),taken := taken+1,run,opened := if taken = 0 then g.opened+1 else g.opened,
             worst := max g.worst run,low := false,guards := false,leaps := if lies then 0 else g.leaps}
 
 def sign (v other : Int) : Int := if 0 < v then 1 else if v < 0 then -1 else other
@@ -442,11 +443,12 @@ private theorem mirror_lands (f g : Fighter) : r.lands f.mirror g.mirror = r.lan
 private theorem mirror_suffer (g f : Fighter) (i : Nat) (way : Int) : r.suffer g.mirror f.mirror i (-way) = (r.suffer g f i way).mirror := by
   have h (n : Nat) : r.held (-g.x + -way*n) = -r.held (g.x + way*n) := by rw [← mirror_held]; congr 1; rw [Int.neg_mul]; omega
   have k : g.mirror.stops (r.move f i).blow = g.stops (r.move f i).blow := rfl
-  simp only [Rules.suffer,mirror_moves,mirror_x,h,k]
+  simp only [Rules.suffer,mirror_moves,mirror_x,h,k,mirror_solid]
   split
   · simp [Fighter.mirror]
   · simp only [Fighter.mirror,Int.neg_mul]
-    congr 1; split <;> simp <;> rfl
+    congr 1
+    split <;> simp <;> rfl
 private theorem mirror_tock (f : Fighter) : r.tock f.mirror = (r.tock f).mirror := by
   simp only [Rules.tock,mirror_mode,mirror_moves,mirror_t,mirror_flies,mirror_move]
   cases f.mode <;> simp only <;> first | rfl | (rw [apply_ite Fighter.mirror]; rfl)

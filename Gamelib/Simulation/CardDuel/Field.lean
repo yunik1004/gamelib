@@ -25,8 +25,8 @@ structure Report where
 
 /-- `mine` and `theirs` are the deck lists of both entries. -/
 def report (d : CardDuel) (began : Bool) (mine theirs : List Nat := []) : Report :=
-  let left (list : List Nat) (s : Bool) := (d.seat s).deck.foldl (·.erase ·) list
-  {drawn := left mine !began,against := left theirs began,won := match d.result with | some (.won s) => some (s != began) | _ => none,began,log := d.log.reverse,endless := d.endless}
+  let left (list : List Nat) (s : Side) := (d.seat s).deck.foldl (·.erase ·) list
+  {drawn := left mine (if began then 0 else 1),against := left theirs (if began then 1 else 0),won := match d.result with | some (.won s) => some ((s = 0) = began) | _ => none,began,log := d.log.reverse,endless := d.endless}
 
 /-- Play `runs` duels. Each seed serves for two duels, and each entry begins once. -/
 def versus (r : Rules) (x y : Entry) (runs : Nat) (first : Nat := 0) : List Report :=
@@ -43,6 +43,42 @@ def table (r : Rules) (l : List Entry) (runs : Nat) (first : Nat := 0) : Table :
   let a := l.toArray
   .of a.size runs (fun i j start => versus r (a.getD i default) (a.getD j default) runs start) first
 
+/-! ## Tables of any size -/
+
+/-- One duel of any number of players in short. Seats are in the order of turns, and seat 0 begins. -/
+structure Seating where
+  /-- The number of the entry in each seat. -/
+  who : List Nat
+  /-- The seats that won. A team wins with all its seats, also with those that are out. -/
+  won : List Nat
+  turns : Nat
+  /-- Each seat that left the table before the end, with the turn. -/
+  outs : List (Nat × Nat)
+  endless : Bool := false
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Play `runs` duels in which all entries sit at one table. The entries move on by one seat from duel to duel, so each one sits in each seat equally often if `runs` is a multiple of their number. `r.players`
+must be the number of entries. -/
+def seatings (r : Rules) (l : List Entry) (runs : Nat) (first : Nat := 0) : List Seating :=
+  Lab.sweepWith runs (fun _ => anew (r,l)) fun (r,l) k =>
+    let n := l.length
+    let who := (List.range n).map fun s => (s+k) % n
+    let seats := who.map (l.getD · default)
+    let dice := Dice.ofSeed (first+k/n)
+    let (d,moves) := playTableMoves r seats dice
+    let out (d : CardDuel) (s : Nat) : Bool := (d.seat ⟨s⟩).out
+    let (e,outs) := moves.foldl (init := (startTable r (seats.map fun x => (x.deck,x.style.keeps r)) dice,([] : List (Nat × Nat)))) fun (e,outs) m =>
+      let next := e.step r m
+      if e.sides.length = next.sides.length then (next,outs) else (next,outs ++ ((List.range n).filter fun s => out next s && !out e s).map (·,e.turn))
+    {who,won := match d.result with | some (.won t) => (List.range n).filter fun s => d.allied t ⟨s⟩ | _ => [],turns := e.turn,outs := if d.over then outs.filter (·.2 < e.turn) else outs,endless := d.endless}
+
+/-- The part of the duels that an entry won. With equal players of no team, one divided by the number of players is even. -/
+def entryRate (l : List Seating) (i : Nat) : Rat := (l.countP fun x => x.won.any fun s => x.who.getD s 0 = i : Nat)/(max 1 l.length : Nat)
+/-- The part of the duels that a seat won. It shows what the order of turns is worth. -/
+def seatRate (l : List Seating) (s : Nat) : Rat := (l.countP (·.won.contains s) : Nat)/(max 1 l.length : Nat)
+/-- The turns that the first player who left had to watch. -/
+def Seating.wait (x : Seating) : Nat := (x.outs.head?).elim 0 fun o => x.turns-o.2
+
 /-! ## The course of a duel -/
 
 def Report.turns (x : Report) : Nat := x.log.length
@@ -55,13 +91,13 @@ def Report.seconds (x : Report) (move turn : Nat) : Nat := x.moves*move + x.turn
 /-- The duel ends in or before this turn. Turn 1 belongs to the player who begins, so a duel with `by 1` ends before the other player acts. -/
 def Report.by (x : Report) (turn : Nat) : Bool := x.won.isSome && x.turns ≤ turn
 /-- The winner in the numbering of the record. -/
-def Report.side? (x : Report) : Option Bool := x.won.map (· != x.began)
+def Report.side? (x : Report) : Option Side := x.won.map fun w => if w = x.began then 0 else 1
 /-- The winner had less than the other player at the end of a turn in the second half, by at least `margin` points. -/
 def Report.comeback (x : Report) (margin : Int) : Bool :=
-  x.side?.any fun s => (x.log.drop (x.log.length/2)).dropLast.any fun t => if s then margin ≤ t.lead else t.lead ≤ -margin
+  x.side?.any fun s => (x.log.drop (x.log.length/2)).dropLast.any fun t => if s = 1 then margin ≤ t.lead else t.lead ≤ -margin
 /-- The same player has the lead at the end of each turn from `turn` on, and wins. -/
 def Report.settled (x : Report) (turn : Nat) : Bool :=
-  x.side?.any fun s => (x.log.drop (turn-1)).all fun t => if s then t.lead < 0 else 0 < t.lead
+  x.side?.any fun s => (x.log.drop (turn-1)).all fun t => if s = 1 then t.lead < 0 else 0 < t.lead
 /-- The loser made fewer than `moves` moves in the first `turns` turns of its own. Such a duel was no game. -/
 def Report.nongame (x : Report) (turns moves : Nat) : Bool :=
   x.side?.any fun s => ((((x.log.filter (·.side != s)).take turns).map fun t => t.moves).sum) < moves
@@ -77,7 +113,7 @@ def Entry.swap (e : Entry) (card by_ : Nat) : Entry := {e with deck := {e.deck w
 /-- The mean win rate of one entry against a field of others. All calls with the same `first` use the same seeds, and `table` with this `first` uses some of them too. Choose another `first` to test a
 result of `table`. -/
 def against (r : Rules) (e : Entry) (field : List Entry) (runs : Nat) (first : Nat := 0) : Rat :=
-  Lab.fieldRate (fun _ j => j) (field.zipIdx.map fun (f,i) => (rate (versus r e f runs (first+100000*i)),1)) (0 : Rat)
+  Lab.fieldRate (fun _ j => j) (Lab.sweep field.length (fun i => (rate (versus r e (field.getD i default) runs (first+100000*i)),1)) field.length) (0 : Rat)
 
 /-- What each card adds to its deck: the win rate of the deck minus the rate of a deck with a plain card in its place. -/
 def cardWorth (r : Rules) (e : Entry) (field : List Entry) (plain : Nat → Nat) (runs : Nat) (first : Nat := 0) : List (Nat × Rat) :=

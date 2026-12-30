@@ -198,6 +198,10 @@ def captain (mend : Nat := 8) : Player := plan g "captain" goals [fun _ => [.pre
 #guard station.issues == []
 end Station
 
+-- The numbers in the orders of one tick are those before the tick: Ada and Cy leave, and Bo cuts wood.
+#guard let w := Colony.obey Camp.g (start Camp.g) [.dismiss 0,.dismiss 2,.dismiss 0,.assign 1 "cut" 7,.dismiss 9]
+  w.folk.toList.map (fun f => (f.kin.name,f.own.map (·.2))) == [("Bo",[7])] && w.notes.toList.countP (fun (_,n) => n matches .left ..) = 2 && w.notes.any fun (_,n) => n matches .refused ..
+
 /-! ## What the trials of the five games show -/
 
 section

@@ -209,6 +209,123 @@ end Genres.PartyBattle
 
 Use `Journey` for a series of battles, and `PartyTopic.battles`, `PartyTopic.dungeons` and `PartyTopic.duels` for the topics of the brief.
 
+## Give creatures traits and let two fight side by side
+%%%
+tag := "genre-pairs"
+%%%
+
+Write a trait as a {name Gamelib.PartyBattle.State}`State` that belongs to its unit, and write what it does as a {name Gamelib.PartyBattle.Hook}`Hook`. Give each side two places with `slots`. Compare a player who plans both orders together with one who plans them apart.
+
+Import `Gamelib.Simulation.PartyBattle`.
+
+```lean
+namespace Genres.Pairs
+open Gamelib Gamelib.Lab Gamelib.PartyBattle
+
+def trait (name : String) : State :=
+  {name, group := "trait", good := true, shown := false}
+/-- Enemies cannot lower the first value of this unit. -/
+def proud : State := {trait "proud" with firm := [0]}
+def pairs : Rules := {
+  values := #["might","armor","pace"]
+  speed := 2, tempo := .together
+  amount := Blow.ratio 0 1
+  -- A blow for both enemies keeps three quarters.
+  spread := 75
+  -- The owner lowers the might of both enemies at the entrance.
+  hooks := [{state := "grim", on := .enters
+             does := [{act := .stage 0 (-1), on := .theirs}]}]
+  skills := #[
+    {name := "Cut", effects := [Act.harm 40]},
+    {name := "Wave", aim := .foes, effects := [Act.harm 30]}]
+  kinds := #[
+    {name := "Lynx", health := 100, values := #[10,10,12]
+     skills := [(1,"Cut"),(1,"Wave")], traits := [trait "grim"]},
+    {name := "Stag", health := 110, values := #[10,10,9]
+     skills := [(1,"Cut"),(1,"Wave")], traits := [proud]},
+    {name := "Toad", health := 120, values := #[10,10,6]
+     skills := [(1,"Cut"),(1,"Wave")]}]}
+#guard pairs.issues ["grim"] == []
+
+def duel (dice : Dice) : Battle :=
+  pairs.start [pairs.make "Lynx", pairs.make "Toad",
+    pairs.make "Stag" (side := 1),
+    pairs.make "Toad" (side := 1)] dice #[{slots := 2},{slots := 2}]
+-- The grim look works on the toad and not on the proud stag.
+#guard [2,3].map (fun i =>
+  ((duel (.ofSeed 1)).unit i).stages.getD 0 0) == [0,-1]
+def rate (hero : Brain) : Rat :=
+  percent (pairs.many (versus hero (.chance pairs)) duel 40)
+#guard rate (.chance pairs) < rate (.partners pairs)
+end Genres.Pairs
+```
+
+Use {name Gamelib.PartyBattle.Rules.stops}`Rules.stops` for a trait that takes no damage from an element, {name Gamelib.PartyBattle.Rules.forms}`Rules.forms` for a form that a unit takes once in a battle, and {name Gamelib.PartyBattle.Act.retreat}`Act.retreat` for a skill that sends its user home.
+
+## Let a blow come later and throw skills back
+%%%
+tag := "genre-later"
+%%%
+
+Set {name Gamelib.PartyBattle.State.remains}`remains` for a state that belongs to the place and not to the unit. Give its last effect to the caster with {name Gamelib.PartyBattle.Hook.giver}`giver`. Test the blow with a change of places.
+
+Import `Gamelib.Simulation.PartyBattle`.
+
+```lean
+namespace Genres.Later
+open Gamelib Gamelib.Lab Gamelib.PartyBattle
+
+/-- It hits at the end of the round after this one. -/
+def omen : State :=
+  {name := "omen", when := .round, remains := true}
+/-- Calm skills go back to their user. -/
+def mirror : State :=
+  {name := "mirror", good := true, mirrors := ["calm"]}
+def later : Rules := {
+  values := #["might","armor","pace"]
+  speed := 2, tempo := .together, swaps := true
+  amount := Blow.ratio 0 1
+  hooks := [{state := "omen", on := .ends
+             does := [Act.harm 60], giver := true
+             like := some "Star Fall"}]
+  skills := #[
+    {name := "Star Fall", element := "star"
+     effects := [Act.give omen 2]},
+    {name := "Dread", tags := ["calm"]
+     effects := [Act.stage 0 (-2)]}]
+  kinds := #[
+    {name := "Seer", health := 100, values := #[10,10,9]
+     skills := [(1,"Star Fall"),(1,"Dread")]},
+    {name := "Knight", health := 100, values := #[10,10,5]
+     skills := [(1,"Dread")], traits := [mirror]}]}
+#guard later.issues == []
+
+/-- The units 0 and 1 against 2 and 3, one on each side. -/
+def start : Battle :=
+  later.start [later.make "Seer", later.make "Seer",
+    later.make "Seer" (side := 1),
+    later.make "Knight" (side := 1)]
+    (.ofSeed 1) #[{slots := 1},{slots := 1}]
+/-- One round. The first side has an order, and the second one too. -/
+def round (b : Battle) (x y : Order) : Battle :=
+  let still : Brains := fun _ => default
+  let b := later.arrange {b with begun := true}
+    ((b.active.zip [x,y]))
+  later.endRound still ((List.range 2).foldl
+    (fun b _ => later.step still b) b)
+
+def cast : Battle := round start (.use 0 2) .pass
+-- The star hits the unit that stands there now.
+#guard let b := round cast .pass (.swap 3)
+  (b.unit 2).health == 100 && (b.unit 3).health == 40
+-- The mirror sends the dread back to the seer.
+#guard let b := round (round start .pass (.swap 3)) (.use 1 3) .pass
+  (b.unit 0).stages[0]! == -2 && (b.unit 3).stages[0]! == 0
+end Genres.Later
+```
+
+The unit in the place takes the blow, also if it came a moment before. The caster need not stand on the field.
+
 # Test a run against many enemies
 %%%
 tag := "genre-horde"

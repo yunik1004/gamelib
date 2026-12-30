@@ -109,6 +109,12 @@ private def soupBar : Workshop := {base with
 #guard [1,2,3].all fun n => (soupBar.engine.rounds {workers := n,pause := 20,stray := 30,double := 30,late := 200} 10).all fun x =>
   x.workers.all fun t => t.work + t.haul + t.walk + t.stuck + t.idle == soupBar.time
 
+-- Two workers behind an idle partner do not change places without end. A longer round always serves more meals, also in a team with errors.
+#guard let team (seed workers squeeze : Nat) := let w := {base with squeeze,stream := {every := 200}}
+    let c : Staff := {workers,pause := 20,stray := 35,double := 15,late := 30}
+    (play {w with time := 4000} c seed).served.sum + 4 < (play {w with time := 12000} c seed).served.sum
+  (List.range 60).all fun k => team k (3 + k % 2) (1 + k % 12)
+
 /-! ## Parts of the floor without a way, shelves, belts and a bridge -/
 
 /-- Six cells with a cut between the third and the fourth one. -/

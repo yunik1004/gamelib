@@ -120,3 +120,28 @@ def judge (g : List Goal) (b : Battle Soldier) (ended : Bool := false) : Option 
 #guard judge [.outlast 1] b = none && judge [.outlast 1] b true = some true && judge [.outlast 6] {b with round := 5} true = some false
 #guard judge [.outlast 1,.protect 0] (b.change 0 fun f => {f with health := 0}) true = some false && judge [.touch [3]] {b with touched := [3]} = some true
 end Squad
+
+/-! Random players. The list of orders names each order once, the rules allow all of them, none breaks the battle, and each act changes something. -/
+/-- Whether each order of a random battle is sound, and the number of orders. -/
+def wander {K : Type} [Inhabited K] [BEq K] (r : Rules K) (b : Battle K) (seed : Nat) : Bool × Nat := Id.run do
+  let mut mind := Dice.ofSeed seed
+  let mut b := b
+  let mut good := true
+  let mut n := 0
+  for _ in [0:6] do
+    for i in r.queue b do
+      if !(b.unit i).alive then continue
+      b := b.change i fun f => {f with ready := false}
+      let l := r.orders b i
+      good := good && !l.isEmpty && l.toList.eraseDups.length = l.size && l.all fun o => (r.obey? b i o).any fun c =>
+        !r.broken c && (o.act == .wait || c.fighters != b.fighters || c.dice.state != b.dice.state)
+      n := n+l.size
+      let acts := l.filter (·.act != .wait)
+      let l := if acts.isEmpty then l else acts
+      let (k,e) := mind.roll l.size
+      mind := e
+      b := ((l[k]?).bind (r.obey? b i)).getD b
+    b := arrive {b with round := b.round+1}
+  return (good && !r.broken b,n)
+#guard let l := (List.range 8).map fun k => wander Hex.rules {Hex.start with dice := .ofSeed k} k; l.all (·.1) && 1000 ≤ (l.map (·.2)).sum
+#guard let l := (List.range 8).map fun k => wander Squad.s.rules (Squad.m.opening [Squad.sword,Squad.bow] (.ofSeed k)) k; l.all (·.1) && 1000 ≤ (l.map (·.2)).sum

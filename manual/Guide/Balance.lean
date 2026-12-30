@@ -6,6 +6,7 @@ import Gamelib.Core.Deck.Reveal
 import Gamelib.Core.Probability.Pool
 import Gamelib.Simulation.CardDuel.Audit
 import Gamelib.Simulation.CardDuel.Field
+import Gamelib.Simulation.CardDuel.Series
 import Gamelib.Simulation.CardDuel.Text
 import Gamelib.Simulation.Chatter
 import Gamelib.Simulation.DayLife
@@ -507,6 +508,318 @@ end BalanceExamples.CardDuel
 6. For answers in the turn of the other player, set `chain` in {name Gamelib.CardDuel.Rules}`Rules`. Then the last answer resolves first.
 
 The computer players follow simple rules, so their rates compare versions of your design. They do not predict a field of real players, who find decks that the search does not.
+
+## Seat three or more players at one table
+%%%
+tag := "balance-card-table"
+%%%
+
+Set the number of players, and raise the limit of turns with it. A player attacks the opponent whom they face, and a move changes this opponent. A text can reach that opponent or all of them.
+
+Import `Gamelib.Simulation.CardDuel.Audit`, `Gamelib.Simulation.CardDuel.Field`.
+
+```lean
+namespace BalanceExamples.CardTable
+open Gamelib Lab
+open Gamelib.CardDuel
+
+def spell (name : String) (cost : Nat) (step : Effect) : Card := {
+  name,kind := .spell,cost
+  abilities := [{moment := .play,source := .hand,does := [step]}]}
+def cards : Array Card := #[
+  {name := "Scout",kind := .unit,cost := 1,attack := 2,health := 1},
+  {name := "Guard",kind := .unit,cost := 2,attack := 2,health := 3
+   traits := {guard := true}},
+  spell "Dart" 1 (.burn 2),spell "Storm" 3 (.each (.burn 2))]
+def rules : Rules := {
+  cards,players := 3,turns := 180,life := 12,firstDraw := true}
+#guard rules.issues == []
+
+def deck : Deck := {
+  name := "all",cards := (List.range 4).flatMap (List.replicate 4)}
+def seats : List (Deck × (Nat → Bool)) := List.replicate 3 (deck,fun _ => true)
+def first : CardDuel := {startTable rules seats (.ofSeed 1) with
+  a := {life := 12,mana := 5,hand := [2,3]}}
+def lives (l : List Move) : List Nat :=
+  let d := l.foldl (step rules) first
+  d.sides.map fun s => (d.seat s).life
+-- "Dart" hits the faced opponent. "Storm" hits both.
+#guard lives [.play 2] == [12,10,12]
+#guard lives [.face 2,.play 2] == [12,12,10]
+#guard lives [.play 3] == [12,10,10]
+
+/-- A deck with a computer player who moves by chance in `slip` percent. -/
+def entry (slip : Nat) : Entry := ⟨deck,{beam := 3,deck := 60,slip}⟩
+def sample : List Seating :=
+  seatings rules [entry 0,entry 100,entry 100] 60
+-- With three equal players, one third is even.
+#guard 1/2 < entryRate sample 0 && entryRate sample 1 < 1/3
+#guard sample.all fun x => x.who.length == 3 && !x.endless
+
+/-- Two teams of two, who sit in turn. -/
+def pairs : Rules := {
+  rules with players := 4,turns := 240,teams := [1,2,1,2]}
+#guard (seatings pairs [entry 0,entry 0,entry 0,entry 0] 8).all fun x =>
+  x.won == [] || x.won == [0,2] || x.won == [1,3]
+end BalanceExamples.CardTable
+```
+
+1. Compare decks with {name Gamelib.CardDuel.entryRate}`entryRate` and seats with {name Gamelib.CardDuel.seatRate}`seatRate`. The even rate is one divided by the number of players.
+2. Read {name Gamelib.CardDuel.Seating.wait}`Seating.wait`. It counts the turns that the first loser only watches.
+3. If an empty deck deals damage, raise {name Gamelib.CardDuel.Style.deck}`Style.deck`. Otherwise the computer players draw too many cards in a long duel.
+4. Write {name Gamelib.CardDuel.Whose.foe}`Whose.foe` for all opponents and {name Gamelib.CardDuel.Whose.rival}`Whose.rival` for the faced one.
+
+5. Raise {name Gamelib.CardDuel.Style.leader}`Style.leader` for all players and play the sample again. They then attack the player in the lead. Compare the wait and the rates of the seats.
+6. Use {name Gamelib.CardDuel.Rules.bond}`Rules.bond` if partners share one life, and {name Gamelib.CardDuel.Rules.joint}`Rules.joint` if they take their turns together.
+
+These numbers describe a finite sample of computer players. They make no deals with each other, as people can.
+
+## Build a unit from other cards
+%%%
+tag := "balance-card-recipes"
+%%%
+
+Write each way to bring a unit into play as a {name Gamelib.CardDuel.Recipe}`Recipe`. Name the parts, what they add up to and where they go. Test one table that allows the unit and one that refuses it.
+
+Import `Gamelib.Simulation.CardDuel.Audit`.
+
+```lean
+namespace BalanceExamples.Recipes
+open Gamelib Gamelib.CardDuel
+
+/-- The key of the fact "level". -/
+def level : Nat := 1
+def small (name : String) (n : Int) : Card :=
+  {name,kind := .unit,attack := 5,facts := [(level,n)]}
+def built (name : String) (recipe : Recipe) : Card :=
+  {name,kind := .unit,attack := 20,vault := true
+   plain := false,copies := 1,recipes := [recipe]}
+def units : Part := {filter := {kind := some .unit}}
+def cards : Array Card := #[
+  small "Reed" 4, small "Bell" 2,
+  -- Levels that add up to exactly six.
+  built "Heron" {parts := [{units with least := 2,most := 5}]
+                 tally := .sum level,least := 6,most := 6},
+  -- Two units with an equal level go below the new one.
+  built "Pagoda" {parts := [{units with least := 2,most := 2}]
+                  same := some level,fate := .below}]
+def rules : Rules := {
+  cards,mana := 0,summons := 1,slots := 5,clash := true}
+#guard rules.issues == []
+
+/-- The first player has these units on the field. -/
+def table (mine : List Nat) : CardDuel :=
+  {turn := 3,fresh := 50
+   a := {life := 100,vault := [2,3],deck := [0]
+         field := rules.line 1 mine}
+   b := {life := 100,deck := [0]}}
+/-- The units that the player can build now. -/
+def ways (mine : List Nat) : List String :=
+  ((legal rules (table mine)).filterMap fun
+    | .build card _ _ => some (rules.nameOf card)
+    | _ => none).eraseDups
+#guard ways [0,1] == ["Heron"]
+#guard ways [0,0] == ["Pagoda"]
+#guard ways [0] == []
+end BalanceExamples.Recipes
+```
+
+Use {name Gamelib.CardDuel.Card.arrows}`arrows` and {name Gamelib.CardDuel.Rules.shared}`Rules.shared` for units that open places for others. Set {name Gamelib.CardDuel.Rules.watch}`Rules.watch` for lasting
+effects and for cards that listen. Set {name Gamelib.CardDuel.Rules.both}`Rules.both` if both players answer in turns.
+
+# Set the moments at which a card can answer
+%%%
+tag := "balance-card-timing"
+%%%
+
+Set {name Gamelib.CardDuel.Rules.stages}`stages` for the parts of a turn and {name Gamelib.CardDuel.Rules.beats}`beats` for the parts of a fight. An answer works inside a fight only in the parts that
+its field {name Gamelib.CardDuel.Ability.beats}`beats` names. Test the fight with the answer and without it.
+
+Import `Gamelib.Simulation.CardDuel.Audit`.
+
+```lean
+namespace BalanceExamples.Timing
+open Gamelib Gamelib.CardDuel
+
+/-- The player shows this card just before the fight counts. -/
+def key : Ability := {
+  moment := .answer [.fight],source := .hand
+  beats := [.count],pays := [.self]
+  aim := .fighter .own,does := [.lend 10 0 {} [] .fight]}
+def cards : Array Card := #[
+  {name := "Heron",kind := .unit,attack := 12},
+  {name := "Porter",kind := .unit,attack := 18},
+  {name := "Key",kind := .unit,attack := 1,abilities := [key]}]
+def rules : Rules := {
+  cards,mana := 0,summons := 1,slots := 5,chain := true
+  clash := true,both := true,stages := true,beats := true}
+#guard rules.issues == []
+
+/-- A Heron attacks a Porter. The first player has this hand. -/
+def attack (hand : List Nat) : CardDuel :=
+  let table : CardDuel := {
+    turn := 3,fresh := 50
+    a := {life := 100,hand,deck := [0],field := rules.line 1 [0]}
+    b := {life := 100,deck := [0],field := rules.line 11 [1]}}
+  steps rules table [.battle,.attack 1 (some 11)]
+/-- The number of units on each side. -/
+def left (d : CardDuel) : Nat × Nat :=
+  (d.a.field.length,d.b.field.length)
+
+-- Without the card, the Heron falls and nobody is asked.
+#guard left (attack []) == (0,1)
+-- With it, the duel waits just before the count.
+def asked : CardDuel := attack [2]
+#guard asked.fight.any (·.beat == .count)
+#guard left (steps rules asked [.use .hand 2 2 0 (.body 1)]) == (1,0)
+#guard left (steps rules asked [.pass]) == (0,1)
+end BalanceExamples.Timing
+```
+
+Set {name Gamelib.CardDuel.Rules.order}`Rules.order` if a player chooses the order of own abilities that start together. Set {name Gamelib.CardDuel.Rules.replay}`Rules.replay` if an attacker chooses
+again after the units of the other player changed.
+
+# Attack with several units and block
+%%%
+tag := "balance-card-ranks"
+%%%
+
+Set {name Gamelib.CardDuel.Rules.sources}`sources` if cards on the table give the mana, and {name Gamelib.CardDuel.Rules.ranks}`ranks` if several units attack at once. Test one cost that the colors
+allow and one that they refuse. Then test the same attack with a block and without it.
+
+Import `Gamelib.Simulation.CardDuel.Audit`.
+
+```lean
+namespace BalanceExamples.Ranks
+open Gamelib Gamelib.CardDuel
+
+def cards : Array Card := #[
+  {name := "Hill",kind := .spell,stay := .stands
+   ground := true,yields := [1],copies := 20},
+  {name := "Lake",kind := .spell,stay := .stands
+   ground := true,yields := [2],copies := 20},
+  -- Two mana, and one of them has the color 1.
+  {name := "Lancer",kind := .unit,cost := 2,hues := [(1,1)]
+   attack := 2,health := 1,traits := {keen := true}},
+  {name := "Bear",kind := .unit,cost := 2,hues := [(2,1)]
+   attack := 2,health := 2}]
+def rules : Rules := {
+  cards,life := 20,mana := 0,sources := true,ranks := true
+  mends := true,chain := true,both := true,covers := 20}
+#guard rules.issues == []
+
+/-- The first player has two cards that give mana. -/
+def table (grounds mine theirs : List Nat) : CardDuel :=
+  let covers := grounds.zipIdx.map fun (card,k) =>
+    ({id := 20+k,card,turn := 1,up := true} : Cover)
+  {turn := 3,fresh := 50
+   a := {life := 20,hand := [2],deck := [0,0],covers
+         field := rules.line 1 mine}
+   b := {life := 20,deck := [0,0],field := rules.line 11 theirs}}
+def lancer : Move := .play 2 .none
+#guard (legal rules (table [0,1] [] [])).contains lancer
+#guard !(legal rules (table [1,1] [] [])).contains lancer
+
+/-- A Lancer attacks a player with a Bear. -/
+def war : CardDuel :=
+  steps rules (table [] [2] [3]) [.attack 1 none,.pass]
+-- Without a block, the player loses two points.
+#guard (steps rules war [.pass]).b.life == 18
+-- The first strike defeats the Bear before it hits.
+def fight : CardDuel := steps rules war [.block 11 1]
+#guard fight.a.field.length == 1 && fight.b.field.isEmpty
+end BalanceExamples.Ranks
+```
+
+# Put one unit in front
+%%%
+tag := "balance-card-front"
+%%%
+
+Set {name Gamelib.CardDuel.Rules.lead}`lead` if only one unit of each player fights. Give a unit abilities with {name Gamelib.CardDuel.Ability.strike}`strike`, and name the colors that must lie below it
+in {name Gamelib.CardDuel.Ability.fuel}`fuel`. Test the strike with too few colors, and test the last prize.
+
+Import `Gamelib.Simulation.CardDuel.Audit`.
+
+```lean
+namespace BalanceExamples.Front
+open Gamelib Gamelib.CardDuel
+
+/-- Three damage for one color 1 and one color of any kind. -/
+def flare : Ability := {
+  moment := .act,strike := true
+  fuel := [(1,1),(0,1)],does := [.smite 3]}
+def cards : Array Card := #[
+  {name := "Fire",kind := .spell,stay := .stands
+   ground := true,yields := [1],copies := 60},
+  {name := "Emberling",kind := .unit,health := 6
+   retreat := 1,abilities := [flare],facts := [(0,1)]},
+  -- Strikes of the color 1 count two times.
+  {name := "Thornkit",kind := .unit,health := 5
+   facts := [(0,3)],weak := [(1,2,0)]}]
+def rules : Rules := {
+  cards,life := 1,mana := 0,lead := true,prizes := 6
+  slots := 6,covers := 20,dry := true}
+#guard rules.issues == []
+
+/-- An Emberling with these cards below it meets a Thornkit. -/
+def table (below : List Nat) : CardDuel :=
+  let mine := (rules.line 1 [1]).map fun b =>
+    {b with below := below.map (false,·)}
+  {turn := 3,fresh := 50
+   a := {life := 1,deck := [0],field := mine,front := 1
+         prizes := [0,0]}
+   b := {life := 1,deck := [0],field := rules.line 11 [2,2]
+         front := 11,prizes := [0,0]}}
+def strike : Move := .use .field 1 1 0
+#guard !(legal rules (table [0])).contains strike
+#guard (legal rules (table [0,0])).contains strike
+-- Six damage defeat the Thornkit, and one prize goes to the hand.
+def after : CardDuel := step rules (table [0,0]) strike
+#guard after.a.prizes.length == 1 && after.a.hand.length == 1
+#guard after.b.front == 12
+end BalanceExamples.Front
+```
+
+# Play a match with side decks
+%%%
+tag := "balance-card-match"
+%%%
+
+Put a deck, the cards beside it and a plan for each other deck into a {name Gamelib.CardDuel.Kit}`Kit`. Check the plan with {name Gamelib.CardDuel.Kit.issues}`Kit.issues`. Then compare matches with
+the plan and without it.
+
+Import `Gamelib.Simulation.CardDuel.Series`.
+
+```lean
+namespace BalanceExamples.Series
+open Gamelib Gamelib.CardDuel Gamelib.Lab
+
+def cards : Array Card := #[
+  {name := "Pawn",kind := .unit,cost := 1,attack := 1,health := 2},
+  {name := "Knight",kind := .unit,cost := 2,attack := 2,health := 3},
+  {name := "Ogre",kind := .unit,cost := 4,attack := 4,health := 5},
+  {name := "Dust",kind := .unit,cost := 6,attack := 0,health := 1}]
+def rules : Rules := {cards,life := 20,firstDraw := true}
+def deck (name : String) (last : Nat) : Entry :=
+  ⟨{name,cards := [0,0,0,1,1,1,last,last,last]},{}⟩
+
+/-- Against the ogres, three ogres replace the dust. -/
+def kit : Kit := {
+  entry := deck "dust" 3,side := [2,2,2]
+  plans := [{versus := "ogres",out := [3,3,3],into := [2,2,2]}]}
+def other : Kit := {entry := deck "ogres" 2}
+#guard kit.issues rules 9 == []
+#guard ({kit with side := [2]} : Kit).issues rules 9 != []
+
+def trial_ (k : Kit) : List (Series Report) :=
+  versusSeries rules k other 200
+#guard (trial_ kit).all fun x => 2 ≤ x.games.length
+#guard rate (trial_ {kit with plans := []}) < rate (trial_ kit)
+end BalanceExamples.Series
+```
+
+{name Gamelib.CardDuel.Kit.plan}`Kit.plan` searches for a plan. For battles or other games, use {name Gamelib.Lab.bestOf}`Lab.bestOf`.
 
 # Test growth over many runs
 %%%

@@ -84,7 +84,7 @@ structure Workshop.Stream where
   deriving Repr, DecidableEq, Inhabited
 
 /-- A round of a workshop. `rate` is the number of ticks per second. A worker needs `pace` ticks for one meter and `grab` ticks to take or to put an
-item. Two workers cannot stand on one cell. If one blocks the other for `squeeze` ticks, they change places. `back` ticks after a meal the returned item is there. A
+item. Two workers cannot stand on one cell. If one blocks the other for `squeeze` ticks, they change places. In a queue this takes four times as long. `back` ticks after a meal the returned item is there. A
 worker who falls loses the item, and is back at the own start after `fall` ticks. -/
 structure Workshop where
   stations : List Workshop.Station

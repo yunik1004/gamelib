@@ -1,6 +1,6 @@
 import Gamelib.Simulation.PartyBattle
 
-/-! Eight different rule sets for `PartyBattle`, the boundaries of the engine and a failing input for each check of the content. -/
+/-! Nine different rule sets for `PartyBattle`, the boundaries of the engine and a failing input for each check of the content. -/
 
 namespace GamelibTest.PartyBattle
 open Gamelib Gamelib.Lab Gamelib.PartyBattle
@@ -318,7 +318,7 @@ def amount (h : Blow) : Int :=
   (if h.critical then (h.power:Int)*u.values[0]!/max (1:Int) t.values[1]! else h.ratio 0 1)*(if twice then 2 else 1)
 def rules : Rules := {
   values := #["force","skin","swift"],speed := 2,tempo := .together,swaps := true,amount,criticals := 100
-  hooks := [⟨"berry",.hurt,eat⟩,⟨"grudge",.falls,drag⟩]
+  hooks := [{state := "berry",on := .hurt,run := eat},{state := "grudge",on := .falls,run := drag}]
   phase := fun b _ o => match o with | .use 5 j _ => if b.told.any (fun (x,y) => x = j && y matches .swap _) then some 5 else none | _ => none
   skills := #[{name := "Hit",effects := [Act.harm 40]},{name := "Dream Bite",tags := ["dream"],effects := [Act.harm 30]},{name := "Hand Over",aim := .reserve,effects := [Act.trade true]},{name := "Mimic",effects := [Act.copy 3]},
     {name := "Gag",effects := [Act.seal {name := "gag"} 2]},{name := "Chase",effects := [Act.harm 40]},{name := "Again",effects := [Act.encore 2]},{name := "Snatch",effects := [Act.run steal]},{name := "Edge",critical := 100,effects := [Act.harm 40]},
@@ -380,7 +380,7 @@ def rules : Rules := {
   pools := #[{name := "calls"}],amount := ratio,sure := fun h => 256*h.skill.sure/100
   -- If both last units fall at once, the side of the first turn loses.
   both := fun b => b.told.head?.map fun x => 1-(b.unit x.1).side
-  hooks := [.opens,.closes,.round].map fun m => ⟨"tally",m,fun b p _ => match p with | .unit i => b.change i fun u => {u with pools := #[u.pool 0+1],states := u.states.map fun a => {a with left := a.left.map (·+1)}} | _ => b⟩
+  hooks := [.opens,.closes,.round].map fun m => {state := "tally",on := m,run := fun b p _ => match p with | .unit i => b.change i fun u => {u with pools := #[u.pool 0+1],states := u.states.map fun a => {a with left := a.left.map (·+1)}} | _ => b}
   skills := #[
     {name := "Poke",uses := 2,effects := [Act.harm 20]},
     {name := "Flail",effects := [Act.harm 10,{act := .part (-25),on := .user,anyway := true}]},
@@ -452,6 +452,83 @@ def u (n : String) (t : Nat) : Order := use rules n t
 #guard [Moment.opens,.closes,.round].all fun m => let b := round (on (two) 0 (tally m) (some 1)) [] {rules with hooks := rules.hooks.filter (·.on == m)}; (b.unit 0).pool 0 == ((two).unit 0).pool 0+1 && (b.unit 0).states.map (·.left) == [some 1]
 def start (d : Dice) : Battle := rules.start (["Imp","Shade","Slab"].flatMap fun n => [rules.make n 1 0,rules.make n 1 1]) d #[{slots := 1,bag := rules.items [("Broth",2)]},{slots := 1}]
 end Trainer
+
+/-! ## 9. Traits, forms and two units on each side -/
+
+namespace Pairs
+def trait (name : String) : State := {name,group := "trait",good := true,shown := false,sticky := true,carries := true}
+def glad : State := trait "glad"
+def proud : State := {trait "proud" with firm := [0]}
+def odd : State := {trait "odd" with bends := -100}
+def lure : State := {trait "lure" with pulls := ["spark"]}
+def shy : State := {trait "shy" with name := "shy"}
+def rope : State := {trait "rope" with group := "thing"}
+/-- Half damage for all friends of the owner, while the owner stands on the field. -/
+def roof : State := {name := "roof",good := true,takes := 50,bound := true,apart := true}
+def guard_ : State := {name := "guard",good := true,when := .round}
+def rules : Rules := {
+  values := #["force","skin","swift"],speed := 2,tempo := .together,swaps := true,amount := fun h => h.ratio 0 1,spread := 50,live := true
+  stops := fun b _ j s => if s.element == "spark" && (b.unit j).has "lure" then some "lure" else if s.sure ≤ 100 && (b.unit j).has "guard" then some "guard" else none
+  hooks := [{state := "glad",on := .fells,does := [{act := .stage 0 1,on := .user}]},{state := "lure",on := .stopped,does := [{act := .stage 0 1,on := .user}]},{state := "rope",on := .hurt,does := [{act := .retreat,on := .user}],spends := true}]
+  forms := [{name := "Tall",into := fun u => if u.name == "Fox" then some "Tall Fox" else none,able := fun b i => (b.unit i).name == "Fox"}]
+  skills := #[{name := "Hit",effects := [Act.harm 40]},{name := "Wave",aim := .foes,effects := [Act.harm 40]},{name := "Bolt",element := "spark",effects := [Act.harm 40]},{name := "Growl",effects := [Act.stage 0 (-1)]},
+    {name := "Leave",effects := [Act.harm 10,{act := .retreat,on := .user}]},{name := "Still",effects := [Act.hush ["trait"]]},{name := "Trade",effects := [Act.barter "trait"]},{name := "Take",effects := [Act.rob "thing" true]},
+    {name := "Roof",aim := .self,effects := [{act := .give roof 0,on := .ours}]},{name := "Guard",aim := .self,priority := 3,effects := [Act.give guard_ 1]},{name := "Push",aim := .friend,effects := [Act.stage 2 4]},
+    {name := "You Next",aim := .other,priority := 1,effects := [Act.hurry]},{name := "Wait Now",priority := 1,effects := [Act.hurry true]},{name := "Once Again",aim := .other,effects := [Act.redo]}]
+  kinds := #[{name := "Fox",health := 100,values := #[10,10,12],skills := [(1,"Hit"),(1,"Wave"),(1,"Bolt"),(1,"Growl"),(1,"Leave"),(1,"Still"),(1,"Trade"),(1,"Take"),(1,"Roof"),(1,"Guard"),(1,"Push"),(1,"You Next"),(1,"Wait Now"),(1,"Once Again")]},
+    {name := "Tall Fox",health := 100,values := #[20,10,12],skills := [(1,"Hit")],traits := [proud]},{name := "Owl",health := 100,values := #[10,10,9],skills := [(1,"Hit"),(1,"Guard"),(1,"You Next"),(1,"Once Again")]},{name := "Bear",health := 100,values := #[10,10,5],skills := [(1,"Hit"),(1,"Guard")]}]}
+#guard rules.issues ["glad","lure","rope"] == []
+#guard ({rules with forms := [{name := "None",uses := 0}]} : Rules).issues ["glad","lure","rope"] != []
+/-- Units 0 and 1 against 3 and 4. The units 2 and 5 wait. -/
+def b : Battle := let l := ["Fox","Owl","Bear"]; rules.start (l.map (rules.make · 1 0) ++ l.map (rules.make · 1 1)) dice #[{slots := 2},{slots := 2}]
+def has (b : Battle) (i : Nat) (s : State) : Battle := b.change i fun u => {u with states := {state := s,innate := true} :: u.states}
+def go (r : Rules) (b : Battle) (l : List (Nat × Order)) : Battle := Turns.run (·.queue.isEmpty) (r.step still) 12 (r.arrange {b with begun := true,choosing := true} (b.active.map fun i => (i,(l.lookup i).getD .pass)))
+def f (b : Battle) (i : Nat) : Int := (b.unit i).stages.getD 0 0
+def out (b : Battle) (i : Nat) : Nat := 100-(b.unit i).health
+-- A skill for two units keeps half of its strength for each, and one target takes all of it.
+#guard let c := go rules b [(0,use rules "Wave" 3)]; let d := go rules (b.change 4 ({· with gone := true})) [(0,use rules "Wave" 3)]; out c 3 == 20 && out c 4 == 20 && out d 3 == 40
+#guard let c := go {rules with spread := 100} b [(0,use rules "Wave" 3)]; out c 3 == 40
+-- Stages: a firm value, a turned change and a plain unit.
+#guard [glad,proud,odd].map (fun s => f (go rules (has b 3 s) [(0,use rules "Growl" 3)]) 3) == [-1,0,1]
+-- The bolt goes to the lure beside the target. The lure stops it, gains and is known from then on.
+#guard let c := go rules (has b 4 lure) [(0,use rules "Bolt" 3)]; out c 3 == 0 && out c 4 == 0 && f c 4 == 1 && (c.unit 4).states.any (·.known)
+#guard let c := go rules (has b 4 lure) [(0,use rules "Hit" 3)]; out c 3 == 40 && f c 4 == 0 && !(c.unit 4).states.any (·.known)
+-- `fells` works for the one who felled, not for a hit that leaves the target standing.
+#guard let b := has b 0 glad; f (go rules (b.change 3 (·.lose 90)) [(0,use rules "Hit" 3)]) 0 == 1 && f (go rules b [(0,use rules "Hit" 3)]) 0 == 0
+-- A rope works once. The next order for this place hits the unit that came. Without a reserve nobody leaves.
+#guard let c := go rules (has b 3 rope) [(0,use rules "Hit" 3),(1,use rules "Hit" 3)]; c.active (·.side == 1) == [4,5] && out c 3 == 40 && out c 5 == 40 && !(c.unit 3).has "rope"
+#guard let c := go rules ((has b 3 rope).change 5 (·.lose 100)) [(0,use rules "Hit" 3)]; c.active (·.side == 1) == [3,4]
+#guard (go rules b [(0,use rules "Leave" 3)]).active (·.side == 0) == [1,2]
+-- Hushed traits come back with their owner. Traded ones too.
+#guard let c := go rules (has b 3 proud) [(0,use rules "Still" 3)]; !(c.unit 3).has "proud" && ((go rules c [(3,.swap 5)]).unit 3).has "proud"
+#guard let c := go rules (has (has b 0 glad) 3 proud) [(0,use rules "Trade" 3)]; (c.unit 0).has "proud" && (c.unit 3).has "glad" && ((go rules c [(0,.swap 2)]).unit 0).has "glad"
+#guard let c := go rules (has b 3 rope) [(0,use rules "Take" 3)]; (c.unit 0).has "rope" && !(c.unit 3).has "rope" && !((go rules (has (has b 3 rope) 0 {rope with name := "bag"}) [(0,use rules "Take" 3)]).unit 0).has "rope"
+-- The roof covers the partner, not its owner, and it leaves with the owner.
+#guard let c := go rules b [(0,use rules "Roof" 0)]; out (go rules c [(3,use rules "Hit" 1)]) 1 == 20 && out (go rules c [(3,use rules "Hit" 0)]) 0 == 40 && out (go rules (go rules c [(0,.swap 2)]) [(3,use rules "Hit" 1)]) 1 == 40
+-- A form comes before the first action and once for a side. It keeps the skills and the lost health.
+#guard let c := go rules (b.change 0 (·.lose 30)) [(0,.shift 0 ((rules.skillOf "Hit").getD 0) 3)]; (c.unit 0).values == #[20,10,12] && (c.unit 0).has "proud" && (c.unit 0).health == 70 && out c 3 == 80 && (c.unit 0).skills == (b.unit 0).skills && (c.side 0).forms == [0]
+#guard (rules.orders b 0).any (· matches .shift ..) && !(rules.orders b 1).any (· matches .shift ..) && !(rules.orders {b with sides := b.sides.modify 0 fun s => {s with forms := [0]}} 0).any (· matches .shift ..)
+-- With `live`, a unit that got faster moves up in the same round.
+#guard let b := b.change 1 fun u => {u with values := #[10,10,6]}; let run (r : Rules) := let c := r.arrange {b with begun := true,choosing := true} [(0,use r "Push" 1),(1,use r "Hit" 4),(3,.pass),(4,use r "Hit" 0)]; (r.step still c).queue.map (·.unit)
+  run rules == [1,3,4] && run {rules with live := false} == [3,4,1]
+-- A turn moves to the front or to the end, also when the waiting turns are sorted again. A turn that is over does not move.
+def ranks (r : Rules) (l : List (Nat × Order)) : List Nat := let c := r.arrange {b with begun := true,choosing := true} (b.active.map fun i => (i,(l.lookup i).getD .pass)); (r.step still c).queue.map (·.unit)
+#guard [rules,{rules with live := false}].all fun r => ranks r [(0,use r "You Next" 1)] == [1,3,4] && ranks r [(0,use r "Wait Now" 3)] == [1,4,3]
+#guard (List.range 8).any fun n => let c := rules.arrange {b with begun := true,choosing := true,dice := .ofSeed n} [(0,.pass),(1,.pass),(3,.pass),(4,use rules "You Next" 0)]; c.queue.length == 4 && (go rules b [(4,use rules "You Next" 3)]).queue.isEmpty
+-- The partner strikes a second time at the same target, and pays for it. Without a last skill nothing happens.
+#guard let c := go rules b [(0,use rules "Hit" 4)]; let d := go rules c [(1,use rules "Once Again" 0)]; out c 4 == 40 && out d 4 == 80 && out d 3 == 0 && (d.unit 0).turns == 2
+#guard out (go rules b [(1,use rules "Once Again" 0)]) 4 == 0
+-- A unit in disguise looks like the last reserve to the other side only, until a hit.
+def mask_ : State := {trait "mask" with mimics := true,wakes := true}
+#guard let c := b.change 0 fun u => {u with states := [{state := mask_}]}; ((rules.view c 1 dice).unit 0).name == "Bear" && ((rules.view c 0 dice).unit 0).name == "Fox" && !((rules.view c 1 dice).unit 0).has "mask" &&
+  ((rules.view (go rules c [(3,use rules "Hit" 0)]) 1 dice).unit 0).name == "Fox" && ((rules.view (c.change 2 (·.lose 100)) 1 dice).unit 0).name == "Fox"
+-- A match of three battles ends with the second won battle.
+#guard (List.range 12).all fun n => let x := bestOf 3 (fun _ _ d => (rules.play (versus (Brain.fair rules) (Brain.chance rules)) {b with dice := d,mind := d})) id (.ofSeed n); 2 ≤ x.games.length && x.games.length ≤ 6 && x.won.isSome
+-- The negative speed turns the order round.
+#guard let first (r : Rules) := ((r.arrange {b with begun := true,choosing := true} (b.active.map (·,use r "Hit" 0))).queue.map (·.unit)).head?; let slow := first {rules with haste := fun _ _ n => -n}; (slow == some 1 || slow == some 4) && (first rules == some 0 || first rules == some 3)
+-- Two players who plan their pairs beat random play.
+#guard let r := rate rules (Brain.partners rules) (Brain.chance rules) (fun d => {b with dice := d}) 40; 30 ≤ r
+end Pairs
 
 /-! ## What all rule sets share -/
 

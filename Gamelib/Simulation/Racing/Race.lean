@@ -107,7 +107,7 @@ private def placesOf (l : Array Racer) : List Nat :=
   l.toList.map fun a => l.toList.countP fun b => score a < score b
 
 /-- Vehicles that touch push each other to the side. The heavy one moves less. The number counts the contacts. -/
-private def shoulder (seats : Array Seat) (l : Array Racer) : Array Racer × Nat := Id.run do
+def shoulder (c : Course) (seats : Array Seat) (l : Array Racer) : Array Racer × Nat := Id.run do
   let mut l := l
   let mut bumps := 0
   for i in [0:l.size] do for j in [0:i] do
@@ -116,7 +116,7 @@ private def shoulder (seats : Array Seat) (l : Array Racer) : Array Racer × Nat
       let (x,y) := (x.vehicle,y.vehicle)
       let wide := (x.width+y.width)/2
       let off := a.ride.d-b.ride.d
-      if a.finish.isNone && b.finish.isNone && a.way == b.way && (a.ride.s-b.ride.s).abs < (x.length+y.length)/2 && off.abs < wide then
+      if a.finish.isNone && b.finish.isNone && a.way == b.way && c.apart a.way a.ride.s b.ride.s < (x.length+y.length)/2 && off.abs < wide then
         let push := (wide-off.abs)*0.6*(if off < 0 then -1 else 1)/(x.mass+y.mass)
         bumps := bumps+1
         l := l.set! i {a with ride := {a.ride with d := a.ride.d+push*y.mass}}
@@ -173,7 +173,7 @@ private def shoot (p : Progress) : Progress :=
 private def branch (s : Seat) (r : Racer) : Racer := Id.run do
   let mut r := r
   for (w,k) in x.c.ways.toList.zipIdx do
-    if w.fork-16 ≤ r.ride.s && r.ride.s < w.fork-14 && r.ride.out ≤ 0 then
+    if w.chooses r.ride.s r.ride.v x.tick && r.ride.out ≤ 0 then
       if let some (Effect.boost t) := r.item.map (·.effect) then
         if r.wait ≤ 0 && r.ride.boost < 1 then r := {r with item := none, used := r.used+1, ride := {r.ride with boost := t}}
       if 1 < r.ride.boost || !s.driver.careful then r := {r with way := k+1}
@@ -187,7 +187,7 @@ private def rejoin (r : Racer) : Racer := match x.c.ways[r.way-1]? with
 /-- The way to the side around a trap that is far enough to react and near enough to see. -/
 private def dodge (traps : List (Float × Float × Float)) (s : Seat) (r : Racer) : Float :=
   traps.foldl (init := 0) fun aside (ts,td,_) =>
-    let gap := ts-x.c.along r.way r.ride.s
+    let gap := x.c.wrap (ts-x.c.along r.way r.ride.s)
     if s.driver.react*r.ride.v < gap && gap < 35 && (td-r.ride.d).abs < 2.2 then if 0 < td then -3 else 3 else aside
 
 /-- The part of the top speed: help behind the leader, less after an item of somebody behind, and less for a driver who lurks. -/
@@ -210,15 +210,15 @@ private def pass (now before after : Float) (s : Seat) (r : Racer) (p : Progress
   let mut r := r
   let mut p := p
   for b in x.c.boxes do
-    if before < b && b ≤ after && r.item.isNone && ride.air ≤ 0 then
+    if x.c.meets before after b && r.item.isNone && ride.air ≤ 0 then
       let (t,dice) := p.dice.roll (x.g.items.map fun x => x.weights.getD r.place 0).sum
       p := {p with dice}
       r := {r with item := draw x.g.items r.place t, wait := s.driver.react+x.g.roll}
   for b in x.c.pads do
-    if before < b && b ≤ after && r.way == 0 && ride.d.abs < 3 then r := {r with ride := {r.ride with boost := max r.ride.boost x.g.pad}}
+    if x.c.meets before after b && r.way == 0 && ride.d.abs < 3 then r := {r with ride := {r.ride with boost := max r.ride.boost x.g.pad}}
   if r.way == 0 && ride.air ≤ 0 then
     for (ts,td,born) in p.traps do
-      if before-0.5 < ts && ts ≤ after+0.5 && (td-ride.d).abs < x.g.trapWidth/2 && born+1 < now then
+      if x.c.meets (before-0.5) (after+0.5) ts && (td-ride.d).abs < x.g.trapWidth/2 && born+1 < now then
         p := {p with traps := p.traps.filter fun x => x != (ts,td,born)}
         r := r.hit x.g
   return (r,p)
@@ -237,7 +237,7 @@ private def spend (now after : Float) (r : Racer) (p : Progress) : Racer × Prog
     (if !near && road.left r.ride.s == 0 && road.left (r.ride.s+25) == 0 && r.ride.boost ≤ 0 then {spent with ride := {r.ride with boost := t}} else r,p)
   | .sure t => ({spent with sure := t, ride := {r.ride with boost := t}},p)
   | .trap =>
-    if r.way == 0 && p.racers.any fun o => 0 < r.goal-o.goal && r.goal-o.goal < 25 then (spent,{p with traps := (after-2,r.ride.d,now) :: p.traps}) else (r,p)
+    if r.way == 0 && p.racers.any fun o => 0 < r.goal-o.goal && r.goal-o.goal < 25 then (spent,{p with traps := (x.c.wrap (after-2),r.ride.d,now) :: p.traps}) else (r,p)
   | .shot speed warning reach =>
     match (List.range p.racers.size).find? fun j => let o := p.racers[j]?.getD default; o.place+1 == r.place && o.finish.isNone with
     | none => (r,p)
@@ -295,7 +295,7 @@ def race (g : Rules) (c : Course) (seats : Array Seat) (seed : Nat) (time : Floa
     let lead := p.racers.foldl (fun m r => max m r.goal) (-1e9)
     p := x.shoot p
     for i in [0:seats.size] do p := x.turn now lead (tick%beat == 0) i p
-    let (racers,more) := shoulder seats p.racers
+    let (racers,more) := shoulder c seats p.racers
     let laps := if p.laps.length < c.laps && racers.any (fun r => (p.laps.length+1).real*c.main.length ≤ r.goal) then p.laps ++ [placesOf racers] else p.laps
     p := {p with racers,laps,bumps := p.bumps+more}
     if p.racers.all (·.finish.isSome) then break

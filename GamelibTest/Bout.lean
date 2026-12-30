@@ -62,6 +62,9 @@ private def low_ : Order := {guard := true,crouch := true}
 private def harmed (i : Nat) (d : Order) : Nat := (diner.clash near {moves := [i]} {hold := d} 60).b.harm
 -- A guard stops the hit and leaves the chip damage. The low move goes through a standing guard, and the throw through each guard.
 #guard harmed 0 {} == 50 && harmed 0 high == 3 && harmed 2 high == 90 && harmed 2 low_ == 0 && harmed 3 high == 120 && harmed 3 low_ == 120
+-- A blow that puts down a rival over the ground does not lift one who falls beside or below it.
+private def edge (x y : Int) : Fighter := ({diner with wall := none,ground := some 200,pit := 300} : Rules).suffer {who := 0,x,y,face := -1} {who := 0,x := x-60} 2 1
+#guard ((edge 0 0).mode,(edge 0 0).y) == (.down,0) && ((edge 0 90).mode,(edge 0 90).y) == (.down,0) && ((edge 300 (-80)).mode,(edge 300 (-80)).y) == (.stun,-80) && ((edge 300 90).mode,(edge 300 90).y) == (.stun,90)
 -- The high move goes over a crouch.
 #guard (diner.meet near 5 {crouch := true}).isSome && ({diner with cast := #[{cook with low := 80}]}.meet near 0 {crouch := true}).isNone
 -- Chip damage does not take the last point, but a hit does.

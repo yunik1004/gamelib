@@ -32,6 +32,37 @@ def courses (l : List R) : List Course := l.map Match.course
 /-- The rate of `a` against `b` over both seats. `ab` holds the games with `a` as the first side, and `ba` those with `b` as the first side. Use other seeds for each list. -/
 def bothSeats (ab ba : List R) : Rat := (rate ab + 1 - rate ba)/2
 
+/-! ## More than one game between the same two sides -/
+
+/-- A match of several games. `won` and `began` tell of the match, and `games` are in their order. -/
+structure Series (R : Type) where
+  won : Option Bool
+  began : Bool
+  games : List R
+  deriving Repr, Inhabited
+
+/-- The course counts won games. -/
+instance : Match (Series R) := {won := (·.won),began := (·.began),course := fun x =>
+  ⟨((x.games.foldl (init := (([] : List Int),(0 : Int))) fun (l,n) g => let n := n + (match Match.won g with | some true => 1 | some false => -1 | none => 0); (n :: l,n)).1).reverse,x.won⟩}
+
+/-- Play games until a side has won more than half of `best`. `play k begins dice` plays the game `k`, counted from zero, and `begins` says that the first side has the first turn. `next` answers who begins
+after a game that a side won: `true` stands for the first side. A game without a winner counts for nobody, and the other side begins the next one. After `2*best` games the side with more won games wins. -/
+def bestOf (best : Nat) (play : Nat → Bool → Dice → R) (next : (won : Bool) → Bool) (dice : Dice) (began : Bool := true) : Series R := Id.run do
+  let mut games : List R := []
+  let mut wins := (0,0)
+  let mut begins := began
+  let mut dice := dice
+  for k in [0:2*best] do
+    if best < 2*wins.1 || best < 2*wins.2 then break
+    let one := play k begins dice
+    dice := Dice.ofSeed ((dice.roll 1000000007).1+1)
+    games := one :: games
+    match Match.won one with
+    | some w => wins := if w then (wins.1+1,wins.2) else (wins.1,wins.2+1)
+                begins := next w
+    | none => begins := !begins
+  return {won := if wins.2 < wins.1 then some true else if wins.1 < wins.2 then some false else none,began,games := games.reverse}
+
 /-! ## Everybody against everybody -/
 
 /-- The games of all pairs. The players are the numbers below `size`. -/
@@ -44,8 +75,9 @@ structure Pairs (R : Type) where
 /-- Play each pair once. `play i j start` plays `runs` games from the seed `start` on. Each pair has a range of seeds of its own. With shared seeds, the results of the pairs would depend on each
 other. -/
 def Pairs.of (size runs : Nat) (play : Nat → Nat → Nat → List R) (first : Nat := 0) : Pairs R :=
-  {size,rows := (List.range size).flatMap fun i => (List.range size).filterMap fun j =>
-    if i < j then some ((i,j),play i j (first + (max 100000 runs)*(i*size+j))) else none}
+  let pairs := (List.range size).flatMap fun i => ((List.range size).filter (i < ·)).map (i,·)
+  -- All pairs play at the same time.
+  {size,rows := sweep pairs.length (fun k => let (i,j) := pairs.getD k (0,0); ((i,j),play i j (first + (max 100000 runs)*(i*size+j)))) pairs.length}
 
 namespace Pairs
 def reports (t : Pairs R) : List R := t.rows.flatMap (·.2)

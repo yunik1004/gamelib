@@ -345,7 +345,9 @@ private def wayTo (floor goal : Nat) (spot : Option Nat) (cell : Nat) : Nat := m
   | some q => ((r.pairs.getD floor #[]).getD q #[]).getD cell noWay
   | none => r.walk floor goal cell
 
-/-- Worker `j` walks one cell. A partner in the way costs time, and after a while the two change places. -/
+/-- Worker `j` walks one cell. A partner in the way costs time, and after a while the two change places.
+A partner who waits for a third worker stands in the same queue, so the worker waits four times as long for that partner.
+Nobody changes places with a partner who is walking. -/
 private def walkOn (g : Game) (j : Nat) (p : Person) (goal : Nat) (spot : Option Nat) : Game := Id.run do
   let w := r.shop
   let blocked (q : Nat) : Bool := (List.range c.workers).any fun k => k != j && (g.person k).cell == q
@@ -364,10 +366,12 @@ private def walkOn (g : Game) (j : Nat) (p : Person) (goal : Nat) (spot : Option
   if let some (q,step) := to then return (g.step j p).save j (go q step)
   let g := g.note j fun t => {t with stuck := t.stuck+1}
   let g := {g with out := {g.out with jams := g.out.jams.modify q (· + 1)}}
-  if p.behind+1 < w.squeeze then return g.save j {p with behind := p.behind+1}
-  let some k := (List.range c.workers).find? fun k => k != j && (g.person k).cell == q | return g.save j {p with behind := p.behind+1}
+  let p := {p with behind := p.behind+1,front := q}
+  let some k := (List.range c.workers).find? fun k => k != j && (g.person k).cell == q | return g.save j p
   let o := g.person k
-  return (g.save k {o with cell := p.cell,wait := o.wait+step}).save j (go q step)
+  let queue := o.job.isSome && 0 < o.behind && o.front != p.cell
+  if o.walks || p.behind < (if queue then 4*w.squeeze else w.squeeze) then return g.save j p
+  return (g.save k {o with cell := p.cell,wait := o.wait+step,behind := 0}).save j (go q step)
 
 /-- One tick of worker `j`. -/
 private def worker (g : Game) (j : Nat) : Game := Id.run do

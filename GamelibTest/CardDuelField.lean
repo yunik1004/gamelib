@@ -28,7 +28,7 @@ def t : Table := table r [fair,weak] 60 100
 #guard (List.range 10).all fun s => against r weak [fair] 60 (1000*s) < 1/2
 
 /-! One duel in short. The side `false` begins, and `lead` is positive for this side. -/
-def turn (side : Bool) (lead : Int) (moves chances : Nat := 1) : Turn := {side,moves,chances,life := (1,1),lead}
+def turn (side : Side) (lead : Int) (moves chances : Nat := 1) : Turn := {side,moves,chances,life := (1,1),lead}
 def back : Report := {won := some true,began := true,log := [turn false 3,turn true (-9) 4,turn false (-6) 2,turn true (-2) 0 0,turn false 5]}
 #guard back.turns == 5 && back.longest == 4 && back.moves == 8 && back.seconds 2 10 == 66
 #guard back.side? == some false && back.comeback 6 && !back.comeback 7 && back.by 5 && !back.by 4 && !{back with won := none}.by 9

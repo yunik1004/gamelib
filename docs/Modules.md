@@ -224,7 +224,7 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | computer players for any game: by chance, greedy, with mistakes, with a late reaction or with a look ahead | `Lab.Game`, `Lab.Player.greedy`, `Lab.Player.slips`, `Lab.Player.reacts`, `Lab.Model.ahead` | [Verification.Balance.Players](../Gamelib/Verification/Balance/Players.lean) |
 | a game of any kind for one or more seats without an engine: a step function, what each seat sees and the shares of wins | `Lab.Party`, `Lab.Party.play`, `Lab.Party.shares` | [Verification.Balance.Party](../Gamelib/Verification/Balance/Party.lean) |
 | one character, class or weapon that beats all others, or loses to all | `Lab.lopsided`, `Lab.uncountered`, `Lab.outclassed` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
-| the records of all pairs, the gain of the side that starts, and both seats | `Lab.Pairs.of`, `Lab.openers`, `Lab.bothSeats` | [Verification.Balance.Match](../Gamelib/Verification/Balance/Match.lean) |
+| the records of all pairs, the gain of the side that starts, both seats, and a match of several games | `Lab.Pairs.of`, `Lab.openers`, `Lab.bothSeats`, `Lab.bestOf` | [Verification.Balance.Match](../Gamelib/Verification/Balance/Match.lean) |
 | a counter cycle (rock, paper, scissors) and the best mix of choices | `Lab.cycles`, `Lab.shares`, `Lab.rulers` | [Verification.Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) |
 | the best mixed strategy of a guess, such as a throw against a block | `Contest.floor?`, `Contest.ceiling?`, `Contest.learn?` | [Simulation.Showdown](../Gamelib/Simulation/Showdown.lean) |
 | rounds of everybody against everybody: mean places, and who wins too often | `Lab.meanPlace`, `Lab.uneven` | [Verification.Balance.Field](../Gamelib/Verification/Balance/Field.lean) |
@@ -296,6 +296,7 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a turn-based role-playing battle from a menu: elements, states, mana, weaknesses, extra actions, a timeline or a gauge that breaks | `PartyBattle.Rules.play`, `PartyBattle.Rules.many`, `PartyBattle.Rules.issues` | [Simulation.PartyBattle](../Gamelib/Simulation/PartyBattle.lean) |
 | what a skill is worth in such battles | `PartyBattle.Rules.without` | [Simulation.PartyBattle.Parts](../Gamelib/Simulation/PartyBattle/Parts.lean) |
 | what a skill did for one side in such a battle | `PartyBattle.Rules.counted` | [Simulation.PartyBattle.Flow](../Gamelib/Simulation/PartyBattle/Flow.lean) |
+| the orders of two creatures together, and which creatures to bring to a battle | `PartyBattle.Brain.partners`, `PartyBattle.Brain.brings` | [Simulation.PartyBattle.Players](../Gamelib/Simulation/PartyBattle/Players.lean) |
 | a dungeon for one party: health, mana, items and levels from battle to battle | `PartyBattle.Journey.many`, `PartyBattle.Journey.issues` | [Simulation.PartyBattle.Journey](../Gamelib/Simulation/PartyBattle/Journey.lean) |
 | burns, chills, stuns and blessings with stacks, pulses and their givers, in a game of any kind, with ticks or with turns | `Condition`, `Condition.add`, `Condition.pulses`, `Condition.cure` | [Simulation.Condition](../Gamelib/Simulation/Condition.lean) |
 | a flat map with walls, seen from above: room for a body, lines of sight, walks along walls | `FlatGround`, `FlatGround.free`, `FlatGround.sees`, `FlatGround.walk` | [Space.FlatGround](../Gamelib/Space/FlatGround.lean) |
@@ -333,6 +334,13 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a whole run with a deck through a branching map with fights, rewards and shops | `DeckRun` | [Simulation.DeckRun](../Gamelib/Simulation/DeckRun.lean) |
 | the cards of a duel between built decks: texts that can never act, and turns without an end | `CardDuel.Rules.issues`, `CardDuel.Rules.loops`, `CardDuel.Rules.turnLimit?` | [Simulation.CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) |
 | the decks of a card duel against each other: win rates, the worth of a card and the length of a duel | `CardDuel.table`, `CardDuel.cardWorth`, `CardDuel.Report.turns` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
+| card duels of three or more players and of teams: win rates of decks and seats, and the time that a loser waits | `CardDuel.seatings`, `CardDuel.entryRate`, `CardDuel.seatRate`, `CardDuel.Seating.wait` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
+| a unit that comes with other cards: fusions, levels that add up, units below it, arrows and rites | `CardDuel.Recipe.sets` | [Simulation.CardDuel.Recipes](../Gamelib/Simulation/CardDuel/Recipes.lean) |
+| two decks in a match of several duels with side decks | `CardDuel.versusSeries`, `CardDuel.Kit.plan`, `CardDuel.Kit.issues` | [Simulation.CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) |
+| the moments at which a card can answer: the parts of a turn and of a fight, abilities that start together, and a second choice for an attack | `CardDuel.legal`, `CardDuel.beat`, `CardDuel.ties` | [Simulation.CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) |
+| mana of several colors from cards on the table | `CardDuel.payHues?`, `CardDuel.draw?`, `CardDuel.Body.fueled` | [Simulation.CardDuel.Sources](../Gamelib/Simulation/CardDuel/Sources.lean) |
+| attacks with several units at once, blocks and first strikes | `CardDuel.simpleBlocks`, `CardDuel.War.blows`, `CardDuel.War.strike` | [Simulation.CardDuel.Ranks](../Gamelib/Simulation/CardDuel/Ranks.lean) |
+| one unit in front, others behind it, strikes, ails and prizes | `CardDuel.smite`, `CardDuel.checkup`, `CardDuel.award` | [Simulation.CardDuel.Front](../Gamelib/Simulation/CardDuel/Front.lean) |
 | a battle of a few characters with action cards, a distance and dice | `RangeDuel.Rules.issues`, `RangeDuel.Prep.play` | [Simulation.RangeDuel](../Gamelib/Simulation/RangeDuel.lean) |
 | a battle of two decks in which a clock counts the damage and climax cards cancel it | `ClockDuel.Rules.issues`, `ClockDuel.play` | [Simulation.ClockDuel](../Gamelib/Simulation/ClockDuel.lean) |
 | the odds of an opening hand, also after a mulligan | `Deck.probabilityAt`, `Deck.openingChance` | [Core.Deck](../Gamelib/Core/Deck.lean) |
@@ -1464,7 +1472,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [PartyBattle.Parts](../Gamelib/Simulation/PartyBattle/Parts.lean) | Describe such battles as data: states (buffs, ailments, traits, guards, side conditions, weather), units, skills, items, kinds with levels, enemy habits, boss phases, pools, gauges, boosts, hooks, exact fractions, blows with an own formula, the rules of trainers and four orders of turns |
 | [PartyBattle.Acts](../Gamelib/Simulation/PartyBattle/Acts.lean) | Work out one action: values with stages and states, blows, elements, barriers, effects, states that count and end, falls and new units |
 | [PartyBattle.Flow](../Gamelib/Simulation/PartyBattle/Flow.lean) | List the legal orders, hide what a side cannot see, play turns, rounds and whole battles, and report the damage, the falls and the lead |
-| [PartyBattle.Players](../Gamelib/Simulation/PartyBattle/Players.lean) | Computer players by chance, by the biggest number, by the best single action, by a look ahead and by the script of an enemy |
+| [PartyBattle.Players](../Gamelib/Simulation/PartyBattle/Players.lean) | Computer players by chance, by the biggest number, by the best single action, by the best orders of a pair, by a look ahead and by the script of an enemy. Choose the units for a battle |
 | [PartyBattle.Journey](../Gamelib/Simulation/PartyBattle/Journey.lean) | Play a series of battles with camps, finds, growth, healing and new tries after a defeat, and find mistakes in the content |
 | [Condition](../Gamelib/Simulation/Condition.lean) | Changes of a body for some ticks: percents, holds, pulses of health, stacks, cures and the giver. `Horde` and `Warfront` share it, a turn can take the place of a tick, and a step function of your own can use it |
 | [Projectile](../Gamelib/Simulation/Projectile.lean) | Shots as data on a `FlatGround`: motions, walls, passes, chains, pulses, blasts and new shots at the end. `Ball.tick` moves all shots of one tick and lists the hits, and the game decides what a hit does. `Horde` uses the same shots |
@@ -1554,11 +1562,17 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [SlotCraft.Preview](../Gamelib/Simulation/SlotCraft/Preview.lean) | Distinguish invalid locked cells, missing ingredients and impossible layouts |
 | [Belts](../Gamelib/Simulation/Belts.lean) | Conveyor belts, splitters, sorters, bridges, machines, stores and power with back-pressure. Find the exact steady rate of a layout, a deadlock, the bottleneck and the reason why a machine stands still. Place machines and route belts by search |
 | [CardFight](../Gamelib/Simulation/CardFight.lean) | Play fights with a deck, energy, relics and enemies that announce their moves. Search each turn, find cards that feed themselves and check the tables |
-| [CardDuel.Cards](../Gamelib/Simulation/CardDuel/Cards.lean) | Describe cards and rules of a duel as data. Find, list and change cards by their names |
-| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Hold the state of a duel between two players with own decks, and what each effect and each cost does to it |
-| [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Play a duel by legal moves with attacks, waiting effects, a chain of answers and limits for each turn |
+| [CardDuel.Cards](../Gamelib/Simulation/CardDuel/Cards.lean) | Describe the cards of a duel as data: abilities, costs, lasting effects, recipes, arrows and scales |
+| [CardDuel.Basic](../Gamelib/Simulation/CardDuel/Basic.lean) | Hold the rules and the state of a duel between two or more players with own decks, places, lasting effects and events. Find, list and change cards by their names. Add steps, conditions, costs and numbers of your own |
+| [CardDuel.Sources](../Gamelib/Simulation/CardDuel/Sources.lean) | Pay costs in colors with cards on the table, and check the colors below a unit |
+| [CardDuel.Front](../Gamelib/Simulation/CardDuel/Front.lean) | Keep one unit in front. Work out strikes, weak points, ails, growth and prizes |
+| [CardDuel.Ranks](../Gamelib/Simulation/CardDuel/Ranks.lean) | Decide which units can block, and share the damage of an attack with several units |
+| [CardDuel.Acts](../Gamelib/Simulation/CardDuel/Acts.lean) | Work out each effect and each cost, and list the cards for a cost |
+| [CardDuel.Recipes](../Gamelib/Simulation/CardDuel/Recipes.lean) | Find all sets of cards that a recipe accepts, and bring the card into play with them |
+| [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Play a duel by legal moves with the parts of a turn and of a fight, waiting effects, a chain of answers and limits for each turn |
 | [CardDuel.Pilot](../Gamelib/Simulation/CardDuel/Pilot.lean) | Computer players that search their turn and see no hidden card |
-| [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card |
+| [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players, also at tables of three or more. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card |
+| [CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) | Play matches of several duels. Change cards from a side deck between them, check these changes and search for a good one |
 | [CardDuel.Design](../Gamelib/Simulation/CardDuel/Design.lean) | Hold a whole game with its decks, starting decks, new cards and seeds in one value, so that a faulty version runs through the same checks. Compare skill with cards |
 | [CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) | Answer the usual questions of a card duel with your limits: legal lists, fair pairs, a fair start, long turns, cards against skill and moved results. Run the same checks on faulty versions |
 | [CardDuel.Text](../Gamelib/Simulation/CardDuel/Text.lean) | Write the text of a card from its data. Count words and lines, find equal words with different effects and count new ideas in each lesson |
@@ -1576,7 +1590,7 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Rating](../Gamelib/Simulation/Rating.lean) | Skill rating of a ladder (Elo): the change after a match, the matches that a new player needs until the rating fits, and a season with many players |
 | [Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) | Move a kart, a car, a boat or a bike as a point with a direction and a speed, with grip, slides, boosts, slopes, jumps and rails. Formulas give speed, stopping way, turn and jump |
 | [Racing.Driver](../Gamelib/Simulation/Racing/Driver.lean) | Find a fast line and a plan of the speed for a road. Drive it with drivers of different skill and read the times |
-| [Racing.Course](../Gamelib/Simulation/Racing/Course.lean) | Build a closed course with shortcuts. Measure the price of a shortcut and compare courses |
+| [Racing.Course](../Gamelib/Simulation/Racing/Course.lean) | Build a closed course with shortcuts. Measure the price of a shortcut and compare courses. Compare places across the start line |
 | [Racing.Race](../Gamelib/Simulation/Racing/Race.lean) | Race many vehicles with items, traps, collisions and help at the back. Compare drivers, vehicles and rules on the same seeds |
 | [Racing.Sight](../Gamelib/Simulation/Racing/Sight.lean) | Turn a course into solids. Measure the warning before each corner and search for a way out through a hole in the rail |
 | [ClockDuel](../Gamelib/Simulation/ClockDuel.lean) | Play battles of two decks with levels, colors, a clock and climax cards that cancel damage. An attacker can choose half the points that no card stops. Record the exact chance of each attack next to its result |
@@ -2262,7 +2276,7 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) | Turn the rate of one game into the rate of a series, split it into luck and skill, find early decisions and comebacks, and compare a simulation with exact chances (`Lab.Forecast`) |
 | [Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) | Find cycles, shares of an equilibrium and choices that rule a field from a table of win rates |
 | [Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) | Play many seeds in parallel, mix a list by chance and count shares, means and win rates with draws. Stop a slow count as soon as its answer is certain |
-| [Balance.Match](../Gamelib/Verification/Balance/Match.lean) | Compare the records of games between two sides: rate, first player, both seats of a pair and tables of all pairs |
+| [Balance.Match](../Gamelib/Verification/Balance/Match.lean) | Compare the records of games between two sides: rate, first player, both seats of a pair, tables of all pairs and matches of several games |
 | [Balance.Players](../Gamelib/Verification/Balance/Players.lean) | Computer players (bots, AI opponents, pilots) for any game in steps or ticks: by chance, greedy, one simple idea, look ahead with samples, choice of a plan, mistakes, unsteady aim and reaction delay. Hidden information through a view, two sides at the same time, games for one player, win rates, tables, stopped games, and the simple strategies that beat a sensible player. For exact answers in small games, use the solvers for finite games |
 | [Balance.Party](../Gamelib/Verification/Balance/Party.lean) | Play a game in steps with any number of seats, together or in turns, with late players, a course for each seat and shares of wins. `Warfront.Contest` uses it |
 | [Balance.Stages](../Gamelib/Verification/Balance/Stages.lean) | Find stages that end too many runs, lengths outside a range and choices that no plan or every plan wants |
@@ -3500,7 +3514,7 @@ The theorems of `Needed` ask for a `Monotone` rule: more things never hurt. With
 
 Two boxes touch with their faces and edges. Other free solids touch with a row of balls. A box touches a cylinder or land with its corners, with points on its edges and with points of the cylinder or the peaks of the land.
 
-A solid with its own movement cannot press a body or a player into a still one. The moving solid then passes through them and does not push them until it has left them. It gives a player no more speed than its own, unless it has `launch`. Walls that hold a player who falls are no ground, so the player cannot climb between them by jumps. A free body returns to its start after each period.
+A solid with its own movement cannot press a body or a player into a still one. The moving solid then passes through them and does not push them until it has left them. It gives a player no more speed than its own, unless it has `launch`. The same holds for a solid that a power of a crew stops. A solid with `launch` throws a player at most once in each tick. A box throws only from its top and along its own axis, and its sides are walls. Turn the box to throw to the side. A ball or a cylinder throws away from the contact. Walls that hold a player who falls are no ground, so the player cannot climb between them by jumps. A free body returns to its start after each period.
 
 The player is an upright capsule. Two balls test its contacts, or three if it is tall. A fast player and a fast free solid move in several parts in one step, so they do not fall through a thin floor. A fast thin solid takes the bodies and players on its way along. `World.pushes` keeps the impulses of the last step, so a stack at rest needs little time.
 
@@ -3755,13 +3769,131 @@ A fight without a winner ends after `turns`, and `DeckRun` counts it as `stalled
 
 `Reveal.through` holds if the attack does not empty the deck. `Reveal.hit` also covers a new deck during the attack. `Reveal.Race` sends all cards of the hand to the used cards at once and uses a fixed list of attacks, so it compares rules and does not predict the length of a battle. Its table grows quickly. Keep it to about eight turns with a deck of fifty cards.
 
-`CardDuel` plays two families of rules. Without `chain`, effects resolve at once in the order in which they wait. With `chain`, the other player can answer an arrival, an attack or an effect, and the last answer resolves first.
+`CardDuel` plays many families of rules from the same parts. Without `chain`, effects resolve at once in the order in which they wait. With `chain`, the other player can answer an arrival, an attack or an effect, and the last answer resolves first. With `Rules.both`, both players answer in turns until both pass, also after an own card. Every new part is off by default, so an old table of cards keeps its rules.
 
-The effects, moments and costs in `CardDuel.Basic` are the whole vocabulary, and another one needs a new constructor. A player cannot answer an own event. A card has one text for its play. The rules pay a cost with the card of the lowest `worth`, so set this number for cards that a player wants to keep.
+Set `Rules.poses` for units that attack, defend or lie face down. Set `Rules.watch` for lasting effects (`Card.auras`) and for cards that listen (`Moment.when`). `Rules.spots` and `Rules.shared` give places, and `Card.arrows` points from one place to others. `Card.scale` lets a unit stand as a spell, and two scales let units arrive together. With `Rules.choose`, a player chooses the cards for each cost. Otherwise the cards with the lowest `worth` go.
+
+A `Recipe` brings a card into play with other cards. It names the parts, their sum, a fact that all parts share, and the place where the parts go. The same fields describe a fusion of named cards, levels that add up, equal levels below a new unit, a number of units for a unit with arrows, and a rite from the hand. With `key := 0`, the player builds in the main phase. Another key waits for the effect `Effect.build`. A search lists all sets of parts, so keep the number of parts small.
+
+The effects, moments and costs in `CardDuel.Cards` are the ready parts. `Rules.customs` holds parts that a design writes itself as functions, and `Effect.rule`, `Need.rule`, `Pay.rule`, `Count.rule` and `Aura.rule` name them by their position. A `Custom` gives its own words for the card and says with `touches` and `aims` what other cards and the audit need to know. The library cannot check that the function does what the words say. Two versions of the rules count as equal if only such a function differs, so change the words too. A new moment, event or ban still needs a change of the library. Without `Rules.both`, a player cannot answer an own event. An effect that builds does so after the rest of its text. A unit attacks from the next turn on unless it has `traits.swift`. A card has one text for its play, and `Aim.modes` lets that text offer a choice of abilities. An ability cannot start if its first step brings a unit and there is no free place for it, or if a ban stops the unit.
+
+Three more families use the same engine and the same cards. Each one has its own switches:
+
+| Family | Switches | Parts of a card |
+|---|---|---|
+| Mana from cards on the table, attacks of several units and blocks | `sources`, `ranks`, `mends`, `chain`, `both` | `yields`, `ground`, `hues`, `Pay.tint`, `Pay.tap`, the traits `keen`, `high`, `tall`, `dread`, `watchful`, `meek`, `post` |
+| One unit in front, colors below units, growth and prizes | `lead`, `prizes`, `common` | `base`, `weak`, `retreat`, `prize`, `Ability.strike`, `Ability.fuel`, `Effect.smite`, `Effect.ail`, `Effect.toss` |
+| Points for one growth of a unit, a leader on the table and cards that count down | `purse`, `secondPurse` | `Deck.table`, `Ability.batch`, `Pay.spend`, `Effect.mark` |
+
+With `sources`, a card with `ground` costs nothing, and a player lays one in each turn. The engine chooses the cards that rest for a cost. It takes a card with one color first and keeps the colors that the hand needs. For a choice by the player, give the card an ability with the cost `Pay.tap` and the effect `Effect.brew`, and no `yields`.
+
+With `ranks`, a player names all attackers with `Move.attack` and starts the fight with `Move.pass`. The other player answers each one with `Move.block`. Then the attacker orders the blockers of each unit with `Move.first`. Damage goes to the blockers in this order, and each one must get enough before the next one gets some. With `mends`, wounds heal at the end of a turn.
+
+With `lead`, a strike comes only from the unit in front, and it ends the turn. A cost in colors stays below the unit unless `Pay.unload` or `Effect.unload` takes it away. `Rules.ails` holds the damage of poison, of burn and of a dazed unit that hits itself. The rest is fixed: between turns a coin can end burn and sleep, a numb unit misses one turn, and a coin decides whether a dazed unit hits itself.
+
+An answer with `Event.link` stops a card that stays on the table only if the card has a text for its arrival. Give a card without one the ability `{moment := .play,source := .hand,does := []}`. `Rules.issues` names each card that needs it.
+
+Set `Rules.players` for a table of three or more, and start it with `CardDuel.startTable`. Raise `Rules.turns` too, because it counts the turns of all players. `Side` is the place of a player in the order of turns, from 0. These rules hold at each larger table:
+
+- An attack and a text about "the enemy" go to the opponent whom the player faces. `CardDuel.foe` names this opponent, and `Move.face` changes it. After this move, the player must make another one before the next change.
+- `Whose.foe` means all opponents, and `Whose.rival` means only the faced one. `Effect.each` does a step once against each opponent. In comments, "the other player" is the faced opponent, and "both players" are all players.
+- With `chain`, players answer in the order of turns until all pass. In rules with `both`, the active player answers too.
+- With `ranks`, one attack can go to several opponents: name an attacker, use `Move.face` and name the next one. Each opponent blocks only the own attackers.
+- `Span.round` holds a change until the next turn of its player. `Span.next` still ends with the next turn of any player.
+- A player without life leaves with all own cards. Stolen units return to the owners who are still there. The last player wins.
+- `Rules.teams` gives a number to each seat. Partners win together and cannot attack each other. Each has an own field, and without `joint` an own turn.
+- With `Rules.bond`, partners share one life and leave together. An effect that sets or halves the life works once for each team.
+- With `Rules.joint`, partners also share their turns. All of them draw and wake up together, `Move.yield` gives the word to a partner, and `Move.pass` ends the turn of the team. With `ranks`, they attack and block together. Partners need no common life and can sit apart. The team of the first player begins, and the others follow in the order of their first players. With `lead`, a strike ends the part of one partner. A unit with `eager` holds the turn of the whole team until it attacks.
+- `Rules.around` puts the grids of all players on one table, with a number of quarter turns for each seat. Then arrows reach other fields, and `Rules.shared` gives places in the middle for all.
+
+`CardDuel.playTable` plays a duel with computer players. `CardDuel.seatings` plays many duels in which each entry sits in each seat equally often. Then `entryRate` compares decks, `seatRate` compares seats, and `Seating.wait` counts the turns that the first loser only watches. `versus`, `table`, `Report` and `Series` remain for two players. `Rules.turnLimit?` counts the answers of all opponents the turns to another opponent and the partners in a common turn too.
+
+A duel of many players is longer. If an empty deck deals damage, give the computer players a value for `Style.deck`. Without it they draw too many cards and can lose against players who move by chance. With `Style.leader`, a computer player turns against the opponent who has the most. Raise it to see how much worse the lead becomes when others attack it together.
+
+These parts write the usual texts of the two families. [CardDuelKeywords](../GamelibTest/CardDuelKeywords.lean) shows each one in a scene.
+
+| Text | Parts |
+|---|---|
+| Two units damage each other | `Effect.brawl` |
+| One more card that gives mana, and a card that hears it | `Effect.sow`, `Happening.sown` |
+| A card that gives mana and rests when it comes | `Moment.when .sown` with `Aim.this` and `Effect.tire` |
+| A unit that hears its attack, its block or its damage to a player | `Happening.attacks`, `Happening.blocks`, `Happening.scores` |
+| A weapon that goes from unit to unit | `Stay.stands` with `Effect.wear` |
+| A text from the grave, or another use of a card in the hand | `Moment.act` with the source `grave` or `hand`, and `Pay.self` |
+| A card goes below a chosen unit, or from one unit to another | `Effect.feed`, `Effect.flow` |
+| A growth over a missing card | `Effect.raise` |
+| Damage for the mana below a unit or for prizes | `Count.fuel`, `Count.prizes`, `Count.taken` |
+| A prize by a text, and coins until one fails | `Effect.claim`, `Effect.toss` with 0 coins |
+| Cheaper strikes and retreats, and no retreat | `Aura.fuel`, `Aura.retreat`, `Ban.retreat` |
+| No strike in the next own turn | `Effect.wait` for one turn, then `Effect.lend` with `still` until `Span.next` |
+
+Two abilities with equal `share` count as one use for a whole card. With `Ability.each`, they count for each unit alone. A card on the table that leaves as its own cost (`Pay.self`) still does its text, and the abilities that follow in it work too.
+
+Four switches of `Rules` give the timing of a game with long chains. Each one is off by default.
+
+- `stages` gives a turn the parts of `Stage`. The active player starts the battle with `Move.battle` and ends it with `Move.pass`. With `both`, players can answer the draw and then the effects of the start.
+- `beats` gives a fight the parts of `Beat`, and players can answer in each of them. An answer works there only if `Ability.beats` names the part. A hidden target turns up before the count, and its ability starts after the damage. The losers go to the grave in the last part. Just before the count, players can make only one chain.
+- `replay` lets a player choose again if the units of the other player change after an attack began. The new choice is another target or no attack.
+- `order` lets a player choose the order of own abilities with `Moment.when` that start at the same time. Abilities that nobody can refuse come first, and those of the active player come before the others.
+
+`Rules.keep` is the most cards that a player keeps at the end of the turn. `Rules.full` still limits the hand at each draw, so set it high if `keep` does the work. An ability with `prompt` is lost if something else happened after its event. In rules with `clash`, units fall after each step of a text, so a later step of the same text also counts. A deck has no order, except for the cards in `Seat.top` and `Seat.bottom`. `Effect.stack`, `peek` and `sink` put cards there, both players know them, and a search shuffles the deck. `Span` says how long a change holds. `Effect.wait` starts another ability of the same card at the end of a turn, and `Aim.kept` gives it the old targets.
+
+With `Rules.solo`, a player can put only one ability on a chain that starts by itself in the hand and brings its own card into play. `Effect.peek` with `secret` shows cards to one player only, and the computer players of the other side do not know them.
+
+A text can do more than change numbers. These parts cover kinds of texts that large card games use.
+
+- `Moment.instead` saves a card from its end. The owner can always refuse it, and the duel asks for each card that is about to fall.
+- `Moment.answer` with `.linkDoes` answers what a text does, such as a search, and `.linkFrom` answers the place that it comes from.
+- `Aim.every` takes all fitting cards of a zone, `Aim.pair` takes two targets of different kinds, and `Aim.named` names a card.
+- `Effect.per` repeats an effect or scales its number by a count, `Effect.on` picks one target of a pair, and `Effect.vow` holds a promise for the rest of the turn.
+- `Effect.lock` with a `Ban` stops searches, attacks, damage or a named number of cards. `Effect.outlaw` stops the card that `Aim.named` names.
+- `Ability.even` sets the number of targets to the difference of two counts, for example until both players have equally many cards.
+- `Effect.dull` silences the spells and traps in one column for a time, in rules with `lanes`.
+- `Rules.remote` lets auras work from the grave, the hand and the exile. Without it, `issues` reports such an aura.
+- `Card.triumph` ends the duel for a player who holds the listed cards.
+- `Aim.modes` with `Effect.chosen` lets a player choose one or more abilities of the card, each with its target. The other player sees the choice before an answer.
+- `Ability.blind` leaves the targets to chance. `Effect.discover` shows cards by chance from all cards of the game, and `Effect.clone` makes a copy. A computer player that plans does not know these results.
+- `Pay.many` lets a player choose how many cards go, and `Count.paid` reads the number. `Pay.vanish` and `Effect.vanish` remove cards face down. `Pay.force` pays with the attack of the unit.
+- `Pay.lot` removes cards face down from the vault or the hand in steps, for example 3 or 6. Chance chooses them, or with `chance := false` the player does. `Count.bundles` counts the groups of cards that the player paid.
+- `Need.early` asks for the start of the main phase, before any move of the turn. `Filter.up` leaves out face-down units. `Aim.this` is the card itself, and `Aim.tops` takes the known cards on top of the deck.
+- `Effect.build` with `whose := .both` also takes units of the other player as parts.
+- `Rules.linger` keeps a spell or a trap on the table until the chain ends. The card then needs a free place and counts as a card on the table. An answer of a spell or a trap from the hand goes to the table too.
+- The conditions of an ability hold for the moment of its use. A chain does not test them again. If `Rules.choose` holds, a cost cannot take the target of the same ability away. A cost must also leave the parts for `Effect.build`.
+- `Effect.theirs` gives a step to the other player: that player draws, chooses, discards or gets the new unit.
+- `Ban.touch` stops all texts that do one thing, such as moving a card from a grave. `Ban.hollow` empties a kind of card, and `Effect.hollow` empties one name that a player can still play.
+- `Ban.differ` and `Ban.agree` limit the units of a player by one fact. The player chooses units that go to the grave until the limit holds. `Ban.half` halves all damage to a player.
+- `Effect.bind` ties a unit to a card on the table, so one of them does not stay without the other.
+- `Aim.support` takes the spells and traps of any player on the table, `Aim.origin` takes the card whose effect you answer, and `Aim.rest` takes all cards except the chosen ones.
+- `Traits.rush` and `Traits.gear` give a fast unit and a weapon of the player, in rules without `clash`. `Aura.power` adds to damage by effects, and `Effect.owe` takes mana from the next turn.
+- `Stay.secret` lays a paid spell face down. It works by itself in the source `set` with a moment `when`, or with `Moment.brink` before its player loses the last life. `Effect.counter` stops a spell in rules without a chain.
+- `Effect.price` changes the cost of cards of a hand as long as they stay there, and `Effect.thrift` that of the next card of the turn. `Aura.floor` is the least cost. The engine knows equal cards of a hand only by their number, so the cheapest copy is played first.
+- `Aura.twice` doubles the texts of units at their play, arrival or fall. `Effect.split` deals single points of damage by chance, and `Effect.fix` sets the life of a player.
+- Without `Rules.clash`, units keep their wounds. `Filter.wounded` asks for lost health, `Effect.mend` gives health back, and cards can wait for `Happening.hurt` and `Happening.mended`. `Count.event` reads the size of the damage or the healing.
+- `Effect.armor` protects the life of a player. `Effect.crystals` changes the most mana. `Need.direct` tells an attack on a player from an attack on a unit.
+- `Effect.flank` works on the units beside a unit, and `Reach.beside` does so for a lasting effect. `Effect.splash` hits everybody except the targets.
+- `Effect.blank` takes the text, the traits and all changes from a unit, and `Effect.unlearn` only some traits. `Effect.bestow` gives it an ability of another card. `Effect.mimic` turns the source into a copy, and `Effect.invert` swaps attack and health. With the trait `lurk`, the other player can neither aim at a unit nor attack it before its first attack.
+- `Aura.keeps` saves units from some causes only. A `Keep` names a fight or an effect, its player and a filter, for example fights against units with at most 1900 attack or effects of traps. With `Keep.all`, such an effect does nothing at all to the unit.
+- `Effect.enlist` plays a unit from the hand at once, without the normal summon of the turn. `Card.joins` lets a card be a part of some recipes only.
+- `Aura.opens` lets spells and traps answer from the hand. The trait `mirror` sends the damage of a player from a fight to the other player too, and `Happening.stored` tells that a card went to a vault.
+- `CardDuel.faults` checks one state: a player without a legal move, a move that is listed two times, two units in one place, a player who is out but still decides or has cards, and a legal move that changes nothing. Call it in duels by chance, above all if `Rules.customs` holds costs of the design. It checks only the states that you give.
+- `Ban.rule` names a ban of the design. `Custom.bars` says which moves the player cannot make. It does not reach a choice that an effect asks for, and a player can always pass.
+- `Happening.rule` names an event of the design. `Custom.tells` finds it in the states before and after a change, such as an attack that an effect stops. A `Cause` tells whether the change was a step of an effect, a fight or a play with its costs. A step in `Custom.act` can also tell it with `CardDuel.note`. The start and the end of a turn have ready happenings and do not ask `Custom.tells`.
+- `Happening.turns`, `laid`, `returned` and `moved` tell about a new pose, a card put face down, a card that goes from the table to a hand or a deck, and a unit at a new place. `Effect.shift` moves a unit to another free place.
+- `Need.under` counts cards below the source of the ability. `Custom.met` also gets this source.
+- `Pay.total` takes cards whose facts add up to a number. A card without the fact counts 1, so one card can stand for two tributes. It offers at most 200 sets. `Pay.summon` spends a normal summon of the turn. For a cost that another card replaces, give two abilities the same `Ability.share` and a condition for the second one.
+- `Ability.sure` keeps an effect safe from cancels, and `Card.sure` does the same for an arrival. `Card.hushed` allows no answer to the arrival. `Ability.proven` checks the conditions again when the effect works. `Ability.dormant` works only after `Effect.bestow` gives it to the unit.
+- `Custom.fits` checks the parts of a recipe that names it with `Recipe.rule`. Use it when one part can come from another zone only beside a certain card.
+- `loyal` keeps a unit with its player. `precious` keeps it out of costs. `rooted` keeps effects from sending it to another zone, but not from destroying it.
+- `Ban.set` keeps cards of a kind from lying face down. `Ban.fewer` takes places away. It sets a number and does not say which places. `Recipe.apart` asks for parts that all differ.
+- `Effect.twist` gives a waiting effect another text. An answer to `.linkDoes [.deny]` waits for effects that cancel something. To take another card in place of the draw, lock `Ban.turnDraw` at the end of the turn before.
+- `Effect.gain` gives a player marks, `Pay.spend` takes them and `Count.purse` counts them. In rules without a chain, `Effect.lure` moves a waiting spell to another unit, and `Aim.newest` finds the unit that has just come. No player can aim at a unit with the trait `elusive`, and damage leaves one health to a unit with `stout`.
+- `Need.single` asks for a zone without equal cards, and `Need.fell` for a unit that has just fallen. `Count.short` is how many more cards the other player has.
+
+Import `Gamelib.Simulation.CardDuel.Series` for a match of several duels. A `Kit` is a deck, its side deck and its plans, and each `Siding` says what goes out and in against one deck. `playSeries` plays until one player has won more than half of the duels. The loser of a duel begins the next one unless `Kit.first` is false. A plan depends on the name of the other deck, so the players know which deck they meet. `Kit.plan` tries one card of the side after the other and gives the gain on seeds that the search did not use. It does not find a set of cards that helps only together.
 
 `legal_pass` proves that a duel without a result always has a legal move. An effect without an end stops after 300 steps, and the duel is marked `endless`.
 
-The computer players of `CardDuel.Pilot` see no hidden card, but they follow simple rules. Their win rates compare versions of a design. They do not predict a field of real players. `improve` and `slotIn` search near the list that you give them and miss small gains. Real players find decks that these searches do not. `knockouts` keeps a limited number of plans, so an empty answer does not prove that no such hand exists. `drawnWorth` needs no extra duels, but cards of long duels appear more often. Confirm a surprise with `cardWorth`.
+The computer players of `CardDuel.Pilot` see no hidden card, but they follow simple rules. `Style.prize` gives points for a unit that is worth more than its numbers, `Style.below` for cards below a unit, and `Style.fog` for the defense of a unit that lies face down. Their win rates compare versions of a design. They do not predict a field of real players. `improve` and `slotIn` search near the list that you give them and miss small gains. Real players find decks that these searches do not. `knockouts` keeps a limited number of plans, so an empty answer does not prove that no such hand exists. `drawnWorth` needs no extra duels, but cards of long duels appear more often. Confirm a surprise with `cardWorth`.
 
 Before you trust an empty answer, give the same check a broken version of your cards. Write the check as a function of a `CardDuel.Design`, change the design with `Design.change`, and use `Design.again` for other seeds. Then count on how many seed sets the check finds the mistake.
 
@@ -3771,9 +3903,10 @@ Before you trust an empty answer, give the same check a broken version of your c
 
 `Design.dials` plays one deck with several amounts, such as a number of answers. `Design.dialBeside` and `Design.dialField` take the results of the unchanged decks from the table `duels`, so the table serves many checks. `Design.gainOf` does the same for a changed list. `Style.save` keeps an answer for a greater danger.
 
-`TurnFlow.most_sound` proves its limit for each order of the given flows. `CardDuel.Rules.turnLimit?` translates cards into such flows. No theorem says that the engine keeps these flows, so compare the limit with simulated turns too. The answer `none` does not prove a loop. `Rules.loops` names suspects, and a duel with these cards confirms them. `Lab.shares` returns one equilibrium. If several decks are about equal, small changes of the rates change the shares a lot.
+`TurnFlow.most_sound` proves its limit for each order of the given flows. `CardDuel.Rules.turnLimit?` translates cards into such flows. It gives `none` for a card with parts that these flows do not know, such as a recipe or a card that listens. No theorem says that the engine keeps these flows, so compare the limit with simulated turns too. The answer `none` does not prove a loop. `Rules.loops` names suspects, and a duel with these cards confirms them. `Lab.shares` returns one equilibrium. If several decks are about equal, small changes of the rates change the shares a lot.
 
 `RangeDuel` and `ClockDuel` play fixed rules with the effects in `Effect` and `Act`. Another effect needs a new constructor. The computer players see only `view`, and `view_hidden` proves that hidden cards do not change it. They follow simple rules, so a rate holds for these players and does not predict real players.
+
 
 `Forecast.fits` compares results with the exact chances that belong to them. It needs independent battles: give each pair of teams or decks its own seeds. It accepts a small error if there are few battles, so also show that it finds an error that you plant. In `Course`, a tie is no lead.
 
@@ -3874,7 +4007,22 @@ Import `Gamelib.Simulation.PartyBattle`. `Rules` holds the values, pools, skills
 
 A computer player gets `Rules.view` and never the battle. By default the view hides elements until the first blow, values, skills that a unit has not used, reserves, orders, items, phases and the dice. Change `Rules.shown` if your game shows more. The view gives the health, the pools and the states of the enemies unless you hide them, and always the number of the reserves and the first skill of a unit. A hidden value counts as the mean of the own side. The damage of real blows corrects what the player expects of that unit. Your own functions (`Act.run`, hooks, `needs`) also run in the thoughts of `Brain.sharp`, so they must not read hidden facts by other ways. `Brain.sharp` plays a few turns on with `Brain.fair` for both sides. It does not plan for later battles. It only puts a price on pools that last and on items. A longer look ahead is not always better, so compare depths.
 
-`State.except` names the skills that a unit can still use while it loses its turns. `Skill.calls` turns a skill into another one by chance, for a sleeper or a copied skill. `Act.trade`, `Act.copy`, `Act.seal` and `Act.encore` hand over the stages, copy a creature, close the last skill and force it again. Use `Act.run` or a hook to steal an item, to eat one at half health or to take the winner along. The tests show each of these.
+`State.except` names the skills that a unit can still use while it loses its turns. `Skill.calls` turns a skill into another one by chance, for a sleeper or a copied skill. `Act.trade`, `Act.copy`, `Act.seal` and `Act.encore` hand over the stages, copy a creature, close the last skill and force it again. A hook eats an item at half health or takes the winner along. The tests show each of these.
+
+A trait is a state that belongs to its unit (`Active.innate`), and a thing that a unit carries is one too. `Rules.hooks` says what it does at a `Moment`, for example `enters`, `hurt`, `fells`, `lowered` or `stopped`. `Hook.run` works at once. `Hook.does` holds effects that wait until the running skill is over, and `Hook.spends` ends the state, for a thing that works once. More fields of `State` need no hook: `firm` and `bends` for stages, `pulls` for skills that go to the owner, `ignores` for traits of the target, `holds` for a last point on full health, and `apart` for help that the giver does not feel. A state of a side with `bound` ends when its giver leaves the field. `Rules.stops` stops a skill and names the state that did it. The other side knows that state from then on. `Act.hush`, `Act.barter`, `Act.rob` and `Act.become` put traits away, exchange them, take a thing and change the kind. A trait is back when its owner comes again.
+
+`State.mirrors` sends skills with an element or a tag back to their user, and `State.heals` changes all healing of its owner. With `State.unhurt`, only blows hurt the owner, and not the counts of states, the ground or a recoil. With `State.spent`, a state that saves its owner through `endures` or `holds` is gone then. `Act.part` and `Act.share` take a second number for exact parts, so `Act.part 1 3` is one third. `Battle.debut` tells `Skill.needs` that a unit makes its first turn since it came onto the field. `State.unmoved` closes the stages of the other unit out of a blow. `Act.lift` ends states of a side or of the field, and `Act.exchange` swaps them between the sides. `Act.restage` clears, turns, copies, swaps or steals all stages. `State.layers` and `State.sharp` give the ground more layers and an element.
+
+A state with `State.remains` belongs to the place. When its unit leaves or falls, the next unit that comes to this side gets it, and it counts down while the place is free. If two places of a side are free, the first unit that comes gets the states of the first one that left. With `Hook.giver`, the effects at the end of the state come from the unit that gave it, and `Hook.like` names the skill whose element and values they have. Together they describe a blow that comes two rounds later.
+
+`Act.retype`, `Act.imbue`, `Act.barter` and `Act.hush` hold until the unit leaves the field. `Act.barter` with `lasts` holds for good. `Act.regain` gives back a thing that `Hook.spends` used up. `Act.redo` and `Act.mimic` work a last skill again, the second one without costs. A skill that came in this way cannot start another one, so two units cannot repeat each other for ever. A hook at `watches` runs after a skill of another unit, but not after a skill by `Act.mimic`, so two dancers do not go on for ever. `Act.hurry` moves a waiting turn to the front or to the end. `Rules.turns` changes how long given states last, and `Rules.slips` lets units leave although a state holds them. `State.mimics` shows the unit to the other side as the last one of its bench. [PartyBattleCatalog](../GamelibTest/PartyBattleCatalog.lean) shows each of these with a case that works and a case that does not.
+
+`Rules.recast` gives a unit its own form of a skill, for a trait that changes the element, the tags, the rank, the number of blows or the effects. Orders, turns and computer players read this form, and items do not have one. It must keep the name and `Skill.uses`. `Rules.drain` says how many uses an order costs, for example two against a trait that tires its enemies.
+
+`Lab.bestOf` plays a match of several battles. `Brain.fair` puts a price on stages, on states of a side and on wounds. It counts what the ground takes from each unit of a bench, and that a unit pays when it changes places. It does not plan with a mirror that the view hides.
+
+For two or more units on each side, `Rules.spread` gives the percent of the damage of a skill for more than one target. An order aims at a place, so it hits the unit that came there by a change. Free places at the end of a round fill at the same time, and no side sees the choice of the other one. `Act.retreat` sends the user home, and its player chooses who comes. `Rules.haste` changes the speed that counts, for example for rounds in which the slowest unit begins, and `Rules.live` sorts the waiting turns again after each turn. `Rules.forms` lists forms that a unit takes with its order `Order.shift`, and `Form.uses` limits them for each side.
+
 
 `Journey.tries` is one by default, so a defeat ends the journey. With more tries, the party stands at the last `Stop.rest` again, or at the start, with the state of that moment. It keeps the elements that it has seen. `Journey.defeat` can change the party after each defeat. `Trip.tries` and `Trip.defeats` count the tries and name the lost battles, and `finishedIn l n` gives the journeys that need at most `n` tries.
 
@@ -3891,7 +4039,7 @@ A computer player gets a `View` and never the world. It sees a thing only after 
 
 Import `Gamelib.Simulation.Warfront.Economy`, `.Shop`, `.Cards` or `.Heroes` for a game of armies in real time, and only `.Battle` for the fights. Lengths are centimeters, and the designer chooses the length of a tick. `Rules.on` joins the rules with a ground. Bodies decide from the same moment, and all damage of a tick arrives together. Acts of powers run in the order of the bodies. `run_append` proves that a run can stop and continue at any tick, and `arrives_pos` proves that armor never stops all damage of a hit that passes. Bodies that overlap move apart and a little to one side, and each second pair takes the other side, so no seat gains by it. Test both seats with the same plan. On a field that is equal after a half turn, two ways around a rock in the middle have the same length, and both armies take the same one. Use a field that is equal in a mirror instead.
 
-Rocks stop walks and no shot or view. Buildings push walkers aside and do not change planned ways. A shot that follows its target misses only by `luck`. A builder that falls ends its work without money back, a building has one job at a time and no queue, and nobody repairs. In `Heroes`, one player leads all heroes of a side. In `Shop`, nobody acts in a fight. `Cards` has no fog.
+Rocks stop walks and no shot or view. Buildings push walkers aside and do not change planned ways. A shot that follows its target misses only by `luck`. A builder that falls ends its work without money back. If another building comes first at the same place, the work ends and the goods come back. A building has one job at a time and no queue, and nobody repairs. In `Heroes`, one player leads all heroes of a side. In `Shop`, nobody acts in a fight. `Cards` has no fog.
 
 `Plan`, `Style`, `Dealer` and `Captain` are rules and no people. They do not dodge, pull back single units or feint. `Plan` makes units before its steps while fighters of a foe stand at its buildings. It attacks from the worth `attack` on or when it has no more room for units, and new units wait for a group. `Plan.spare` names buildings for goods that are left over. A weak plan can hide a strong opening, so read `Report.uses` and the goods that are left before you change a price. `Rules.counters` tests armies of one kind each without commands. A unit that only helps others looks weak there, and a unit that wins there can still be weak in a match, because units come one by one. Test each unit with matches without it. For `matches_`, write a definition that builds its rules and plays one game, so that the workers share nothing. Look at `Report.stopped`, because `Lab.rate` counts a stopped game as a draw.
 
@@ -3912,7 +4060,7 @@ The ball has no spin and no wind. The player who starts play appears at the ball
 
 #### Management games with people
 
-Import `Gamelib.Simulation.Colony` for a game in which people live in a place that the player builds. All content is data with names, and `Colony.game` turns the names into numbers. A wrong name does nothing in the game, so check `Colony.issues` first. One tick has `span` minutes. A person first serves the needs below their limit and then works. The job with the highest priority of the player wins, then the better skill and the shorter way. Buildings run in the order of `kinds`, so write a power station before its users. A `flow` such as power is lost over its limit at the end of the tick. A `carried` good stays at its building until a porter brings it to a store.
+Import `Gamelib.Simulation.Colony` for a game in which people live in a place that the player builds. All content is data with names, and `Colony.game` turns the names into numbers. A wrong name does nothing in the game, so check `Colony.issues` first. One tick has `span` minutes. A person first serves the needs below their limit and then works. The job with the highest priority of the player wins, then the better skill and the shorter way. Orders name people by their numbers before the tick, so `dismiss` acts after all other orders. Buildings run in the order of `kinds`, so write a power station before its users. A `flow` such as power is lost over its limit at the end of the tick. A `carried` good stays at its building until a porter brings it to a store.
 
 `Colony` has no rooms, walls or roads. A building fills one site, and `Colony.far` gives the way between two places. People do not block each other. All stores share one stock, and prices and trades take from it at once. A group has one level for each need, one health and one home. An illness spreads between all people, and a raid is a number against a shield. `Report.why` and `Report.spirals` follow the most frequent reason of each period. They give a good hint and no proof. A group that comes to health zero loses a quarter of its people.
 

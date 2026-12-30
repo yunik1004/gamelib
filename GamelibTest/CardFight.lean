@@ -91,4 +91,38 @@ def deck : List Nat := List.replicate 5 0 ++ List.replicate 4 2
   ["card 'Cut' names an unknown card","card 'Cut' does nothing","enemy 'Thorn' adds an unknown card","the name 'Cut' is repeated"]
 #guard ({r with kinds := #[{name := "A",low := 0,high := 3,moves := #[]},{name := "B",low := 5,high := 4,first := [2],moves := #[{next := [1]}]}]} : Rules).issues ==
   ["enemy 'A' has no move","enemy 'A' has a wrong health","enemy 'A' never attacks","enemy 'B' has a wrong health","enemy 'B' names an unknown move","enemy 'B' never attacks"]
+/-! A random player. No card gets lost, except one with `once`, and the hand and the health keep their limits. -/
+/-- The faults of one fight, and the number of cards that the player played. -/
+def wander (seed : Nat) : List String × Nat := Id.run do
+  let (f,d) := start r [0,0,0,2,2,3,4,5,6,8,9,9] [0,1] (if seed%2 = 0 then [0,2] else [1]) 60 60 (.ofSeed seed)
+  let mut f := f
+  let mut d := d
+  let mut mind := Dice.ofSeed (seed+1000)
+  let mut out := []
+  let mut n := 0
+  let size (f : CardFight) := f.hand.length+f.draw.length+f.used.length
+  for _ in [0:12] do
+    let (g,e) := f.begin_ r d
+    if !g.over && size g ≠ size f then out := "start" :: out
+    f := g
+    d := e
+    for _ in [0:20] do
+      let l := (List.range cards.size).filter (f.canPlay r)
+      let (k,e) := mind.roll (l.length+1)
+      mind := e
+      let some c := l[k]? | break
+      let (g,e) := (f.play r c f.front).settle r d
+      if !g.over && size g+(if (cards.getD c default).once then 1 else 0) ≠ size f then out := (cards.getD c default).name :: out
+      if r.full < g.hand.length || g.most < g.health then out := "limit" :: out
+      f := g
+      d := e
+      n := n+1
+    if f.over then break
+    let (g,e) := f.answer r d
+    if !g.over && size g < size f then out := "end" :: out
+    f := g
+    d := e
+    if f.over then break
+  return (out,n)
+#guard let l := (List.range 60).map wander; l.all (·.1.isEmpty) && 300 ≤ (l.map (·.2)).sum
 end GamelibTest.CardFight

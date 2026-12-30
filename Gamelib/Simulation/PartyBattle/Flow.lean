@@ -29,7 +29,7 @@ def barred (b : Battle) (i : Nat) (s : Skill) : Bool := b.any i fun t => !t.bars
 def pays (u : Fighter) (s : Skill) : Bool := s.costs.all fun (p,n) => n ≤ u.pool p
 def Rules.ready (b : Battle) (i k : Nat) (item : Bool := false) : Bool :=
   let u := b.unit i
-  let s := r.skill k
+  let s := r.worked b i k
   (if item then s.item && (b.side u.side).bag.any fun (n,stock) => n = k && 0 < stock else
     match u.skills.idxOf? k with
     | none => false
@@ -38,27 +38,30 @@ def Rules.ready (b : Battle) (i k : Nat) (item : Bool := false) : Bool :=
 def Rules.usable (b : Battle) (i k : Nat) (item : Bool := false) : Bool :=
   if !item && r.resort = some k && !(b.unit i).skills.contains k then !(b.unit i).skills.any (r.ready b i ·) else r.ready b i k item
 def Rules.boosts (u : Fighter) (s : Skill) : Nat := match r.boost with | none => 0 | some x => min x.most (u.pool x.pool - ((s.costs.lookup x.pool).getD 0))
-def Rules.canLeave (b : Battle) (i : Nat) : Bool := !(b.unit i).states.any (·.state.locks) && !b.any i (·.locks) && !(r.trainer && (b.unit i).busy.isSome)
+def Rules.canLeave (b : Battle) (i : Nat) : Bool := (!b.any i (·.locks) || r.slips b i) && !(r.trainer && (b.unit i).busy.isSome)
 /-- The rules allow the order. A target counts only for skills that take one. -/
 def Rules.allows (b : Battle) (i : Nat) (o : Order) : Bool :=
-  let aims (k t : Nat) := let l := r.targets b i (r.skill k); if (r.skill k).aim.single then l.contains t else !l.isEmpty
+  let aims (k t : Nat) := let s := r.worked b i k; let l := r.targets b i s; if s.aim.single then l.contains t else !l.isEmpty
   (b.unit i).active && match o with
   | .pass => true
-  | .use k t n => r.usable b i k && aims k t && n ≤ r.boosts (b.unit i) (r.skill k)
+  | .use k t n => r.usable b i k && aims k t && n ≤ r.boosts (b.unit i) (r.worked b i k)
   | .item k t => r.usable b i k true && aims k t
+  | .shift n k t => (r.formsOf b i).contains n && r.usable b i k && aims k t
   | .swap j => r.swaps && r.canLeave b i && (b.bench (b.unit i).side).contains j && !(b.told.any fun (_,o) => o == .swap j)
   | .flee => (r.flee b i).isSome && r.canLeave b i
 /-- All orders of a unit. `pass` is one of them if the rules let units pass or if nothing else is left. -/
 def Rules.orders (b : Battle) (i : Nat) : Array Order :=
   let u := b.unit i
-  let aims (k : Nat) := let s := r.skill k; let l := r.targets b i s; if s.aim.single then l else l.take 1
+  let aims (k : Nat) := let s := r.worked b i k; let l := r.targets b i s; if s.aim.single then l else l.take 1
   let held := r.trainer && u.busy.isSome
   let own := if held then #[] else match r.resort with | some k => if u.skills.any (r.ready b i ·) then u.skills else #[k] | none => u.skills
   let skills := own.flatMap fun k => if !r.usable b i k then #[] else
-    ((aims k).flatMap fun t => (List.range (r.boosts u (r.skill k)+1)).map fun n => .use k t n).toArray
+    ((aims k).flatMap fun t => (List.range (r.boosts u (r.worked b i k)+1)).map fun n => .use k t n).toArray
+  let forms := r.formsOf b i
+  let shifts := if held then #[] else forms.toArray.flatMap fun n => skills.filterMap fun | .use k t 0 => some (.shift n k t) | _ => none
   let items := (b.side u.side).bag.flatMap fun (k,_) => if r.usable b i k true then ((aims k).map (.item k)).toArray else #[]
   let swaps := if r.swaps then (((b.bench u.side).map .swap).filter (r.allows b i)).toArray else #[]
-  let all := skills ++ items ++ swaps ++ (if r.allows b i .flee then #[.flee] else #[])
+  let all := skills ++ shifts ++ items ++ swaps ++ (if r.allows b i .flee then #[.flee] else #[])
   if all.isEmpty || r.passes || held then all.push .pass else all
 
 /-! ## What a side sees -/
@@ -73,7 +76,11 @@ def Rules.mask (b : Battle) (side : Nat) (u : Fighter) : Fighter := Id.run do
   if !w.bench && !u.here && !u.met then
     let first := (own.getD 0 default).skills.extract 0 1
     return {u with name := "?",kind := r.kinds.size,kinds := [],resists := [],states := [],values := common u,most,health := if u.alive then most else 0,skills := first,uses := first.map fun k => (r.skill k).uses,cool := first.map fun _ => 0,phase := 1000,veil := some [],arrives := 0,row := 0}
-  let mut u := {u with phase := 1000,states := if u.states.all (·.state.shown) then u.states else u.states.filter (·.state.shown)}
+  -- A unit in disguise looks like the last reserve.
+  let last := if u.here && u.states.any (·.state.mimics) then ((b.units.toList.filter fun x => x.side = u.side && x.alive && !x.here).getLast?) else none
+  let u := match last with | some x => {u with name := x.name,kind := x.kind,kinds := x.kinds,resists := x.resists,states := u.states.filter (!·.state.mimics)} | none => u
+  let open_ (l : List Active) := if l.all (·.state.shown) then l else l.filter fun a => a.state.shown || a.known
+  let mut u := {u with phase := 1000,states := open_ u.states,aside := open_ u.aside,spent := open_ u.spent}
   if !w.factors then u := {u with veil := some (b.known.filterMap fun (s,n,e) => if s = side && n == u.name then some e else none)}
   if !w.skills then
     let l := (u.skills.toList.zip u.cool.toList).zipIdx.filter fun ((k,_),n) => n = 0 || u.seen.contains k
@@ -117,6 +124,11 @@ def Rules.ask (brains : Brains) (b : Battle) (i : Nat) : Order × Battle :=
 
 /-! ## The end and new units -/
 
+/-- Sort units by speed. Dice decide between equal speeds. -/
+def Rules.bySpeed (b : Battle) (l : List Nat) : List Nat × Battle :=
+  let (l,b) := l.foldl (init := (([]:List (Nat × Initiative)),b)) fun (l,b) i => let (t,b) := b.roll 1024; ((i,⟨0,1024*r.haste b i (r.pace b i)+t⟩) :: l,b)
+  ((Initiative.schedule (·.2) l.reverse).map (·.1),b)
+
 def Battle.stands (b : Battle) (s : Nat) : Bool := b.units.any fun u => u.side = s && u.vital && u.alive
 def Battle.judge (b : Battle) : Battle :=
   if b.result.isSome then b else match b.stands 0,b.stands 1 with
@@ -129,19 +141,40 @@ def Rules.judge (b : Battle) (ends : Bool := false) : Battle :=
   if r.lapses && !ends then b else
   let c := b.judge
   if c.result == some .draw && b.result.isNone then match r.both b with | some s => {c with result := some (.won s)} | none => c else c
-/-- Fill the free places of both sides from the bench. -/
-def Rules.fill (brains : Brains) (b : Battle) : Battle := Id.run do
+/-- Units come onto the field at the same time. The faster one enters first, but all of them stand there before the first trait works. -/
+def Rules.arrive (b : Battle) (l : List Nat) : Battle :=
+  match l with
+  | [] => b
+  | [i] => r.calm (r.enter b i)
+  | l =>
+    let b := {b with units := l.foldl (fun units i => units.modify i fun u => {u with here := true}) b.units}
+    let (l,b) := r.bySpeed b l
+    r.calm (l.foldl r.enter b)
+/-- Ask a side who takes `free` places. The other side does not see the choice. The units of `without` cannot come. -/
+def Rules.choose (brains : Brains) (b : Battle) (s free : Nat) (without : List Nat := []) : List Nat × Battle := Id.run do
   let mut b := b
-  for s in [0,1] do
-    let free := (b.side s).slots - (b.active (·.side == s)).length
-    for _ in [0:free] do
-      let l := b.bench s
-      if !l.isEmpty then
-        let (dice,c) := b.think
-        b := c
-        let j := if l.length = 1 then l.headD 0 else (brains s).next (if b.dream then b else r.view b s dice) s l dice
-        b := r.enter b (if l.contains j then j else l.headD 0)
-  return b
+  let mut out := []
+  for _ in [0:free] do
+    let l := (b.bench s).filter fun j => !out.contains j && !without.contains j
+    if !l.isEmpty then
+      let (dice,c) := b.think
+      b := c
+      let j := if l.length = 1 then l.headD 0 else (brains s).next (if b.dream then b else r.view b s dice) s l dice
+      out := out ++ [if l.contains j then j else l.headD 0]
+  return (out,b)
+/-- Fill the free places of both sides from the bench. -/
+def Rules.fill (brains : Brains) (b : Battle) : Battle :=
+  let free (s : Nat) := (b.side s).slots - (b.active (·.side == s)).length
+  let (x,b) := r.choose brains b 0 (free 0)
+  let (y,b) := r.choose brains b 1 (free 1)
+  r.arrive b (x ++ y)
+/-- Fill the places that `Act.retreat` left. -/
+def Rules.relieve (brains : Brains) (b : Battle) : Battle :=
+  if b.vacant.isEmpty then b else
+  b.vacant.reverse.foldl (init := {b with vacant := []}) fun b i =>
+    match r.choose brains b (b.unit i).side 1 [i] with
+    | ([j],b) => (r.arrive (b.follow i j) [j]).change j fun u => {u with came := b.round+1}
+    | (_,b) => b
 
 /-! ## One turn -/
 
@@ -155,29 +188,36 @@ def Rules.cast (b : Battle) (i k : Nat) (s : Skill) (target : Nat) : Battle :=
       match l[x]? with
       | none => (k,s,target,b)
       | some q =>
-        let s := r.skill q
+        let s := r.worked b i q
         let own := r.targets b i s
         let (y,b) := b.roll own.length
         (q,s,if own.contains target then target else own.getD y target,b)
   let l := r.targets b i s
+  -- A state can pull the skill to its owner.
+  let pulled (l : List Nat) : Nat := if s.aim != .foe || s.pierces then target else
+    (l.find? fun j => (b.unit j).states.any fun a => a.state.pulls.any fun n => n == s.element || s.tags.contains n).getD target
+  let b := if l.contains (pulled l) && pulled l != target then (b.unit (pulled l)).states.foldl (fun b a => if a.state.pulls.isEmpty then b else b.reveal (pulled l) a.state.name) b else b
   let (l,b) : List Nat × Battle := match s.aim with
     | .random n => if l.isEmpty then ([],b) else n.fold (init := ([],b)) fun _ _ (out,b) => let (x,b) := b.roll l.length; (l.getD x 0 :: out,b)
-    | a => if !a.single then (l,b) else if l.contains target then ([target],b) else if r.retargets then (l.take 1,b) else ([],b)
+    | a => if !a.single then (l,b) else if l.contains (pulled l) then ([pulled l],b) else if r.retargets then (l.take 1,b) else ([],b)
+  let b := if r.hooks.isEmpty then b else r.calm (r.stir b i .uses)
+  if !(b.unit i).active then b else
   let b := (b.deal fun d => {d with user := i}).tally k fun c => {c with uses := c.uses+1}
   let b := r.resolve b i q s l
   b.change i fun u => {u with
-    seen := if u.seen.contains k then u.seen else k :: u.seen,last := some k,
+    seen := if u.seen.contains k then u.seen else k :: u.seen,last := some k,aimed := l.headD target,
     streak := if b.deed.hit+b.deed.healed = 0 && 0 < b.deed.missed+b.deed.nulled then 0 else if u.last == some k then u.streak+1 else 1}
 /-- Pay for a skill and begin it. A skill that the unit can no longer use does nothing. -/
 def Rules.begin (b : Battle) (i k target boost : Nat) : Battle :=
   if !r.usable b i k then b else
-  let s := r.skill k
+  let s := r.worked b i k
   let s := if boost = 0 then s else match r.boost with | some x => x.change s boost | none => s
+  let cost := if s.uses = 0 then 1 else r.drain b i target s
   let b := b.change i fun u =>
     let u := s.costs.foldl (fun u (p,n) => u.pour p (-(n:Int))) u
     let u := match r.boost with | some x => if boost = 0 then u else u.pour x.pool (-(boost:Int)) | none => u
     match u.skills.idxOf? k with
-    | some p => {u with uses := u.uses.modify p (·-1),cool := if s.cool = 0 then u.cool else u.cool.setIfInBounds p (s.cool+1)}
+    | some p => {u with uses := u.uses.modify p (·-cost),cool := if s.cool = 0 then u.cool else u.cool.setIfInBounds p (s.cool+1)}
     | none => u
   let w := r.windup b i s
   if 0 < w then
@@ -189,7 +229,7 @@ def Rules.begin (b : Battle) (i k target boost : Nat) : Battle :=
     r.cast b i k s target
 /-- Go on with a preparation or with a skill that repeats. -/
 def Rules.proceed (b : Battle) (i : Nat) (y : Busy) : Battle :=
-  let s := r.skill y.skill
+  let s := r.worked b i y.skill
   let s := if y.boost = 0 then s else match r.boost with | some x => x.change s y.boost | none => s
   if y.windup && 1 < y.left then b.change i fun u => {u with busy := some {y with left := y.left-1}} else
   let b := b.change i fun u => {u with busy := if y.windup || y.left ≤ 1 then none else some {y with left := y.left-1}}
@@ -201,10 +241,11 @@ def Rules.carry (b : Battle) (i : Nat) (o : Order) : Battle :=
   match o with
   | .pass => b
   | .use k t n => r.begin b i k t n
+  | .shift n k t => r.begin (r.calm (r.transform b i n)) i k t 0
   | .item k t => if !r.usable b i k true then b else
       let b := {b with sides := b.sides.modify (b.unit i).side fun s => {s with bag := s.bag.map fun (n,stock) => if n = k then (n,stock-1) else (n,stock)}}
       r.cast b i k (r.skill k) t
-  | .swap j => if (b.unit j).alive && !(b.unit j).here && r.canLeave b i then (r.enter (r.leave b i) j).change j fun u => {u with came := b.round+1} else b
+  | .swap j => if (b.unit j).alive && !(b.unit j).here && r.canLeave b i then (r.calm (r.replace b i j)).change j fun u => {u with came := b.round+1} else b
   | .flee => let (ok,b) := b.luck ((r.flee b i).getD 0); if ok && r.canLeave b i then {b with result := some (.fled (b.unit i).side)} else b
 /-- Units that were hit by a near skill answer with the skill of their state. Nobody answers an answer. -/
 def Rules.answers (b : Battle) (i : Nat) : Battle :=
@@ -216,7 +257,7 @@ def Rules.answers (b : Battle) (i : Nat) : Battle :=
     | none => b
     | some n => match r.skillOf n with
       | none => b
-      | some k => if !(r.skill k).needs b j then b else (r.resolve ((b.deal fun _ => {user := j}).tally k fun c => {c with uses := c.uses+1}) j k (r.skill k) [i])
+      | some k => let s := r.worked b j k; if !s.needs b j then b else (r.resolve ((b.deal fun _ => {user := j}).tally k fun c => {c with uses := c.uses+1}) j k s [i])
   {b with deed}
 /-- The phases of units whose health fell to a border. -/
 def Rules.phases (b : Battle) : Battle := Id.run do
@@ -232,7 +273,7 @@ def Rules.phases (b : Battle) : Battle := Id.run do
           b := b.change i fun u => {u with phase := n+1}
           let s : Skill := {name := "phase",effects := p.effects,aim := .self}
           b := p.effects.foldl (fun b e => r.effect b i i r.skills.size s e) b
-  return r.settle b
+  return r.calm b
 /-- The end of an own turn: states, rests of skills and pools. -/
 def Rules.close (b : Battle) (i : Nat) : Battle :=
   if !(b.unit i).active then b else
@@ -243,34 +284,38 @@ def Rules.close (b : Battle) (i : Nat) : Battle :=
 /-- The wait after an order on a timeline. -/
 def Rules.wait (b : Battle) (i : Nat) (o : Order) : Nat :=
   let percent := match o with
-    | .use k _ _ => if (b.unit i).busy.any (·.windup) then (r.skill k).charge else (r.skill k).delay
+    | .use k _ _ => if (b.unit i).busy.any (·.windup) then (r.worked b i k).charge else (r.worked b i k).delay
     | .item k _ => (r.skill k).delay
     | .pass => 50
     | _ => 100
   percent*1000/(max 1 (r.pace b i)).toNat
 /-- What follows an action: answers, falls, phases, a further action or the end of the turn. -/
 def Rules.after (brains : Brains) (b : Battle) (i : Nat) (o : Order) (idle : Bool) : Battle :=
-  let b := (r.phases (r.settle (r.stir (r.settle (r.answers b i)) i .acts))) |> r.judge
+  let b := r.calm (r.stir (r.calm (r.answers b i)) i .acts)
+  let b := if idle || b.deed.echo || !(o matches .use .. | .shift ..) || !r.hooks.any (·.on == .watches) then b else r.calm (b.active.foldl (fun b j => if j = i then b else r.stir b j .watches) b)
+  let b := r.phases b |> r.judge
+  let b := if b.result.isSome then b else r.relieve brains b
   if b.result.isSome then b else
   let more := !idle && (b.unit i).active && (b.unit i).extra < r.chain && r.again b b.deed
   let b := if more then {b.change i fun u => {u with extra := u.extra+1} with queue := {unit := i,extra := true} :: b.queue} else
     let b := match r.tempo with | .timeline _ => let w := r.wait b i (if idle then .flee else o); b.change i fun u => {u with clock := max b.now u.clock+w} | _ => b
-    r.judge (r.settle (r.close b i))
+    r.judge (r.calm (r.close b i))
   let b := match r.tempo with
     | .sides _ => {b with icons := r.spend b.icons (if idle then {b.deed with order := .flee,missed := 0,nulled := 0,weak := 0,critical := 0} else b.deed)}
     | _ => b
   if b.result.isSome || !r.prompt then b else r.fill brains b
 /-- The turn of a unit from its order on: lost turns, lost control, and the order itself. -/
 def Rules.obey (brains : Brains) (b : Battle) (i : Nat) (o : Order) : Battle := Id.run do
+  let (o,b) := match o with | .shift n k t => (Order.use k t,r.calm (r.transform b i n)) | o => (o,b)
   let mut b := b
   if r.trainer then
     match o with
     | .item .. => return r.after brains (r.carry b i o) i o false
     | .swap j =>
       b := r.carry b i o
-      return r.after brains (if (b.unit i).here then b else r.settle (r.close b j)) i o false
+      return r.after brains (if (b.unit i).here then b else r.calm (r.close b j)) i o false
     | _ => pure ()
-  let tags := match o with | .use k _ _ => (r.skill k).name :: (r.skill k).tags | _ => []
+  let tags := match o with | .use k _ _ => let s := r.worked b i k; s.name :: s.tags | _ => []
   let mut idle := false
   let mut control := Control.own
   for a in b.over i ([]:List Active) (fun l a => if a.state.skips = 0 && a.state.control == .own then l else a :: l) do
@@ -292,7 +337,7 @@ def Rules.obey (brains : Brains) (b : Battle) (i : Nat) (o : Order) : Battle := 
       let (n,c) := b.roll l.length
       let k := u.skills.getD 0 r.skills.size
       b := {b with dice := c.dice}
-      b := r.resolve (b.tally k fun c => {c with uses := c.uses+1}) i k (r.skill k) [l.getD n 0]
+      b := r.resolve (b.tally k fun c => {c with uses := c.uses+1}) i k (r.worked b i k) [l.getD n 0]
     return r.after brains b i o false
   b := match u.busy with
     | some y => r.proceed (b.deal fun d => {d with order := .use y.skill y.target y.boost}) i y
@@ -302,11 +347,15 @@ def Rules.obey (brains : Brains) (b : Battle) (i : Nat) (o : Order) : Battle := 
 def Rules.turn (brains : Brains) (b : Battle) (e : Entry) : Battle :=
   let i := e.unit
   if !(b.unit i).active || r.lapses && (b.foes i).isEmpty then b else
-  let b := {b with deed := {user := i}}
+  let b := {b with deed := {user := i,echo := e.echo,redone := e.redone}}
+  if e.echo then match e.order with
+    | some (.use k t _) => r.after brains (r.cast (b.deal fun d => {d with order := .use k t}) i k (r.worked b i k) t) i (.use k t) false
+    | _ => b
+  else
   let idle := r.trainer && e.order matches some (.item ..) | some (.swap _)
   let b := if e.extra then b else
-    let b := {b.change i fun u => {u with turns := u.turns+1,extra := 0} with acts := b.acts+1}
-    if idle then b else r.judge (r.settle (r.countAll (r.stir b i .opens) (.unit i) .opens))
+    let b := {b.change i fun u => {u with turns := u.turns+1,stay := u.stay+1,extra := 0} with acts := b.acts+1}
+    if idle then b else r.judge (r.calm (r.countAll (r.stir b i .opens) (.unit i) .opens))
   if b.result.isSome then b
   else if !(b.unit i).active then (if r.prompt then r.fill brains b else b)
   -- A unit that surely loses its turn or that is busy makes no choice.
@@ -317,22 +366,32 @@ def Rules.turn (brains : Brains) (b : Battle) (e : Entry) : Battle :=
 
 /-! ## The order of the turns -/
 
-/-- Sort units by speed. Dice decide between equal speeds. -/
-def Rules.bySpeed (b : Battle) (l : List Nat) : List Nat × Battle :=
-  let (l,b) := l.foldl (init := (([]:List (Nat × Initiative)),b)) fun (l,b) i => let (t,b) := b.roll 1024; ((i,⟨0,1024*r.pace b i+t⟩) :: l,b)
-  ((Initiative.schedule (·.2) l.reverse).map (·.1),b)
+/-- The place of an order among the others. A lower one comes first. -/
+def Rules.rank (b : Battle) (i : Nat) (o : Order) : Nat := (r.phase b i o).getD <| match (b.unit i).busy with
+  | some y => (1000-(r.worked b i y.skill).priority).toNat
+  | none => match o with | .swap _ => 10 | .flee => 20 | .item .. => 30 | .use k _ _ | .shift _ k _ => (1000-(r.worked b i k).priority).toNat | .pass => 1000
+def Rules.rush (b : Battle) (i : Nat) (soon : Bool) : Int := r.haste b i (r.pace b i)+if soon then 1000000 else 0
+/-- Units take the forms of their orders, the fastest one first. -/
+def Rules.shiftAll (b : Battle) (l : List (Nat × Order)) : List (Nat × Order) × Battle :=
+  let shifts := l.filterMap fun (i,o) => match o with | .shift n _ _ => some (i,n) | _ => none
+  if shifts.isEmpty then (l,b) else
+  let (order,b) := r.bySpeed b (shifts.map (·.1))
+  (l.map fun (i,o) => (i,match o with | .shift _ k t => .use k t | o => o),
+    r.calm (order.foldl (fun b i => match shifts.lookup i with | some n => r.transform b i n | none => b) {b with told := []}))
 /-- Sort chosen orders. A change of places comes first, then an escape, an item and the skills by priority. -/
 def Rules.arrange (b : Battle) (l : List (Nat × Order)) : Battle :=
-  let b := {b with told := l,choosing := false}
-  let rank (i : Nat) (o : Order) : Nat := (r.phase b i o).getD <| match (b.unit i).busy with
-    | some y => (1000-(r.skill y.skill).priority).toNat
-    | none => match o with | .swap _ => 10 | .flee => 20 | .item .. => 30 | .use k _ _ => (1000-(r.skill k).priority).toNat | .pass => 1000
-  let (l,b) := l.foldl (init := (([]:List ((Nat × Order) × Initiative)),b)) fun (l,b) (i,o) =>
+  let (l,b) := r.shiftAll {b with choosing := false} l
+  let b := {b with told := l}
+  let (l,b) := l.foldl (init := (([]:List (Entry × Initiative)),b)) fun (l,b) (i,o) =>
     let (t,b) := b.roll 1024
     let (soon,b) := match (b.unit i).states.find? (0 < ·.state.first) with | some a => b.odds a.state.first r.parts | none => (false,b)
-    (((i,o),⟨rank i o,1024*(r.pace b i+if soon then 1000000 else 0)+t⟩) :: l,b)
+    (({unit := i,order := some o,soon},⟨r.rank b i o,1024*r.rush b i soon+t⟩) :: l,b)
   let l := (Initiative.schedule (·.2) l.reverse).map (·.1)
-  {b with told := l,queue := l.map fun (i,o) => {unit := i,order := some o}}
+  {b with told := l.map fun e => (e.unit,e.order.getD .pass),queue := l}
+/-- Sort the turns that wait again. Equal ones keep their order. -/
+def Rules.rearrange (b : Battle) : Battle :=
+  if b.queue.any (·.extra) || b.queue.length < 2 then b else
+  {b with queue := Initiative.schedule (fun e => ⟨match e.moved with | some late => if late then 1000000 else 0 | none => 1+r.rank b e.unit (e.order.getD .pass),r.rush b e.unit e.soon⟩) b.queue}
 /-- The orders of all units that have none yet. Each one sees the state at the start of the round and the orders of its friends before it. -/
 def Rules.chooseAll (brains : Brains) (b : Battle) : Battle :=
   let b := {b with choosing := true}
@@ -348,7 +407,9 @@ def Rules.endRound (brains : Brains) (b : Battle) : Battle :=
   let b := b.active.foldl (fun b i => if r.hooks.isEmpty then b else r.stir b i .round) b
   let b := b.active.foldl (fun b i => r.countAll b (.unit i) .round) b
   let b := r.countAll (r.countAll (r.countAll b (.side 0) .round) (.side 1) .round) .field .round
-  let b := r.phases (r.settle b)
+  -- States of free places go on too.
+  let b := if b.sides.all (·.left.isEmpty) then b else {b with sides := b.sides.map fun s => {s with left := (s.left.map fun l => l.filterMap fun a => if a.left.any (· ≤ 1) then none else some {a with left := a.left.map (·-1)}).filter (!·.isEmpty)}}
+  let b := r.phases (r.calm b)
   -- In a round that lapses, a hold of a fallen unit still counts at the end.
   let b := if r.lapses then b.units.size.fold (fun i _ b => if (b.unit i).down then b.unbind i else b) b else b
   let b := r.judge b true
@@ -382,7 +443,9 @@ def Rules.deal (brains : Brains) (b : Battle) : Battle :=
 def Rules.step (brains : Brains) (b : Battle) : Battle :=
   if b.result.isSome then b else match b.queue with
   | [] => r.deal brains b
-  | e :: rest => r.turn brains {b with queue := rest} e
+  | e :: rest =>
+    let b := r.turn brains {b with queue := rest} e
+    if r.live && r.tempo == .together && b.result.isNone then r.rearrange b else b
 def Rules.steps (brains : Brains) (n : Nat) (b : Battle) : Battle := Turns.run (·.result.isSome) (r.step brains) n b
 theorem Rules.steps_done (brains : Brains) (n : Nat) (b : Battle) (h : b.result.isSome = true) : r.steps brains n b = b := Turns.run_over (over := fun b : Battle => b.result.isSome) h n
 /-- A battle that the player saves after `m` steps and loads later ends like a battle without a break. -/
@@ -397,7 +460,7 @@ def Rules.start (units : List Fighter) (dice : Dice) (sides : Array Side := #[{}
   let b : Battle := {units,sides,dice,mind := ⟨scramble (dice.state+0x24B8F1E6D3C5A9)⟩,known,keep,phase,counts := .replicate (2*r.skills.size) {}}
   let b := {b with deed := {user := units.size}}
   let l := (r.bySpeed b b.active)
-  let b := l.1.foldl r.enter l.2
+  let b := r.calm (l.1.foldl r.enter l.2)
   {b with units := b.units.map fun u => {u with clock := 100000/(max 1 (u.values.getD r.speed 0)).toNat}}
 
 /-! ## Reports -/

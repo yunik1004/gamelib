@@ -801,10 +801,16 @@ def close (w : World) : World := Id.run do
     w := {w with stats.pages := w.stats.pages.push (closePage w), stats.page := blank_ g time}
   return w
 
+/-- The orders of one tick. The numbers of people are those before the tick, so people leave after all other orders, the last number first. -/
+def obey (w : World) (l : List Order) : World :=
+  let (out,rest) := l.partition fun o => o matches .dismiss _
+  let out := (out.filterMap fun | .dismiss i => some i | _ => none).eraseDups.mergeSort (fun i j => j ≤ i)
+  (rest ++ out.map Order.dismiss).foldl (order g) w
+
 /-- One tick with the orders of the player. -/
 def tick (w : World) (orders : List Order) (dice : Lab.Dice) : World × Lab.Dice := Id.run do
   let (w,d) := happen g w dice
-  let w := orders.foldl (order g) w
+  let w := obey g w orders
   let (w,d) := run_ g w d
   let size := w.folk.size
   let w := {w with dirty := [], asked := Array.replicate w.buildings.size none}

@@ -884,6 +884,12 @@ tag := "tasks-economy-and-strategy"
   * {ref "genre-party"}[Find out how often a party wins battles from a menu, and what a skill is worth]
   * {name Gamelib.PartyBattle.Rules.play}`PartyBattle.Rules.play`, {name Gamelib.PartyBattle.Rules.without}`PartyBattle.Rules.without`, {name Gamelib.PartyBattle.Journey.many}`PartyBattle.Journey.many`
 *
+  * {ref "genre-pairs"}[Give creatures traits, things and forms, and let two fight side by side]
+  * {name Gamelib.PartyBattle.Hook}`PartyBattle.Hook`, {name Gamelib.PartyBattle.Rules.stops}`PartyBattle.Rules.stops`, {name Gamelib.PartyBattle.Brain.partners}`PartyBattle.Brain.partners`
+*
+  * {ref "genre-later"}[Let a blow come later, and throw skills back to their user]
+  * {name Gamelib.PartyBattle.State.remains}`PartyBattle.State.remains`, {name Gamelib.PartyBattle.State.mirrors}`PartyBattle.State.mirrors`, {name Gamelib.PartyBattle.Hook.giver}`PartyBattle.Hook.giver`
+*
   * {ref "genre-horde"}[Play a run against many enemies, and find a pattern of shots that nobody can pass]
   * {name Gamelib.Horde.sample}`Horde.sample`, {name Gamelib.Horde.gifts}`Horde.gifts`, {name Gamelib.Horde.Pattern.dodge}`Horde.Pattern.dodge`
 *
@@ -993,6 +999,24 @@ tag := "tasks-economy-and-strategy"
 *
   * {ref "balance-card-duel"}[Test a card duel of two players with own decks, hidden hands and answers]
   * {name Gamelib.CardDuel.table}`CardDuel.table`, {name Gamelib.Lab.openers}`Lab.openers`, {name Gamelib.CardDuel.improve}`CardDuel.improve`, {name Gamelib.CardDuel.Rules.unclear}`Rules.unclear`, {name Gamelib.CardDuel.Rules.loops}`Rules.loops`, {name Gamelib.TurnFlow.most_sound}`TurnFlow.most_sound`, {name Gamelib.Lab.shares}`Lab.shares`
+*
+  * {ref "balance-card-table"}[Test a card duel of three or more players, or of teams]
+  * {name Gamelib.CardDuel.seatings}`CardDuel.seatings`, {name Gamelib.CardDuel.entryRate}`CardDuel.entryRate`, {name Gamelib.CardDuel.seatRate}`CardDuel.seatRate`, {name Gamelib.CardDuel.Rules.teams}`Rules.teams`
+*
+  * {ref "balance-card-recipes"}[Build a unit from other cards: fusions, levels that add up, equal levels, arrows and rites]
+  * {name Gamelib.CardDuel.Recipe}`CardDuel.Recipe`, {name Gamelib.CardDuel.Recipe.sets}`Recipe.sets`, {name Gamelib.CardDuel.legal}`CardDuel.legal`
+*
+  * {ref "balance-card-timing"}[Let cards answer inside a fight, and let players choose the order of abilities that start together]
+  * {name Gamelib.CardDuel.Beat}`CardDuel.Beat`, {name Gamelib.CardDuel.Stage}`CardDuel.Stage`, {name Gamelib.CardDuel.Rules.order}`Rules.order`, {name Gamelib.CardDuel.Rules.replay}`Rules.replay`
+*
+  * {ref "balance-card-ranks"}[Pay cards with colored mana, attack with several units and block them]
+  * {name Gamelib.CardDuel.Rules.sources}`Rules.sources`, {name Gamelib.CardDuel.Rules.ranks}`Rules.ranks`, {name Gamelib.CardDuel.War}`CardDuel.War`
+*
+  * {ref "balance-card-front"}[Put one unit in front, let it strike with the colors below it, and take prizes]
+  * {name Gamelib.CardDuel.Rules.lead}`Rules.lead`, {name Gamelib.CardDuel.Ability.strike}`Ability.strike`, {name Gamelib.CardDuel.Ability.fuel}`Ability.fuel`
+*
+  * {ref "balance-card-match"}[Play a match of several duels, and change cards with a side deck between them]
+  * {name Gamelib.CardDuel.Kit}`CardDuel.Kit`, {name Gamelib.CardDuel.versusSeries}`CardDuel.versusSeries`, {name Gamelib.CardDuel.Kit.plan}`CardDuel.Kit.plan`, {name Gamelib.Lab.bestOf}`Lab.bestOf`
 *
   * {ref "balance-luck"}[Test a card battle with dice, hidden choices or damage that a card can cancel]
   * {name Gamelib.Pool.damage}`Pool.damage`, {name Gamelib.Deck.Mix.ready}`Deck.Mix.ready`, {name Gamelib.Reveal.sums}`Reveal.sums`, {name Gamelib.Showdown.solve}`Showdown.solve`, {name Gamelib.Lab.luckShare}`Lab.luckShare`, {name Gamelib.Lab.Forecast.fits}`Lab.Forecast.fits`
