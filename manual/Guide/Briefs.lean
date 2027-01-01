@@ -166,7 +166,6 @@ You can also write a topic of your own, as the example does. The lists are in `G
   * Kind of game
   * Start with
   * Add if the game has it
-  * Example brief
 *
   * Side-view or 3D course with obstacles
   * {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`
@@ -247,7 +246,6 @@ You can also write a topic of your own, as the example does. The lists are in `G
   * Collect and raise monsters
   * {name Gamelib.DesignDoc.Brief.MonsterTopic.rules}`MonsterTopic.rules`, {name Gamelib.DesignDoc.Brief.MonsterTopic.kinds}`MonsterTopic.kinds`, {name Gamelib.DesignDoc.Brief.MonsterTopic.journey}`MonsterTopic.journey`, {name Gamelib.DesignDoc.Brief.MonsterTopic.screens}`MonsterTopic.screens`
   * None
-  * [Gold](https://github.com/yunik1004/gamelib/tree/main/GamelibTest/Gold)
 *
   * Shooter with levels
   * {name Gamelib.DesignDoc.Brief.ShooterTopic.fights}`ShooterTopic.fights`, {name Gamelib.DesignDoc.Brief.ShooterTopic.levels}`ShooterTopic.levels`, {name Gamelib.DesignDoc.Brief.ShooterTopic.screens}`ShooterTopic.screens`

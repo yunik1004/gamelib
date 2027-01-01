@@ -159,7 +159,9 @@ end BalanceExamples.BalanceLab
 5. Use {name Gamelib.Lab.tune}`tune` to search for values. If each search stops at the same miss, change a rule instead of a number. Test the result with seeds that the search did not use.
 6. Save the results as `Mark`s. After each change of a character, an item or a number, `moved` lists the results that changed. `Trial.flips` lists the runs that a change turned into a loss or a win.
 
+Use {name Gamelib.Lab.trap}`trap` to find a plan that is worse than chance for a single hero. Use {name Gamelib.Lab.agree}`agree` and `drift` to compare predictions with records of real players.
 
+The simulation shows what your plans do. It does not show what people do or whether they enjoy it.
 
 # Review matchups, picks, growth and luck
 %%%
@@ -303,6 +305,7 @@ end BalanceExamples.DeckRun
    {name Gamelib.TurnPlay.most_sound}`TurnPlay.most_sound` proves the limit for every order and every shuffle.
 5. Use {name Gamelib.Lab.spikes}`spikes` for a floor that ends too many runs and {name Gamelib.Lab.within}`within` for the length of the fights.
 
+The computer player searches one turn and rates cards with your list. It guesses the worth of a draw and of a lasting effect, so a card can be better than its result.
 
 # Test a battle with known chances
 %%%
@@ -991,6 +994,7 @@ end BalanceExamples.Careers
    {name Gamelib.Career.drought}`Career.drought` to find long times without a purchase.
 5. Test a player who never learns as well as one who does. The earlier results let your function change the skill or the difficulty.
 
+{name Gamelib.Lab.sweep}`Lab.sweep` shares the seeds between tasks. The rates hold for your rules and your plans, not for real players.
 
 # Test a game with days, seasons and neighbors
 %%%

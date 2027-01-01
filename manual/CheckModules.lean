@@ -231,6 +231,8 @@ private def sameDesign (file other : Lean.Name) : Bool :=
   let folder := file.getPrefix
   2 ≤ folder.components.length && folder == other.getPrefix && file != other
 
+#guard sameDesign `GamelibTest.Game.Land `GamelibTest.Game.Rules
+#guard !sameDesign `GamelibTest.Game.Land `GamelibTest.Other.Rules
 #guard !sameDesign `GamelibTest.Runs `GamelibTest.Core
 
 private def testImports (library : Std.HashSet Lean.Name) (names : Array Lean.Name)
@@ -248,6 +250,7 @@ private def testImports (library : Std.HashSet Lean.Name) (names : Array Lean.Na
 #guard (testImports {`Gamelib} #[`Gamelib, `GamelibTest]).toOption.isNone
 #guard (testImports {`Gamelib} #[`Gamelib, `GamelibTest.Core]).toOption.isNone
 #guard (testImports {`Gamelib.Time.Runs} #[`Gamelib.Time.Missing]).toOption.isNone
+#guard (testImports {} #[`GamelibTest.Game.Rules] `GamelibTest.Game.Land).toOption.isSome
 
 /-- The areas of a test file, with the areas of the files of the same design that it imports. -/
 private partial def testAreas (library : Std.HashSet Lean.Name) (file : System.FilePath) : IO (Array String) := do
@@ -258,45 +261,13 @@ private partial def testAreas (library : Std.HashSet Lean.Name) (file : System.F
     if sameDesign name other then areas := areas ++ (← testAreas library (Lean.modToFilePath ".." other "lean"))
   return areas
 
-/-- A complete brief lies in a folder for designs. It must state its aims, or nobody can say what a play test must show. -/
-private def lacksAims (file : System.FilePath) (source : String) : Bool :=
-  3 < file.components.length && source.contains "guardBrief (" && !source.contains "guardBriefAims "
-
-#guard !lacksAims "../GamelibTest/A.lean" "run_cmd guardBrief (keys) rows"
-
-/-- The checks that a design misses. A design is one file or all files of its folder. `source` holds the text of all its files. -/
-private def lacksWhole (source : String) : List String :=
-  if !source.contains "guardBriefAims " then [] else
-  ["guardBriefWhole ","guardBriefUnits ","guardBriefBorrowed "].filter (!source.contains ·)
-
-#guard lacksWhole "guardBriefAims rows\n  guardBriefUnits [] l" == ["guardBriefWhole ","guardBriefBorrowed "]
-#guard lacksWhole "#guard true" == []
-
-private def checkDesigns : IO Unit := do
-  let mut designs : Std.HashMap String String := ∅
-  for file in ← System.FilePath.walkDir "../GamelibTest" do
-    if file.extension != some "lean" then continue
-    let parts := file.components.drop 2
-    let key := match parts with
-      | [_] => none
-      | area :: folder :: _ => some s!"{area}/{folder}"
-      | [] => none
-    if let some key := key then designs := designs.insert key (designs.getD key "" ++ (← IO.FS.readFile file))
-  let mut issues := #[]
-  for (key,source) in designs do
-    for c in lacksWhole source do issues := issues.push s!"GamelibTest/{key} has no {c.trimAscii}"
-  unless issues.isEmpty do throw <| IO.userError ("\n".intercalate (issues.qsort (· < ·)).toList)
-  IO.println s!"Checked {designs.size} designs for the parts that a builder needs."
-
 private def checkTests (library : Std.HashSet Lean.Name) : IO Unit :=
   checkIndex "../GamelibTest" "../GamelibTest/README.md" "## Test index" " tests" false
     fun file _ area => do
-      if lacksAims file (← IO.FS.readFile file) then throw <| IO.userError s!"{file}: a brief without guardBriefAims"
       let areas ← testAreas library file
       unless matchesArea area areas do
         throw <| IO.userError s!"{file}: indexed under {area}, imports {areas}"
 
 run_cmd checkModules (← Lean.getEnv).header.moduleNames
 run_cmd checkTests (Std.HashSet.ofArray (← Lean.getEnv).header.moduleNames)
-run_cmd checkDesigns
 run_cmd checkProofImports

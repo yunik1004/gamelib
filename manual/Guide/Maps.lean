@@ -715,7 +715,6 @@ end MapExamples.Brawls
 5. Move the start by one meter in each direction and compare again.
 
 The hero of the simulation follows simple rules, and heights do not count.
-eight rooms.
 
 # Test a kitchen against the clock
 %%%
@@ -963,7 +962,6 @@ end MapExamples.Party
 
 The fighters of the simulation follow simple rules. The rates compare versions and do not predict real players. The
 model has no limbs, so test in the engine whether a wobbly body is fun.
-five arenas.
 
 # Remove players after each round
 %%%

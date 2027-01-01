@@ -2,12 +2,12 @@
 
 Run `lake test` from the repository root. Use `lake build GamelibTest.Navigation` to run the navigation suite alone. The project treats Lean warnings as errors. Lake reuses unchanged builds.
 
+The [test target](../lakefile.toml) includes Lean files in subdirectories. Each test file is self-contained. When adding a test, list it under an area it imports directly. Use [Integration](#integration-tests) for tests that import `Gamelib`. Check the index with `(cd manual && lake test)`. Name the behavior in one to three short sentences. Leave the exact case counts in the test file.
 
+To check one file, run `lake lean GamelibTest/Navigation.lean`. This command loads the compiled library. `lake env lean` interprets the library and takes about ten times as long for a file with simulations.
 
 To measure strategy search and team observation costs, run `lake env lean --run GamelibTest/StrategyBenchmark.lean`.
 Use the same machine and toolchain for each comparison. The tests check the results without a time limit.
-
-To find a complete brief for your kind of game, use the [guide for briefs](../manual/Guide/Briefs.lean). It has a table of examples.
 
 ## Test index
 

@@ -430,6 +430,7 @@ def solved := Disclosure.settles fits id ["Ida","Max","Uma"] "Ida"
 end VerificationExamples.Tower
 ```
 
+{name Gamelib.Needed.smallest_complete}`Needed.smallest_complete` proves that no smallest set is missing if more things never hurt. {name Gamelib.Disclosure.settles_monotone}`Disclosure.settles_monotone` proves this condition for clues. {name Gamelib.CaseFile.onlookers}`CaseFile.onlookers` lists people who could watch the deed.
 
 # Measure the choices of a story
 %%%
