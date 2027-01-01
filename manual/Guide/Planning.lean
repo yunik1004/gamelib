@@ -1,14 +1,9 @@
 import VersoManual
-import Gamelib.AI.Flock
-import Gamelib.AI.Perception
 import Gamelib.AI.Routine
 import Gamelib.Core.Probability.Expectation
 import Gamelib.Logic.Ranking
 import Gamelib.Simulation.Policy
-import Gamelib.Space.Hex
 import Gamelib.Space.Itinerary
-import Gamelib.Tactic.Brief.Topic
-import Gamelib.Space.Navigation
 import Gamelib.Space.Network
 import Gamelib.Space.Network.Cost
 import Gamelib.Space.Route
@@ -24,52 +19,12 @@ set_option verso.code.warnLineLength 110
 tag := "planning"
 %%%
 
-* Senses and targets: {ref "planning-hear-signal"}[a sound], {ref "planning-rank-target"}[a target] and {ref "planning-patrol"}[a shared sighting].
-* Routes: {ref "planning-nearest-exit"}[the nearest exit], {ref "planning-route-cost"}[travel times], {ref "planning-blocked-route"}[a closed door] and {ref "planning-hex"}[hex cells].
+* Targets: {ref "planning-rank-target"}[the best target] and {ref "planning-patrol-radius"}[the radius of a patrol].
+* Routes: {ref "planning-nearest-exit"}[the nearest exit], {ref "planning-route-cost"}[travel times] and {ref "planning-blocked-route"}[a closed door].
 * Groups: {ref "planning-shared-routes"}[a limit on a shared route] and {ref "verification-itinerary"}[exits that several people use].
 * Behavior: {ref "planning-resume-or-interrupt-a-running-behavior"}[a behavior that resumes] and {ref "planning-counterattack"}[a counterattack].
 
 For plans with costs, see {ref "search"}[search for plans]. For rooms without an exit, see {ref "traps"}[traps].
-
-# Choose a sound for a guard to investigate
-%%%
-tag := "planning-hear-signal"
-%%%
-
-A corridor carries sound from room 0 toward room 3. A guard in room 2 hears a bell two doors away and a knock one door away. A third sound comes from room 3, against the direction of the edges.
-
-Import `Gamelib.Space.Navigation`.
-
-```lean
-namespace PlanningExamples.Guard
-open Gamelib
-
-def corridor : Network Nat := ⟨fun n => if n < 3 then [n+1] else []⟩
-def sounds : List (Stimulus Nat) := [⟨"bell",0,2⟩, ⟨"knock",1,1⟩, ⟨"alarm",3,5⟩]
-
-#guard (perceive corridor 2 sounds).map Stimulus.id == some "knock"
-#guard (perceive corridor 2 [⟨"alarm",3,5⟩]).isNone
-
--- Both sounds originate in room 0. Only the bell reaches room 2.
-def shared : List (Stimulus Nat) := [⟨"alarm",0,1⟩, ⟨"bell",0,2⟩]
-#guard (perceive corridor 2 shared).map Stimulus.id == some "bell"
-
-def remembered : Memory String := ⟨"knock",10⟩
-def investigate : Gate String := ⟨["on duty"], ["locked"], [["bell"], ["knock"]]⟩
-def canLeave (now : Nat) (facts : List String) :=
-  investigate.opened (facts ++ (remembered.recall now).toList)
-
-#guard canLeave 9 ["on duty"]
-#guard !canLeave 9 ["on duty", "locked"]
-#guard !canLeave 10 ["on duty"]
-end PlanningExamples.Guard
-```
-
-{name Gamelib.perceive}`perceive` measures the shortest directed path from each origin to the listener. A signal at exactly its radius qualifies. The nearest wins, with ties broken by ascending ID and then input order. {name Gamelib.perceive_eq_none_iff}`perceive_eq_none_iff` characterizes silence. {name Gamelib.perceive_spec}`perceive_spec` proves that the chosen signal comes from the input and reaches the listener. It ranks at least as high as every other signal that reaches the listener. Compiled code searches once per origin up to the largest radius there and keeps one candidate while it scans the signals.
-
-The alarm in room 0 falls short, although the bell from the same room does not. {name Gamelib.Network.distance_restrict}`Network.distance_restrict` shows that filtering the distance by a smaller radius gives the same result as a shorter search.
-
-{name Gamelib.Memory.recall}`Memory.recall` forgets the sound at tick 10. {name Gamelib.Gate.opened}`Gate.opened` checks every required fact, rejects any forbidden fact and accepts either sound. With no alternative paths the guard only checks the required and forbidden facts.
 
 # Choose a target by distance and health
 %%%
@@ -103,38 +58,6 @@ end PlanningExamples.Targets
 {name Gamelib.preferBy}`preferBy` compares keys from left to right. {name Gamelib.ascending}`ascending` puts smaller values first. {name Gamelib.bestBy?}`bestBy?` compares each new candidate with the current winner. A strict comparison would replace the winner on a tie.
 
 For a total, transitive comparator, {name Gamelib.bestBy?_eq_head?_mergeSort}`bestBy?_eq_head?_mergeSort` proves that the scan returns the first entry of a stable sort. {name Gamelib.bestBy?_spec}`bestBy?_spec` proves that a result belongs to the input and wins or ties against every candidate.
-
-# Route around a blocked hex
-%%%
-tag := "planning-hex"
-%%%
-
-Use {name Gamelib.Hex.distance}`Hex.distance` to count steps on an open grid. The two coordinates
-give the position along two axes of the grid. The direct route takes two steps.
-Block the middle tile with {name Gamelib.Hex.network}`Hex.network`. A unit with two moves
-cannot reach the target this turn. A unit with three moves can go around the tile.
-
-Import `Gamelib.Space.Hex`.
-
-```lean
-namespace PlanningExamples.HexRoute
-open Gamelib
-
-def start : Hex := ⟨0, 0⟩
-def target : Hex := ⟨2, 0⟩
-def rock : Hex := ⟨1, 0⟩
-def field := Hex.network (fun tile => tile != rock)
-
-#guard start.distance target == 2
-#guard field.distance start target 2 == none
-#guard field.distance start target 3 == some 3
-#guard field.distance rock rock 0 == some 0
-
-end PlanningExamples.HexRoute
-```
-
-The last check uses no edges. Check the starting tile before the search if a unit
-cannot occupy a blocked tile.
 
 # Check which rooms are beyond a patrol radius
 %%%
@@ -500,35 +423,6 @@ end PlanningExamples.QueryADistantTick
 `Orbit.prepare` records each state before an accepted transition. The table's `result` holds the final observation. `get?` uses the period to index the array and never calls the transition function again. `Orbit.get?_spec` proves agreement with direct execution for tables produced by `prepare`.
 
 Tick zero is the initial state. A stop at index `i` leaves the state at tick `i` available as `some (.ok state)`. From tick `i+1` onward the answer is `some (.error reason)`. A cutoff leaves only ticks strictly beyond the limit unknown (`none`). Use `Routine.timeline` for the same queries on an autonomous AI. Its states pair the world with the routine's memory.
-
-# Share a sighting across a patrol
-%%%
-tag := "planning-patrol"
-%%%
-
-A wall blocks the rear guard's view of an intruder. The forward guard reports the intruder once. Both guards steer from the same snapshot, so neither reacts to a position reached during this tick.
-
-Import `Gamelib.AI.Perception`, `Gamelib.AI.Flock`.
-
-```lean
-namespace PlanningExamples.Patrol
-open Gamelib
-
-def patrol (front : Bool) : Flock.Member :=
-  ⟨⟨if front then 4 else 0,0,0⟩,⟨0,0,0⟩⟩
-def view (front : Bool) : Sight := ⟨(patrol front).position,⟨1,0,0⟩,8,1/2⟩
-def wall : Box3 := ⟨⟨2,-1,-1⟩,⟨2,1,1⟩⟩
-def intruder : Vec3 := ⟨6,1,0⟩
-def alerts := Sight.shared [view false,view true] [wall] id [intruder]
-#guard !(view false).sees [wall] intruder
-#guard alerts == [intruder]
-
-def regroup : Flock := ⟨5,1,1,0,2,1⟩
-def next := if alerts.isEmpty then [] else regroup.step [false,true] patrol
-#guard next.map (fun p => p.2.position.x) == [1,3]
-
-end PlanningExamples.Patrol
-```
 
 # Plan around a counterattack
 %%%

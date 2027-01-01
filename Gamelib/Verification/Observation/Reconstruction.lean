@@ -1,6 +1,6 @@
 import Gamelib.Verification.Reachability.Alternatives
 import Gamelib.Verification.Observation.Recording
-import Gamelib.Verification.SignalRoute
+import Gamelib.Verification.Observation.SignalRoute
 
 /-! Recover input sequences and distinguish unique recordings from ambiguous ones. -/
 

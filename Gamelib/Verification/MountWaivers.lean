@@ -3,7 +3,7 @@ import Gamelib.Simulation.Dynamics.Reachability
 import Gamelib.Presentation.ContentRepair.Waivers
 import Gamelib.Verification.Mounts.Basic
 import Gamelib.Verification.Reachability.Search
-import Gamelib.Verification.StateSet
+import Gamelib.Verification.Reachability.StateSet
 
 namespace Gamelib
 

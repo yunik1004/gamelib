@@ -1,4 +1,3 @@
-import Gamelib.Interaction.Rhythm.Tempo
 
 /-! Write the notes of a lane game as data and compare them with the music.
 
@@ -71,13 +70,17 @@ structure Song where
 namespace Song
 variable (s : Song)
 
-/-- The clock of the song with one tick for each millisecond. A tempo that is not positive gives a clock of 60 beats per minute, and `Chart.issues` reports it. -/
-def clock : TempoMap :=
-  let first : TempoMap := ((Tempo.ofBpm? s.bpm 60000 s.lead).getD {bpm := 60,ticksPerMinute := 60000,origin := s.lead}).toMap
-  s.changes.foldl (fun m (b,bpm) => if h : 0 < bpm then m.change b bpm h else m) first
+/-- The milliseconds from the start of the lead to a beat. A tempo that is not positive does not count, and `Chart.issues` reports it. The changes must rise. -/
+def timeAt (beat : Rat) : Rat :=
+  let bpm : Rat := if 0 < s.bpm then s.bpm else 60
+  let (b,t,bpm) := s.changes.foldl (init := ((0 : Rat),(s.lead : Rat),bpm)) fun (b,t,bpm) (c,next) =>
+    if 0 < next && c < beat then (c,t+(c-b)*60000/bpm,next) else (b,t,bpm)
+  t+(beat-b)*60000/bpm
+/-- The first whole millisecond at or after a beat. -/
+def due (beat : Rat) : Nat := (s.timeAt beat).ceil.toNat
 def beats : Nat := (s.sections.map (·.beats)).sum
 /-- Length in milliseconds from the start of the lead to the last beat. -/
-def length : Nat := s.clock.due s.beats
+def length : Nat := s.due s.beats
 /-- Each section with its first beat. -/
 def starts : List (Section × Nat) := (s.sections.foldl (fun (out,b) x => ((x,b) :: out,b+x.beats)) (([] : List (Section × Nat)),0)).1.reverse
 def sectionAt? (beat : Rat) : Option (Section × Nat) := s.starts.find? fun (x,b) => (b : Rat) ≤ beat && beat < ((b+x.beats : Nat) : Rat)
@@ -164,7 +167,7 @@ variable (c : Chart)
 
 /-- The notes in milliseconds, in the order of the chart. -/
 def hits : List Hit :=
-  let m := c.song.clock
+  let m := c.song
   c.notes.zipIdx.map fun (n,row) => {row,start := m.due n.beat,lane := n.lane,path := n.path.map fun (b,l) => (m.due (n.beat+b),l),flick := n.flick}
 
 /-- Find errors in the data. `parts` lists the allowed divisions of a beat, for example 4 for sixteenth notes and 3 for triplets. -/
@@ -201,7 +204,7 @@ def covered : List (String × Rat) :=
 
 /-- Notes in a second for each section. -/
 def density : List (Section × Rat) :=
-  let m := c.song.clock
+  let m := c.song
   c.song.starts.map fun (x,start) =>
     let stop := start+x.beats
     let n := c.notes.countP fun n => (start : Rat) ≤ n.beat && n.beat < (stop : Rat)

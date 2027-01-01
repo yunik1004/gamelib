@@ -1,4 +1,3 @@
-import Gamelib.Space.Ascent
 import Gamelib.Space.Envelope
 
 namespace GamelibTest.Envelope
@@ -35,6 +34,19 @@ def thorns (wall : Int) (blow : Nat) : Envelope := {field 0 wall with danger := 
 -- `fade` must lie between one and the gravity.
 #guard {thorns 8 0 with fade := 0}.survey (0,0,0) (5 < ·.1) != .proved
 #guard {thorns 8 0 with fade := 2}.survey (0,0,0) (5 < ·.1) != .proved
+
+/-! ## Steps. Nobody jumps here, and the ground rises by eight units at cell 5. -/
+def steps (lift : Nat) : Envelope := {
+  cell := 4, run := 2, side := 0, rise := 8, fall := 8, gravity := 1, slip := 0, jolt := 0
+  free := fun (x,_,z) => (if x < 5 then 0 else 2) ≤ z && z ≤ 8 && -10 ≤ x && x ≤ 20
+  support := fun (x,_,z) => if z == (if x < 5 then 0 else 2) then some 0 else none
+  stand := fun (x,_,z) => z == (if x < 5 then 0 else 2), lift }
+#guard (steps 8).survey (0,0,0) (5 < ·.1) matches .found _
+-- A cell holds four units, so a lift below four units cannot reach two cells up.
+#guard (steps 3).survey (0,0,0) (5 < ·.1) == .proved
+#guard {steps 8 with stand := fun _ => false}.survey (0,0,0) (5 < ·.1) == .proved
+-- The guard of a game lets the body step up, and sends it back from a higher step.
+#guard let s := (steps 8).rest (4,0,0) 19 0 0; !s.isEmpty && !((steps 8).track s false 20 0 8).isEmpty && ((steps 8).track s false 20 0 9).isEmpty && ((steps 3).track s false 20 0 8).isEmpty
 
 /-- The answer covers every movement within the limits. -/
 theorem nobody_crosses {s : Envelope.State} (h : (field 14).survey (0,0,0) (far 14) = .proved)

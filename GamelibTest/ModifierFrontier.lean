@@ -1,4 +1,4 @@
-import Gamelib.Core.ModifierFrontier
+import Gamelib.Core.Modifier.Frontier
 
 namespace GamelibTest.ModifierFrontier
 open Gamelib Gamelib.Modifier

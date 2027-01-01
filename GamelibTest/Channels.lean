@@ -1,4 +1,4 @@
-import Gamelib.Time.Channels
+import Gamelib.Time.Routing.Channels
 
 open Gamelib
 namespace ChannelTest

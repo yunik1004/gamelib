@@ -1,4 +1,4 @@
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 import Gamelib.Core.Probability.Compact
 import Gamelib.Verification.Markov.Deadline
 

@@ -1,12 +1,11 @@
 import VersoManual
 import Gamelib.Core.Ramp
 import Gamelib.Simulation.ReadyCheck
-import Gamelib.Simulation.Submission
 import Gamelib.Simulation.ReadyCheck.Delivery
 import Gamelib.Simulation.Session
+import Gamelib.Simulation.Submission
 import Gamelib.Simulation.TeamRoster
 import Gamelib.Simulation.Undo
-import Gamelib.Simulation.ScoreRace
 import Gamelib.Time.Clock
 import Gamelib.Time.Pulse.Duration
 
@@ -122,80 +121,6 @@ With lawful equality and a compatible hash,
 the exact seat order. {name Gamelib.TeamRoster.partyFits_substitute}`partyFits_substitute`
 proves that the same size limits apply before and after the change.
 
-# Check the winning margin
-%%%
-tag := "modeling-winning-margin"
-%%%
-
-The first side to reach three points must also lead by two.
-A score of three to two keeps the game open. A fourth point for the leader ends it.
-
-Import `Gamelib.Simulation.ScoreRace`.
-
-```lean
-namespace ModelingExamples.WinningMargin
-open Gamelib
-
-def roundRule : ScoreRace := {target := 3, margin := 2}
-def rallies : List ScoreRace.Side := [.left,.right,.left,.right,.left,.left]
-#guard roundRule.winner (3,2) == none
-#guard roundRule.winner (4,2) == some .left
-#guard roundRule.game.endpoint (0,0) rallies == some (4,2)
-#guard roundRule.game.rejectsLast (rallies ++ [.right])
-
-#guard roundRule.award (2,2) .left 3 == some (5,2)
-#guard roundRule.weightedGame.endpoint (2,2) [(.left,3)] == some (5,2)
-#guard roundRule.game.endpoint (2,2) [.left,.left,.left] == none
-#guard roundRule.weightedGame.endpoint (2,2) [(.left,0)] == none
-end ModelingExamples.WinningMargin
-```
-
-{name Gamelib.ScoreRace.first_terminal}`first_terminal` proves that every shorter prefix of an accepted recording has no winner.
-{name Gamelib.ScoreRace.rejects_after_win}`rejects_after_win` rules out another point after a win.
-A recording can end before either side wins. Check the final pair with {name Gamelib.ScoreRace.winner}`winner`.
-
-At two points each, one three-point award gives a final score of five to two.
-{name Gamelib.ScoreRace.award}`award` adds the full amount in one step.
-If you enter three separate points, the second ends the game and the third fails.
-Use {name Gamelib.ScoreRace.weightedGame}`weightedGame` to preserve each award in a recording.
-Each amount must be positive.
-
-# Check a series of sets
-%%%
-tag := "modeling-score-series"
-%%%
-
-The first side to win two sets wins the match.
-Each set starts at zero. A side needs three points and a lead of two to win a set.
-Keep the same side for each player throughout the match.
-
-Import `Gamelib.Simulation.ScoreRace`.
-
-```lean
-namespace ModelingExamples.SetSeries
-open Gamelib
-
-def setRule : ScoreRace := {target := 3, margin := 2}
-def matchRule : ScoreRace := {target := 2}
-def contest := matchRule.series setRule
-def closeSet : List ScoreRace.Side := [.left,.right,.left,.right,.left]
-def sweep : List ScoreRace.Side := [.right,.right,.right]
-def results := [sweep,closeSet ++ [.left],sweep]
-
-#guard setRule.complete? closeSet == none
-#guard contest.rejectsLast [sweep,closeSet]
-#guard contest.rejectsLast [sweep ++ [.left]]
-#guard contest.endpoint (0,0) results == some (1,2)
-#guard contest.rejectsLast (results ++ [sweep])
-end ModelingExamples.SetSeries
-```
-
-At three to two, {name Gamelib.ScoreRace.complete?}`complete?` returns `none`.
-One more point for the leader completes the set.
-{name Gamelib.ScoreRace.series}`series` also rejects a set with points after its win.
-{name Gamelib.ScoreRace.series_endpoint}`series_endpoint` proves that valid sets give the same match score as their winners in order.
-{name Gamelib.ScoreRace.series_rejects_after_win}`series_rejects_after_win` rules out another set after the match ends.
-
 # Check a win rate
 %%%
 tag := "modeling-win-rate"
@@ -288,7 +213,6 @@ It applies the same checks as {name Gamelib.collectRound}`collectRound`.
 Supply a function that reads the tick of each choice. The example uses the tick as the choice.
 {name Gamelib.collectRoundWithin_iff}`collectRoundWithin_iff` covers all pairs of choices in the result.
 It does not measure clock drift or transport delay.
-
 
 # Collect rematch votes
 %%%

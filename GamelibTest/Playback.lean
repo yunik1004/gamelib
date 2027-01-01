@@ -1,4 +1,4 @@
-import Gamelib.Time.Playback
+import Gamelib.Time.WeightedAdmission
 import Gamelib.Core.Words
 
 open Gamelib
@@ -6,7 +6,7 @@ namespace PlaybackTest
 
 abbrev Clip := Booking Bool (String × Int)
 def value (b : Clip) := b.task.2
-def names (xs : List Clip) := (Booking.schedule value true xs).entries.map (·.task.1)
+def names (xs : List Clip) := (Booking.scheduleWithin value 1 true xs).entries.map (·.task.1)
 
 def queue : List Clip := [
   ⟨true,("exit",5),⟨4,8,by decide⟩⟩,
@@ -16,19 +16,15 @@ def queue : List Clip := [
   ⟨true,("noise",-3),⟨8,9,by decide⟩⟩]
 
 #guard names queue == ["intro","exit"]
-#guard (Booking.schedule value true queue).score == 9
-#guard (Booking.schedule value false queue).score == 100
+#guard (Booking.scheduleWithin value 1 true queue).score == 9
+#guard (Booking.scheduleWithin value 1 false queue).score == 100
 #guard names [] == []
 #guard names [⟨true,("silence",0),⟨0,10,by decide⟩⟩] == []
 #guard names [⟨true,("first",7),⟨0,3,by decide⟩⟩,
-  ⟨true,("last",7),⟨0,4,by decide⟩⟩] == ["last"]
+  ⟨true,("last",7),⟨0,4,by decide⟩⟩] == ["first"]
 #guard names [⟨true,("long",12),⟨1,1000000000,by decide⟩⟩,
   ⟨true,("short",5),⟨12,13,by decide⟩⟩] == ["long"]
 #guard names (queue ++ queue) == ["intro","exit"]
-
-example (t : Nat) :
-    (Capacity.activeAt true (Booking.schedule value true queue).entries t).length ≤ 1 :=
-  Booking.schedule_single value true queue t
 
 -- Compare with a tick-by-tick occupancy check on every subset.
 private def subsets : List Clip → List (List Clip)
@@ -42,7 +38,7 @@ private def fits (xs : List Clip) : Bool :=
     (xs.countP fun b => b.slot.start ≤ t && t < b.slot.stop) ≤ 1
 
 private def check (xs : List Clip) : Bool :=
-  let result := Booking.schedule value true xs
+  let result := Booking.scheduleWithin value 1 true xs
   let scores := ((subsets xs).filter fits).map fun ys => (ys.map value).sum
   result.score == scores.foldl max 0 && result.score == (result.entries.map value).sum &&
     fits result.entries

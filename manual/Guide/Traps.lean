@@ -2,10 +2,10 @@ import VersoManual
 import Gamelib.Simulation.Claims
 import Gamelib.Space.Reverse
 import Gamelib.Verification.Flow
+import Gamelib.Verification.Flow.Route
+import Gamelib.Verification.Flow.Route.Buttons
+import Gamelib.Verification.Flow.Route.Indexed
 import Gamelib.Verification.FlowRepair
-import Gamelib.Verification.FlowRoute
-import Gamelib.Verification.FlowRoute.Buttons
-import Gamelib.Verification.FlowRoute.Indexed
 import Gamelib.Verification.Observation.Availability
 import Gamelib.Verification.Reachability.Menu
 import Gamelib.Verification.Recovery.Analysis
@@ -174,7 +174,7 @@ tag := "planning-table-buttons"
 
 Opening the shop should replace the shop button with a back button. One layout leaves the shop button active. Another hides the back button. Both faults need one successful input to reach the shop and a second attempt to expose the mismatch.
 
-Import `Gamelib.Verification.FlowRoute`.
+Import `Gamelib.Verification.Flow.Route`.
 
 ```lean
 namespace PlanningExamples.ShopButtons
@@ -210,7 +210,7 @@ end PlanningExamples.ShopButtons
 
 {name Gamelib.Transitions.diagnoseAvailability}`Transitions.diagnoseAvailability` checks both directions. The hidden back action still gets tested because the table accepts it. An action absent on both sides needs no test. {name Gamelib.Transitions.availability_iff}`Transitions.availability_iff` turns an unreachable result into agreement after every successful replay from the chosen start, including the empty replay.
 
-This check compares enabled actions. Use {ref "controls-pointer-availability"}[pointer availability] to check whether a player can click them. For a game with custom step logic, use {ref "verification-button-availability"}[state-dependent attempts].
+This check compares enabled actions. For a game with custom step logic, use {ref "verification-button-availability"}[state-dependent attempts].
 
 ## Repair enabled buttons across reachable screens
 %%%
@@ -219,7 +219,7 @@ tag := "planning-repair-buttons"
 
 The home screen still shows a retired sale button and lacks the shop button. Inside the shop, the receipt screen has no way back. The table defines which actions the UI must offer, so the audit can find both problems even while the shop is inaccessible through the UI.
 
-Import `Gamelib.Verification.FlowRoute`.
+Import `Gamelib.Verification.Flow.Route`.
 
 ```lean
 namespace PlanningExamples.RepairButtons
@@ -303,7 +303,7 @@ For individual screens, build {name Gamelib.Transitions.index}`Transitions.index
 
 Reuse one layout for retries of the same saved patch. For a sequence of different patches, pass the batches to {name Gamelib.Transitions.prepareButtonBatches}`prepareButtonBatches` in release order. You can rebuild the layout from the original panel and the saved edits without loading a transition table.
 
-Import `Gamelib.Verification.FlowRoute.Buttons`.
+Import `Gamelib.Verification.Flow.Route.Buttons`.
 
 ```lean
 namespace PlanningExamples.ButtonBatches
@@ -377,7 +377,7 @@ tag := "planning-index-transitions"
 
 Two rows bind the lobby lift to different rooms. The first sends the player to the gallery, so the later vault binding never applies. Both the lift and the stairs lead to the roof in two moves.
 
-Import `Gamelib.Verification.FlowRoute.Indexed`.
+Import `Gamelib.Verification.Flow.Route.Indexed`.
 
 ```lean
 namespace PlanningExamples.Lobby

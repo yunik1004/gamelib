@@ -1,7 +1,7 @@
 import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Space.Transitions
-import Gamelib.Verification.Allocation
+import Gamelib.Verification.Model.Progress
 
 /-! Audit a transition table for repeated bindings, undeclared states and states without a way to a goal.
 Import `Gamelib.Verification.Flow` for the indexed code that runs these definitions. -/

@@ -1,3 +1,4 @@
+import Gamelib.Space.Blockout.Solid
 import Gamelib.Space.Board.Solids
 
 open Gamelib Board
@@ -49,14 +50,15 @@ def guardian : Danger := ⟨[0,1],fun s t => field.far s t ≤ 1⟩
 #guard crowdedView [(1,(· ≤ 3)),(1,(· ≤ 4)),(2,(3 ≤ ·))] (List.range 6) == [3,4]
 
 /-! Cells from solids in meters. The pillar closes one cell and the crate gives half cover. -/
-open Blockout (Vec)
-def yard : Blockout := {solids := #[.box "ground" ⟨5,5,-0.5⟩ ⟨12,12,1⟩,.box "pillar" ⟨5,5,2⟩ ⟨2,2,4⟩,.box "crate" ⟨5,3,0.5⟩ ⟨2,2,1⟩]}
+open Blockout (Solid.box)
+def yard : World := {things := #[Solid.box "ground" ⟨5,5,-0.5⟩ ⟨12,12,1⟩,Solid.box "pillar" ⟨5,5,2⟩ ⟨2,2,4⟩,Solid.box "crate" ⟨5,3,0.5⟩ ⟨2,2,1⟩]
+                     areas := #[{name := "pond",kind := "water",at_ := ⟨1,1,0⟩,size := ⟨2,2,1⟩}]}
 def plan : Layout := {board := field,cover := fun h => if h < 1.5 then 20 else 40}
-def ground : Ground := plan.ground yard [(⟨⟨1,1,0⟩,⟨2,2,1⟩⟩,2)]
+def ground : Ground := plan.ground yard [("water",2)]
 #guard !ground.open_ 12 && !ground.open_ 7 && ground.cost 0 = 2 && ground.cost 1 = 1 && (ground.cover.getD 12 0,ground.cover.getD 7 0) = (40,20)
 #guard !ground.sight.sees 10 14 && ground.sight.cover? 5 8 = some 20 && ground.sight.cover? 0 1 = some 0
 -- A unit walks under a beam at 2.2 meters. A beam at 1.5 meters stops it, and a crate under a beam keeps its own height.
-def beamed (low : Float) : Blockout := {solids := yard.solids.push (.box "beam" ⟨5,1,low+0.4⟩ ⟨12,2,0.8⟩) |>.push (.box "box" ⟨1,1,0.5⟩ ⟨2,2,1⟩)}
+def beamed (low : Float) : World := {things := yard.things.push (Solid.box "beam" ⟨5,1,low+0.4⟩ ⟨12,2,0.8⟩) |>.push (Solid.box "box" ⟨1,1,0.5⟩ ⟨2,2,1⟩)}
 #guard (plan.ground (beamed 2.2)).open_ 2 && !(plan.ground (beamed 1.5)).open_ 2 && !(({plan with body := 3} : Layout).ground (beamed 2.2)).open_ 2
-#guard plan.rises (Blockout.Scene.blocks (beamed 2.2)) 0 == 1 && plan.rises (Blockout.Scene.blocks yard) 12 == 4 && plan.rises (Blockout.Scene.blocks yard) 0 == 0
+#guard plan.rises (beamed 2.2) 0 == 1 && plan.rises yard 12 == 4 && plan.rises yard 0 == 0
 #guard plan.cellAt (plan.spot 13) = 13 && ground.copy.steps == ground.steps && (ground.range 0 1 [1]).cells == #[0,5]

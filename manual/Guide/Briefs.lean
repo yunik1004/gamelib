@@ -1,973 +1,434 @@
 import VersoManual
-import Gamelib.Logic.Readings
-import Gamelib.Space.Blockout.Plan
-import Gamelib.Tactic.Brief.BlockWorlds
-import Gamelib.Tactic.Brief.BodyGames
-import Gamelib.Tactic.Brief.Circuits
-import Gamelib.Tactic.Brief.Continents
-import Gamelib.Tactic.Brief.Empires
-import Gamelib.Tactic.Brief.Flights
-import Gamelib.Tactic.Brief.Machines
-import Gamelib.Tactic.Brief.OnlineWorlds
-import Gamelib.Tactic.Brief.CardBattles
-import Gamelib.Tactic.Brief.Draft
-import Gamelib.Tactic.Brief.Duels
-import Gamelib.Tactic.Brief.Factories
-import Gamelib.Tactic.Brief.Fighters
-import Gamelib.Tactic.Brief.Interfaces
-import Gamelib.Tactic.Brief.Maps
-import Gamelib.Tactic.Brief.Measure
-import Gamelib.Tactic.Brief.Mysteries
-import Gamelib.Tactic.Brief.Probe
-import Gamelib.Tactic.Brief.Puppets
-import Gamelib.Tactic.Brief.Puzzles
-import Gamelib.Tactic.Brief.Racing
-import Gamelib.Tactic.Brief.Rhythm
-import Gamelib.Tactic.Brief.Monsters
-import Gamelib.Tactic.Brief.Shooters
-import Gamelib.Tactic.Brief.Sieges
-import Gamelib.Tactic.Brief.Tactics
-import Gamelib.Tactic.Brief.Tables
-import Gamelib.Tactic.Brief.Topic
-import Gamelib.Tactic.Brief.Trace
-import Gamelib.Tactic.Brief.Village
-import Gamelib.Tactic.Brief.Colonies
-import Gamelib.Tactic.Brief.HiddenRoles
-import Gamelib.Tactic.Brief.Hooks
-import Gamelib.Tactic.Brief.Hordes
-import Gamelib.Tactic.Brief.PartyBattles
-import Gamelib.Tactic.Brief.Sports
-import Gamelib.Verification.Balance.Choice
-import Gamelib.Verification.Balance.Lab
-import Gamelib.Tactic.Brief.Wars
-import Gamelib.Tactic.Brief.Whole
-import Gamelib.Verification.Evaluation.Brief
+import Gamelib.Tactic.Brief.Aims
+import Gamelib.Tactic.Brief.Flow
+import Gamelib.Tactic.Brief.World.Guard
+import Gamelib.World
 
 open Verso.Genre Manual InlineLean
 
 set_option verso.code.warnLineLength 110
 
-#doc (Manual) "Write a brief for a new game" =>
+#doc (Manual) "Write a brief for a game" =>
 %%%
 tag := "briefs"
 %%%
 
-A brief is a Lean file with the design of a game and a list of rows about it. Lean checks the file each time you change a number.
+A brief is a Lean file with the whole design of a game: content, rules, computer players and a list of rows for the reader. Lean checks the brief each time you change a number.
 
-* A *row* has a key, a title, links to declarations of the design and a list of findings.
-* A *sample* is a check in a row. It runs a rule or a simulation and compares the result with a *limit*.
-* A *review* is an instruction for a person, such as a play test.
-* An *aim* tells what the player learns, decides or feels because of a row.
-* An *issue* is a problem that a library function finds in a definition, such as two rooms that overlap.
+One check, {name Gamelib.DesignDoc.guardWorldBrief}`guardWorldBrief`, works for every mix of rules. It looks at the words that your game uses and asks the questions that follow from them. Nobody has to choose a list of topics for ships, shops or fights.
 
-Work in this order:
+1. *Choose the rules.* Join them with `++`. {ref "world"}[Build a game from rules] shows how.
+2. *Write the content as data.* Make things, areas and lists of attacks or recipes. Put the numbers that decide the balance into one structure.
+3. *Write computer players as rules.* Write more than one plan, so that you can compare them.
+4. *Describe the game* with {name Gamelib.World.Check.Game}`Check.Game`: the rules, the start for a seed, the time limit, the end and the sides.
+5. *Look at real runs.* {name Gamelib.World.Check.Game.look}`Game.look` plays them, and {name Gamelib.World.Check.Game.faults}`Game.faults` lists the problems. Each one has a key.
+6. *Repair each problem, or excuse its key with a reason.* An excuse without a problem is an error too.
+7. *Write the rows.* A row has a sentence for the reader, links to the definitions and samples. A sample is a calculation that fails if the design changes for the worse.
+8. *Run `guardWorldBrief`.* Each missing topic comes with its questions. Write a row for it and name the row in `answers`.
+9. *Run {name Gamelib.DesignDoc.guardBriefAims}`guardBriefAims` and {name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow`.* They check what each row is for, and the order in which a player learns.
+10. *Let people play.* No check replaces this step.
 
-1. {ref "briefs-start"}[Copy the small brief below] and run it.
-2. {ref "brief-kind"}[Choose the topics for your kind of game], and open its example brief.
-3. Write the rules, sizes and numbers of the design as definitions. The guide for your area shows how:
-   {ref "maps"}[levels and maps], {ref "balance"}[fights, cards and balance], {ref "economy"}[economy], {ref "genres"}[whole kinds of games], {ref "modeling"}[rules, cameras and rhythm],
-   {ref "controls"}[controls], {ref "layout"}[screens] or {ref "assets"}[characters].
-4. Find a check for each question. Use the tables of [design questions](https://github.com/yunik1004/gamelib/blob/main/docs/Modules.md#find-a-check-for-a-design-question).
-5. {ref "brief-rows"}[Write a row for each statement of the design], with samples and reviews.
-6. {ref "brief-flow"}[Write the flow of play] and {ref "brief-measure"}[compare it with a simulation].
-7. {ref "brief-aims"}[State the aim of each row] and where each limit comes from.
-8. {ref "brief-samples"}[Reject samples that test nothing]. A sample that plays many games needs `swaps` or a broken version.
-9. {ref "brief-whole"}[Answer the questions of the people who build the game]: camera, look, inputs, units and more.
-10. Let people play. Record each play test in the aims. No check replaces this step.
+The sections below build one brief. A pilot steers a ship out of the harbor and sells knives. Two sailors fight on its deck for a watch.
 
-While you work, {ref "brief-draft"}[run only the rows that you change].
-
-If the brief follows a written source, also {ref "brief-sources"}[record what each source says].
-
-# Start with a small brief
+# Write the content
 %%%
-tag := "briefs-start"
+tag := "brief-content"
 %%%
 
-Save this file as `Brief.lean` in your project and run `lake lean Brief.lean`. Lean reports an error at each command that fails.
-
-Import `Gamelib.Tactic.Brief.Probe`, `Gamelib.Tactic.Brief.Topic`.
+Import `Gamelib.Tactic.Brief.Aims`, `Gamelib.Tactic.Brief.Flow`, `Gamelib.Tactic.Brief.World.Guard`, `Gamelib.World`.
 
 ```lean
-namespace BriefExamples.Start
-open Gamelib.DesignDoc
+namespace Voyage
+open Gamelib Gamelib.World Gamelib.World.Rules Gamelib.World.Rules.Fight Gamelib.World.Check
 
-/-! The design, in meters. -/
-def jump : Nat := 4
-def gaps : List Nat := [2,3]
-def flow : Flow := {beats := [
-  {name := "Meadow", seconds := 30, role := .teach, skill := "jump", strain := 1,
-    reward := "a coin", art := ["grass"]},
-  {name := "Ravine", seconds := 40, role := .test, skill := "jump", strain := 3,
-    reward := "a view", story := "The bridge broke in a storm.", art := ["rocks","wind"]}]}
+/-- The numbers that the balance depends on. -/
+structure Numbers where
+  health : Nat := 60
+  fist : Nat := 4
+  knife : Nat := 11
+  price : Nat := 3
+  deriving Repr, Inhabited
+def numbers : Numbers := {}
+def knobs : List (Lab.Knob Numbers) := [
+  {name := "health", get := (·.health), set := fun n v => {n with health := v.toNat}
+   low := 40, high := 90},
+  {name := "price", get := (·.price), set := fun n v => {n with price := v.toNat}, low := 1, high := 4}]
 
-/-! The brief. -/
-def rows : List (Brief Nat) := [
-  ⟨1,"Gaps",[``gaps,``jump],[.sample "A jump crosses each gap" (gaps.all (· < jump)),
-    .review "Watch a new player at the last gap."]⟩,
-  ⟨2,"Flow of play",[``flow],[.sample "The first beat is easy" ((flow.beats.map (·.strain)).head? == some 1),
-    .review "Ask a new player what each part taught."]⟩]
-def topics : List Brief.Topic := ⟨"Gaps",[]⟩ :: Brief.MapTopic.direction
-def aims : List (Brief.Aim Nat) := [
-  ⟨1,"The player trusts the jump.",[
-    .limit "A jump crosses each gap" (.derived [``jump] "A gap longer than a jump ends the run.")],[]⟩,
-  ⟨2,"The player learns before a test.",[
-    .limit "The first beat is easy" (.assumed "The first part should not frighten anybody.")],
-    flow.gaps⟩]
-def version : String := Brief.version (jump,gaps,flow)
-
-/-! The checks. -/
-run_cmd do
-  let rows := rows
-  Brief.together [
-    guardBrief [1,2] rows,
-    guardBriefTopics rows topics [("Gaps",[1]),("Flow of play",[2])],
-    guardBriefFlow aims 2 flow,
-    -- Nobody has played the design, so both rows are open.
-    guardBriefAims rows aims version (admitted := [1,2]),
-    guardBriefSamples rows ``rows]
-end BriefExamples.Start
+def sea : Area where
+  name := "sea"
+  kind := "water"
+  at_ := ⟨0,0,-20⟩
+  size := ⟨400,400,40⟩
+  density := 1000
+  drag := 0.3
+def ship : Thing where
+  name := "ship"
+  mass := 20000
+  frame := {at_ := ⟨0,0,0.5⟩}
+  parts := #[{shape := .box ⟨10,4,2⟩}]
+  stats := [("seats",1),("engine",30000),("rudder",60000),("draft",1)]
+def punch (n : Numbers) : Attack := {verb := "punch", amount := n.fist.toFloat, reach := 1.2}
+/-- The stab is stronger and slower, and it needs a knife. -/
+def stab (n : Numbers) : Attack := {
+  verb := "stab", amount := n.knife.toFloat, reach := 1.2
+  windup := 0.3, recovery := 0.5, needs := some "knife"}
+def person (name side : String) (x y : Float) (health : Nat) (goods : List (String × Nat)) : Thing where
+  name
+  side
+  goods
+  mass := 70
+  upright := true
+  legs := 0.4
+  parts := #[{shape := .capsule 0.3 1.4, grip := 0}]
+  frame := {at_ := ⟨x,y,2.7⟩}
+  stats := [("walk",3),("swim",1)]
+  meters := [("health",⟨health.toFloat,health.toFloat,0⟩)]
+/-- One sailor can be a little weaker. The seed says who and by how much. -/
+def start (n : Numbers) (seed : Nat) : World :=
+  let luck := 4 + seed*7 % 11
+  let (ada,bo) := if seed % 2 == 0 then (n.health-luck,n.health) else (n.health,n.health-luck)
+  {areas := #[sea], things := #[ship, person "pilot" "ship" (-3) 0 n.health [("knife",2)],
+    person "ada" "red" (-2) (-0.6) ada [("coin",3)], person "bo" "blue" (-2) 0.6 bo [("coin",3)]]}
 ```
 
-Change 3 to 5 in `gaps` and run the file again. Lean then names the sample that fails.
-{name Gamelib.DesignDoc.Brief.together}`Brief.together` runs all checks and shows the problems of all of them.
-
-# Choose the topics for your kind of game
+# Write players and the game
 %%%
-tag := "brief-kind"
+tag := "brief-game"
 %%%
 
-A brief can pass all its samples and still omit an important part, such as the map.
-Use {name Gamelib.DesignDoc.guardBriefTopics}`guardBriefTopics` with a topic list for the kind of game.
-Each topic needs a row and a sample. Some topics also need a link to a map declaration.
-
-Import `Gamelib.Tactic.Brief.Maps`.
+Continue in the same file.
 
 ```lean
-namespace BriefExamples.Kind
-open Gamelib Gamelib.DesignDoc
+/-- What a sailor does: buy a knife and stab, punch at once, or do nothing. -/
+inductive Plan where | buyer | boxer | idle deriving Repr, BEq, Inhabited
+def sailor (n : Numbers) (who : Id) (foe : String) (plan : Plan) : Rule Unit :=
+  .of s!"sailor {who}" fun w => Id.run do
+    let (some t,some foe) := (w.thing? who,(w.find? foe).bind w.thing?) | return #[]
+    let order (verb : String) : Change := .order {who, verb, aim := foe.at_ - t.at_}
+    match plan with
+    | .idle => return #[]
+    | .boxer => return #[order "punch"]
+    | .buyer =>
+      if 0 < t.count "knife" then return #[order "stab"]
+      let what := s!"{n.price} coin for 1 knife"
+      if w.steps % 20 == 1 then return #[.order {who, verb := "offer", target := some 1, what}]
+      return #[order "punch"]
+/-- The pilot takes the seat, steers out of the harbor and sells for the price. -/
+def pilot (n : Numbers) : Rule Unit := .of "pilot" fun w =>
+  let steer : Order := if w.steps == 1 then {who := 1, verb := "board", target := some 0}
+    else {who := 1, verb := "go", aim := ⟨1,0,0⟩}
+  #[.order steer] ++ w.events.filterMap fun e => do
+    guard (e.kind == "offer")
+    let (gives,_) ← Offer.read? e.what
+    guard (n.price ≤ (← gives.lookup "coin"))
+    return .order {who := 1, verb := "accept", target := some (← e.who)}
 
-def plan : Plan String String := {rooms := [⟨"hall",{},⟨8,6,3⟩⟩], doors := []}
-def size : Nat := 3
-def topics : List Brief.Topic := [⟨"Room plan",[``Plan]⟩]
-def rows : List (Brief Nat) := [
-  ⟨1,"Room plan",[``plan],[.sample "one room" (plan.issues == [])]⟩,
-  ⟨2,"Room size",[``size],[.sample "three doors" (size == 3)]⟩]
-run_cmd guardBriefTopics rows topics [("Room plan",[1])]
-
-end BriefExamples.Kind
+def crew (n : Numbers) :=
+  walk ++ fluid ++ strikes [punch n,stab n] ++ ride ++ trade ++ mortal ++ pilot n
+def sides : List String := ["red","blue"]
+def game (n : Numbers) (red blue : Plan) := ({
+  rules := crew n ++ sailor n 2 "bo" red ++ sailor n 3 "ada" blue
+  start := start n
+  limit := 20
+  sides
+  worth w s := ((w.all.find? fun (_,t) => t.side == s).map fun (_,t) => t.level "health").getD 0
+  over w :=
+    let left := sides.filter fun s => w.all.any fun (_,t) => t.side == s
+    if left.length == 2 then none else some left} : Game _)
+def duel := game numbers .buyer .boxer
+def seen : Seen := duel.look [0,1,2]
+/-- A player notices hits, deals and losses. -/
+def tempo : Pace := {
+  shortest := 2, longest := 15, quiet := 3, stall := 5, crowd := 20
+  counts := fun e => ["hit","dealt","gone"].contains e.kind}
 ```
 
-Join the lists for your game with `++`. Always append {name Gamelib.DesignDoc.Brief.MapTopic.direction}`MapTopic.direction`, which asks for the flow of play.
-You can also write a topic of your own, as the example does. The lists are in `Gamelib.Tactic.Brief.Maps` and in the modules beside it.
+# Measure the choices
+%%%
+tag := "brief-trials"
+%%%
 
-:::table +header
-*
-  * Kind of game
-  * Start with
-  * Add if the game has it
-*
-  * Side-view or 3D course with obstacles
-  * {name Gamelib.DesignDoc.Brief.MapTopic.blockout}`MapTopic.blockout`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.courses}`MapTopic.courses`
-*
-  * Rooms with keys, clues and events
-  * {name Gamelib.DesignDoc.Brief.MapTopic.rooms}`MapTopic.rooms`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.danger}`MapTopic.danger`
-*
-  * One tense scene in a few rooms
-  * {name Gamelib.DesignDoc.Brief.MapTopic.scene}`MapTopic.scene`
-  * None
-*
-  * Detective story
-  * {name Gamelib.DesignDoc.Brief.MysteryTopic.inquiry}`MysteryTopic.inquiry`
-  * {name Gamelib.DesignDoc.Brief.MysteryTopic.branches}`MysteryTopic.branches`, {name Gamelib.DesignDoc.Brief.MysteryTopic.places}`MysteryTopic.places`
-*
-  * Visual novel or quest talks
-  * {name Gamelib.DesignDoc.Brief.MysteryTopic.branches}`MysteryTopic.branches`
-  * {name Gamelib.DesignDoc.Brief.InterfaceTopic.talk}`InterfaceTopic.talk`
-*
-  * Open land
-  * {name Gamelib.DesignDoc.Brief.MapTopic.expedition}`MapTopic.expedition`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.openWorld}`MapTopic.openWorld`
-*
-  * Puzzle rooms with a device
-  * {name Gamelib.DesignDoc.Brief.MapTopic.chambers}`MapTopic.chambers`
-  * None
-*
-  * Puzzles with a soft body
-  * {name Gamelib.DesignDoc.Brief.MapTopic.ragdoll}`MapTopic.ragdoll`
-  * None
-*
-  * Level for two or more players together
-  * {name Gamelib.DesignDoc.Brief.MapTopic.together}`MapTopic.together`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.powers}`MapTopic.powers`
-*
-  * Party rounds and survival rounds
-  * {name Gamelib.DesignDoc.Brief.MapTopic.arenas}`MapTopic.arenas`
-  * None
-*
-  * Brawl of many players
-  * {name Gamelib.DesignDoc.Brief.MapTopic.brawlParty}`MapTopic.brawlParty`
-  * None
-*
-  * Two teams with guns
-  * {name Gamelib.DesignDoc.Brief.MapTopic.rivalry}`MapTopic.rivalry`
-  * None
-*
-  * Repeated runs through rooms with fights
-  * {name Gamelib.DesignDoc.Brief.MapTopic.delve}`MapTopic.delve`
-  * None
-*
-  * Tower defense
-  * {name Gamelib.DesignDoc.Brief.MapTopic.sieges}`MapTopic.sieges`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.mazes}`MapTopic.mazes`, {name Gamelib.DesignDoc.Brief.MapTopic.campaigns}`MapTopic.campaigns`
-*
-  * Turn-based squad
-  * {name Gamelib.DesignDoc.Brief.MapTopic.squads}`MapTopic.squads`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.rosters}`MapTopic.rosters`
-*
-  * Kitchen or workshop against the clock
-  * {name Gamelib.DesignDoc.Brief.MapTopic.workshops}`MapTopic.workshops`
-  * None
-*
-  * Factory
-  * {name Gamelib.DesignDoc.Brief.MapTopic.factories}`MapTopic.factories`
-  * {name Gamelib.DesignDoc.Brief.MapTopic.electricity}`MapTopic.electricity`, {name Gamelib.DesignDoc.Brief.MapTopic.growing}`MapTopic.growing`, {name Gamelib.DesignDoc.Brief.MapTopic.randomLand}`MapTopic.randomLand`
-*
-  * Farm or village life
-  * {name Gamelib.DesignDoc.Brief.VillageTopic.days}`VillageTopic.days`
-  * {name Gamelib.DesignDoc.Brief.VillageTopic.people}`VillageTopic.people`, {name Gamelib.DesignDoc.Brief.VillageTopic.collection}`VillageTopic.collection`, {name Gamelib.DesignDoc.Brief.VillageTopic.home}`VillageTopic.home`, {name Gamelib.DesignDoc.Brief.VillageTopic.fishing}`VillageTopic.fishing`
-*
-  * Racing
-  * {name Gamelib.DesignDoc.Brief.RacingTopic.circuits}`RacingTopic.circuits`
-  * {name Gamelib.DesignDoc.Brief.RacingTopic.karts}`RacingTopic.karts`, {name Gamelib.DesignDoc.Brief.RacingTopic.cup}`RacingTopic.cup`, {name Gamelib.DesignDoc.Brief.RacingTopic.splitScreen}`RacingTopic.splitScreen`, {name Gamelib.DesignDoc.Brief.RacingTopic.online}`RacingTopic.online`
-*
-  * Collect and raise monsters
-  * {name Gamelib.DesignDoc.Brief.MonsterTopic.rules}`MonsterTopic.rules`, {name Gamelib.DesignDoc.Brief.MonsterTopic.kinds}`MonsterTopic.kinds`, {name Gamelib.DesignDoc.Brief.MonsterTopic.journey}`MonsterTopic.journey`, {name Gamelib.DesignDoc.Brief.MonsterTopic.screens}`MonsterTopic.screens`
-  * None
-*
-  * Shooter with levels
-  * {name Gamelib.DesignDoc.Brief.ShooterTopic.fights}`ShooterTopic.fights`, {name Gamelib.DesignDoc.Brief.ShooterTopic.levels}`ShooterTopic.levels`, {name Gamelib.DesignDoc.Brief.ShooterTopic.screens}`ShooterTopic.screens`
-  * {name Gamelib.DesignDoc.Brief.ShooterTopic.tactics}`ShooterTopic.tactics`, {name Gamelib.DesignDoc.Brief.ShooterTopic.teams}`ShooterTopic.teams`, {name Gamelib.DesignDoc.Brief.ShooterTopic.lastSquad}`ShooterTopic.lastSquad`
-*
-  * Role-playing game with battles from a menu
-  * {name Gamelib.DesignDoc.Brief.PartyTopic.battles}`PartyTopic.battles`
-  * {name Gamelib.DesignDoc.Brief.PartyTopic.dungeons}`PartyTopic.dungeons`, {name Gamelib.DesignDoc.Brief.PartyTopic.duels}`PartyTopic.duels`
-*
-  * Survival run, bullet hell, arena or hunt for gear, seen from above
-  * {name Gamelib.DesignDoc.Brief.HordeTopic.action}`HordeTopic.action`
-  * {name Gamelib.DesignDoc.Brief.HordeTopic.runs}`HordeTopic.runs`, {name Gamelib.DesignDoc.Brief.HordeTopic.patterns}`HordeTopic.patterns`, {name Gamelib.DesignDoc.Brief.HordeTopic.rooms}`HordeTopic.rooms`, {name Gamelib.DesignDoc.Brief.HordeTopic.gear}`HordeTopic.gear`, {name Gamelib.DesignDoc.Brief.HordeTopic.together}`HordeTopic.together`
-*
-  * Real-time strategy, auto battler, card arena or lanes with heroes
-  * {name Gamelib.DesignDoc.Brief.WarTopic.armies}`WarTopic.armies`
-  * {name Gamelib.DesignDoc.Brief.WarTopic.economies}`WarTopic.economies`, {name Gamelib.DesignDoc.Brief.WarTopic.shops}`WarTopic.shops`, {name Gamelib.DesignDoc.Brief.WarTopic.hands}`WarTopic.hands`, {name Gamelib.DesignDoc.Brief.WarTopic.heroes}`WarTopic.heroes`
-*
-  * Team sport
-  * {name Gamelib.DesignDoc.Brief.SportTopic.matches_}`SportTopic.matches_`
-  * {name Gamelib.DesignDoc.Brief.SportTopic.powers}`SportTopic.powers`, {name Gamelib.DesignDoc.Brief.SportTopic.contact}`SportTopic.contact`, {name Gamelib.DesignDoc.Brief.SportTopic.blocks}`SportTopic.blocks`, {name Gamelib.DesignDoc.Brief.SportTopic.leagues}`SportTopic.leagues`
-*
-  * Colony, town or park with people
-  * {name Gamelib.DesignDoc.Brief.ColonyTopic.colonies}`ColonyTopic.colonies`
-  * {name Gamelib.DesignDoc.Brief.ColonyTopic.towns}`ColonyTopic.towns`, {name Gamelib.DesignDoc.Brief.ColonyTopic.parks}`ColonyTopic.parks`, {name Gamelib.DesignDoc.Brief.ColonyTopic.chains}`ColonyTopic.chains`, {name Gamelib.DesignDoc.Brief.ColonyTopic.screens}`ColonyTopic.screens`
-*
-  * World of blocks
-  * {name Gamelib.DesignDoc.Brief.BlockTopic.worlds}`BlockTopic.worlds`
-  * {name Gamelib.DesignDoc.Brief.BlockTopic.dangers}`BlockTopic.dangers`, {name Gamelib.DesignDoc.Brief.BlockTopic.flows}`BlockTopic.flows`, {name Gamelib.DesignDoc.Brief.BlockTopic.screens}`BlockTopic.screens`
-*
-  * Machines that the player builds
-  * {name Gamelib.DesignDoc.Brief.MachineTopic.machines}`MachineTopic.machines`
-  * {name Gamelib.DesignDoc.Brief.MachineTopic.carts}`MachineTopic.carts`, {name Gamelib.DesignDoc.Brief.MachineTopic.wings}`MachineTopic.wings`, {name Gamelib.DesignDoc.Brief.MachineTopic.arms}`MachineTopic.arms`, {name Gamelib.DesignDoc.Brief.MachineTopic.rockets}`MachineTopic.rockets`, {name Gamelib.DesignDoc.Brief.MachineTopic.screens}`MachineTopic.screens`
-*
-  * Large open world
-  * {name Gamelib.DesignDoc.Brief.ContinentTopic.worlds}`ContinentTopic.worlds`
-  * {name Gamelib.DesignDoc.Brief.ContinentTopic.growth}`ContinentTopic.growth`, {name Gamelib.DesignDoc.Brief.ContinentTopic.gear}`ContinentTopic.gear`, {name Gamelib.DesignDoc.Brief.ContinentTopic.memory}`ContinentTopic.memory`
-*
-  * Empires with research, treaties and heirs
-  * {name Gamelib.DesignDoc.Brief.EmpireTopic.empires}`EmpireTopic.empires`
-  * {name Gamelib.DesignDoc.Brief.EmpireTopic.houses}`EmpireTopic.houses`, {name Gamelib.DesignDoc.Brief.EmpireTopic.parleys}`EmpireTopic.parleys`, {name Gamelib.DesignDoc.Brief.EmpireTopic.screens}`EmpireTopic.screens`
-*
-  * Online world with a market and groups
-  * {name Gamelib.DesignDoc.Brief.OnlineTopic.populations}`OnlineTopic.populations`
-  * {name Gamelib.DesignDoc.Brief.OnlineTopic.groups}`OnlineTopic.groups`, {name Gamelib.DesignDoc.Brief.OnlineTopic.alone}`OnlineTopic.alone`, {name Gamelib.DesignDoc.Brief.OnlineTopic.services}`OnlineTopic.services`
-*
-  * Realistic flight
-  * {name Gamelib.DesignDoc.Brief.FlightTopic.flights}`FlightTopic.flights`
-  * {name Gamelib.DesignDoc.Brief.FlightTopic.careers}`FlightTopic.careers`, {name Gamelib.DesignDoc.Brief.FlightTopic.cockpits}`FlightTopic.cockpits`
-*
-  * Realistic races
-  * {name Gamelib.DesignDoc.Brief.CircuitTopic.driving}`CircuitTopic.driving`
-  * {name Gamelib.DesignDoc.Brief.CircuitTopic.racing}`CircuitTopic.racing`, {name Gamelib.DesignDoc.Brief.CircuitTopic.endurance}`CircuitTopic.endurance`, {name Gamelib.DesignDoc.Brief.CircuitTopic.career}`CircuitTopic.career`
-*
-  * Headset game with the hands and the body
-  * {name Gamelib.DesignDoc.Brief.BodyTopic.bodies}`BodyTopic.bodies`
-  * {name Gamelib.DesignDoc.Brief.BodyTopic.charts}`BodyTopic.charts`, {name Gamelib.DesignDoc.Brief.BodyTopic.worlds}`BodyTopic.worlds`, {name Gamelib.DesignDoc.Brief.BodyTopic.tools}`BodyTopic.tools`
-*
-  * Cards, dice or pieces on a table
-  * {name Gamelib.DesignDoc.Brief.TableTopic.tables}`TableTopic.tables`
-  * {name Gamelib.DesignDoc.Brief.TableTopic.cooperative}`TableTopic.cooperative`, {name Gamelib.DesignDoc.Brief.TableTopic.rivals}`TableTopic.rivals`
-*
-  * One against many, or another game without an engine
-  * None. Write your own list
-  * None
-*
-  * Secret roles or bluffing
-  * {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.tables}`HiddenRoleTopic.tables`
-  * {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.nights}`HiddenRoleTopic.nights`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.missions}`HiddenRoleTopic.missions`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.elections}`HiddenRoleTopic.elections`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.crews}`HiddenRoleTopic.crews`, {name Gamelib.DesignDoc.Brief.HiddenRoleTopic.bluffs}`HiddenRoleTopic.bluffs`
-*
-  * Fighting game
-  * {name Gamelib.DesignDoc.Brief.FighterTopic.versus}`FighterTopic.versus`
-  * {name Gamelib.DesignDoc.Brief.FighterTopic.guards}`FighterTopic.guards`, {name Gamelib.DesignDoc.Brief.FighterTopic.commands}`FighterTopic.commands`, {name Gamelib.DesignDoc.Brief.FighterTopic.ladder}`FighterTopic.ladder`
-*
-  * Run with a deck of cards
-  * {name Gamelib.DesignDoc.Brief.MapTopic.deckRun}`MapTopic.deckRun`
-  * None
-*
-  * Duel of two built decks
-  * {name Gamelib.DesignDoc.Brief.DuelTopic.cards}`DuelTopic.cards`
-  * {name Gamelib.DesignDoc.Brief.DuelTopic.answers}`DuelTopic.answers`, {name Gamelib.DesignDoc.Brief.DuelTopic.amounts}`DuelTopic.amounts`
-*
-  * Battle with cards, a distance and dice
-  * {name Gamelib.DesignDoc.Brief.MapTopic.diceBattle}`MapTopic.diceBattle`
-  * None
-*
-  * Battle of decks with a clock
-  * {name Gamelib.DesignDoc.Brief.MapTopic.clockBattle}`MapTopic.clockBattle`
-  * None
-*
-  * Tile puzzle with levels
-  * {name Gamelib.DesignDoc.Brief.PuzzleTopic.tiles}`PuzzleTopic.tiles`
-  * {name Gamelib.DesignDoc.Brief.PuzzleTopic.levels}`PuzzleTopic.levels`, {name Gamelib.DesignDoc.Brief.PuzzleTopic.growth}`PuzzleTopic.growth`, {name Gamelib.DesignDoc.Brief.PuzzleTopic.lives}`PuzzleTopic.lives`
-*
-  * Music game
-  * {name Gamelib.DesignDoc.Brief.RhythmTopic.lanes}`RhythmTopic.lanes`
-  * {name Gamelib.DesignDoc.Brief.RhythmTopic.cards}`RhythmTopic.cards`, {name Gamelib.DesignDoc.Brief.RhythmTopic.groups}`RhythmTopic.groups`
-*
-  * Balance of fights or upgrades, without a map
-  * {name Gamelib.DesignDoc.Brief.MapTopic.balance}`MapTopic.balance`
-  * None
-*
-  * Menus and screens
-  * {name Gamelib.DesignDoc.Brief.InterfaceTopic.menus}`InterfaceTopic.menus`
-  * {name Gamelib.DesignDoc.Brief.InterfaceTopic.battle}`InterfaceTopic.battle`, {name Gamelib.DesignDoc.Brief.InterfaceTopic.talk}`InterfaceTopic.talk`
-*
-  * Talking portrait
-  * {name Gamelib.DesignDoc.Brief.PuppetTopic.portrait}`PuppetTopic.portrait`
-  * None
-*
-  * Side-view figure with bones
-  * {name Gamelib.DesignDoc.Brief.PuppetTopic.figure}`PuppetTopic.figure`
-  * {name Gamelib.DesignDoc.Brief.PuppetTopic.fighter}`PuppetTopic.fighter`
-:::
+The world does not hold the controls or the texts. Write them as tables, so that the rows can read them.
 
-The check cannot tell whether a sample tests its topic. Read the samples during review.
+Continue in the same file.
 
-# Check the rows of a brief
+```lean
+/-- All situations that the red sailor can reach with three choices, against a boxer. -/
+def hunt := ({
+  rules := crew numbers ++ sailor numbers 3 "ada" .boxer
+  start := duel.begin_ 0
+  choices := #[
+    .once "buy" 0.3 #[{who := 2, verb := "offer", target := some 1, what := "3 coin for 1 knife"}],
+    .hold "punch" 1.5 #[{who := 2, verb := "punch", aim := ⟨0,1,0⟩}],
+    .hold "stab" 1.5 #[{who := 2, verb := "stab", aim := ⟨0,1,0⟩}]]
+  key w := toString (w.all.toList.map fun (_,t) => (t.name,(t.level "health").round,t.goods))
+  goal w := (w.find? "bo").isNone
+  over w := (w.find? "ada").isNone
+  most := 200} : Search _)
+def found : Found := hunt.explore
+
+def plans : Rates := .of [("buyer",Plan.buyer),("boxer",.boxer),("idle",.idle)]
+  [("buyer",Plan.buyer),("boxer",.boxer)] 24 fun a b k => (game numbers a b).wins "red" k
+def fair : Fair := {sides, margin := 1/5}
+def mirror : List Result := (game numbers .boxer .boxer).results 40
+
+/-- Each control with its order. Two presses at once give two orders. -/
+def controls : List (String × String) := [
+  ("left stick","go"),("button a","punch"),("button b","stab"),("button c","offer")]
+/-- The text, the greatest number of letters on its line, and the meaning. -/
+def words : List (String × Nat × String) := [("Buy a knife (3)",24,"the price"),
+  ("Stab 11",12,"points of a stab"),("Punch 4",12,"points of a punch")]
+/-- The size in meters and the color of each thing. -/
+def looks : List (String × Float × String) := [
+  ("ship",10,"brown"),("pilot",1.8,"gray"),("ada",1.8,"red"),("bo",1.8,"blue")]
+/-- What the game keeps after each duel. Nothing stays from a duel that stops in the middle. -/
+def saved : List String := ["won duels","controls"]
+/-- Help for players: the setting and what it does. -/
+def help : List (String × String) := [("hold to punch","one press repeats the blow"),
+  ("stripes","the two sides have a pattern besides the color"),("slow","everything takes twice as long")]
+```
+
+# Write the rows and run the checks
 %%%
 tag := "brief-rows"
 %%%
 
-The brief specifies a delay and a sound. Check the delay in milliseconds.
-Keep the listening test open after the timing check passes.
+The field `faults` takes the problems of all checks that you use. `shown` names the parts that the world does not hold. `answers` names the rows of each topic.
 
-Import `Gamelib.Tactic.Brief`, `Gamelib.Verification.Evaluation.Brief`.
+Continue in the same file.
 
 ```lean
 open Gamelib.DesignDoc
-namespace BriefExamples.Rows
-def cueDelay := 80
-def chime := "bell"
-def rows : List (Brief Nat) :=
-  [⟨1,"Cue delay",[``cueDelay],[.sample "100 ms limit" (cueDelay ≤ 100)]⟩,
-   ⟨2,"Sound",[``chime,``cueDelay],[.sample "ID" (chime == "bell"),
-     .review "Listen for the bell during speech"]⟩]
-run_cmd guardBrief [1,2] rows
-#guard Brief.unsampled rows == []
-def previous : List (Brief.Baseline Nat) :=
-  [⟨1,"Cue delay",["100 ms limit"]⟩, ⟨2,"Sound",[]⟩]
-run_cmd guardBriefRevision previous rows
-def expanded := rows ++ [⟨3,"Caption",[``chime],[.sample "Text present" (!chime.isEmpty)]⟩]
-run_cmd guardBriefRevision previous expanded [1,2,3]
-def corrected : List (Brief Nat) :=
-  [⟨1,"Cue delay",[``cueDelay],[.sample "At most 100 ms" (cueDelay ≤ 100)]⟩] ++ expanded.tail
-def edits : List (Brief.Correction Nat) :=
-  [⟨1,"100 ms limit","At most 100 ms","Include the upper endpoint."⟩]
-run_cmd guardBriefRevision previous corrected [1,2,3] edits
-#guard Brief.outstanding rows == [(2,.review "Listen for the bell during speech")]
-def questions := Brief.designReviews rows fun row index => s!"{row}-{index}"
-#guard questions.map (·.key) == ["2-0"]
-#guard (Lean.toJson rows).getArr?.toOption.any (·.size == 2)
-end BriefExamples.Rows
+
+inductive Key where | goal | ship | sailors | trade | balance | start | device
+  deriving BEq, DecidableEq, Repr
+instance : ToString Key := ⟨fun k => ((reprStr k).splitOn ".").getLastD ""⟩
+def keys : List Key := [.goal,.ship,.sailors,.trade,.balance,.start,.device]
+
+def flow : DesignDoc.Flow where
+  beats := [
+    {name := "walk on deck", seconds := 20, role := .teach, skill := "punch", strain := 1
+     reward := "the first hit", story := "the ship leaves the harbor", art := ["ship","sea"]},
+    {name := "first duel", seconds := 15, role := .test, skill := "punch", strain := 3
+     reward := "the watch", art := ["fist"]},
+    {name := "the pilot sells", seconds := 20, role := .teach, skill := "buy a knife", strain := 1
+     reward := "a knife", art := ["knife"]},
+    {name := "second duel", seconds := 15, role := .test, skill := "buy a knife", strain := 4
+     reward := "the watch", art := ["knife"]}]
+
+/-- The seconds until a sailor has nothing left, if every blow lands. -/
+def timeOf (a : Attack) : Float := numbers.health.toFloat/a.amount*(a.windup + a.active + a.recovery)
+def weak : Numbers := {numbers with health := 15}
+def sailorOf (side : String) : Thing := person "sailor" side 0 0 1 []
+def purses : List (Nat × Nat) :=
+  (start numbers 1).things.toList.map fun t => (t.count "coin",t.count "knife")
+
+/-- What the player gets from each row. No person has played yet, so each limit is a choice. -/
+def aims : List (Brief.Aim Key) := [
+  ⟨.goal,"One more duel always fits in.",[],[]⟩,
+  ⟨.ship,"The deck is the whole world, and the sea is near.",[],[]⟩,
+  ⟨.sailors,"Choose between fast and strong.",[],[]⟩,
+  ⟨.trade,"Spend time on a knife, or use the time to hit.",[],[]⟩,
+  ⟨.balance,"Both ways can win.",[],[]⟩,
+  ⟨.start,"Learn one thing in each duel.",[],[]⟩,
+  ⟨.device,"Everybody can play.",[],[]⟩]
+
+def rows : List (Brief Key) := [
+  ⟨.goal,"The last sailor on the deck gets the watch. A tie has no winner, and 20 seconds are the limit.",
+    [``duel,``tempo,``hunt,``strikes],[
+    .sample "each duel has an end" (seen.tapes.all (·.result.won.isSome) && duel.limit == 20),
+    .sample "a duel lasts three to ten seconds"
+      (seen.tapes.all fun t => 3 < t.result.seconds && t.result.seconds < 10),
+    .sample "red can win against a boxer" (hunt.reach? found).isSome,
+    .sample "two blows of one tick both count" ((game weak .boxer .boxer).play 7).won.isSome]⟩,
+  ⟨.ship,"The ship swims, and the pilot steers it out of the harbor. Who falls into the sea swims slowly.",
+    [``ship,``sea,``person,``pilot],[
+    .sample "the ship swims with half of its hull"
+      (2*ship.mass ≤ 10*4*2*sea.density && 10000 < ship.mass),
+    .sample "the ship moves three meters in a duel"
+      (seen.tapes.all fun t => (t.result.last.things[0]?).any fun s => 3 < s.at_.x),
+    .sample "a sailor crosses the deck in less than four seconds and swims"
+      ((sailorOf "").base "walk"*4 > 10 && (sailorOf "").base "swim" == 1)]⟩,
+  ⟨.sailors,"Two sides with one sailor each. A punch is fast and weak, a stab is slow and strong.",
+    [``punch,``stab,``person,``start,``sailor,``duel],[
+    .sample "a stab wins sooner than a punch" (timeOf (stab numbers) < timeOf (punch numbers)),
+    .sample "a stab shows itself longer before the hit"
+      ((punch numbers).windup + 0.15 < (stab numbers).windup),
+    .sample "a stab needs a knife and a punch needs nothing"
+      ((stab numbers).needs == some "knife" && (punch numbers).needs.isNone),
+    .sample "luck takes at most a quarter of the health"
+      ((List.range 40).all fun k => (start numbers k).things.all fun t =>
+        t.meters.all fun m => numbers.health.toFloat*3/4 ≤ m.2.value)]⟩,
+  ⟨.trade,"The pilot has two knives. Each sailor has three coins, and nobody makes new ones.",
+    [``start,``pilot,``numbers],[
+    .sample "each sailor can pay for one knife, and the pilot has one for each"
+      (purses == [(0,0),(0,2),(3,0),(3,0)] && numbers.price ≤ 3),
+    .sample "a knife costs three coins" (!(seen.events "dealt").isEmpty &&
+      (seen.events "dealt").all fun e => e.amount == if e.what == "coin" then 3 else 1)]⟩,
+  ⟨.balance,"Buying and boxing can both win. Who does nothing never wins.",
+    [``plans,``fair,``mirror,``knobs,``sailor],[
+    .sample "no plan is always the best" plans.best.isEmpty,
+    .sample "doing nothing loses" (plans.dead.map (·.1) == ["idle"]),
+    .sample "two equal boxers win equally often" (fair.faults mirror).isEmpty,
+    .sample "each number keeps an end at both of its limits"
+      (Lab.stress knobs numbers fun n => ((game n .buyer .boxer).play 1).won.isSome).isEmpty]⟩,
+  ⟨.start,"The first duel teaches the punch and the second one the knife.",[``flow,``aims],[
+    .sample "the flow has no problem" flow.issues.isEmpty,
+    .sample "the first lesson ends within half a minute"
+      ((flow.beats.head?.map (·.seconds)).any (· ≤ 30)),
+    .sample "every row has an aim" (aims.length == keys.length)]⟩,
+  ⟨.device,"Four controls, three texts, four things.",
+    [``controls,``words,``looks,``saved,``help,``seen],[
+    .sample "every order has its own control" ((controls.map (·.1)).eraseDups.length == 4 &&
+      controls.map (·.2) == ["go","punch","stab","offer"]),
+    .sample "each text fits on its line" (words.all fun (t,n,_) => t.length ≤ n),
+    .sample "each thing has a look" (seen.first.things.toList.map (·.name) == looks.map (·.1)),
+    .sample "won duels stay" (saved.contains "won duels"),
+    .sample "nobody needs a fast thumb or colors"
+      (["hold to punch","stripes"].all fun h => help.any (·.1 == h)),
+    .sample "only four things move" ((start numbers 1).things.size == looks.length)]⟩]
+
+def paper : Brief.Game Key where
+  keys
+  rows
+  root := ``rows
+  game := [``duel]
+  seen
+  faults := duel.faults seen ++ tempo.faults seen ++ plans.faults ++ fair.faults mirror ++
+    found.faults hunt
+  shown :=
+    let no := .no "The example has no such part."
+    {screen := no, sound := no, figures := no, network := no, table := no, headset := no, story := no
+     freeTalk := no, music := no, growth := no, money := no, levels := no, together := no
+     collection := no}
+  verbs := ["go","punch","stab","offer"]
+  answers :=
+    let all (key : Key) (titles : List String) := titles.map fun t => (t,[key])
+    all .goal ["Start, end and what comes next","Order of events","Length and pace",
+      "Ways to the goal and dead ends"] ++
+    all .ship ["Places and ways","Bodies and their movement","Water and swimming","Vehicles"] ++
+    all .sailors ["Harm and healing","Attacks and moves","Sides","Other orders"] ++
+    all .trade ["Money and prices","Deals between two","Goods"] ++
+    all .balance ["Worth of each choice","Win rate and difficulty","Computer players",
+      "Careless players and tricks","Numbers to tune"] ++
+    all .start ["Aims","Flow of play","First session"] ++
+    all .device ["Controls","Saving and return","Names and texts","Look","Comfort and access",
+      "Speed on the device"]
+  excused := [("dead idle","Nobody should win without an act.")]
+
+run_cmd guardWorldBrief paper
+run_cmd guardBriefAims rows aims "1" keys
+run_cmd guardBriefFlow aims .start flow
+end Voyage
 ```
 
-Give {name Gamelib.DesignDoc.guardBrief}`guardBrief` the keys from the source in order.
-Use each key once. Its printed form must not be blank.
-Give each sample a distinct label within its row.
-Use double backticks to link a declaration. A link checks the name only.
-Use {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding` to list failed samples and other findings.
-Use {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled` to find keys without a sample.
-A failed sample still counts as a test.
+Try the check: write `ruder` for `rudder`, take the row of a topic out of `answers`, or give the knife 40 points. The messages name the problem.
 
-Keep alternatives under `.option` and incompatible conditions under `.conflict`.
-Use {name Lean.toJson}`Lean.toJson` to export the rows for review. Keep the Lean file to rerun the checks.
-Set `requireSamplesOnly` to true if each finding must be a passing sample.
-
-## Change a checked brief
+# What the check finds
 %%%
-tag := "brief-revision"
+tag := "brief-finds"
 %%%
 
-Save each {name Gamelib.DesignDoc.Brief.baseline}`Brief.baseline` after review. Keep that copy separate.
-In this example, the previous sound row had no sample.
-{name Gamelib.DesignDoc.guardBriefRevision}`guardBriefRevision` accepts the new sound check.
-It rejects a missing delay check, a changed title or a repeated label in one row.
-To add a caption row, also give the full new list of expected keys.
-The old rows must stay in the same relative order. The new row can go anywhere in the list.
-Keep the expected keys separate from the rows so a missing row fails the check.
-To change a sample label, give a list of {name Gamelib.DesignDoc.Brief.Correction}`Brief.Correction` after the keys.
-Each entry has the key, both labels and the reason. Each old label needs a separate replacement.
-The check rejects a blank reason. It cannot verify the reason.
-Compare the Lean expressions separately. Two tests can have the same label and different limits.
+:::table +header
+*
+  * Problem
+  * Example of the message
+*
+  * A word that no rule reads
+  * `no rule reads the stat ruder. Did you mean 'rudder'? (key: stat ruder)`
+*
+  * A rule, a thing, a place or a good without use
+  * `nothing ever happens with 'boat' (key: thing boat)`
+*
+  * A game without an end
+  * `no game comes to its end (key: game end)`
+*
+  * A topic without a row
+  * `topic 'Vehicles' has no row, but the game uses the stat seats.`
+*
+  * A row without data of its topic
+  * `topic 'Goods' says nothing about 'rope'. Link a definition that holds it`
+*
+  * A sample that no change breaks
+  * `sample 'a ship' passed after 58 changes of the design`
+:::
 
-## Ask an evaluator about a brief
-%%%
-tag := "brief-questions"
-%%%
-
-{name Gamelib.DesignDoc.Brief.designReviews}`Brief.designReviews` makes one question for each review.
-{name Gamelib.DesignDoc.Brief.limitQuestions}`Brief.limitQuestions` asks whether an assumed, an advised or a fitted limit fits its aim. It sends a few lines in place of the brief.
-{name Gamelib.DesignDoc.Brief.opinions}`Brief.opinions` turns the answers into opinions for the brief.
-It refuses an evaluator that accepted a decoy. Call it once and store the result.
-{name Gamelib.DesignDoc.Brief.hear}`Brief.hear` adds the stored opinions to the aims.
-Use the row key and the review index to make a unique key. Each row starts at index zero.
-A prediction leaves the original review open.
-
-# Find missing topics in a brief
-%%%
-tag := "brief-topics"
-%%%
-
-Before you write the rows, list the topics you need to cover.
-Use {name Gamelib.DesignDoc.guardBriefTopics}`guardBriefTopics` to compare
-that list with the rows. Give the row keys of each topic.
-
-Import `Gamelib.Tactic.Brief.Topic`.
-
-```lean
-namespace BriefExamples.Coverage
-open Gamelib.DesignDoc
-def ready (charges : Nat) : Bool := charges > 0
-def rows : List (Brief Nat) := [
-  ⟨1,"Use a charge",[``ready],[.sample "last charge" (ready 1)]⟩,
-  ⟨2,"Empty signal",[``ready],[.review "Listen for the warning"]⟩]
-run_cmd guardBrief [1,2] rows
-def topics : List Brief.Topic := [⟨"combat",[]⟩,⟨"sound",[]⟩,⟨"recovery",[]⟩]
-/--
-error: topic 'sound' has no sample
-topic 'recovery' has no row
--/
-#guard_msgs in
-run_cmd guardBriefTopics rows topics [("combat",[1,2]),("sound",[2])]
-
-def revised := rows.take 1 ++ [
-  ⟨2,"Empty signal",[``ready],[.sample "empty" (!ready 0),.review "Listen for the warning"]⟩,
-  ⟨3,"Recharge",[``ready],[.sample "one more charge" (ready (0 + 1))]⟩]
-run_cmd guardBrief [1,2,3] revised
-#guard Brief.unsampled revised == []
-run_cmd guardBriefTopics revised topics [("combat",[1,2]),("sound",[2]),("recovery",[3])]
-end BriefExamples.Coverage
-```
-
-One error lists all problems in the order of the topic list. A topic needs a row and one sample.
-A failed sample counts as a sample. The check cannot tell whether a sample tests the rule you intended.
-
-The revised brief adds a sample to row 2 and a row for recovery.
-Use {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled` if each row must have a sample.
-Run {name Gamelib.DesignDoc.guardBrief}`guardBrief` to check the sample results.
-The empty gauge check leaves the sound review open.
-To demand a map or another part of the design for a topic, see {ref "brief-kind"}[Choose the topics for your kind of game].
-
-# Find gaps in the flow of play
-%%%
-tag := "brief-flow"
-%%%
-
-Write what most players do, in order. Give each {name Gamelib.DesignDoc.Flow.Beat}`Beat` a time, a role, a strain
-from zero to ten, a reward, a piece of story and a list of pictures and sounds.
-{name Gamelib.DesignDoc.Flow.issues}`Flow.issues` finds what is missing.
-
-Import `Gamelib.Tactic.Brief.Flow`.
-
-```lean
-namespace BriefExamples.Play
-open Gamelib.DesignDoc
-
-def flow : Flow := {beats := [
-  {name := "Meadow", seconds := 30, role := .teach, skill := "climb", strain := 1, art := ["grass"]},
-  {name := "Cliff", seconds := 45, role := .test, skill := "climb", strain := 6, art := ["cliff"]}]}
-#guard flow.issues == [.steep "Cliff" 1 6,.unrewarded "Cliff" 75,.noStory]
-
-def aims (gaps : List String) : List (Brief.Aim Nat) := [⟨1,"Feels the height.",[],gaps⟩]
-run_cmd guardBriefFlow (aims flow.gaps) 1 flow
-/--
-error: row '1' hides a gap: The strain jumps from 1 to 6 at 'Cliff'.
-row '1' hides a gap: The player gets no reward for 75 seconds up to 'Cliff'.
-row '1' hides a gap: No beat tells the player about the world.
--/
-#guard_msgs in run_cmd guardBriefFlow (aims []) 1 flow
-end BriefExamples.Play
-```
-
-{name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` accepts a flow with issues only if the aim of its row
-lists them. Change the limits `quiet`, `push` and `rise` for your game. The times and the strain are
-estimates until a person plays. The check cannot tell whether a reward is worth its effort.
-
-# Compare the flow with a simulation
-%%%
-tag := "brief-measure"
-%%%
-
-Measure each part of a course. {name Gamelib.DesignDoc.Flow.clashes}`Flow.clashes` finds times that nobody can reach
-and an easy beat that causes more trouble than a hard one.
-
-Import `Gamelib.Tactic.Brief.Measure`.
-
-```lean
-namespace BriefExamples.Measure
-open Gamelib Blockout Gamelib.DesignDoc
-
-def ground (name : String) (x0 x1 : Float) : Solid :=
-  .slab name x0 x1 (-3) 3
-def course : Trail :=
-  { level := { solids := #[ground "west" (-4) 30,ground "east" 33 50] }, start := {}
-    marks := [⟨24,0,0⟩], near := 1, finish := ⟨⟨45,0,1⟩,⟨4,6,3⟩⟩ }
-def measures : List Flow.Measure :=
-  -- Each player has 30 seconds. This is more than twice the time of each beat.
-  [(course.between 0 1).measure "Meadow" {} [50,90] 30,(course.between 1 2).measure "Gap" {} [50,90] 30]
-
-def flow (seconds : Nat) : Flow := { beats := [
-  {name := "Meadow", seconds, role := .teach, skill := "run", strain := 1},
-  {name := "Gap", seconds := 10, role := .test, skill := "run", strain := 3}] }
-#guard (flow 8).clashes measures == []
-#guard (flow 2).clashes measures == [.short "Meadow"]
-end BriefExamples.Measure
-```
-
-{name Gamelib.Blockout.Trail.between}`Trail.between` counts the start as zero, then the marks and the finish. Give
-the measures to {name Gamelib.DesignDoc.guardBriefFlow}`guardBriefFlow` too. Computer players do not read, explore or
-learn. A flow without a clash still needs a test with people.
-
-# State the aim behind each row
-%%%
-tag := "brief-aims"
-%%%
-
-A sample shows that the design meets a limit. It does not show why the limit is right or what the player gains.
-Add a {name Gamelib.DesignDoc.Brief.Aim}`Brief.Aim` to each row. Give each sample a
-{name Gamelib.DesignDoc.Brief.Basis}`Brief.Basis`, and give each review a list of play tests.
-
-Import `Gamelib.Tactic.Brief.Aims`.
-
-```lean
-namespace BriefExamples.Aims
-open Gamelib.DesignDoc
-
-def climb : Nat := 20
-def cliff : Nat := 24
-def rows : List (Brief Nat) := [⟨1,"Cliff",[``cliff],[
-  .sample "One climb is too short" (climb < cliff), .review "Watch a new player at the cliff."]⟩]
-def version : String := Brief.version (climb,cliff)
-def aims (results : List Brief.Play) : List (Brief.Aim Nat) := [⟨1,"The player learns to rest.",[
-  .limit "One climb is too short" (.derived [``climb,``cliff] "The cliff is higher than one climb."),
-  .play "Watch a new player at the cliff." results],[]⟩]
-
-/-- error: row '1' is not confirmed -/
-#guard_msgs in run_cmd guardBriefAims rows (aims []) version
-run_cmd guardBriefAims rows (aims []) version (admitted := [1])
-
-def test : Brief.Play := ⟨version,"2026-12-23","tester 1",true,"The player rested on the ledge."⟩
-run_cmd guardBriefAims rows (aims [test]) version
-#guard Brief.unconfirmed rows (aims [{ test with version := "old" }]) version ==
-  [(1,[.outdated "Watch a new player at the cliff."])]
-
--- An AI evaluator found the limit good. The row is still not confirmed.
-def answer : Brief.Opinion := ⟨"evaluator 1","2026-12-24","text 1","fits","The player sees why to rest."⟩
-def heard : List (Brief.Aim Nat) := (aims []).map fun a =>
-  { a with evidence := a.evidence ++ [Brief.Evidence.opinion "One climb is too short" [answer]] }
-run_cmd guardBriefAims rows heard version (admitted := [1])
-run_cmd do
-  let now := Brief.standing (← Lean.getEnv) rows heard version [(1,"One climb is too short","text 1")]
-  unless now.all fun s => s.calculated == ["One climb is too short"] && s.opinions.length == 1 &&
-    s.played == [] && s.unsupported == ["Watch a new player at the cliff."] do throwError "wrong kinds"
-end BriefExamples.Aims
-```
-
-Admit each row that nobody has confirmed. The check fails if the list hides a row. Mark a limit as `fitted` if you
-set it after you saw the result, and as {name Gamelib.DesignDoc.Brief.Basis.unrecorded}`Basis.unrecorded` if
-nobody knows. {name Gamelib.DesignDoc.Brief.version}`Brief.version` changes with the design, so
-old play tests become outdated. The check cannot tell whether an aim is good or a reason is true.
-
-Store the answers of AI evaluators as {name Gamelib.DesignDoc.Brief.Opinion}`Brief.Opinion`. They confirm nothing.
-{name Gamelib.DesignDoc.Brief.standing}`Brief.standing` lists proofs, passed samples, play tests and opinions
-separately. An opinion about an older text goes into `outdated`. If you change a limit because of an opinion, give it
-the basis `advised`.
-
-# Reject samples that test nothing
-%%%
-tag := "brief-samples"
-%%%
-
-A sample such as `gap == gap` passes whatever the design says. {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples`
-changes the design in many small ways and runs each sample again. It reports a sample that never fails.
-A change makes a number larger or zero, removes a list entry, turns a truth value around, repeats a text or a
-constant, or replaces a list entry by a copy of the entry before it. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
-not decided.
-
-A large design can have several files in one folder, such as `Game.Rules` and `Game.Levels`. A brief in one of them also tests
-the definitions of the others that it imports.
-
-Two files also make a design with many trial games much faster. Lean interprets the functions of the file that it checks.
-It runs the functions of imported files as compiled code if the library in your `lakefile.toml` has the line
-`precompileModules = true`. Put the rules, the players and the function that plays one game into the first file.
-Put the results and the brief into the second one. Compiled code computes each definition without arguments as soon as
-another file imports it. So keep a definition that plays many games out of the files that others import.
-
-Import `Gamelib.Tactic.Brief.Probe`.
-
-```lean
-namespace BriefExamples.Probe
-open Gamelib.DesignDoc
-
-def jump : Nat := 4
-def gap : Nat := 3
-def doors : List String := ["hall","cellar"]
-def good : List (Brief Nat) := [⟨1,"Gap",[``gap],[
-  .sample "A jump crosses the gap" (gap < jump),
-  .sample "The cellar has a door" (doors.contains "cellar")]⟩]
-run_cmd guardBriefSamples good ``good
-
-def empty : List (Brief Nat) := [⟨1,"Gap",[``gap],[.sample "The gap is right" (gap == gap)]⟩]
-/-- error: sample 'The gap is right' passed after 2 changes of the design -/
-#guard_msgs in run_cmd guardBriefSamples empty ``empty
-end BriefExamples.Probe
-```
-
-1. Write all samples in the definition of the brief.
-2. List definitions with settings of the test, such as the number of runs, in `tools`. A test with zero runs fails for no
-   useful reason.
-3. If a sample needs a special change, such as a lock that disappears, or if it plays many games, write a faulty version of
-   one definition. Name both in `swaps`, for example ("The cellar…",\`\`doors,\`\`oneDoor). The check runs the same sample with the faulty version, and it must fail.
-   A label can be short if it ends with `…`.
-4. If `swaps` is too slow, write the statement about a broken version in `broken`. The check fails if the broken version passes too.
-   It cannot compare your statement with the sample, so copy the statement with care.
-5. If nothing can break a sample, remove it. Name it in `fixed` only for a good reason.
-
-A sample that fails once can still be weak. The check does not judge whether a limit is the right one.
-
-# Answer the questions of the people who build the game
-%%%
-tag := "brief-whole"
-%%%
-
-A brief can pass all checks above and still leave a programmer with guesses: Where is the camera? Is `late` a number of ticks or of
-seconds? What does the key F do? Four checks find such holes.
-
-* {name Gamelib.DesignDoc.guardBriefWhole}`guardBriefWhole` asks for an answer to each question of a list. Join
-  {name Gamelib.DesignDoc.Brief.Question.every}`Question.every` with {name Gamelib.DesignDoc.Brief.Question.screen}`Question.screen`,
-  {name Gamelib.DesignDoc.Brief.Question.network}`Question.network` or {name Gamelib.DesignDoc.Brief.Question.table}`Question.table`, and add your own questions.
-* {name Gamelib.DesignDoc.guardBriefWires}`guardBriefWires` compares a list of the design with a type of the rules: controls with moves, a screen with
-  what the player sees, sounds with events. It finds a key without a rule and a rule that no key reaches.
-* {name Gamelib.DesignDoc.guardBriefUnits}`guardBriefUnits` asks for a unit and a meaning of each number in the structures that you name.
-* {name Gamelib.DesignDoc.guardBriefBorrowed}`guardBriefBorrowed` lists the modules of gamelib that give rules to the design, and asks for a sentence about each one.
-  A reader who builds the game in another program does not have these modules.
-
-Import `Gamelib.Simulation.Condition`, `Gamelib.Tactic.Brief.Whole`.
-
-```lean
-namespace BriefExamples.Whole
-open Gamelib Gamelib.DesignDoc
-
-structure Rules where
-  walk : Nat := 80
-  late : Nat := 2
-structure Move where
-  go : Option (Int × Int)
-  hit : Bool
-def soot : Condition := {name := "soot",ticks := 10,speed := 50}
-def speed (r : Rules) : Nat := Condition.over (Condition.add [] soot ()) (·.speed) r.walk
-def camera : String := "Behind the body, 2.2 m away and 1.7 m high. It slides nearer at a wall."
-def rows : List (Brief Nat) := [
-  ⟨1,"Walk",[``speed],[.sample "Soot halves the speed" (speed {} == 40)]⟩,
-  ⟨2,"Camera",[``camera],[.review "Look around a corner. The wall must not hide the body."]⟩]
-
-def questions : List Brief.Question := [⟨"Camera","Where is the camera, and what does it do at a wall?"⟩]
-run_cmd guardBriefWhole rows questions [("Camera",.rows [2])]
-/-- error: question 'Camera' has no answer. Where is the camera, and what does it do at a wall? -/
-#guard_msgs in run_cmd guardBriefWhole rows questions []
-
-run_cmd
-  guardBriefWires "keys" ["stick","F","escape"] ``Move [("stick",[`go]),("F",[`hit])]
-    (loose := [("escape","It opens the menu.")])
-  guardBriefUnits [``Rules] [⟨``Rules.walk,"cm in a tick","speed of a body"⟩,
-    ⟨``Rules.late,"ticks of 0.2 s","time from the view to the answer of a computer player"⟩]
-  guardBriefBorrowed [``speed] [(`Gamelib.Simulation.Condition,
-    "A percent of the speed rounds down. The same condition starts again and does not add up.")]
-end BriefExamples.Whole
-```
-
-If a decision is still open, answer with `.undecided` and name the question in `admitted`. The brief then shows the hole to each reader.
-The checks compare names and count entries. They cannot tell whether a row answers its question or whether a unit is right, so let somebody who did not write the
-brief build a small part of the game from it. This test found more holes than all checks before it.
-
-# Look for common design mistakes
-%%%
-tag := "brief-hooks"
-%%%
-
-This check is optional. Name a few reasons to go on playing your game. Each kind of reason has a common mistake, and a trial can measure most of these mistakes.
-
-Code cannot tell whether a game is fun. You decide what counts as a mistake: a game can break one of these rules on purpose. Then leave out that reason or the whole check.
-
-Import `Gamelib.Tactic.Brief.Hooks`, `Gamelib.Verification.Balance.Choice`.
-
-```lean
-namespace BriefExamples.Hooks
-open Gamelib Gamelib.DesignDoc
-
-/-- Mean coins of a new, a usual and an expert player on each road. -/
-def roads : List Lab.Way := [⟨"wall",[30,34,35]⟩,⟨"roofs",[12,33,61]⟩]
-#guard Lab.unused roads == [] && Lab.obvious? roads == none
-/-- With this prize, nobody takes the wall. -/
-def draft : List Lab.Way := [⟨"wall",[30,34,35]⟩,⟨"roofs",[31,70,120]⟩]
-#guard Lab.unused draft == ["wall"] && Lab.obvious? draft == some "roofs"
-
-def rows : List (Brief Nat) := [⟨1,"Two roads",[``roads],[
-  .sample "Each road is the best one for somebody" (Lab.unused roads == []),
-  .review "Ask after the run: why did you take this road?"]⟩]
-run_cmd guardBriefHooks rows [(.risk,["Each road is…"],[1])]
-end BriefExamples.Hooks
-```
-
-1. Choose two to five hooks from {name Gamelib.DesignDoc.Brief.Hook.known}`Brief.Hook.known`, or write your own {name Gamelib.DesignDoc.Brief.Hook}`Brief.Hook`. Do not take one that you must force on the game.
-2. Read the `trap` of each hook. It asks for the usual mistake.
-3. Measure the mistake with the trials of your design. The table below names a function for most of them.
-4. If you find the mistake, repair the game, or write why you want it.
-5. Name the row in which people judge the fun. Only a play test can show it.
+Join the lists of all checks that fit your game in the field `faults`. {ref "world-check"}[Check a game] has examples.
 
 :::table +header
 *
   * Question
-  * Function
+  * Check
 *
-  * Is an option always or never the best one?
-  * {name Gamelib.Lab.obvious?}`Lab.obvious?`, {name Gamelib.Lab.unused}`Lab.unused`, {name Gamelib.Lab.dullOffers}`Lab.dullOffers`
+  * Can somebody get stuck, or make goods without end?
+  * {name Gamelib.World.Check.Search}`Search`, {name Gamelib.World.Check.Found.faults}`Found.faults`
 *
-  * Is there a moment to stop, or does everybody go to the end?
-  * {name Gamelib.Lab.Pot.issues}`Lab.Pot.issues`
+  * Is the game too long, too short, too quiet or too crowded?
+  * {name Gamelib.World.Check.Pace.faults}`Pace.faults`
 *
-  * Does it pay to fail on purpose?
-  * {name Gamelib.Lab.feigned}`Lab.feigned`
+  * Is a choice always the best, or never worth it?
+  * {name Gamelib.World.Check.Rates.faults}`Rates.faults`
 *
-  * Is the end the hardest part?
-  * {name Gamelib.Lab.endsHighest}`Lab.endsHighest` for trials, {name Gamelib.DesignDoc.Flow.climax}`Flow.climax` for the plan
+  * Does skill count? Does the difficulty rise in small steps? Does a target hold?
+  * {name Gamelib.World.Check.Rates.climbs}`Rates.climbs`, {name Gamelib.World.Check.Rates.steps}`Rates.steps`, {name Gamelib.World.Check.Rates.inside}`Rates.inside`
 *
-  * How near to the goal do players lose, and how long is the way back?
-  * {name Gamelib.Lab.Defeat.close}`Lab.Defeat.close`, {name Gamelib.Lab.Defeat.slowest}`Lab.Defeat.slowest`
+  * Are the sides equal, and does an early lead decide the game?
+  * {name Gamelib.World.Check.Fair.faults}`Fair.faults`
 *
-  * Is the game decided too early, or is nothing left to wish for?
-  * {name Gamelib.Lab.undecided}`Lab.undecided`, {name Gamelib.Lab.wishless}`Lab.wishless`
+  * Which cards, attacks or recipes does nobody take?
+  * {name Gamelib.World.Check.Habit.faults}`Habit.faults`
 *
-  * Do both uses of one supply matter?
-  * {name Gamelib.Lab.neglected}`Lab.neglected`
+  * Does a combo or a turn go on without end?
+  * {name Gamelib.World.Check.Chains.faults}`Chains.faults`
 *
-  * Does each thing act on others?
-  * {name Gamelib.Lab.loners}`Lab.loners`
+  * Who waits too long, or is out for too long?
+  * {name Gamelib.World.Check.Seats.faults}`Seats.faults`
+*
+  * Does money flood the world?
+  * {name Gamelib.World.Check.Seen.floods}`Seen.floods`
+*
+  * Does the player get each event, warning, key, number and text?
+  * {name Gamelib.World.Check.Views.faults}`Views.faults`
 :::
 
-{name Gamelib.DesignDoc.guardBriefHooks}`guardBriefHooks` compares names only. It cannot see whether a sample measures the mistake. If a mistake stays, write it with its numbers into the `gaps` of the aim. Do not build tricks against the player, such as a false near miss or chance for real money.
-
-# Run only the rows that you change
+# Parts outside of the world
 %%%
-tag := "brief-draft"
+tag := "brief-shown"
 %%%
 
-A brief with many trial games can need minutes. {name Gamelib.DesignDoc.Brief.draft}`Brief.draft` runs the samples of a few rows and shows the time of each one.
-A failed sample also shows the values that it compared.
+`shown` has one field for each part that the world does not hold. Write `.yes`, or `.no` with a reason. A part with `.yes` adds topics, and some of them ask for a table.
 
-Import `Gamelib.Tactic.Brief.Draft`.
+:::table +header
+*
+  * Part
+  * The rows must link
+*
+  * `screen`
+  * The controls ({name Gamelib.World.Show.Scheme}`Scheme`), the texts ({name Gamelib.World.Show.Texts}`Texts`), the camera ({name Gamelib.World.Show.Camera}`Camera`), the pages ({name Gamelib.World.Show.Leaf}`Leaf`) and the cues ({name Gamelib.World.Show.Row}`Row`)
+*
+  * `sound`
+  * The cues ({name Gamelib.World.Show.Row}`Row`)
+*
+  * `figures`
+  * The clips ({name Gamelib.World.Show.Clip}`Clip`)
+*
+  * `music`
+  * The charts ({name Gamelib.World.Show.Chart}`Chart`)
+*
+  * `story`
+  * A search that reaches the endings ({name Gamelib.World.Check.Search}`Search`)
+*
+  * `freeTalk`
+  * The scenes for readers
+*
+  * `levels`
+  * A trial for each level ({name Gamelib.World.Check.Rates}`Rates`)
+*
+  * `together`
+  * The waiting times or the equal sides ({name Gamelib.World.Check.Seats}`Seats`, {name Gamelib.World.Check.Fair}`Fair`)
+*
+  * `money`
+  * The chances or the prices ({name Gamelib.Lab.Banner}`Banner`, {name Gamelib.Lab.Prize}`Prize`)
+:::
 
-```lean
-namespace BriefExamples.Draft
-open Gamelib.DesignDoc
-
-def wins : List Nat := [48,75]
-def rows : List (Brief Nat) := [
-  ⟨1,"Two maps",[``wins],[.sample "There are two maps" (wins.length == 2)]⟩,
-  ⟨2,"Fair maps",[``wins],[.sample "The best map gives at most 60 wins" (wins.foldl max 0 ≤ 60)]⟩]
-#guard_msgs (drop all) in run_cmd Brief.draft ``rows ["2"]
-end BriefExamples.Draft
-```
-
-The message of the last line is "row 2, FAILED in 0.0 s: The best map gives at most 60 wins", and below it "75 ≤ 60 is false".
-
-1. Write the command below the definition of the brief and above the guards. Write `#exit` in the next line, so that Lean stops there.
-2. Give the keys of the rows as texts. An empty list runs all rows and shows which samples are slow.
-3. Remove both lines at the end. The command always gives a warning, so a build with `warningAsError` reminds you.
-
-A row that you do not run can fail because of your change. Run the whole brief before you save it.
-
-# Keep a brief with many trials fast
-%%%
-tag := "brief-fast"
-%%%
-
-Several rows often need the same trial games. Play them once and share the result.
-
-Import `Gamelib.Verification.Balance.Lab`.
-
-```lean
-namespace BriefExamples.Fast
-open Gamelib Lab
-
-/-- The result of 2000 throws. Nothing runs before somebody reads it. -/
-def throws : Thunk Trial := .mk fun _ => trial 2000 fun dice => (dice.chance 70).1
-#guard 65/100 < throws.get.rate && throws.get.rate < 75/100
-#guard throws.get.wins.size == 2000
-end BriefExamples.Fast
-```
-
-1. Put the rules, the players and the shared results into `Game.lean`, and the rows into `Brief.lean`. Lean runs an imported file as compiled code if the library has `precompileModules = true`.
-2. Write each shared result as a `Thunk`, as in the example. A plain constant runs at each load of the file, also for a reader who needs only one number.
-3. Read the `Thunk` with `.get` before you start tasks of your own that need it. Tasks that wait for each other's result can stop for ever.
-4. Give slow samples a faulty design in `swaps` or a broken version in `broken`, so that {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples` plays them once more and not 48 times.
-5. Run the guards in one command with {name Gamelib.DesignDoc.Brief.together}`Brief.together`. Then the rows are evaluated once, and you see all failures at the same time.
-
-If you meet one of these messages, look here first:
-
-* `undefined symbol` when a design loads: the main file of your library does not import a module that the design uses.
-* `unknown identifier 'guardBriefSamples'`: import `Gamelib.Tactic.Brief.Probe`. The guards for the whole brief are in `Gamelib.Tactic.Brief.Whole`, and the draft command is in `Gamelib.Tactic.Brief.Draft`.
-* `List (String × Prop)` in a long `broken` list: write each entry with {name Gamelib.DesignDoc.Brief.fails}`Brief.fails`.
-* `unexpected identifier; expected '}'`: a new line inside `{a := 1, b := 2}` must start in the column of the first field.
-
-# Record what each source says
-%%%
-tag := "brief-sources"
-%%%
-
-A brief can follow several sources, such as a cue sheet and a sketch. Record what each one says, and which rows use it.
-
-Import `Gamelib.Tactic.Brief.Trace`.
-
-```lean
-namespace BriefExamples.Sources
-open Gamelib.DesignDoc
-def delay := 80
-def display := "Bell"
-def rows : List (Brief Nat) :=
-  [⟨1,"Cue",[``display],[.sample "timing" (delay ≤ 100)]⟩]
-#guard (Brief.auditCitations rows [20,35,42] [(1,[20,42])]).toOption == some [35]
-def sources := [(20,"Cue sheet"), (35,"Sketch"), (42,"Audio brief")]
-def notes : List (Nat × List (Brief.Note Nat)) := [(1,[
-  .reported 20 "Opening" "Start at 80 ms",
-  .reported 42 "Bell" "Start at 90 ms",
-  .dispute 20 42 "Start time" (some "Use the cue sheet for this test"),
-  .assumed "One clock drives both cues", .unknown "Which clock does the mixer use?"])]
-#guard (Brief.auditNotes rows sources notes).toOption == some [35]
-#guard Brief.rowsCitingOnly notes (fun id _ => id == 20) == []
-#guard Brief.rowsCitingOnly notes (fun id _ => [20,42].contains id) == [1]
-#guard Brief.rowsByLocation notes [(20,"Opening"), (20,"Ending"), (42,"Bell")] ==
-  [((20,"Opening"),[1]), ((20,"Ending"),[]), ((42,"Bell"),[1])]
-#guard Brief.rowsByReportGroup notes (fun id loc => some (id,loc))
-  [[(20,"Opening"),(42,"Bell")],[(20,"Ending"),(42,"Bell")]] == [[1],[]]
-#guard Brief.missingReports notes [(1,20,"Opening"), (1,20,"Ending")] == [(1,20,"Ending")]
-#guard Brief.unexpectedReports notes 20 [(1,"Opening")] == []
-#guard Brief.unexpectedReports notes 20 [(1,"Ending")] == [(1,"Opening")]
-def ending := ((20,"Ending"),(42,"Bell"))
-def fade := ((20,"Opening"),(42,"Fade"))
-#guard Brief.missingCitationPairs notes [ending,fade] == [(none,ending),(some 1,fade)]
-run_cmd guardBriefNotes rows (sources.filter fun s => s.1 != 35) notes
-#guard Brief.openNotes notes == [(1,.unknown "Which clock does the mixer use?")]
-def inconsistent : List (Brief.Note Nat) := [
-  .reported 20 "Opening" "Start at 80 ms", .reported 20 "Opening" "Start at 90 ms",
-  .disputeWithin 20 "Start time" none]
-#guard (Brief.auditNotes rows sources [(1,inconsistent)]).toOption == some [35,42]
-#guard Brief.conflictKeys rows notes == []
-#guard Brief.conflictKeys rows [(1,inconsistent)] == [1]
-run_cmd do
-  let scopes := [`BriefExamples.Sources]
-  let .ok saved := Brief.snapshot (← Lean.getEnv) scopes ``rows |
-    throwError "Cannot capture the cue checks"
-  unless saved.any (·.key == "BriefExamples.Sources.delay") do
-    throwError "Missing delay"
-end BriefExamples.Sources
-```
-
-Give {name Gamelib.DesignDoc.Brief.auditCitations}`Brief.auditCitations` an independent list of source IDs.
-The cue cites sections 20 and 42. Section 35 still needs review.
-The check reports an unknown ID or a missing citation list. It cannot verify the meaning of the text.
-
-Use {name Gamelib.DesignDoc.Brief.Note}`Brief.Note` to record what each source says.
-Here, the sources disagree. The test uses the cue sheet.
-{name Gamelib.DesignDoc.Brief.auditNotes}`Brief.auditNotes` requires a statement from each disputed source in that row.
-A local decision, assumption or question cannot replace a source statement.
-
-Use {name Gamelib.DesignDoc.Brief.Note.disputeWithin}`disputeWithin` when both statements come from one source.
-Keep the two statements in the same row. The check rejects a repeated statement with a new locator.
-
-Use {name Gamelib.DesignDoc.guardBriefNotes}`guardBriefNotes` when every source must have a citation.
-The example limits the catalog to the two sources for the cue.
-With the full catalog, Lean reports the unused source 35. Note indices start at zero.
-
-Use {name Gamelib.DesignDoc.Brief.openNotes}`Brief.openNotes` to list open questions and disputes that have no decision.
-Use {name Gamelib.DesignDoc.Brief.conflictKeys}`Brief.conflictKeys` to count affected rows.
-The cue has a decision in the first example. The question about the clock stays open.
-The second example has two start times and no decision, so row 1 needs review.
-A separate conflict finding keeps the row in the result even after a local decision.
-
-## Find the rows that use a section
-%%%
-tag := "brief-citations"
-%%%
-
-These queries read the notes of the example above.
-
-Use {name Gamelib.DesignDoc.Brief.rowsCitingOnly}`Brief.rowsCitingOnly` to find rows
-that rely on one source or a group of locations. The cue row cites two sources.
-The first filter rejects it. The second accepts both sources. The assumption
-and the question do not affect either result.
-
-Use {name Gamelib.DesignDoc.Brief.rowsByLocation}`Brief.rowsByLocation` to check individual sections.
-Row 1 cites the opening of the cue sheet. The empty list for the ending shows that
-no row reports a statement from that section. Source IDs and section names must match exactly.
-
-Use {name Gamelib.DesignDoc.Brief.rowsByReportGroup}`Brief.rowsByReportGroup` to find rows that cite several sections together.
-The example uses the source ID and section name as the key. Row 1 cites both the opening and the bell.
-No row cites both the ending and the bell. Check the sample separately to see which cues it compares.
-
-Use {name Gamelib.DesignDoc.Brief.missingReports}`Brief.missingReports` to check each required row.
-The example returns the missing citation for row 1. A citation in another row cannot satisfy it.
-You can change the wording of a statement without changing this result.
-
-Use {name Gamelib.DesignDoc.Brief.unexpectedReports}`Brief.unexpectedReports` to find extra citations from one source.
-If the cue sheet permits only the ending in row 1, the check returns the opening.
-It ignores the bell because that citation uses source 42.
-
-Use {name Gamelib.DesignDoc.Brief.missingCitationPairs}`Brief.missingCitationPairs` when one citation requires another.
-Each row that cites the opening must cite the fade too. The key is `some 1` because row 1 omits the fade.
-The key is `none` when no row cites the first location, as for the ending.
-Skip the results without a key if the first location can be absent.
-
-## Find changed checks in a brief
-%%%
-tag := "brief-snapshot"
-%%%
-
-Keep a record of the brief definition and local helpers. Include the display label
-even when the check uses only the delay.
-
-Pass a quoted definition name to {name Gamelib.DesignDoc.Brief.snapshot}`Brief.snapshot`.
-Give the definition an explicit type of `List (Brief K)` and no parameters.
-Lean reads the links from that definition.
-Save the result with {name Lean.toJson}`Lean.toJson`. Compare it after each edit.
-Use the same namespaces and Lean version. A changed hash tells you where to review the code.
-It cannot tell you which inputs changed. The snapshot excludes helpers outside the selected namespaces.
+The checks read words, links and numbers. They do not read the meaning of a sentence, and they do not tell whether the game is fun. "Never" means: never in the runs that you played. So use several seeds and computer players with different habits.

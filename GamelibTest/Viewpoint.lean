@@ -1,3 +1,4 @@
+import Gamelib.Space.Blockout.Solid
 import Gamelib.Space.Viewpoint
 
 /-! Test the picture of a 3D camera against formulas, walls, cuts and cameras that follow a target. -/
@@ -21,11 +22,13 @@ def v : Viewpoint := {at_ := ⟨0,0,2⟩, aim := ⟨10,0,2⟩, tall := 90, aspec
 -- A camera that looks straight down still has three directions of the length one.
 #guard let (r,u,f) := ({at_ := ⟨0,0,9⟩, aim := {}} : Viewpoint).axes; close r.length 1 && close u.length 1 && close (r.dot u) 0 && close (u.dot f) 0
 
-/-! ## The same picture as the exact lens -/
-def lens : RenderLens := {focal := 2, aperture := 0, focus := 10, near := 1, far := 100}
-def shot : Viewpoint := {v with tall := lensAngle lens 2, aspect := 1}
--- A picture two high on a lens of two: the edge of the picture is one unit from the middle.
-#guard match lens.project? ⟨3,-1,8⟩,shot.place? ⟨8,-3,1⟩ with | some (x,y),some (a,b) => close a (Menu.real x) && close b (Menu.real y) | _,_ => false
+/-! ## Up direction and lens -/
+-- A camera that lies on its side shows the left side of the world above, and a turned planet shows its own up.
+#guard match ({v with up := ⟨0,1,0⟩} : Viewpoint).place? ⟨10,5,2⟩ with | some (x,y) => close x 0 && close y 0.5 | none => false
+#guard match ({v with up := ⟨0,0,-1⟩} : Viewpoint).place? ⟨10,0,7⟩ with | some (x,y) => close x 0 && close y (-0.5) | none => false
+#guard let (r,u,f) := ({at_ := {},aim := ⟨0,5,0⟩,up := ⟨0,1,0⟩} : Viewpoint).axes; close r.length 1 && close u.length 1 && close (u.dot f) 0
+def lens : Lens := {focal := 0.05,aperture := 0.025,focus := 5}
+#guard close ({lens with focal := 0.012} : Lens).tall 90 && close (lens.blur 5) 0 && close (lens.blur 2.5) 0.010522 1e-5 && lens.blur 9 < lens.blur 50 && ({lens with aperture := 0} : Lens).blur 2 == 0
 
 /-! ## Size for a person -/
 def tv : Menu.Device := {name := "tv", height := 60, distance := 250, arc := 20}
@@ -35,19 +38,20 @@ def tv : Menu.Device := {name := "tv", height := 60, distance := 250, arc := 20}
 #guard close (v.arcOf tv ⟨10,0,2⟩ 5 (1/2)) 103.13 0.05
 
 /-! ## Walls -/
-def room : Blockout := {solids := #[.box "wall" ⟨5,0,1⟩ ⟨1,4,2⟩,.box "floor" ⟨0,0,-0.5⟩ ⟨60,60,1⟩]}
-def scene : Array Scene := Scene.blocks room
+def scene : World := {things := #[Solid.box "wall" ⟨5,0,1⟩ ⟨1,4,2⟩,Solid.box "floor" ⟨0,0,-0.5⟩ ⟨60,60,1⟩]}
 def low : Viewpoint := {v with at_ := ⟨0,0,1⟩, aim := ⟨10,0,1⟩}
 #guard !low.sees scene ⟨10,0,1⟩ && low.sees scene ⟨10,9,1⟩
 #guard low.issues scene [⟨"face",⟨10,0,1⟩,0.3,0⟩] == [.hidden "face"]
 #guard low.issues scene [⟨"back",⟨-5,0,1⟩,0.3,0⟩] == [.outside "back"]
 #guard match low.issues scene [⟨"face",⟨10,9,1⟩,0.3,0.1⟩] with | [.small "face" f] => close f 0.015 | _ => false
 #guard (low.issues scene [⟨"face",⟨10,9,1⟩,0.3,0.01⟩]).isEmpty
-#guard ({low with at_ := ⟨5,0,1⟩} : Viewpoint).issues scene [] == [.inWall]
+#guard ({low with at_ := ⟨5,0,1⟩} : Viewpoint).issues scene [] == [.inWall] && ({low with at_ := ⟨4.45,0,1⟩} : Viewpoint).issues scene [] == [.inWall] && ({low with at_ := ⟨4.3,0,1⟩} : Viewpoint).issues scene [] == []
+-- A body that forces move hides nothing.
+#guard low.sees {scene with things := scene.things.map ({· with mass := 9})} ⟨10,0,1⟩
 -- The wall stands behind the target, so the camera moves in front of it. Without a wall it stays.
 def behind : Viewpoint := {at_ := ⟨10,0,1⟩, aim := ⟨2,0,1⟩}
 #guard let w := behind.pulled scene; 4 < w.at_.x && w.at_.x < 4.31
-#guard (low.pulled #[]) == low
+#guard (low.pulled {}) == low
 -- A chase camera looks at a point before its target. If a wall stands there, the way to the aim leaves the target behind, and the way to the head changes nothing.
 def chased (x : Float) : Viewpoint := ({back := 5, up := 0.5, ahead := 5, rise := 1.5} : Chase).at_ ⟨x,0,0⟩ 0
 #guard (chased 2).sees scene ⟨2,0,1.5⟩ && !((chased 2).pulled scene).sees scene ⟨2,0,1.5⟩ && (chased 2).pulled scene (to_ := ⟨2,0,1.5⟩) == chased 2
@@ -79,8 +83,8 @@ def cam (x y : Float) : Viewpoint := {at_ := ⟨x,y,1.6⟩, aim := ⟨1,0,1.6⟩
 def entry (t : Float) : Vec := ⟨10,t-6,1⟩
 def still : List (Float × Viewpoint) := (List.range 13).map fun k => (k.toFloat,low)
 -- The wall hides the way from -4 to 4 meters.
-#guard absent scene still entry == [2,3,4,5,6,7,8,9,10] && absent #[] still entry == []
-#guard (absent #[] still fun _ => ⟨-1,0,1⟩).length == 13
+#guard absent scene still entry == [2,3,4,5,6,7,8,9,10] && absent {} still entry == []
+#guard (absent {} still fun _ => ⟨-1,0,1⟩).length == 13
 -- A head of a quarter meter, seen with 24 degrees.
 #guard 0.143 ≤ ({at_ := ⟨12.1,1.3,1.6⟩, aim := ⟨11,4.6,1.55⟩, tall := 24} : Viewpoint).fills ⟨11,4.6,1.6⟩ 0.25
 
@@ -105,7 +109,7 @@ def corner : List (Float × Vec × Float) := (List.range 31).map fun k => (k.toF
 /-- The target walks along the wall and sees the point behind it only at the end. -/
 def walk : List (Float × Viewpoint) := (List.range 41).map fun k => let t := k.toFloat/10; (t,{at_ := ⟨0,t*2,1⟩, aim := ⟨10,t*2,1⟩, tall := 90})
 #guard let w := warning scene walk ⟨10,4,1⟩; 0.5 < w && w < 4
-#guard close (warning #[] walk ⟨10,4,1⟩) 4
+#guard close (warning {} walk ⟨10,4,1⟩) 4
 #guard warning scene walk ⟨-10,4,1⟩ == 0 && warning scene [] {} == 0
 -- An early look does not count if the point gets hidden again.
 #guard warning scene walk.reverse ⟨10,0,1⟩ == 0

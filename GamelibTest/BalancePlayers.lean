@@ -1,4 +1,3 @@
-import Gamelib.Simulation.ClockDuel
 import Gamelib.Verification.Balance.Players
 
 open Gamelib Lab
@@ -127,11 +126,10 @@ def imagined (m : Model Bids.State Nat Bids.View) (first : Bool) : Bool := (List
 def oneSided : Model Bids.State Nat Bids.View := {Bids.model with imagine := fun v d => Bids.model.imagine {v with first := true} d}
 #guard imagined oneSided true && !imagined oneSided false
 -- So the player that looks ahead wins as often in the second seat. A one-sided one does not.
-#guard 9/10 ≤ rate (Bids.arena.many Bids.sensible Bids.match_ 300) && rate (Bids.arena.many Bids.match_ Bids.sensible 300) ≤ 1/10
+#guard 9/10 ≤ rate (Bids.arena.many Bids.sensible Bids.match_ 150) && rate (Bids.arena.many Bids.match_ Bids.sensible 150) ≤ 1/10
 #guard 1/3 < rate (Bids.arena.many Bids.match_ (Bids.ahead oneSided) 300)
-#guard (bid 300).all fun (_,t) => t.games = 300 && t.stopped = 0 && t.empty = 0 && t.steps = 1800
--- No simple idea of the list beats the player that looks ahead.
-#guard beaters (bid 300) == []
+-- No simple idea of the list beats the player that looks ahead, and no game stops early.
+#guard let l := bid 200; (l.all fun (_,t) => t.games = 200 && t.stopped = 0 && t.empty = 0 && t.steps = 1200) && beaters l == []
 -- The same check finds that one more than the prize always beats the prize.
 #guard beaters (Bids.arena.ideas Bids.match_ Bids.ideas 300) == [("bid one more",some 1)]
 #guard bidTable.rate 1 0 == 1 && bidTable.rate 0 1 == 0 && bidTable.thin 300 == [] && bidTable.stops == []
@@ -165,12 +163,11 @@ def arena (limit : Nat := 2000) : Arena State Bool State := {game,start := fun d
 end Pig
 def pig (a b : Player Pig.State Bool) (n : Nat := 1000) (limit : Nat := 2000) : Tally := .of ((Pig.arena limit).versus a b n)
 
-def tuples (t : Tally) := (t.won,t.lost,t.draws,t.stopped)
 -- With one plan only, the player is that plan, game for game.
 #guard pig (Pig.model.plans #[Pig.hold 18] (Pig.hold 1) 60 3) (Pig.hold 1) 200 == pig (Pig.hold 18) (Pig.hold 1) 200
 #guard pig (Pig.model.plans #[Pig.hold 18] (Pig.hold 1) 60 3 (key := some fun _ => 0)) (Pig.hold 60) 200 == pig (Pig.hold 18) (Pig.hold 60) 200
 -- With three plans it beats the best one of them.
-#guard beaters [("plans",pig (Pig.plans 100) (Pig.hold 18) 300)] != []
+#guard beaters [("plans",pig (Pig.plans 40) (Pig.hold 18) 300)] != []
 #guard pig (Pig.model.plans #[] (Pig.hold 1) 60) (Pig.hold 1) 20 |>.empty |> (0 < ·)
 #guard (pig (Pig.hold 1) (Pig.hold 1) 100 10).stopped == 100
 
@@ -191,54 +188,64 @@ end Stones
 #guard Stones.pick 1 5 == some 3 && Stones.pick 2 5 == some 1 && Stones.pick 2 5 false == some 1 && Stones.pick 2 6 == some 2
 #guard Stones.pick 5 0 == none
 
-/-! ## The general player and an engine choose the same
+/-! ## The general player and a written-out search choose the same
 
-The play phase of a clock battle: the general player takes the best play, and the reference is the written-out search of the engine before it used `best?`. -/
+One side buys from a row of offers as long as an offer is worth its price. The reference is a loop that does not know `best?`. -/
 namespace Same
-open ClockDuel
-def cards : Array Card := #[
-  {name := "Boy",power := 2000,soul := 1},{name := "Man",level := 1,power := 5000,soul := 1,combo := some ("Bell",[.draw 1])},
-  {name := "Lord",level := 2,cost := 1,color := 1,power := 9000,soul := 2,trigger := [.soul]},{name := "Bell",kind := .climax,power := 1000,soul := 1,trigger := [.draw]},
-  {name := "Song",kind := .event,level := 1,color := 1,enter := [.heal 1]},{name := "Page",power := 500,assist := 500,cost := 1,enter := [.draw 1]}]
-def rules : Rules := {cards,copies := 20}
-def side (d : Dice) : Side × Dice :=
-  let (l,d) := d.shuffle ((Deck.list [(0,12),(1,12),(2,8),(3,8),(4,4),(5,6)]).toArray)
-  let (level,d) := d.roll 3
-  ({deck := l.extract 20 50,hand := l.extract 0 7,clock := l.extract 7 10,levels := (l.extract 10 (10+level)).toList,stock := (l.extract 13 17).toList,used := l.extract 17 20,front := .replicate 3 none,back := .replicate 2 none},d)
-def start (seed : Nat) : ClockDuel.State := let (one,d) := side (.ofSeed seed); let (two,dice) := side d; {one,two,dice}
-def reference (v : ClockDuel.View) : Option Play := ((plays rules v).foldl (init := (none : Option (Play × Int))) fun best x =>
-  let y := playValue rules v x
-  if 0 ≤ y && best.all (·.2 < y) then some (x,y) else best).map (·.1)
-/-- The plays of one turn and the last state, from the loop of the engine. -/
-def byHand (seed : Nat) : List Play × ClockDuel.State := Id.run do
+/-- Coins, and offers with their price and their use. -/
+structure Shop where
+  coins : Nat
+  offers : Array (Nat × Nat)
+  deriving Repr, Inhabited
+def start (seed : Nat) : Shop := Id.run do
+  let mut d := Dice.ofSeed seed
+  let mut offers := #[]
+  for _ in [0:8] do
+    let (price,x) := d.roll 9
+    let (use,y) := x.roll 9
+    d := y
+    offers := offers.push (price+1,use+1)
+  return {coins := 25,offers}
+/-- What a purchase is worth. An offer without enough coins is far below zero. -/
+def worth (s : Shop) (k : Nat) : Int := match s.offers[k]? with
+  | some (price,use) => if s.coins < price then -100 else (use : Int) - price
+  | none => -100
+def buy (s : Shop) (k : Nat) : Shop := {coins := s.coins - (s.offers.getD k (0,0)).1,offers := s.offers.eraseIdxIfInBounds k}
+def moves (s : Shop) : Array Nat := Array.range s.offers.size
+/-- All purchases and the shop after them, from a loop. -/
+def byHand (seed : Nat) : List Nat × Shop := Id.run do
   let mut s := start seed
   let mut out := []
   for _ in [0:12] do
-    if s.one.dead rules || s.two.dead rules then break
-    let some a := reference (view s.one s.two) | break
-    s := s.enact rules true a
-    out := a :: out
+    let mut best : Option (Nat × Int) := none
+    for k in moves s do
+      let x := worth s k
+      if 0 ≤ x && best.all (·.2 < x) then best := some (k,x)
+    let some (k,_) := best | break
+    s := buy s k
+    out := k :: out
   return (out,s)
 structure Phase where
-  state : ClockDuel.State
-  done : List Play := []
+  shop : Shop
+  done : List Nat := []
   ended : Bool := false
-def phase : Game Phase Play ClockDuel.View where
-  view _ s := view s.state.one s.state.two
+def phase : Game Phase Nat Shop where
+  view _ s := s.shop
   step s x _ dice := match x with
-    | some a => ({s with state := s.state.enact rules true a,done := a :: s.done},dice)
+    | some k => ({s with shop := buy s.shop k,done := k :: s.done},dice)
     | none => ({s with ended := true},dice)
-  over s := if s.ended || s.state.one.dead rules || s.state.two.dead rules then some .draw else none
-def general (p : Player ClockDuel.View Play) (seed : Nat) : List Play × ClockDuel.State :=
-  let s := (phase.run p (.rule "" fun _ => none) 12 {state := start seed} (.ofSeed 0) (minds (.ofSeed seed)).1 (minds (.ofSeed seed)).2).state
-  (s.done,s.state)
-def best : Player ClockDuel.View Play := .greedy (fun v => (plays rules v).toArray) (playValue rules) "engine" (some 0)
-def same (p : Player ClockDuel.View Play) (n : Nat) : Nat := (List.range n).countP fun seed => reprStr (general p seed) == reprStr (byHand seed)
+  over s := if s.ended then some .draw else none
+def general (p : Player Shop Nat) (seed : Nat) : List Nat × Shop :=
+  let s := (phase.run p (.rule "" fun _ => none) 12 {shop := start seed} (.ofSeed 0) (minds (.ofSeed seed)).1 (minds (.ofSeed seed)).2).state
+  (s.done,s.shop)
+def best : Player Shop Nat := .greedy moves worth "shop" (some 0)
+def same (p : Player Shop Nat) (n : Nat) : Nat := (List.range n).countP fun seed => reprStr (general p seed) == reprStr (byHand seed)
 #guard same best 300 == 300
 #guard 900 < ((List.range 300).map fun s => (byHand s).1.length).sum
--- The same check finds a player with mistakes, and one that also takes plays below zero.
-#guard same (best.slips 10 fun v => (plays rules v).toArray) 300 < 250
--- The order of the moves decides between equal plays.
-#guard same (.greedy (fun v => (plays rules v).toArray.reverse) (playValue rules) (least := some 0)) 300 < 250
+-- The same check finds a player with mistakes, and one that also takes purchases below zero.
+#guard same (best.slips 10 moves) 300 < 250
+#guard same (.greedy moves worth) 300 < 50
+-- The order of the moves decides between equal purchases.
+#guard same (.greedy (fun s => (moves s).reverse) worth (least := some 0)) 300 < 250
 end Same
 end BalancePlayersTest

@@ -34,31 +34,4 @@ public theorem ratioReal_one {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) : 1 ≤ r
   rw [ratioReal_ge hx hy, one_mul, one_mul]
   exact le_total _ _
 
-/-- The lowest contrast of fixed ink across a linear-light background transition. -/
-public noncomputable def worstRatioReal (x a b : ℝ) :=
-  ratioReal x (max (min a b) (min x (max a b)))
-
-/-- Clamping the ink luminance to the background range attains the minimum ratio. -/
-public theorem worstRatioReal_min (x a b : ℝ) (hx : 0 ≤ x) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    IsLeast (ratioReal x '' Set.Icc (min a b) (max a b)) (worstRatioReal x a b) := by
-  have ordered : min a b ≤ max a b := min_le_max
-  refine ⟨⟨_, ⟨le_max_left _ _, max_le ordered (min_le_right _ _)⟩, rfl⟩, ?_⟩
-  rintro _ ⟨y, ⟨lo, hi⟩, rfl⟩
-  have hy : 0 ≤ y := (le_min ha hb).trans lo
-  unfold worstRatioReal
-  rcases le_total x (min a b) with left | left
-  · rw [min_eq_left (left.trans ordered), max_eq_left left, ratioReal, ratioReal,
-      max_eq_right left, min_eq_left left, max_eq_right (left.trans lo), min_eq_left (left.trans lo)]
-    exact div_le_div_of_nonneg_right (by linarith) (by positivity)
-  rcases le_total (max a b) x with right | right
-  · rw [min_eq_right right, max_eq_right ordered, ratioReal, ratioReal,
-      max_eq_left right, min_eq_right right, max_eq_left (hi.trans right), min_eq_right (hi.trans right)]
-    exact div_le_div_of_nonneg_left (by positivity) (by positivity) (by linarith)
-  rw [min_eq_left right, max_eq_right left]
-  have same : ratioReal x x = 1 := by
-    simp only [ratioReal, max_self, min_self]
-    exact div_self (by positivity)
-  rw [same]
-  exact ratioReal_one hx hy
-
 end Gamelib.SRGB

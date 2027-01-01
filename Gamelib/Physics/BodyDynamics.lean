@@ -1,5 +1,5 @@
 import Gamelib.Physics.BodyConstraints
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 
 /-! Integrate free rigid bodies with isotropic inertia and project linked anchors. -/
 

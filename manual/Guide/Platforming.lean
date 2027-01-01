@@ -1,11 +1,5 @@
 import VersoManual
-import Gamelib.Physics.Sweep
-import Gamelib.Physics.TensorDynamics
-import Gamelib.Time.InputClock
-import Gamelib.Physics.Shuttle
-import Gamelib.Physics.UnitDynamics
 import Gamelib.Physics.Flight
-import Gamelib.Physics.Impact
 import Gamelib.Physics.JointImpact
 import Gamelib.Physics.Jump
 import Gamelib.Physics.Landing
@@ -13,6 +7,8 @@ import Gamelib.Physics.MovingPlatform
 import Gamelib.Physics.PID
 import Gamelib.Physics.Ride
 import Gamelib.Physics.RideCollision
+import Gamelib.Physics.Sweep
+import Gamelib.Physics.TensorDynamics
 import Gamelib.Physics.TickMotion
 
 open Verso.Genre Manual InlineLean
@@ -397,37 +393,6 @@ The solver first resolves the normal speeds. If only one axis changes, it moves 
 
 This coefficient controls the impulse at contact. It does not model continuing drag or static friction between impacts. Pass the same coefficient when resuming a limited run.
 
-# Release a jump on the platform clock
-%%%
-tag := "platforming-clocked-release"
-%%%
-
-A ferry moves two units per second. The jump lasts one second. Release at active time one and the foot lands at the center. A quarter-second delay leaves only edge contact.
-
-Import `Gamelib.Time.InputClock`, `Gamelib.Physics.Shuttle`.
-
-```lean
-namespace PlatformingExamples.Ferry
-open Gamelib Gamelib.Motion Gamelib.UnitClock
-
-def ferry : Shuttle :=
-  {x := -3, y := 0, toX := 5, toY := 0, halfWidth := 1/4, duration := ⟨4⟩}
-def hop : Flight := ⟨0,0,1,1,2,1/4⟩
-def jump : Gamelib.System Unit (Timed Seconds Unit) LandingTime where
-  initial := ()
-  step _ e := do
-    let hit ← ferry.landing? hop e.atTime ⟨1⟩
-    return ⟨(),[hit]⟩
-
-def play := (InputClock.system jump).replay
-#guard (play [⟨⟨1⟩,.input ()⟩]).isSome
-#guard (play [⟨⟨5/4⟩,.input ()⟩]).isNone
-#guard (play [⟨⟨1/2⟩,.pause⟩,⟨⟨3/4⟩,.resume⟩,⟨⟨5/4⟩,.input ()⟩]).isSome
-end PlatformingExamples.Ferry
-```
-
-{name Gamelib.InputClock.system}`InputClock.system` rejects backward times and gameplay input during a pause. It sends active timestamps to the game. Use {name Gamelib.InputClock.controls}`InputClock.controls` for device sample counts. {name Gamelib.Motion.Shuttle.legs?}`Shuttle.legs?` splits the flight window at turns. {name Gamelib.Motion.Shuttle.landing?}`Shuttle.landing?` returns the first crossing on this platform. For competing surfaces, pass all legs to {name Gamelib.Motion.Flight.first?}`Flight.first?`.
-
 # Limit a platform motor command
 %%%
 tag := "platforming-pid"
@@ -464,33 +429,6 @@ Use {name Gamelib.PID.step?}`PID.step?` to reject zero or negative durations.
 {name Gamelib.PID.Sample.command_bounds}`PID.Sample.command_bounds` proves that the command stays within the limits.
 Clipping leaves the integral unchanged. It can grow while the motor runs at its limit.
 The bound gives no guarantee that the platform reaches its target speed.
-
-# Bound rounding in a rigid body step
-%%%
-tag := "platforming-rounded-tensor"
-%%%
-
-Use a tagged force and a local anchor. A grid with 100 subdivisions per unit limits each scalar rounding error to 1/200.
-
-Import `Gamelib.Physics.UnitDynamics`.
-
-```lean
-namespace PlatformingExamples.Rounded
-open Gamelib Gamelib.Motion
-inductive Meter
-inductive Kilogram
-
-def grid : Precision := {divisions := 100}
-def body : UnitTensorBody Meter Kilogram := {}
-def push : Quantity (UnitBody.Force Meter Kilogram) Vector3 := ⟨⟨1,0,0⟩⟩
-
-#guard grid.round (1/3) == 33/100
-#guard (body.advanceRounded? grid ⟨1/3⟩ push ⟨⟨0,0,0⟩⟩).any fun out =>
-  out.velocity.x.value == 33/100
-end PlatformingExamples.Rounded
-```
-
-{name Gamelib.Precision.round}`Precision.round` breaks ties toward positive infinity. {name Gamelib.Motion.UnitTensorBody.advanceRounded?_spec}`UnitTensorBody.advanceRounded?_spec` compares one accepted step with an exact update from the same input. Repeated steps can accumulate error.
 
 # Measure translation and rotation errors over a force schedule
 %%%

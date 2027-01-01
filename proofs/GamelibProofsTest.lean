@@ -1,16 +1,11 @@
 import Lean.Util.CollectAxioms
 import GamelibProofs.Drag
 import GamelibProofs.SRGB
-import GamelibProofs.BendBounds
+import GamelibProofs.Radical
 import GamelibProofs.UnitDirection
 import GamelibProofs.ContactTime
-import GamelibProofs.LandingTime
-import GamelibProofs.GuidedIK
-import GamelibProofs.FreeIK
-import GamelibProofs.OrbitContact
-import GamelibProofs.RealMotion
 
-/-! Check real geometry, contact times, damping bounds and sRGB contrast. -/
+/-! Check square roots, directions, contact times, damping bounds and sRGB contrast over the reals. -/
 
 open Gamelib.Motion Gamelib.SRGB
 
@@ -29,21 +24,10 @@ run_cmd do
           throwError "{mod}: {decl} depends on unexpected axiom {ax}"
       checked := checked.insert decl
   -- Keep the public entry points in the proof project and in the audit.
-  -- Include the real-time and multi-link selectors.
   for decl in [``dragBounds_real, ``damp_error_real, ``dampAuto_error_real,
-      ``RealContact.first?_spec, ``RealContact.first?_none,
-      ``OrbitContact.clearThrough_frame, ``OrbitContact.first?_real, ``OrbitContact.first?_none,
-      ``LandingTime.negative_real, ``LandingTime.before_real, ``Flight.crossing?_real,
-      ``Flight.crossing?_conditions, ``Flight.crossing?_after, ``Flight.first?_earliest,
-      ``Gamelib.Animation.FreeIK.solve?_optimal, ``Gamelib.Animation.FreeIK.solve?_real,
-      ``Gamelib.Animation.GuidedIK.solve?_real,
-      ``Gamelib.Animation.RealChain.solve?_spec, ``Gamelib.Animation.RealChain.solve?_none,
-      ``channel_real, ``luminance_real, ``contrast_real, ``inkContrast_real, ``rampContrast_real,
-      ``worstRatioReal_min, ``iterationsFor_real, ``contrast_eventually, ``inkContrast_eventually,
-      ``rampContrast_eventually, ``Gamelib.Animation.TwoBone.solveReal?_spec,
-      ``Gamelib.Animation.TwoBone.solveRadical?_real, ``Gamelib.Radical.sqrtBounds?_real,
-      ``Gamelib.Animation.TwoBone.Bend.bounds?_real, ``Gamelib.Animation.TwoBone.Bend.world_length,
-      ``Gamelib.RootRatio.atLeast_real, ``Gamelib.RootRatio.bounds?_real,
+      ``channel_real, ``luminance_real, ``contrast_real, ``inkContrast_real,
+      ``contrast_uncertain, ``inkContrast_uncertain, ``contrast_eventually, ``inkContrast_eventually,
+      ``Gamelib.Radical.sqrtBounds?_real, ``Gamelib.RootRatio.atLeast_real, ``Gamelib.RootRatio.bounds?_real,
       ``Gamelib.Quadratic.contactWindow_real, ``Gamelib.Quadratic.contactWindow_clear_real,
       ``Gamelib.Quadratic.contactWindow_none_real] do
     unless checked.contains decl do
@@ -106,12 +90,6 @@ example : 67/20 ≤ ratioReal
   simpa only [h, Rat.cast_div, Rat.cast_ofNat] using
     inkContrast_real (gray 118) (gray 255) (9/10) (67/20) 12
 
-example : ∃ y : ℝ, min (luminanceReal (gray 0)) (luminanceReal (gray 255)) ≤ y ∧
-    y ≤ max (luminanceReal (gray 0)) (luminanceReal (gray 255)) ∧
-    ratioReal (luminanceReal (gray 118)) y < 4 := by
-  have h : rampContrast (gray 118) (gray 0) (gray 255) 4 12 = .fail := by decide +kernel
-  simpa only [h, Rat.cast_ofNat] using rampContrast_real (gray 118) (gray 0) (gray 255) 4 12
-
 -- At exactly the requested ratio the comparison is inclusive.
 example : 11 ≤ ratioReal (blendReal (luminanceReal (gray 255)) (1/2) (luminanceReal (gray 0)))
     (luminanceReal (gray 0)) := by
@@ -123,11 +101,13 @@ example : 11 ≤ ratioReal (blendReal (luminanceReal (gray 255)) (1/2) (luminanc
 example (ink scene : Gamelib.RGB) (n : ℕ) (hn : 17 ≤ n)
     (gap : 1/1000 ≤ |ratioReal (luminanceReal ink) (luminanceReal scene) - 9/2|) :
     contrast ink scene (9/2) n ≠ .uncertain := by
-  have count : iterationsFor (9/2) (1/1000) = some 17 := by decide +kernel
   intro h
-  have near := (contrast_uncertain h).trans_lt (iterationsFor_real count hn)
+  have near := contrast_uncertain h
+  have small : (1 : ℝ) / 2^n ≤ 1 / 2^17 :=
+    one_div_le_one_div_of_le (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
   push_cast at near
-  exact near.not_ge gap
+  norm_num at near gap small
+  linarith
 
 example : |ratioReal (blendReal (luminanceReal (gray 118)) (9/10) (luminanceReal (gray 255)))
     (luminanceReal (gray 255)) - 67/20| ≤ 87/2048 := by
@@ -136,74 +116,11 @@ example : |ratioReal (blendReal (luminanceReal (gray 118)) (9/10) (luminanceReal
   norm_num at bound ⊢
   exact bound
 
-namespace LimbTest
-open Gamelib Gamelib.Animation Gamelib.Animation.TwoBone Gamelib.RealGeometry
-
-private def arm : TwoBone := ⟨⟨0,0,0⟩,⟨5,0,0⟩,⟨10,0,0⟩⟩
-
--- Two five-unit links reaching two units forward need a bend height of √24.
-example : arm.solveReal? ⟨2,0,0⟩ ⟨0,1,0⟩ =
-    some ⟨(0,0,0),(1,√24,0),(2,0,0)⟩ := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-example : arm.solveReal? ⟨2,0,0⟩ ⟨0,-1,0⟩ =
-    some ⟨(0,0,0),(1,-√24,0),(2,0,0)⟩ := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-example : arm.solveReal? ⟨0,0,0⟩ ⟨0,0,1⟩ =
-    some ⟨(0,0,0),(0,0,5),(0,0,0)⟩ := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-  rw [show (25 : ℝ) = 5^2 by norm_num, Real.sqrt_sq (by norm_num)]
-
-example : arm.solveReal? ⟨10,0,0⟩ ⟨0,0,0⟩ = some arm.toReal := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-example : arm.solveReal? ⟨11,0,0⟩ ⟨0,1,0⟩ = none ∧
-    arm.solveReal? ⟨2,0,0⟩ ⟨1,0,0⟩ = none ∧
-    arm.solveReal? ⟨0,0,0⟩ ⟨0,0,0⟩ = none := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-private def bend : Bend := ⟨⟨1,0,0⟩,⟨0,1,0⟩,24⟩
-
-example : bend.jointReal = (1,√24,0) ∧
-    lengthSq (bend.jointReal - point arm.root) = 25 ∧
-    lengthSq (bend.jointReal - point ⟨2,0,0⟩) = 25 := by
-  have h : arm.solveRadical? ⟨2,0,0⟩ ⟨0,1,0⟩ = some bend := by decide +kernel
-  refine ⟨by norm_num [bend,Bend.jointReal,point], ?_⟩
-  have result := solveRadical?_real h
-  norm_num [arm,Vector3.normSq,Vector3.sub_eq] at result ⊢
-  exact result
-
-private def place : Rigid3 := ⟨⟨10,0,2⟩,{q := ⟨1,0,0,1⟩}⟩
-
-example : ∃ box, (bend.world place).bounds? 1000 = some box ∧
-    box.containsReal (10-√24,1,2) := by
-  have found : ((bend.world place).bounds? 1000).isSome := by decide +kernel
-  obtain ⟨box,hit⟩ := Option.isSome_iff_exists.mp found
-  refine ⟨box,hit,?_⟩
-  have world : bend.world place = ⟨⟨10,1,2⟩,⟨-1,0,0⟩,24⟩ := by decide +kernel
-  have h := Bend.bounds?_real hit
-  rw [world] at h
-  simpa [Bend.jointReal,point,sub_eq_add_neg] using h
-
-example : lengthSq ((bend.world place).jointReal - point (place.point arm.root)) = 25 := by
-  have h := Bend.world_length place (b := bend) (p := arm.root) (sq := 25)
-    (by decide +kernel) (by decide +kernel)
-  simpa using h
-
 example : 4898/1000 ≤ √(24 : ℝ) ∧ √(24 : ℝ) ≤ 4899/1000 := by
-  have h : Radical.sqrtBounds? 24 1000 = some (4898/1000,4899/1000) := by decide +kernel
-  have bounds := Radical.sqrtBounds?_real h
+  have h : Gamelib.Radical.sqrtBounds? 24 1000 = some (4898/1000,4899/1000) := by decide +kernel
+  have bounds := Gamelib.Radical.sqrtBounds?_real h
   norm_num at bounds ⊢
   exact bounds
-
-example : ({arm with tip := ⟨9,0,0⟩}).solveReal? ⟨0,0,0⟩ ⟨0,0,1⟩ = none := by
-  norm_num [arm,solveReal?,toReal,point,RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-example : (RealPose.mk 0 0 0).solve? 0 0 = some ⟨0,0,0⟩ := by
-  norm_num [RealPose.solve?,poleOffset?,lengthSq,dotReal]
-
-end LimbTest
 
 namespace RealGeometryTest
 open Gamelib
@@ -222,75 +139,3 @@ example : ∃ t ∈ Set.Icc (181/128 : ℝ) (2897/2048), gap.valueReal t = 0 := 
   exact hit
 
 end RealGeometryTest
-
--- A backwards link cannot reach a target one unit ahead by reversing its local axis.
-example : ¬ Gamelib.Animation.FreeIK.Realizes 1 0 [1] [⟨-1,0⟩] := by
-  rintro ⟨_,x,y,_,⟨r,hr,hx,_⟩,_,tail⟩
-  simp [Gamelib.Animation.FreeIK.Realizes,Gamelib.Animation.FreeIK.Step.dx,
-    Gamelib.Animation.FreeIK.Step.dy] at tail
-  nlinarith [tail.1]
-
-namespace RealMotionTest
-open Gamelib.RealGeometry Gamelib.Animation
-noncomputable section
-
-private def graze (height : ℝ) : RealContact where
-  left t := (t^2 - 1/2, height, 0)
-  right _ := 0
-  distance := 1
-  nonneg := by norm_num
-  left_cont := by fun_prop
-  right_cont := continuous_const
-
--- A tangency at a single irrational time.
-example : (graze 1).first? = some (√(1/2)) := by
-  rw [RealContact.first?_spec]
-  have h := Real.sq_sqrt (show (0 : ℝ) ≤ 1/2 by norm_num)
-  have pos := Real.sqrt_nonneg ((1 : ℝ)/2)
-  constructor
-  · refine ⟨⟨pos, by nlinarith⟩, ?_⟩
-    simp [graze, lengthSq, dotReal]
-  · intro t ht
-    obtain ⟨⟨lo,_⟩,hit⟩ := ht
-    simp [graze,lengthSq,dotReal] at hit
-    have hx : t^2 - 1/2 = 0 := by nlinarith [sq_nonneg (t^2 - 1/2)]
-    nlinarith
-
-example : (graze 2).first? = none := by
-  rw [RealContact.first?_none]
-  intro t _
-  simp [graze,lengthSq,dotReal]
-  nlinarith [sq_nonneg (t^2 - 1/2)]
-
-private def arm : RealChain 3 where
-  root := 0
-  lower _ := (0,0,0)
-  upper _ := (2,2,2)
-  lengthsSq _ := 2
-
-private def diagonal : Fin 3 → Point := fun _ => (√2,0,0)
-
-example : arm.solve? (3 * √2,0,0) 0 ≠ none := by
-  intro miss
-  apply (arm.solve?_none _ _).mp miss
-  refine ⟨diagonal,⟨⟨⟨?_,?_⟩,Set.mem_univ _⟩,?_⟩,?_⟩
-  · intro i
-    exact ⟨Real.sqrt_nonneg _, le_rfl, le_rfl⟩
-  · intro i
-    exact ⟨by change √(2 : ℝ) ≤ 2; nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num)],
-      by exact ⟨by norm_num [arm,diagonal],by norm_num [arm,diagonal]⟩⟩
-  · simp [diagonal,arm,lengthSq,dotReal,Real.mul_self_sqrt]
-  · simp [RealChain.tip,diagonal,arm,Fin.sum_univ_succ,lengthSq,dotReal]
-    ring_nf
-    exact le_rfl
-
-example (target : Point) : arm.solve? target (-1) = none := by
-  rw [RealChain.solve?_none]
-  rintro ⟨p,_,bad⟩
-  let v := arm.tip p - target
-  have h : 0 ≤ lengthSq v :=
-    add_nonneg (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)) (mul_self_nonneg _)
-  exact (by norm_num : ¬ (0 : ℝ) ≤ -1) (h.trans bad)
-
-end
-end RealMotionTest

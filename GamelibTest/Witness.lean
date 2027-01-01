@@ -1,4 +1,7 @@
-import Gamelib.Verification.Witness
+import Gamelib.Verification.Model
+import Gamelib.Verification.Model.Softlock
+import Gamelib.Verification.Model.SoftlockInputs
+import Gamelib.Verification.Model.Witness
 
 namespace GamelibTest.Witness
 open Gamelib

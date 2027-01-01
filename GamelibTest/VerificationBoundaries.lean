@@ -6,9 +6,9 @@ import Gamelib.Verification.CueWindow.Timing
 import Gamelib.Verification.Model.Predecessors
 import Gamelib.Verification.Orbit
 import Gamelib.Verification.Relocation.Diagnostics
-import Gamelib.Verification.Repair.Counts
-import Gamelib.Verification.Replay
-import Gamelib.Verification.Tradeoffs.Spec
+import Gamelib.Verification.Assignment.Repair.Counts
+import Gamelib.Verification.Model.Replay
+import Gamelib.Verification.CostRoute.Tradeoffs.Spec
 
 /-! Check range intersections, finite searches and replay limits. -/
 

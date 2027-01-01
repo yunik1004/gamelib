@@ -1,4 +1,4 @@
-import Gamelib.Core.CompletionCost
+import Gamelib.Core.FirstHit.Completion
 
 namespace GamelibTest.CompletionCost
 open Gamelib

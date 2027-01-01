@@ -25,9 +25,6 @@ private def plan (n : Nat) := Booking.scheduleWithin score n true cues
 #guard (Booking.scheduleWithin (fun _ => 1) 3 true cues).score == 7
 #guard (Booking.scheduleWithin (fun _ => 1) 3 false cues).score == 1
 
-example : (plan 1).score = (Booking.schedule score true cues).score :=
-  Booking.scheduleWithin_one_score score true cues
-
 example : (plan 2).score ≤ (plan 3).score :=
   Booking.scheduleWithin_score_mono score true cues (by decide)
 
@@ -49,9 +46,8 @@ private def check (n : Nat) :=
     let best := ((subsets.filter (fits k)).map fun ys => (ys.map score).sum).foldl max 0
     let byCount := Window.select Booking.slot k xs
     let unit := Booking.scheduleWithin (fun _ => 1) k true xs
-    (k != 1 || chosen.score == (Booking.schedule score true xs).score) &&
-      unit.score == Int.ofNat byCount.length &&
-      (k == 0 || (Booking.scheduleWithin score (k-1) true xs).score ≤ chosen.score) &&
+    unit.score == Int.ofNat byCount.length &&
+    (k == 0 || (Booking.scheduleWithin score (k-1) true xs).score ≤ chosen.score) &&
       chosen.score == best && chosen.score == (chosen.entries.map score).sum &&
       fits k chosen.entries && (Booking.channels true chosen.entries).length ≤ k
 

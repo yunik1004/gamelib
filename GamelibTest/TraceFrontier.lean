@@ -1,4 +1,4 @@
-import Gamelib.Verification.Search.Trace
+import Gamelib.Verification.Reachability.Trace
 import Gamelib.Core.Words
 
 open Gamelib

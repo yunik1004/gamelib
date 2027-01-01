@@ -1,7 +1,6 @@
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Grouping.Memo
-import Gamelib.Core.Memo
 import Gamelib.Logic.Bands.Basic
 
 /-! Fit independent settings to labeled restrictions in input order. -/

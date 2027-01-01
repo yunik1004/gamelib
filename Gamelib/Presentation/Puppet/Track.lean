@@ -1,5 +1,5 @@
 import Gamelib.Core.Decimal
-import Gamelib.Presentation.Markers.Loop
+import Gamelib.Time.Spacetime.Basic
 import Gamelib.Presentation.Puppet.Picture
 
 /-! Clips of a flat puppet: curves for channels of numbers, and events at ticks. Check the seam of a loop and play the events of a mix.
@@ -84,18 +84,19 @@ def issues (c : Clip C) (jump kink : C → Float) (turns : C → Bool := fun _ =
     if 1 < c.tracks.countP (·.1 == n) then [.twice n] else []) ++
   c.events.filterMap fun e => if c.length ≤ e.atTime then some (.event e.event) else none
 
-/-- The part of the clip that repeats. A clip without a loop repeats only an empty tick after its end. -/
-def cycle (c : Clip C) : Window :=
-  if h : c.loops ∧ 0 < c.length then ⟨0,c.length,h.2⟩ else ⟨c.length,c.length+1,Nat.lt_succ_self _⟩
-
-/-- The events in the ticks from `a` up to `b`, without `b`. -/
+/-- The events in the ticks from `a` up to `b`, without `b`. A looping clip starts again at its length. -/
 def fired (c : Clip C) (a b : Nat) : Timeline Nat String :=
-  c.cycle.loopEvents (c.events.filter (·.atTime < c.length)) a b
+  (List.range' a (b-a)).flatMap fun t =>
+    let k := if c.loops then t%c.length else t
+    (c.events.filter fun e => e.atTime == k && k < c.length).map fun e => ⟨t,e.event⟩
 
 omit [BEq C] in
 /-- Pictures that follow each other lose no event and repeat none, at any frame rate. -/
-theorem fired_append (c : Clip C) {a b d : Nat} (ab : a ≤ b) (bd : b ≤ d) : c.fired a b ++ c.fired b d = c.fired a d :=
-  c.cycle.loopEvents_append _ a b d ab bd
+theorem fired_append (c : Clip C) {a b d : Nat} (ab : a ≤ b) (bd : b ≤ d) : c.fired a b ++ c.fired b d = c.fired a d := by
+  have h : List.range' a (b-a) ++ List.range' b (d-b) = List.range' a (d-a) := by
+    have := List.range'_append_1 (s := a) (m := b-a) (n := d-b)
+    rwa [show a+(b-a) = b by omega,show b-a+(d-b) = d-a by omega] at this
+  simp only [fired,← List.flatMap_append,h]
 
 /-- The number of ticks whose events have happened at a time in seconds. -/
 def ticks (c : Clip C) (t : Float) : Nat := if t < 0 then 0 else (t*c.rate.real+1e-6).floor.toUInt64.toNat+1

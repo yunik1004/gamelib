@@ -1,4 +1,4 @@
-import Gamelib.Core.ConditionalModifier
+import Gamelib.Core.Modifier.Conditional
 
 namespace GamelibTest.ConditionalModifier
 open Gamelib Gamelib.Modifier

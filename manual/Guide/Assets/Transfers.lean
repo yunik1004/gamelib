@@ -1,6 +1,5 @@
 import VersoManual
 import Gamelib.Presentation.Assembly.Pairs
-import Gamelib.Presentation.Assembly.Quotas
 import Gamelib.Presentation.RGB
 import Gamelib.Verification.Mounts.Appearance
 import Gamelib.Verification.Mounts.Ledger
@@ -483,120 +482,6 @@ Import `Gamelib.Verification.Relocation.Audit` to pass `edits` to `plan.rosterAu
 `joinWith` joins the owner and grants items in increasing path depth. `leaveWith` consumes items in reverse order and then removes the owner. Both keep duplicate entries so the check can report a repeated path. An empty list describes an unequipped owner. An empty path names the owner and fails as an item location. Diagnostic indices count the expanded edits from zero.
 
 The item balance counts arriving equipment as grants and departing equipment as consumption. `RosterEdit.run_joinWith` and `RosterEdit.run_leaveWith` account for the exact changes to the placement list. `RosterEdit.leaveWith_exact` proves that a successful departure lists every item the owner carried at departure, including repeated item keys at distinct paths.
-
-# Require a matching asset in either hand
-%%%
-tag := "assets-require-a-matching-asset-in-either-hand"
-%%%
-
-Exactly one hand must hold a blue brass lantern. A blue bag in one hand and an amber lantern in the other fail the rule.
-
-Import `Gamelib.Presentation.Assembly.Quotas`, `Gamelib.Presentation.RGB`.
-
-```lean
-namespace AssetsExamples.RequireAMatchingAssetInEitherHand
-open Gamelib
-
-abbrev Look := Visual String String RGB
-abbrev RuleForPart := VisualRule String String String RGB
-def blue : RGB := ⟨0,100,220⟩
-def amber : RGB := ⟨230,160,50⟩
-
-def courier (left right : String) : Assembly String String Look :=
-  [⟨⟨"body","",⟨"body","cloth",blue⟩⟩,[⟨"left",left⟩,⟨"right",right⟩]⟩,
-   ⟨⟨"bag","",⟨"bag","cloth",blue⟩⟩,[]⟩,
-   ⟨⟨"warm","",⟨"lantern","brass",amber⟩⟩,[]⟩,
-   ⟨⟨"cool","",⟨"lantern","brass",blue⟩⟩,[]⟩]
-
-def oneLamp : MountQuota String String RuleForPart where
-  paths := [⟨"body",["left"]⟩,⟨"body",["right"]⟩]
-  rules := [.geometry "lantern",.material "brass",.color blue]
-  count := ⟨1,1,by decide⟩
-
-#guard (courier "bag" "cool").auditQuotas VisualRule.accepts [oneLamp] == []
-#guard (courier "bag" "warm").auditQuotas VisualRule.accepts [oneLamp] == [.count 0 0 []]
-private def checkResult1 : Bool :=
-  match (courier "bag" "warm").explainQuota VisualRule.accepts oneLamp with
-    | .ok report =>
-      report.shortage == 1 && report.misses == [
-        .atPath "body" ["left"] (.rejected "bag" (.geometry "lantern")),
-        .atPath "body" ["left"] (.rejected "bag" (.material "brass")),
-        .atPath "body" ["right"] (.rejected "warm" (.color blue))]
-    | .error _ => false
-#guard checkResult1
-#guard (courier "cool" "cool").mountCount VisualRule.accepts oneLamp == 2
-#guard (courier "cool" "cool").mountCount VisualRule.accepts {oneLamp with unit := .asset} == 1
-
-def family (id : String) := if id == "warm" || id == "cool" then "lantern" else id
-def oneFamily : MountQuota String String RuleForPart :=
-  {oneLamp with unit := MountUnit.asset, rules := [.geometry "lantern"]}
-def loadout := courier "warm" "cool"
-#guard loadout.mountCount VisualRule.accepts oneFamily == 2
-#guard loadout.auditQuotasBy VisualRule.accepts family [oneFamily] == []
-#guard (loadout.explainQuotaBy VisualRule.accepts family oneFamily).toOption.any fun report =>
-  report.actual == 1 && report.hits.length == 2
-end AssetsExamples.RequireAMatchingAssetInEitherHand
-```
-
-`MountQuota` counts distinct candidate paths by default. Set `unit := .asset` to count distinct asset IDs across those paths. Repeating a path never increases the count. Both bounds are inclusive. An empty rule list counts every resolved candidate. A missing path contributes zero. Use `Assembly.audit` as well when a particular path must exist.
-
-`auditQuotas` reports structural errors first and skips counting on invalid assemblies. Each failed quota reports its zero-based index, actual count and all matching path and ID pairs. Several paths can identify the same asset even when it counts once. `matchingMounts` and `mountCount` skip structural validation.
-
-The warm and cool lanterns have different IDs but belong to one family. Pass the same key function after the rule predicate in `mountCountBy`, `auditQuotasBy` and `explainQuotaBy`. The key changes only the distinct asset count. Both paths and their original IDs remain in the report.
-
-Use `explainQuota` to inspect a single quota. The left hand holds a bag with the wrong shape and material. The right hand holds a lantern with the wrong color. Recoloring that lantern would meet the quota.
-
-The report gives the actual count, shortage below the minimum, excess above the maximum and matching paths with asset IDs. Its `misses` list shows the first missing part or slot on each unresolved path and every failed rule on resolved paths. A passing quota can still have misses. Structural errors return `.error` with the assembly issues.
-
-`explainQuota_spec` proves that the hits and count agree with the quota checks and that the misses agree with auditing every distinct candidate individually. `explainQuota_ok_iff` proves that the quota passes exactly when shortage and excess are both zero.
-
-`auditQuotas_iff` characterizes an empty report. `mem_matchingMounts` and `mountCount_pos` prove that each match resolves to one asset that meets every rule.
-
-# Check details under every matching mount
-%%%
-tag := "assets-check-details-under-every-matching-mount"
-%%%
-
-The courier can carry a lantern in either hand. Require exactly one lantern, a brass frame and a blue glass pane. The bag in the other hand needs no pane.
-
-Import `Gamelib.Presentation.Assembly.Quotas`, `Gamelib.Presentation.RGB`.
-
-```lean
-namespace AssetsExamples.CheckDetailsUnderEveryMatchingMount
-open Gamelib
-
-abbrev Look := Visual String String RGB
-abbrev RuleForPart := VisualRule String String String RGB
-def blue : RGB := ⟨0,100,220⟩
-def amber : RGB := ⟨230,160,50⟩
-
-def outfit (hand : String) (tint : RGB) : Assembly String String Look :=
-  [⟨⟨"body","",⟨"body","cloth",blue⟩⟩,
-    [⟨hand,"lamp"⟩,⟨if hand == "left" then "right" else "left","bag"⟩]⟩,
-   ⟨⟨"bag","",⟨"bag","cloth",blue⟩⟩,[]⟩,
-   ⟨⟨"lamp","",⟨"lantern","brass",amber⟩⟩,[⟨"window","pane"⟩]⟩,
-   ⟨⟨"pane","",⟨"pane","glass",tint⟩⟩,[]⟩]
-
-def lamp : MountGroup String String RuleForPart where
-  quota := {
-    paths := [⟨"body",["left"]⟩,⟨"body",["right"]⟩]
-    rules := [.geometry "lantern"]
-    count := ⟨1,1,by decide⟩ }
-  each := [⟨[],[.material "brass"],some ["window"]⟩,
-           ⟨["window"],[.material "glass",.color blue],some []⟩]
-
-#guard (outfit "left" blue).auditGroups VisualRule.accepts [lamp] == []
-#guard (outfit "right" blue).auditGroups VisualRule.accepts [lamp] == []
-#guard (outfit "right" amber).auditGroups VisualRule.accepts [lamp] ==
-  [.detail 0 ⟨"body",["right"]⟩ "lamp" ["window"] (.rejected "pane" (.color blue))]
-end AssetsExamples.CheckDetailsUnderEveryMatchingMount
-```
-
-Use `quota.rules` to select the parts to count. Put properties that every selected part must have in `each`. This separation lets a lantern with the wrong frame count as a lantern and produce a material error. A detail with path `[]` checks the selected part itself. Longer paths start there. To make lanterns optional, set the minimum count to zero.
-
-`auditGroups` checks the assembly structure first. On a valid assembly, each group reports its count failure, if any, followed by all detail failures. The report keeps the zero-based group index, original path, selected ID and relative path. Repeated paths count once. With `unit := .asset`, a shared lantern counts once but each distinct hand still receives its own detail checks.
-
-`auditGroups_iff` characterizes an empty report. `auditGroups_resolves` proves that every required detail resolves under the selected asset and satisfies all its rules.
 
 # Compare mounted assets
 %%%

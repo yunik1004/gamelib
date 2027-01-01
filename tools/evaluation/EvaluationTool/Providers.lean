@@ -107,7 +107,7 @@ private def codex (cmd : String) (dir : FilePath) (prompt : String) (schema : Js
     IO.FS.writeBinFile (dir / name) (← IO.FS.readBinFile image)
     args := args ++ #["--image", name.toString]
   let _ ← execute dir cmd (args.push "-") prompt timeout
-  readJson (dir / "response.json")
+  malformed (readJson (dir / "response.json"))
 
 private def claude (cmd : String) (dir : FilePath) (prompt : String) (schema : Json)
     (model : Array String) (timeout : Nat) (images : Array FilePath) : IO Json := do
@@ -115,7 +115,8 @@ private def claude (cmd : String) (dir : FilePath) (prompt : String) (schema : J
     "dontAsk", "--strict-mcp-config", "--no-session-persistence", "--json-schema",
     schema.compress] ++ model
   let result ← if images.isEmpty then do
-      parseJson (← execute dir cmd (args ++ #["--output-format", "json"]) prompt timeout)
+      let text ← execute dir cmd (args ++ #["--output-format", "json"]) prompt timeout
+      malformed (parseJson text)
     else do
       let content := (← images.mapM imageBlock).push (Json.mkObj [
         ("type", "text"), ("text", toJson prompt)])
@@ -126,14 +127,16 @@ private def claude (cmd : String) (dir : FilePath) (prompt : String) (schema : J
       let mut results := #[]
       for line in stream.splitOn "\n" do
         unless line.trimAscii.isEmpty do
-          let record ← parseJson line
+          let record ← malformed (parseJson line)
           if record.getObjValD "type" == "result" then results := results.push record
       ensure (results.size == 1) "Expected one Claude result event"
       pure results[0]!
   ensure (result.getObjValD "type" == "result") "Expected a Claude result event"
   unless result.getObjValD "subtype" == "success" &&
       [Json.null, .bool false].contains (result.getObjValD "is_error") do
-    throw (IO.userError s!"Claude failed. {failure result.compress}")
+    let error := IO.userError s!"Claude failed. {failure result.compress}"
+    -- The model answered, but never in the shape of the schema.
+    if ((result.getObjValAs? String "subtype").toOption.getD "").contains "structured_output" then malformed (throw error) else throw error
   return result.getObjValD "structured_output"
 
 /-- Use the supplied executable for offline protocol tests. -/
@@ -150,7 +153,7 @@ def askWith (cmd engine prompt : String) (schema : Json) (model : Option String)
       | "codex" => codex cmd dir prompt schema options timeout images
       | "claude" => claude cmd dir prompt schema options timeout images
       | _ => throw (IO.userError "Unknown provider")
-    ensure result.getObj?.isOk "Expected a structured JSON object"
+    malformed (ensure result.getObj?.isOk "Expected a structured JSON object")
     return result
 
 /-- Run one non-interactive CLI request. The timeout is in seconds. Do not retry failures. -/

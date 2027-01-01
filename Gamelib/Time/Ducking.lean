@@ -1,4 +1,4 @@
-import Gamelib.Time.Coverage
+import Gamelib.Time.Runs.Coverage
 import Gamelib.Time.Fade.Thresholds
 import Gamelib.Time.Voices.Measurement
 

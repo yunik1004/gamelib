@@ -1,4 +1,4 @@
-import Gamelib.Verification.FlowRoute.Buttons
+import Gamelib.Verification.Flow.Route.Buttons
 
 namespace GamelibTest.ButtonChanges
 open Gamelib

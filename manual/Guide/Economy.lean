@@ -1,18 +1,9 @@
 import VersoManual
 import Gamelib.Core.Budget
-import Gamelib.Core.Frontier
+import Gamelib.Core.Pareto.Pairs
 import Gamelib.Core.Rounding
-import Gamelib.Simulation.Belts
+import Gamelib.Simulation.AttemptPlan.Stock
 import Gamelib.Simulation.Exchange.Sequence
-import Gamelib.Simulation.Expansion
-import Gamelib.Simulation.SlotBag
-import Gamelib.Simulation.SlotCraft.Basic
-import Gamelib.Simulation.SlotCraft.Preview
-import Gamelib.Simulation.SlotCraft.Restricted
-import Gamelib.Simulation.StackBag
-import Gamelib.Simulation.StackBag.Batch
-import Gamelib.Simulation.StockAttempt
-import Gamelib.Time.Wave
 import Gamelib.Verification.Balance
 import Gamelib.Verification.Balance.Cash
 import Gamelib.Verification.Balance.Growth
@@ -22,9 +13,9 @@ import Gamelib.Verification.Orbit.Reserve
 import Gamelib.Verification.Orbit.Shortage
 import Gamelib.Verification.Orbit.Totals
 import Gamelib.Verification.Production
+import Gamelib.Verification.Production.Cost
 import Gamelib.Verification.Production.Planning
 import Gamelib.Verification.Production.Requirements
-import Gamelib.Verification.RecipeCost
 
 open Verso.Genre Manual InlineLean
 
@@ -38,8 +29,7 @@ tag := "economy"
 * Payments: {ref "economy-count-batches"}[batches for an order], {ref "economy-fund-a-sequence-of-payments"}[a sequence of payments] and {ref "economy-reconcile-item-counts-with-events"}[item counts].
 * Money loops: {ref "economy-find-repeatable-gains"}[repeatable gains] and {ref "economy-bound-cash-over-any-number-of-trades"}[a bound for any number of trades].
 * Crafting: {ref "economy-check-crafting-and-exchanges-across-several-resources"}[exchanges across several resources].
-* Inventory: {ref "economy-check-stack-limits-after-crafting"}[stack limits] and {ref "economy-fit-a-recipe-into-restricted-slots"}[restricted slots].
-* Production: {ref "economy-factory"}[a factory with belts], {ref "economy-expansion"}[growth by purchases] and {ref "economy-sum-production-and-consumption-over-many-cycles"}[many cycles].
+* Production: {ref "economy-sum-production-and-consumption-over-many-cycles"}[many cycles].
 
 For win rates, cards and progress, see {ref "balance"}[simulations and balance].
 
@@ -348,7 +338,7 @@ tag := "economy-fund-repeated-attempts-with-several-resources"
 
 A player starts with two keys and one energy. A miss on the first chest returns one key and two energy, enough for the second chest. A second miss returns one key. The player needs one more energy to open the third chest and guarantee a map.
 
-Import `Gamelib.Simulation.StockAttempt`.
+Import `Gamelib.Simulation.AttemptPlan.Stock`.
 
 ```lean
 namespace EconomyExamples.FundRepeatedAttemptsWithSeveralResources
@@ -392,7 +382,7 @@ tag := "economy-track-balances-when-payouts-vary-by-outcome"
 
 A chest costs one key. It can contain a map, a replacement key or nothing. Only the replacement key lets a player who starts with one key open the second chest. That chest always contains a map.
 
-Import `Gamelib.Simulation.StockAttempt`.
+Import `Gamelib.Simulation.AttemptPlan.Stock`.
 
 ```lean
 namespace EconomyExamples.TrackBalancesWhenPayoutsVaryByOutcome
@@ -427,7 +417,7 @@ tag := "economy-replay-recorded-payouts"
 
 Use the original weighted tables and record one zero-based ticket per paid attempt. In this example tickets 0 and 1 return the key. Ticket 2 awards a map and stops the run.
 
-Import `Gamelib.Simulation.StockAttempt`.
+Import `Gamelib.Simulation.AttemptPlan.Stock`.
 
 ```lean
 namespace EconomyExamples.ReplayRecordedPayouts
@@ -640,7 +630,7 @@ tag := "economy-minimize-two-costs"
 
 Compare recipes by coin cost and crafting time. A recipe drops out if another costs no more and takes no longer. When both measures tie, the last recipe wins.
 
-Import `Gamelib.Core.Frontier`.
+Import `Gamelib.Core.Pareto.Pairs`.
 
 ```lean
 namespace EconomyExamples.MinimizeTwoCosts
@@ -703,7 +693,7 @@ tag := "economy-compare-crafting-time-with-recipe-count"
 
 A workshop can turn a log into a chair in nine ticks. Cutting the log into boards and assembling them takes two ticks per step. With a nine-tick deadline the direct recipe takes the fewest actions. The two-step route finishes first.
 
-Import `Gamelib.Verification.RecipeCost`.
+Import `Gamelib.Verification.Production.Cost`.
 
 ```lean
 namespace EconomyExamples.CompareCraftingTimeWithRecipeCount
@@ -743,354 +733,6 @@ tag := "economy-check-for-unlimited-production"
 - `.stateLimit` means the search needed another inventory. `.invalidCertificate` means the independent check failed. Both leave the result undecided.
 
 See the example in {ref "economy-check-crafting-and-exchanges-across-several-resources"}[Check crafting and exchanges across several resources].
-
-# Take part of a pickup
-%%%
-tag := "economy-partial-pickup"
-%%%
-
-The player has one jar and three berries in two slots. Each berry stack holds five. The two berry rows share a slot, so the player can take two more berries and leave five on the ground.
-
-Import `Gamelib.Simulation.StackBag.Batch`.
-
-```lean
-namespace EconomyExamples.Pickup
-open Gamelib
-
-inductive Item where
-  | berry | jar | stone
-  deriving DecidableEq, Hashable
-
-open Item
-
-def bag : StackBag Item := ⟨2, fun
-  | berry => 5
-  | jar => 1
-  | stone => 0⟩
-
-def items := [(berry,2),(jar,1),(berry,1)]
-
-def collect (kind : Item) (offer : Nat) := do
-  let part ← (bag.pickup items kind offer).toOption
-  return (part.accepted,part.leftover)
-
-#guard (bag.roomFor items berry).toOption == some 2
-#guard collect berry 7 == some (2,5)
-#guard collect berry 2 == some (2,0)
-#guard collect stone 1 == some (0,1)
-#guard (bag.roomFor ((stone,1)::items) berry).toOption == none
-
-#guard (bag.applyPickup items berry 7).toOption == some ([(berry,5),(jar,1)],⟨2,5⟩)
-#guard (bag.applyPickup items stone 1).toOption == some ([(berry,3),(jar,1)],⟨0,1⟩)
-#guard (bag.applyPickup ((stone,1)::items) berry 0).toOption.isNone
-#guard (bag.applyPickup [(jar,1)] berry 2).toOption == some ([(jar,1),(berry,2)],⟨2,0⟩)
-#guard (bag.applyPickup [(berry,0),(jar,1)] berry 2).toOption == some ([(berry,2),(jar,1)],⟨2,0⟩)
-
-def offers := [(berry,7),(jar,1),(berry,2)]
-#guard (bag.applyPickups items offers).toOption ==
-  some ([(berry,5),(jar,1)],[⟨2,5⟩,⟨0,1⟩,⟨0,2⟩])
-end EconomyExamples.Pickup
-```
-
-Use `pickup` to preview the accepted and leftover counts. Use {name Gamelib.StackBag.applyPickup}`applyPickup` to get the packed inventory and the same report together. Even when the bag accepts zero units, the result merges repeated kinds and drops zero totals.
-
-The kinds need `DecidableEq` and `Hashable`. Compiled code groups the rows with a hash table.
-
-The first occurrence of each kind determines its position. A new kind goes last. In the final check the empty berry row puts berries before the jar once the player picks up two berries.
-
-Offering a stone leaves it on the ground because the bag excludes stones. A stone already in the bag makes the opening inventory invalid. Both operations then return the original inventory fault, even for a zero offer. Keep the `Except` result to display the cause. The example uses `toOption` to convert errors to `none`.
-
-For several offers, {name Gamelib.StackBag.applyPickups}`applyPickups` feeds each
-result into the next pickup. The first offer fills the berry stack. Neither
-the jar nor the last two berries fit, so their reports show zero accepted.
-{name Gamelib.StackBag.applyPickups_conserves}`applyPickups_conserves` proves
-that accepted and leftover counts sum to the corresponding offer.
-{name Gamelib.StackBag.applyPickups_append}`applyPickups_append` lets you
-split the list and concatenate the reports.
-
-Compiled `applyPickups` keeps a running slot count and a balance map between the offers.
-An empty batch returns
-the opening rows unchanged without validating them.
-
-# Check stack limits after crafting
-%%%
-tag := "economy-check-stack-limits-after-crafting"
-%%%
-
-A bag has two slots. Each slot holds four fruits or one jar of jam. Cooking costs three fruits and produces one jar. With three fruits and a jar, cooking frees the fruit slot for the new jar. With four fruits and a jar, the remaining fruit needs a third slot.
-
-Import `Gamelib.Simulation.StackBag`.
-
-```lean
-namespace EconomyExamples.CheckStackLimitsAfterCrafting
-open Gamelib
-
-inductive Item where
-  | fruit | jam | key
-  deriving DecidableEq, Hashable
-
-open Item
-
-def bag : StackBag Item := ⟨2, fun
-  | fruit => 4
-  | jam => 1
-  | key => 0⟩
-
-def cook : Exchange Item := ⟨[(fruit,3)],[(jam,1)]⟩
-
-private def checkResult1 : Bool :=
-  bag.occupancy [(fruit,2),(jam,1),(fruit,2)] matches .ok 2
-#guard checkResult1
-private def checkResult2 : Bool :=
-  bag.settle [(fruit,3),(jam,1)] cook matches .ok [(jam,2)]
-#guard checkResult2
-private def checkResult3 : Bool :=
-  bag.settle [(fruit,4),(jam,1)] cook matches .error (.full 3 2)
-#guard checkResult3
-private def checkResult4 : Bool :=
-  bag.settle [(fruit,2)] cook matches .error .unfunded
-#guard checkResult4
-private def checkResult5 : Bool :=
-  bag.settle [] ⟨[],[(key,1)]⟩ matches .error (.excluded .key)
-#guard checkResult5
-
-def craft (items : List (Item × Nat)) :=
-  (bag.settle items cook).toOption.getD items
-
-#guard craft [(fruit,4),(jam,1)] == [(fruit,4),(jam,1)]
-
-def saved := [(jam,0),(fruit,3),(jam,1),(fruit,1)]
-#guard StackBag.pack saved == [(jam,1),(fruit,4)]
-#guard (bag.occupancy saved).toOption == some 2
-end EconomyExamples.CheckStackLimitsAfterCrafting
-```
-
-In `saved`, the empty jam row puts jam first when another row adds a jar.
-{name Gamelib.StackBag.pack}`pack` groups the quantities by kind and preserves that order.
-
-Use `occupancy` to check a saved bag. It merges duplicate rows and ignores zero counts. A zero stack limit excludes that kind. The check reports the first excluded kind before checking the total slot count. `.full required available` gives both counts.
-
-Use `settle` to check a recipe. It checks affordability before crediting outputs, then checks the resulting bag. This lets players spend down an overfull bag. On success you get one total per remaining kind in first appearance order across the input and outputs. Two jars take two slots even though they share one row. On failure, `craft` keeps the original rows.
-
-`StackBag.occupancy_iff` proves that the check succeeds exactly when you can allocate enough slots to every kind after merging. `StackBag.settle_counts` and `StackBag.settle_fits` prove that a successful recipe preserves the counts from `Exchange.settle` and fits the bag. This model allows free rearrangement. It does not track fixed slot positions.
-
-# Move items between fixed slots
-%%%
-tag := "economy-move-items-between-fixed-slots"
-%%%
-
-A quick slot holds one snack. Each pocket holds up to four items of one kind. Moving two snacks to the quick slot fails even with an empty pocket. A swap fails if either item would land in a forbidden slot.
-
-Import `Gamelib.Simulation.SlotBag`.
-
-```lean
-namespace EconomyExamples.MoveItemsBetweenFixedSlots
-open Gamelib
-
-inductive Slot where
-  | quick | left | right
-  deriving DecidableEq
-
-inductive Item where
-  | snack | gem
-  deriving DecidableEq
-
-open Slot Item
-
-def bag : SlotBag Slot Item where
-  slots := [quick,left,right]
-  limit
-    | quick, snack => 1
-    | quick, gem => 0
-    | _, _ => 4
-
-def start : SlotBag.State Slot Item
-  | left => some (snack,3)
-  | _ => none
-
-#guard bag.valid start
-private def checkResult1 : Bool :=
-  bag.applyEdit start ⟨left,quick,.move 2⟩ matches .error (.invalid .quick)
-#guard checkResult1
-
-def actions : List (SlotBag.Action Slot) :=
-  [⟨left,quick,.move 1⟩, ⟨left,right,.swap⟩, ⟨quick,right,.move 1⟩]
-
-#guard ((bag.system start).runFrom start actions).any fun out =>
-  out.state quick == none && out.state left == none &&
-  out.state right == some (snack,3) && out.signals == actions
-
-def loaded : SlotBag.State Slot Item
-  | quick => some (snack,1)
-  | right => some (gem,2)
-  | _ => none
-
-private def checkResult2 : Bool :=
-  bag.applyEdit loaded ⟨quick,right,.swap⟩ matches .error (.invalid .quick)
-#guard checkResult2
-end EconomyExamples.MoveItemsBetweenFixedSlots
-```
-
-Use `valid` when loading a save. It checks the listed slots and rejects occupied cells with zero units. A move transfers the exact positive quantity into an empty slot or a matching stack. A swap exchanges entire cells, including empty ones. Both operations require two distinct listed slots and check the resulting source before the destination. They leave every other slot alone. A rejected edit returns a fault without a replacement state.
-
-`bag.items` lists occupied cells in slot order and counts repeated slot IDs once. Use `Exchange.amount` on those rows to compare totals. `SlotBag.replay` proves that every successful replay from a valid state preserves validity and the total of each kind, and emits the accepted actions in order. Replay stops at the first rejection. Use `applyEdit` to inspect the fault.
-
-# Fit a recipe into restricted slots
-%%%
-tag := "economy-fit-a-recipe-into-restricted-slots"
-%%%
-
-A satchel holds two berries or two jars. A cooler holds only berries. A recipe uses two of four berries to make a jar. Keeping the remaining berries in the satchel would leave no place for the jar.
-
-Import `Gamelib.Simulation.SlotCraft.Basic`.
-
-```lean
-namespace EconomyExamples.FitARecipeIntoRestrictedSlots
-open Gamelib
-
-inductive Pocket where
-  | satchel | cooler
-  deriving DecidableEq
-
-inductive Food where
-  | berry | jar
-  deriving DecidableEq
-
-open Pocket Food
-
-def bag : SlotBag Pocket Food where
-  slots := [satchel,cooler]
-  limit
-    | cooler, jar => 0
-    | _, _ => 2
-
-def start : SlotBag.State Pocket Food := fun _ => some (berry,2)
-def cook : Exchange Food := ⟨[(berry,2)],[(jar,1)]⟩
-
-#guard (bag.craft start cook).any fun t =>
-  t satchel == some (jar,1) && t cooler == some (berry,2)
-
--- Spending one berry leaves three berries, which still need both pockets.
-def smallBatch : Exchange Food := ⟨[(berry,1)],[(jar,1)]⟩
-#guard (bag.craft start smallBatch).isNone
-#guard ((bag.craft start smallBatch).getD start) cooler == some (berry,2)
-end EconomyExamples.FitARecipeIntoRestrictedSlots
-```
-
-Use `SlotBag.craft` when a recipe can rearrange the whole inventory. It charges costs before adding outputs. It returns `none` if the player cannot pay or no legal layout fits. Use `getD start` to keep the original layout on failure. Check `bag.valid start` separately if the opening layout must also satisfy the limits. Only listed slots participate. The returned state clears unlisted slots.
-
-The search visits slots in declaration order, counting each ID once. It tries surviving kinds in their first opening positions, then new kinds in output order, then an empty slot. Each occupied slot takes as many remaining units of its kind as it can hold. The search backtracks if later slots cannot hold the rest. Even a recipe with no costs or outputs can move items. Use {ref "economy-move-items-between-fixed-slots"}[explicit moves] when positions must stay under player control.
-
-After the first choice fails, the search checks whether several kinds compete for too little space. For example, if five kinds can use only ten slots of four units each, they cannot share those slots when they need 45 units in total. The search checks all remaining kinds together and the group of kinds each remaining slot excludes. For each group, it counts only the largest applicable limit per slot. Passing this check alone does not guarantee a layout.
-
-`SlotBag.craft_sound` proves that the returned layout meets the limits and matches `Exchange.settle` for every kind. `SlotBag.craft_iff` proves that a successful layout exists exactly when the search succeeds. Search time can grow exponentially with slot count. The search branches over kinds and empty slots, so large stack limits do not require trying each quantity.
-
-## Protect equipment and reserved space
-%%%
-tag := "economy-protect-equipment-and-reserved-space"
-%%%
-
-Use `craftWithin` to choose the slots a recipe can spend from and refill. The player has three berries, but the quick slot reserves one. The pocket can pay for a two-berry recipe. The three-berry recipe fails even if it would return a berry to the quick slot.
-
-Import `Gamelib.Simulation.SlotCraft.Restricted`.
-
-```lean
-namespace EconomyExamples.ProtectEquipmentAndReservedSpace
-open Gamelib
-
-inductive Slot where
-  | quick | pocket | reserved
-  deriving DecidableEq
-
-open Slot
-
-def bag : SlotBag Slot String := ⟨[quick,pocket,reserved], fun _ _ => 2⟩
-def start : SlotBag.State Slot String
-  | quick => some ("berry",1)
-  | pocket => some ("berry",2)
-  | reserved => none
-
-def usable (i : Slot) := i == pocket
-def jam : Exchange String := ⟨[("berry",2)],[("jar",1)]⟩
-
-#guard (bag.craftWithin usable start jam).any fun t =>
-  t quick == start quick && t pocket == some ("jar",1) && t reserved == none
-
-#guard (bag.craftWithin usable start
-  ⟨[("berry",3)],[("berry",1),("jar",1)]⟩).isNone
-
--- One berry would remain in the pocket. The empty reserved slot stays empty.
-#guard (bag.craftWithin usable start ⟨[("berry",1)],[("jar",1)]⟩).isNone
-end EconomyExamples.ProtectEquipmentAndReservedSpace
-```
-
-A slot participates only if it appears in `bag.slots` and the predicate returns `true`. The operation preserves every other cell, including unlisted cells. It rejects a locked slot that violates its limit. Use `(bag.restrict usable).items start` to show the player which ingredients are available.
-
-`SlotBag.craftWithin_iff` proves that the search succeeds exactly when a valid layout preserves protected cells and settles the exchange using only participating slots. `SlotBag.craftWithin_settle` proves that the same exchange accounts for the change in the entire listed inventory.
-
-## Explain a failed recipe
-%%%
-tag := "economy-explain-a-failed-recipe"
-%%%
-
-Use `SlotBag.preview` to show the missing ingredients or tell the player that the result needs a different layout. On success, use the returned state to display the proposed arrangement. Keep the original state until the player confirms.
-
-Import `Gamelib.Simulation.SlotCraft.Preview`.
-
-```lean
-namespace EconomyExamples.ExplainAFailedRecipe
-open Gamelib
-
-def bag : SlotBag Nat String := ⟨[0,1], fun _ _ => 4⟩
-def usable (i : Nat) := i == 1
-def stock : SlotBag.State Nat String := fun _ => some ("berry",2)
-
-def pie : Exchange String :=
-  ⟨[("berry",2),("flour",1),("berry",2)],[("pie",1)]⟩
-
--- Slot zero is locked. Only two of the four berries are available.
-private def checkResult1 : Bool :=
-  bag.preview usable stock pie matches
-    .error (.missing [("berry",2),("flour",1)])
-#guard checkResult1
-
--- The remaining berry and the jar need separate slots.
-private def checkResult2 : Bool :=
-  bag.preview usable stock ⟨[("berry",1)],[("jar",1)]⟩ matches
-    .error .noLayout
-#guard checkResult2
-
-private def checkResult3 : Bool :=
-  bag.preview usable (fun _ => some ("berry",5)) pie matches
-    .error (.invalidLocked 0)
-#guard checkResult3
-
-#guard (bag.preview usable stock ⟨[("berry",2)],[("jar",1)]⟩).toOption.any
-  fun t => t 1 == some ("jar",1) && t 0 == stock 0
-end EconomyExamples.ExplainAFailedRecipe
-```
-
-The first applicable result wins.
-
-:::table +header
-*
-  * Result
-  * Meaning
-*
-  * `.invalidLocked slot`
-  * The first invalid locked slot in declaration order contains zero units or exceeds its limit.
-*
-  * `.missing rows`
-  * The selected slots cannot pay the costs. Each row gives one kind and its missing quantity, in first cost order.
-*
-  * `.noLayout`
-  * The player can pay, but no valid arrangement preserves protected cells.
-*
-  * `.ok state`
-  * The preview returns the same layout as `craftWithin`.
-:::
-
-For a recipe menu that only checks ingredients, use `Exchange.shortfalls` with a stock function. It combines repeated costs before subtracting available units. Outputs cannot cover a shortage in the same recipe. An empty list says nothing about slot capacity.
 
 # Sum production and consumption over many cycles
 %%%
@@ -1191,108 +833,3 @@ end EconomyExamples.FindTheFirstInventoryShortage
 Tick zero holds the opening stock. A balance of zero is valid. `firstShortage` checks the recorded balances and, for a losing cycle, calculates when each phase first falls below zero. Its work scales with the recorded states and integer sizes. It skips complete cycles even when the shortage is far in the future.
 
 `Orbit.firstShortage_spec` proves that `.atTick n` identifies the first negative balance. `.safe` covers all ticks. `.cutoff` guarantees enough stock through the scan limit only. These results assume the planned sequence of changes continues until the first shortage. Import `Gamelib.Verification.Orbit` for `Orbit.canFund_eq_firstShortage`, which proves that checking the reserve gives the same decision as finding the first shortage.
-
-# Schedule groups in a wave
-%%%
-tag := "economy-wave-groups"
-%%%
-
-Two scouts leave one tick apart. After the second scout leaves, the convoy waits five ticks.
-Both trucks then leave together.
-
-Import `Gamelib.Time.Wave`.
-
-```lean
-namespace EconomyExamples.Convoy
-open Gamelib
-
-def groups : List (Wave.Group String) :=
-  [⟨2,2,1,fun _ => "scout"⟩,⟨5,2,0,fun i => s!"truck {i}"⟩]
-#guard Wave.count groups == 4
-#guard Wave.schedule 100 groups ==
-  [⟨102,"scout"⟩,⟨103,"scout"⟩,⟨108,"truck 0"⟩,⟨108,"truck 1"⟩]
-#guard Wave.event? 100 groups 3 == some ⟨108,"truck 1"⟩
-#guard Wave.event? 100 groups 4 == none
-end EconomyExamples.Convoy
-```
-
-Supply a delay, count, spacing and event function for each group.
-An empty group adds no delay. The local index starts at zero in each group.
-Use {name Gamelib.Wave.event?}`Wave.event?` to read one event by its index in the full wave.
-The theorem {name Gamelib.Wave.event?_eq}`Wave.event?_eq` shows that the result agrees with {name Gamelib.Wave.schedule}`Wave.schedule`.
-
-# Plan a factory with belts
-%%%
-tag := "economy-factory"
-%%%
-
-A digger gives one ore in two seconds, and a smelter turns one ore into a plate in four seconds. How many machines does a plate each second need, and does the layout really reach the rate?
-
-Import `Gamelib.Simulation.Belts`.
-
-```lean
-namespace EconomyExamples.Factory
-open Gamelib
-
--- Items: 0 ore, 1 plate. Ten ticks are a second.
-def book : RecipeBook := #[{name := "dig",gives := [(0,1)],ticks := 20},
-  {name := "smelt",takes := [(0,1)],gives := [(1,1)],ticks := 40}]
-#guard book.machinesFor? 10 (book.chain [1]) [(1,1)] == some [(1,4),(0,2)]
-
-def machine (recipe : Nat) : Belts.Part :=
-  .block "machine" (.machine recipe) 1 1 [((0,0),0,none)]
-def hub : Belts.Part := .block "hub" (.hub none) 1 1
-def layout : List (Placement.Piece Belts.Part) :=
-  [⟨machine 0,(0,0),0⟩] ++ Belts.drag [(1,0),(3,0)] 0 ++ [⟨machine 1,(4,0),0⟩,⟨hub,(5,0),0⟩]
-def room := Belts.rules (Placement.within 6 1 (0,0))
-#guard room.issues layout == []
-
-def works := Belts.ofLayout book 2 layout
-#guard works.rate? 1 == some (1/40)
-#guard works.stuck? == some false && works.bottlenecks 1 == [1]
--- A smelter with twice the speed keeps up with the digger.
-#guard (works.faster 1).rate? 1 == some (1/20)
--- A machine without a way for its plates fills up: a deadlock.
-#guard (Belts.ofLayout book 2 layout.dropLast).stuck? == some true
-#guard room.issues layout.dropLast == [.loose 4 (4,0) 0]
-end EconomyExamples.Factory
-```
-
-{name Gamelib.RecipeBook.machinesFor?}`RecipeBook.machinesFor?` also solves loops and by-products. List a by-product without a use in `spare`, or add a recipe that uses it.
-{name Gamelib.Belts.rate?}`Belts.rate?` follows the line until a moment comes back. The line then repeats itself, so the rate is exact for this layout and these rules. `none` means that the search ended before.
-The theorem {name Gamelib.Belts.step_balance}`Belts.step_balance` shows for each line that no item is lost or doubled.
-
-# Find out when the player can buy what
-%%%
-tag := "economy-expansion"
-%%%
-
-An idle game has mice, ovens and a whistle that doubles the work of the mice. Compare a player who buys what pays back first with a player who saves for the most expensive offer.
-
-Import `Gamelib.Simulation.Expansion`.
-
-```lean
-namespace EconomyExamples.Growth
-open Gamelib Gamelib.Expansion
-
-def bakery : Expansion where
-  items := ["crumb"]
-  hand := [(0,1)]
-  offers := #[{name := "mouse",price := rising 0 10 15,gives := [(0,1)],every := 5},
-    {name := "oven",price := rising 0 200 15,gives := [(0,8)],every := 5},
-    {name := "whistle",price := fun _ => [(0,150)],needs := [(0,5)],most := some 1,
-      lifts := [(0,2,1)]},
-    {name := "gold cat",price := fun _ => [(0,20000)],most := some 1}]
-def done (s : Now bakery) : Bool := 0 < s.units 3
-def clever := bakery.run (.first [fun _ => some 3,.payback [0,1,2]]) 6000 done
-def saver := bakery.run (fun _ => some 3) 30000 done
-
-#guard bakery.closed == []
-#guard done clever && saver.now == 20000 && clever.now*4 < saver.now
-#guard clever.longestWait < 500
-end EconomyExamples.Growth
-```
-
-An offer can be a machine, a field, a seed with a life, an animal, a technology or a sale. Seasons, room, building time and limits are fields of {name Gamelib.Expansion.Offer}`Expansion.Offer`.
-{name Gamelib.Expansion.closed}`Expansion.closed` finds offers that nobody can ever buy. {name Gamelib.Expansion.State.never}`State.never` lists the offers that this player did not buy.
-The players are rules. Their times compare designs and do not predict a person.

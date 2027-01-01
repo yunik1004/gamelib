@@ -1,6 +1,6 @@
 import VersoManual
-import Gamelib.Time.Channels
 import Gamelib.Time.Routing.Audit
+import Gamelib.Time.Routing.Channels
 import Gamelib.Time.Routing.Minimum
 import Gamelib.Time.Routing.Pool
 import Gamelib.Time.Routing.Search
@@ -49,7 +49,7 @@ Use `routingPeakWitness` to get the earliest peak tick and all active bookings t
 
 For a limit of `n` interchangeable slots, `routingShortage?` returns the first `n + 1` entries at that peak if demand exceeds the limit. The peak can occur after the first overload. By `routingShortage?_spec`, the returned bookings cannot fit and every smaller list fits when each booking may use any slot. The check requires no assignment search.
 
-Use `Booking.routeNumbered` to assign the smallest possible pool of interchangeable slots. In the example, slot 0 shows the second notification and later the third. The output pairs each booking with a zero-based slot in input order, including duplicate bookings. The routing module imports `Gamelib.Time.Channels` to pack all owners together, then sorts the assignments by original index.
+Use `Booking.routeNumbered` to assign the smallest possible pool of interchangeable slots. In the example, slot 0 shows the second notification and later the third. The output pairs each booking with a zero-based slot in input order, including duplicate bookings. The routing module imports `Gamelib.Time.Routing.Channels` to pack all owners together, then sorts the assignments by original index.
 
 By `routeNumbered_valid`, the assignment respects the peak bound and no two bookings overlap on the same slot. `routable_numbered_iff` proves that a given slot count suffices exactly when it meets peak demand. By `routingShortage?_none_iff_routable`, a shortage result of `none` therefore guarantees a complete assignment for interchangeable slots. Eligibility restrictions and {ref "modeling-keep-returning-prompts-in-the-same-slot"}[stable placement] can still prevent a complete assignment.
 
@@ -270,7 +270,7 @@ tag := "modeling-keep-returning-prompts-in-the-same-slot"
 
 The HUD shows Map and Help together, then Help and Chat, then Chat and Map. Two slots suffice if Map can move when it returns. Keeping each prompt in its original slot requires three slots because every pair appears together at some point.
 
-Import `Gamelib.Time.Routing.Minimum`, `Gamelib.Time.Channels`.
+Import `Gamelib.Time.Routing.Minimum`, `Gamelib.Time.Routing.Channels`.
 
 ```lean
 namespace ModelingExamples.KeepReturningPromptsInTheSameSlot

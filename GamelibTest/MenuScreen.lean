@@ -102,4 +102,10 @@ private def arrow (i : Nat) : Screen := {flat i with elements := (flat i).elemen
 #guard (list 0).differ (list 0) == 0 && 0 < (list 0).differ (list 1) && (list 0).differ {list 0 with back := .flat "sun"} > 1/2
 #guard (Screen.alike [list 0,list 1,{list 0 with back := .flat "sun"}] (1/4)).map (fun x => (x.1,x.2.1)) == [("bag","bag")]
 #guard (((list 0).pull style).head?.map (·.1)) == some "row 1" && (((list 0).pull style ["row 1"]).length) == 3
+-- A free place for a notice: at the wish, beside a plate, or nowhere. Decoration does not count.
+private def hall : Screen := {name := "hall",width := 1000,height := 1000,back := .flat "night",safe := 1/10,elements := [
+  {name := "a",shape := .box 400 400 200 200},{name := "star",shape := .box 100 100 50 50,needed := false}]}
+#guard hall.room 100 50 ⟨100,100⟩ == some ⟨100,100⟩ && hall.room 100 50 ⟨450,410⟩ 10 == some ⟨450,340⟩ && hall.room 100 50 ⟨0,2000⟩ == some ⟨100,850⟩
+#guard hall.room 400 400 ⟨300,300⟩ == none && hall.room 900 10 ⟨0,0⟩ == none && hall.room 300 300 ⟨300,300⟩ == some ⟨300,100⟩
+
 end GamelibTest.MenuScreen

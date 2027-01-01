@@ -1,5 +1,5 @@
-import Gamelib.Space.Blockout.Play
 import Gamelib.Space.Road
+import Gamelib.World.Map.Ground
 
 /-! Test places on lines and arcs, rounded corners, closed roads, the nearest point, stretches inside a circle, travel time, solids and faults. -/
 
@@ -26,7 +26,7 @@ private def h : Lane := hook.lane
 #guard same (h.point 4 1.5 1) ⟨5,3.5,1⟩ && (h.point 12 (-2)).z > 0.5 && (h.point 12 2).z < -0.5
 #guard let s := h.solids "road" {tile := 100}
   let mid := 10+1.25*pi
-  (s[1]?.any fun x => same (x.start.toWorld ⟨0,1,0.2+0.7⟩) (h.point mid 1 0.7)) && s.map (·.name) == ["road 0","road 1","road 2"]
+  (s[1]?.any fun x => same (x.frame.toWorld ⟨0,1,0.2+0.7⟩) (h.point mid 1 0.7)) && s.map (·.name) == ["road 0","road 1","road 2"]
 #guard near (bend3 ⟨0,0,0⟩ ⟨5,5,0⟩ ⟨0,10,3⟩) 0.2 && near (bend3 ⟨0,10,0⟩ ⟨5,5,0⟩ ⟨0,0,0⟩) (-0.2) && bend3 {} ⟨1,0,0⟩ ⟨2,0,0⟩ == 0 && bend3 {} {} {} == 0
 
 -- The nearest point on the line, on the arc, on the middle of the circle and after the end.
@@ -37,7 +37,8 @@ private def h : Lane := hook.lane
 
 -- The rest of the sand, and a tag that goes over the start of a closed road.
 #guard near (h.tagLeft 4) (6+2.5*pi) && near (h.tagLeft (15+2.5*pi)) 5
-#guard let l := ({pieces := [{length := 10, tag := "ice"},{length := 5},{length := 7, tag := "ice"}], closed := true} : Road).lane; near (l.tagLeft 16) 16 && near (l.tagLeft 3) 7 && near (l.tagLeft 11) 4
+#guard let l := ({pieces := [{length := 10, tag := "ice"},{length := 5},{length := 7, tag := "ice"}], closed := true} : Road).lane
+  near (l.tagLeft 16) 16 && near (l.tagLeft 3) 7 && near (l.tagLeft 11) 4
 
 -- A figure with a bridge: the same place on the map belongs to two distances.
 private def eight : Road := {pieces := [go 20 3 5,arc 10 270 3 0,go 20 3 (-5),arc 10 (-270) 3 0], closed := true}
@@ -96,18 +97,17 @@ private def why (t : Road) (i j : Nat) : Option Gap := match t.closing i j with 
 #guard near (line.clear ⟨5,4,0⟩ 0.9) 2.1 && line.clear ⟨5,1,0⟩ 0.9 < 0
 #guard (line.grid 0.5).size == 80 && (line.grid 0.5)[3]? == some (150,0,0) && line.marks 0 == [] && ({pieces := []} : Road).lane.grid == #[]
 #guard hook.lane.solids "r" {skip := ["sand"], tile := 5} |>.all fun s => !s.name.endsWith "9"
-#guard (line.solids "r" {tile := 10, rail := 1, gaps := [1]}).length == 10 && ({solids := (h.solids "r" {rail := 1}).toArray} : Blockout).issues == [] && line.solids "r" {tile := 0} == []
+#guard (line.solids "r" {tile := 10, rail := 1, gaps := [1]}).length == 10 && Blockout.Solid.issues (h.solids "r" {rail := 1}) == [] && line.solids "r" {tile := 0} == []
 #guard ({pieces := [arc 1 90 4,go (-3),{length := 5, width := 0}]} : Road).issues matches [.tight 0 _,.piece 1,.width 2]
 
 -- Two lanes with five meters between their borders touch only with rails that need three meters on each side.
 #guard let u := (Road.through [{},⟨40,0,0⟩,⟨40,7,0⟩,⟨0,7,0⟩]).lane; u.crossings (apart := 20) == [] && u.crossings (apart := 20) (margin := 3) != []
 
--- Rails close a round course. A runner finds no way out, and the same search finds one through a single open tile.
+-- Rails close a round course. A walker finds no way out, and the same search finds one through a single open tile.
 private def ring : Road := {pieces := [go 12 5,arc 7 180 5,go 12 5,arc 7 180 5], closed := true}
-private def escape (gaps : List Nat) : Blockout.Trail where
-  level := {solids := (.box "yard" ⟨6,7,-0.9⟩ ⟨80,80,1⟩ :: ring.lane.solids "road" {rail := 1.5, gaps}).toArray, runner := {jump := 0.01}, tick := 0.05}
-  start := ⟨6,0,0⟩
-  finish := ⟨⟨6,-14,0⟩,⟨12,8,4⟩⟩
-#guard ring.issues == [] && ((escape []).run? {width := 24, decisions := 30}).script?.isNone && ((escape [1]).run? {width := 24, decisions := 30}).script?.isSome
+private def leaves (gaps : List Nat) : Bool :=
+  let w : World := {things := (Blockout.Solid.box "yard" ⟨6,7,-0.9⟩ ⟨80,80,1⟩ :: ring.lane.solids "road" {rail := 1.5, gaps}).toArray}
+  ((World.Map.ground w .person [⟨6,0,0.1⟩]).way ⟨6,0,0.1⟩ ⟨12,-12,-0.4⟩).isSome
+#guard ring.issues == [] && !leaves [] && leaves [1]
 
 end GamelibTest.RoadTest

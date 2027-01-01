@@ -160,7 +160,7 @@ def guardBriefUnits (types : List Name) (units : List Brief.Unit) : Elab.Command
 /-! ## Rules that come from the library -/
 
 /-- The areas of the library that hold rules of games. -/
-def Brief.areas : List Name := [`Gamelib.Simulation,`Gamelib.Space,`Gamelib.Physics,`Gamelib.Interaction]
+def Brief.areas : List Name := [`Gamelib.World,`Gamelib.Simulation,`Gamelib.Space,`Gamelib.Physics,`Gamelib.Interaction]
 
 /-- Lean makes these definitions for each type. They hold no rule. -/
 private def automatic (env : Environment) (c : Name) : Bool :=

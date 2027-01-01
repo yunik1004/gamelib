@@ -86,4 +86,33 @@ private def ms (t : Rat) := (20*t).floor.toNat
   {h with before := -9,after := 1,priority := 0}) == none
 #guard lastLap.sweepFinish? .reach (line 52 ++ line 51) == some (51/100)
 
+/-! ## Wall time with pauses -/
+
+private def twice : TimeTrial Bool := {gates := [true], laps := 2}
+private def pauses := PausePlan.prepare [⟨6,9,by decide⟩,⟨1,4,by decide⟩,⟨3,7,by decide⟩,⟨14,18,by decide⟩]
+private def marks : Timeline Nat (TimeTrial.Mark Bool) :=
+  [⟨1,.gate true⟩,⟨8,.finish⟩,⟨9,.gate true⟩,⟨10,.finish⟩,⟨10,.gate true⟩,⟨14,.finish⟩,⟨18,.finish⟩]
+private def walls (start : Nat) (log : Timeline Nat (TimeTrial.Mark Bool)) := TimeTrial.crossings pauses.index start log
+
+#guard (walls 0 marks).any fun l => l.map (·.ticks) == [1,1,0,4] && (twice.run l).lapTimes == [2,4] && (twice.run l).next.isNone
+#guard (walls 8 (marks.drop 2)).any fun l => (twice.run l).lapTimes == [1,4]
+-- Time may not go back, and a pause at the end adds nothing.
+#guard (walls 3 marks).isNone && (walls 0 [⟨7,.finish⟩,⟨5,.gate true⟩]).isNone && (walls 0 (marks.take 2)).any (·.isEmpty)
+#guard (TimeTrial.crossings (PausePlan.prepare [⟨12,1000000000012,by decide⟩]).index 10
+  [⟨10,.gate true⟩,⟨11,.finish⟩,⟨1000000000012,.gate true⟩,⟨1000000000012,.finish⟩]).any fun l => (twice.run l).lapTimes == [1,1]
+
+-- Count each tick outside of the pauses and find the first finish after a gate that counts.
+private def agrees (mask gates : Nat) : Bool :=
+  let held := fun i => mask.testBit i
+  let ticks := List.range 7
+  let windows : List Window := (ticks.filter held).map fun i => ⟨i,i+1,by omega⟩
+  let events : Timeline Nat (TimeTrial.Mark Bool) := ticks.map fun i => ⟨i,if gates.testBit i then .gate true else .finish⟩
+  let active := ticks.filter fun i => !held i
+  let stop := active.find? fun i => !gates.testBit i && active.any fun j => j < i && gates.testBit j
+  (TimeTrial.crossings (PausePlan.prepare windows).index 0 events).any fun l =>
+    let s := ({gates := [true]} : TimeTrial Bool).run l
+    s.next.isNone == stop.isSome && s.lapTimes == stop.toList.map fun t => (active.filter (· < t)).length
+
+#guard (List.range 128).all fun mask => (List.range 128).all (agrees mask)
+
 end GamelibTest.TimeTrialStep

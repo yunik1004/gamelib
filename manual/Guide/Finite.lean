@@ -2,18 +2,18 @@ import VersoManual
 import Gamelib.Simulation.Equilibrium
 import Gamelib.Simulation.Strategy
 import Gamelib.Verification.Generation.Audit
-import Gamelib.Verification.LinearTime
 import Gamelib.Verification.Markov.Deadline
 import Gamelib.Verification.Markov.Passage
 import Gamelib.Verification.Markov.Power
 import Gamelib.Verification.Markov.Stationary
 import Gamelib.Verification.Model
+import Gamelib.Verification.Model.LinearTime
+import Gamelib.Verification.Model.Replay
 import Gamelib.Verification.Model.Shortest
 import Gamelib.Verification.Model.Softlock
 import Gamelib.Verification.Model.SoftlockInputs
 import Gamelib.Verification.Model.System
-import Gamelib.Verification.Replay
-import Gamelib.Verification.Witness.Search
+import Gamelib.Verification.Model.Witness
 
 open Verso.Genre Manual InlineLean
 
@@ -87,7 +87,7 @@ For LTL, supply a finite stem and a nonempty loop. `Lasso.follows` checks the ed
 
 Use `Lasso.evaluate` to check a formula at a specific tick. Here the run starts at 0 and repeats 1, 2, 3. At tick 3, the next state is 1. The until condition fails at tick 2 because neither operand holds there.
 
-Import `Gamelib.Verification.Replay`.
+Import `Gamelib.Verification.Model.Replay`.
 
 ```lean
 namespace FiniteExamples.ComparePossibleAndInevitableProgress2
@@ -248,7 +248,7 @@ On a valid model with a declared start, `Model.softlock_none_iff` proves that th
 Now add a door from room 2 to the exit. The player can finish from every reachable room.
 They can also keep choosing room 1 each time they return to room 2.
 
-Import `Gamelib.Verification.Witness.Search`.
+Import `Gamelib.Verification.Model.Witness`.
 
 ```lean
 namespace FiniteExamples.OptionalLoop
@@ -324,7 +324,7 @@ The menu offers only `walk` in room 0 and `leave` in room 1. The system still ac
 tag := "finite-search-for-an-ltl-violation"
 %%%
 
-Import `Gamelib.Verification.LinearTime`.
+Import `Gamelib.Verification.Model.LinearTime`.
 
 ```lean
 namespace FiniteExamples.SearchForAnLtlViolation

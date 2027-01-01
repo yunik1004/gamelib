@@ -1,7 +1,7 @@
 import Gamelib.Core.Probability.Rates
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Tickets.Replay
-import Gamelib.Simulation.AttemptPlan
+import Gamelib.Simulation.AttemptPlan.Basic
 
 /-! Compare offers along ticket logs and compute the probability of a changed offer. -/
 

@@ -1,5 +1,5 @@
 import Gamelib.Core.Foundation.Lists
-import Gamelib.Core.Pareto
+import Gamelib.Core.Pareto.Basic
 import Gamelib.Verification.Production.Requirements
 import Gamelib.Verification.Reachability.Result
 

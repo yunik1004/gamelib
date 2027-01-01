@@ -1,4 +1,4 @@
-import Gamelib.Verification.VariantStrategy
+import Gamelib.Verification.VariantPlan.Strategy
 
 open Gamelib
 namespace VariantStrategyTest

@@ -1,5 +1,7 @@
 import VersoManual
-import Gamelib.Interaction.Feedback
+import Gamelib.Logic.Leaderboard.Index
+import Gamelib.Simulation.Outbox
+import Gamelib.Simulation.ReceiptBook
 import Gamelib.Verification.Migration
 import Gamelib.Verification.Save.Basic
 import Gamelib.Verification.Save.Batch
@@ -22,72 +24,6 @@ open Verso.Genre Manual InlineLean
 set_option verso.code.warnLineLength 110
 
 #doc (Manual) "Recovery and save migration" =>
-
-# Check which save survives a restart
-%%%
-tag := "systems-save-slot-restart"
-%%%
-
-The player saved at room 4. At room 5 the game can keep a copy only for this session.
-A later attempt to save room 6 fails. Check which room the player can load before and after a restart.
-
-Import `Gamelib.Verification.Save.Storage`, `Gamelib.Interaction.Feedback`.
-
-```lean
-namespace SystemsExamples.SaveSlotRestart
-open Gamelib
-
-def confirm : Feedback SaveSlot.Outcome String := ⟨(· == .persisted),fun _ => "Saved"⟩
-def attempt (slot : SaveSlot Nat) (room : Nat) (result : SaveSlot.Outcome) :=
-  (slot.write room result,respond [confirm] result)
-
-def saved := attempt {} 4 .persisted
-def fallback := attempt saved.1 5 .sessionOnly
-def failed := attempt fallback.1 6 .failed
-
-#guard fallback.2 == [] && failed.2 == []
-#guard failed.1 == fallback.1
-#guard failed.1.read == some 5
-#guard failed.1.restart.read == some 4
-
-def resumed := failed.1.consume
-#guard resumed.1 == some 5
-#guard resumed.2.consume.1 == none
-#guard resumed.2.restart.read == none
-
-def retry := attempt failed.1 6 .persisted
-#guard retry.2 == ["Saved"]
-#guard retry.1.temporary == none
-#guard retry.1.read == some 6
-#guard retry.1.restart.read == some 6
-
-#guard fallback.1.checkWrite 6 some fun outcome live restored =>
-  live == some (if outcome == .failed then 5 else 6) &&
-  restored == some (if outcome == .persisted then 6 else 4)
-
-def target : SaveSlot Nat := {}
-#guard target.importIfEmpty? failed.1.restart some .persisted == some saved.1
-#guard saved.1.importIfEmpty? failed.1 some .persisted == none
-#guard target.importIfEmpty? failed.1 some .failed == some target
-end SystemsExamples.SaveSlotRestart
-```
-
-Use {name Gamelib.SaveSlot.checkWrite}`SaveSlot.checkWrite` to test all three outcomes from the same slot.
-Here the loader accepts each room number. A failed write keeps room 5 until restart.
-Only a durable write makes room 6 available after restart.
-
-{name Gamelib.SaveSlot.read}`SaveSlot.read` prefers the session copy. A successful retry replaces the durable save and clears that copy.
-With the `confirm` rule, {name Gamelib.respond}`respond` emits “Saved” only for `.persisted`.
-The caller supplies each write outcome. This example checks the fallback policy without writing to disk.
-
-Use {name Gamelib.SaveSlot.importIfEmpty?}`importIfEmpty?` to copy a record into an empty slot.
-The example uses `restart` to select room 4 and `some` to accept any room.
-An occupied target blocks the import. A failed write leaves the empty target available for a retry.
-
-For a suspend record that can resume only once, call {name Gamelib.SaveSlot.consume}`consume`.
-The first result holds room 5. Use the second result as the next slot.
-It has neither the temporary copy of room 5 nor the durable copy of room 4.
-If a regular checkpoint must survive, store it in a separate slot.
 
 # Load a save only for its owner
 %%%
@@ -602,3 +538,184 @@ end SystemsExamples.ConvertedSave
 Restricting saves moves the earliest failure from room 2 to room 3. A two-input cutoff misses that failure.
 With the full campaign format, the search exhausts the four-room game. The only input is `()`, so this result covers all reachable save points under `afterEveryRoom`.
 It says nothing about records from outside the game or gameplay after conversion.
+
+# Count a submitted run only once
+%%%
+tag := "systems-count-a-submitted-run-only-once"
+%%%
+
+Give each run a stable key. Here the key combines the player ID and a run number, so two players can both submit run one. The check accepts a claimed score only when it matches a replayed score. The example supplies both numbers directly to illustrate the decision.
+
+Import `Gamelib.Simulation.ReceiptBook`, `Gamelib.Logic.Leaderboard.Index`.
+
+```lean
+namespace SystemsExamples.CountASubmittedRunOnlyOnce
+open Gamelib
+
+abbrev Key := String × Nat
+abbrev Score := String × Nat
+def receipts : ReceiptBook Key Score := {}
+
+def check (key : Key) (scores : Nat × Nat) : Option Score :=
+  if scores.1 == scores.2 then some (key.1,scores.2) else none
+
+def initial := receipts.run check
+  [(("Lee",1),(90,40)), (("Kim",1),(60,60)), (("Lee",1),(40,40))]
+def later := initial.state.run check
+  [(("Lee",1),(99,99)), (("Lee",2),(80,80))]
+
+#guard initial.signals == [.rejected ("Lee",1), .accepted ("Kim",1) ("Kim",60),
+  .accepted ("Lee",1) ("Lee",40)]
+#guard later.signals == [.replayed ("Lee",1) ("Lee",40), .accepted ("Lee",2) ("Lee",80)]
+
+def newScores (events : List (ReceiptBook.Event Key Score)) :=
+  (events.filterMap ReceiptBook.Event.fresh).map Prod.snd
+
+def board := Leaderboard.higher.index (newScores initial.signals)
+#guard (board.update (newScores later.signals)).page 0 2 ==
+  [⟨"Lee",80,1⟩, ⟨"Kim",60,2⟩]
+end SystemsExamples.CountASubmittedRunOnlyOnce
+```
+
+Rejection leaves the key available. After acceptance, the book returns the original value for that key without checking another payload. Lee's retry claiming 99 therefore returns 40. Only the new run adds 80 to the board. Use `Event.fresh` to select the new results from a batch, and retain the returned state for the next batch.
+
+`ReceiptBook.lookup_run` identifies the first valid result per key. `fresh_nodup` rules out duplicate accepted keys. `run_append` proves that splitting the request stream preserves the final state and reply order. With the same check, `retry_state` and `retry` prove that repeating the batch preserves the book and produces no fresh results.
+
+The model processes requests sequentially. Supply trusted replay results and scope keys to the player and competition before lookup. The model does not coordinate concurrent writers or persist the book and leaderboard together.
+
+# Retry a timed out submission
+%%%
+tag := "systems-retry-a-timed-out-submission"
+%%%
+
+The server accepts run 7, but the first reply arrives after the client starts another attempt. Keep the saved submission until the current attempt succeeds.
+
+Import `Gamelib.Simulation.Outbox`.
+
+```lean
+namespace SystemsExamples.RetryATimedOutSubmission
+open Gamelib
+
+def job := (7,80)
+def saved := some job
+def queue := ({} : Outbox Nat Nat).enqueue job
+def active := {queue with running := true}
+#guard queue.start = some (active,0,job)
+#guard active.enqueue (7,99) = active
+
+def book : ReceiptBook Nat Nat := {}
+def check (_ : Nat) (score : Nat) := some score
+def posted := book.submit check job
+def timeout : Outbox Nat Nat := {ticket := 1}
+#guard active.finish 0 7 = some timeout
+
+def retry := timeout.enqueue job
+def current := {retry with running := true}
+#guard retry.start = some (current,1,job)
+#guard current.resolve saved 0 posted.2 = (current,saved)
+
+def reply := (posted.1.submit check job).2
+#guard reply = .replayed 7 80
+#guard current.resolve saved 1 reply = ({ticket := 2},none)
+#guard current.resolve (some (8,90)) 1 reply = ({ticket := 2},some (8,90))
+
+def pending := current.enqueue (8,90)
+def batch := [(7,99),(9,60),(8,10),(9,70),(10,50)]
+#guard pending.enqueueMany batch ==
+  {current with jobs := [(7,80),(8,90),(9,60),(10,50)]}
+#guard (pending.enqueueMany batch).jobs.lookup 9 == some 60
+
+example (q : Outbox Nat Nat) (jobs : List (Nat × Nat)) :
+    q.system.replay (jobs.map Outbox.Action.enqueue) = some ⟨q.enqueueMany jobs,[]⟩ :=
+  q.replay_enqueueMany jobs
+end SystemsExamples.RetryATimedOutSubmission
+```
+
+Use the ticket returned by `start` in the callback. A timeout calls `finish` and leaves the saved job alone. A reply calls `resolve` instead. Rejection releases the worker and keeps the saved job. The caller chooses when to enqueue it again. If callbacks survive a restart, preserve the next unused ticket or include a session identifier in the key.
+
+`Outbox.resolve_clears` gives the exact conditions for clearing the saved job. `finish_valid` proves that completing an attempt removes the head, preserves the order of the remaining keys and advances the ticket. `resolve_stale` rules out changes from older tickets. Use a pair of operation and run ID as the key when submitting and fetching the same run must occupy separate positions. Compiled `finish` checks the running flag, ticket and head job without visiting waiting jobs. `enqueue` stops at the first matching key. A new key still requires a scan of the whole queue.
+
+When several submissions arrive together, use `enqueueMany` with hashable keys.
+Run 7 keeps its active score of 80, and run 8 keeps its place in line.
+The first score for run 9 wins. The worker keeps ticket 1.
+
+For two or more requests, `enqueueMany` indexes the existing keys once and appends
+the new jobs in one batch. {name Gamelib.Outbox.enqueueMany_eq}`Outbox.enqueueMany_eq`
+proves that the result matches repeated calls to `enqueue` in input order.
+{name Gamelib.Outbox.enqueueMany_append}`Outbox.enqueueMany_append` shows that splitting
+the batch preserves the result when no other operation intervenes.
+{name Gamelib.Outbox.replay_enqueueMany}`Outbox.replay_enqueueMany` proves that replaying
+the enqueue actions reaches the same queue without dispatching a job. Call `start`
+when the worker is idle to dispatch the head job.
+
+# Resume a queue after a restart
+%%%
+tag := "systems-resume-a-queue-after-a-restart"
+%%%
+
+A submission starts before a second job arrives. On restart, retry the interrupted submission first. Its old completion must leave the new attempt running.
+
+Import `Gamelib.Simulation.Outbox`.
+
+```lean
+namespace SystemsExamples.ResumeAQueueAfterARestart
+open Gamelib
+
+def worker := ({} : Outbox Nat Nat).system
+def inputs : List (Outbox.Action Nat Nat) :=
+  [.enqueue (7,80), .start, .enqueue (8,90), .recover,
+   .start, .finish 0 7, .start, .finish 1 7, .start]
+
+#guard (worker.replay inputs).map (·.signals) =
+  some [(0,7,80), (1,7,80), (2,8,90)]
+#guard (worker.replay inputs).map (·.state.jobs) = some [(8,90)]
+end SystemsExamples.ResumeAQueueAfterARestart
+```
+
+Each signal carries the ticket, key and payload to dispatch. A busy or empty worker emits nothing on `.start`. Use `.finish` for both replies and timeouts when tracking only the queue. Use `resolve` separately when the same transition must also update a saved submission.
+
+`Outbox.recover` assumes the latest queue snapshot survived, including its running flag and ticket. Save that snapshot before dispatch. Restoring an older copy can reuse a ticket. If only one saved submission survives, create an empty queue with the persisted `nextTicket` as its ticket and enqueue that submission.
+
+`Outbox.reachable_valid` preserves unique keys and a nonempty queue while running from any valid initial state. `run_tickets` proves that the dispatch numbers in any replay form a consecutive range starting at the initial state's `nextTicket`. This counts attempts. A job may appear more than once.
+
+# Merge receipts from two devices
+%%%
+tag := "systems-merge-receipts-from-two-devices"
+%%%
+
+Two devices record the same score for Lee's first run. Import the second device's new run once. If the devices disagree about an earlier score, inspect the conflicting values before applying any changes.
+
+Import `Gamelib.Simulation.ReceiptBook`, `Gamelib.Logic.Leaderboard.Index`.
+
+```lean
+namespace SystemsExamples.MergeReceiptsFromTwoDevices
+open Gamelib
+
+abbrev Key := String × Nat
+def initial : ReceiptBook Key (String × Nat) := {}
+def accepted (k : Key) (points : Nat) := some (k.1,points)
+
+def localBook := (initial.run accepted [(("Lee",1),40)]).state
+def remoteBook := (initial.run accepted [(("Lee",1),40),(("Lee",2),80)]).state
+def board := Leaderboard.higher.index [("Lee",(40 : Nat))]
+
+private def checkResult1 : Bool :=
+  match localBook.merge remoteBook with
+    | .error _ => false
+    | .ok merged =>
+      let updated := board.update (merged.signals.map Prod.snd)
+      updated.lookup "Lee" == some ⟨"Lee",80,1⟩ &&
+        (merged.state.merge remoteBook).toOption.any (fun retry => retry.signals.isEmpty)
+#guard checkResult1
+
+def disputed := (initial.run accepted [(("Lee",1),50),(("Lee",2),80)]).state
+private def checkResult2 : Bool :=
+  localBook.merge disputed matches
+    .error [⟨("Lee",1),("Lee",40),("Lee",50)⟩]
+#guard checkResult2
+end SystemsExamples.MergeReceiptsFromTwoDevices
+```
+
+Use `merge` on already validated books. On success, keep `merged.state` and apply only `merged.signals` to the local board. Each signal pairs a previously absent key with its accepted value. On failure, the error lists every disputed key with its local and incoming values. No partial update accompanies the error. Hash table traversal determines the order of both lists.
+
+For two batches from the same starting book with the same check, `ReceiptBook.merge_runs_iff` proves that merging succeeds exactly when both serial orders yield the same stored values. The order can still affect which request receives the first acceptance. `merge_retry` proves that importing the same book again emits no new rows. It cannot undo effects that both devices already applied independently.

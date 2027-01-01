@@ -2,12 +2,12 @@ import Gamelib.Simulation.StrategyConvergence
 import Gamelib.Verification.LoopRoute.Longest
 import Gamelib.Verification.Modal
 import Gamelib.Verification.Recovery.Analysis
-import Gamelib.Verification.Repair.Rows
+import Gamelib.Verification.Assignment.Repair.Rows
 import Gamelib.Verification.Save.Collision
 import Gamelib.Physics.RotationSearch
 import Gamelib.Verification.Branch.Decision
 import Gamelib.Verification.Economy
-import Gamelib.Verification.LinearTime
+import Gamelib.Verification.Model.LinearTime
 import Gamelib.Verification.LoopRoute.Search
 import Gamelib.Verification.Matching.Basic
 import Gamelib.Verification.Orbit.Basic

@@ -39,11 +39,11 @@ private def sheet := Zones.grid [0,1,2,3,6] frames id (18,44)
 #guard !sheet.valid ⟨0,0,384,64⟩
 #guard !(Zones.grid [0] frames id (96,44)).valid ⟨0,0,384,128⟩
 
-private def changeForm : Gate Nat :=
-  { required := [0,1,2], alternatives := [[3],[4]] }
-#guard changeForm.opened [0,1,2,4]
-#guard !changeForm.opened [0,1,2]
-#guard !changeForm.opened [0,2,3,4]
+-- A rule is a list of facts. Two rules with a shared part give a choice of ways.
+private def changeForm : List (Unlock Nat) := [⟨[0,1,2,3],5⟩,⟨[0,1,2,4],5⟩]
+#guard (Unlock.closure changeForm [0,1,2,4]).contains 5
+#guard !(Unlock.closure changeForm [0,1,2]).contains 5
+#guard !(Unlock.closure changeForm [0,2,3,4]).contains 5
 
 private def transfer : Exchange Bool := ⟨[(true,100)],[]⟩
 #guard (transfer.settle (fun _ => 180)).map (· true) == some 80
@@ -54,8 +54,15 @@ private def enter (position speed : Nat) :=
 #guard enter 1620 79 && !enter 1650 79 && !enter 1630 80
 
 private def halls : Network Nat := ⟨fun s => if s == 0 then [1] else []⟩
-#guard (perceive halls 1 [⟨"b",0,1⟩,⟨"a",0,1⟩]).map (·.id) == some "a"
-#guard (perceive halls 1 [⟨"a",0,0⟩]).isNone
+/-- The sound that a listener hears: the nearest one in reach along the halls, then the first name. -/
+private def heard (reach listener : Nat) (sounds : List (String × Nat)) : Option String :=
+  let near := sounds.filterMap fun (id,at_) => (halls.distance at_ listener reach).map fun d => (id,d)
+  (near.mergeSort (preferBy [ascending Prod.snd,ascending Prod.fst])).head?.map Prod.fst
+#guard heard 1 1 [("b",0),("a",0)] == some "a"
+#guard heard 1 1 [("b",1),("a",0)] == some "b"
+-- The hall leads one way only.
+#guard heard 1 0 [("a",1)] == none
+#guard heard 0 1 [("a",0)] == none
 
 -- Shared evidence suffices for independent deadlines.
 private def answer : Response Bool :=
@@ -63,13 +70,6 @@ private def answer : Response Bool :=
 private def events : Timeline Nat Bool := [⟨0,false⟩,⟨1,false⟩,⟨2,true⟩]
 #guard answer.answered 2 events ⟨0,false⟩ && answer.answered 2 events ⟨1,false⟩
 #guard !answer.answered 1 events ⟨0,false⟩
-
--- Unchanged track membership carries no information about playback position.
-private def music : Presentation Bool Unit Unit Nat where
-  catalog := ⟨[(0,[()])]⟩
-  active := fun _ => [⟨(),0⟩]
-#guard music.expected false () true == []
-#guard music.expected true () false == []
 
 private def left : Box3 := ⟨⟨0,0,0⟩,⟨1,1,1⟩⟩
 private def right := left.shift ⟨1,0,0⟩
@@ -80,7 +80,5 @@ private def placements := allocations (fun i : Nat => [i]) [0,1]
 private def occupied (xs : List (Nat × Nat)) := xs.flatMap fun (_,x) => [x,x+1]
 #guard placements.length == 1
 #guard placements.any fun xs => !(occupied xs).Nodup
-#guard !(during ⟨0,10,by decide⟩ id [⟨2,false⟩])
-#guard during ⟨0,10,by decide⟩ id [⟨10,true⟩]
 
 end GamelibTest.Composition

@@ -1,5 +1,8 @@
 import Gamelib.Verification.Recovery
-import Gamelib.Interaction.Focus
+import Gamelib.Interaction.Focus.Extension
+import Gamelib.Interaction.Focus.Mixed
+import Gamelib.Interaction.Focus.Modal
+import Gamelib.Interaction.Focus.Outcome
 
 namespace RecoveryTest
 open Gamelib

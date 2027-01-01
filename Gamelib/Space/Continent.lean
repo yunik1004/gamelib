@@ -12,4 +12,4 @@ import Gamelib.Space.Continent.World
 `Blockout`.
 `Continent.Walk` sends different kinds of travellers through the whole world.
 
-For one island with solid shapes and a real body, use `Blockout.Trek`. For the order of keys and gates alone, use `AreaMap`. -/
+For one island with solid shapes and a real body, use `World.Map.Run`. For the order of keys and gates alone, use `AreaMap`. -/

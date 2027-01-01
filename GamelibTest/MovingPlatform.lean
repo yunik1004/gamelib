@@ -2,6 +2,7 @@ import Gamelib.Physics.MovingPlatform
 
 namespace GamelibTest.MovingPlatform
 open Gamelib.Motion Gamelib.Motion.Jump
+open Gamelib.Motion.Jump.MovingPlatform (shuttle)
 
 private def rider : Flight := ⟨⟨2,0⟩,steer 4 [],⟨1,1⟩⟩
 private def lift : MovingPlatform Nat :=
@@ -34,6 +35,15 @@ private def returnTrip : MovingPlatform Nat :=
   ⟨⟨3,-1,⟨11,13,by decide⟩⟩,fun n => (0,if n % 2 == 0 then 2*(n : Int) else 2*(n : Int)+1)⟩
 #guard hits [returnTrip] 2 == []
 #guard hits [returnTrip] 3 == [(3,3)]
+
+-- A lift rises four units in three ticks and goes back. The phase is its age at takeoff.
+#guard (List.range 8).map (shuttle (6,4) 3) == [(0,0),(2,1),(4,2),(6,4),(4,2),(2,1),(0,0),(2,1)]
+#guard (List.range 3).map (shuttle (-6,0) 3 2) == [(-4,0),(-6,0),(-4,0)]
+#guard shuttle (6,4) 0 3 5 == (0,0)
+-- The jump ends at x = 3 after three ticks. The ferry is there if it has moved by four to six units.
+private def ferry (phase : Nat) : MovingPlatform Nat := ⟨⟨4,0,⟨-3,-1,by decide⟩⟩,shuttle (8,0) 4 phase⟩
+private def hop : Flight := ⟨⟨2,2⟩,steer 1 [],⟨1,1⟩⟩
+#guard ((List.range 8).filter fun n => !(hop.movingLandings [ferry n] 4).isEmpty) == [0,2,3,7]
 
 -- A uniformly translating platform is fixed in a frame moving at its velocity.
 private def compare : Bool := Id.run do

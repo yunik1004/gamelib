@@ -1,14 +1,12 @@
 import VersoManual
-import Gamelib.Core.Budget
 import Gamelib.AI.Belief
 import Gamelib.AI.TeamLearning
+import Gamelib.Core.Budget
 import Gamelib.Simulation.CurrencyNetwork
 import Gamelib.Simulation.LagCompensation
 import Gamelib.Simulation.MarketConvergence
 import Gamelib.Simulation.MarketDynamics
-import Gamelib.Simulation.Matchmaking
 import Gamelib.Simulation.MetaDynamics
-import Gamelib.Simulation.Population
 import Gamelib.Simulation.Prediction.Recovery
 import Gamelib.Simulation.Prediction.Snapshot
 import Gamelib.Simulation.StrategyConvergence
@@ -23,35 +21,6 @@ set_option verso.code.warnLineLength 110
 %%%
 tag := "systems-multiplayer-balance"
 %%%
-
-# Choose an opponent as the queue widens
-%%%
-tag := "systems-choose-opponent"
-%%%
-
-Start with a rating gap of 10 points. Each player accepts 5 more points per tick up to a gap of 30. Both players must have a ping of at most 80 milliseconds. At tick 3, Bo has waited one tick and accepts a gap of 15. At tick 4, Bo accepts the full 20-point difference from Ari.
-
-Import `Gamelib.Simulation.Matchmaking`.
-
-```lean
-namespace SystemsExamples.ChooseOpponent
-open Gamelib Gamelib.Matchmaking
-
-def rules : Matchmaking := ⟨10,5,30,80⟩
-def ari : Ticket String := ⟨"Ari",100,0,80⟩
-def bo : Ticket String := ⟨"Bo",120,2,74⟩
-def cy : Ticket String := ⟨"Cy",80,2,76⟩
-
-#guard !rules.eligible 3 ari bo
-#guard rules.eligible 4 ari bo
-#guard rules.choose 4 ari [ari,bo,cy] == some bo
-#guard rules.choose 4 ari [cy,bo] == some cy
-#guard rules.choose 4 ari [{cy with ping := 81},bo] == some bo
-
-end SystemsExamples.ChooseOpponent
-```
-
-Use {name}`Gamelib.Matchmaking.choose` for one player in one queue. By {name}`Gamelib.Matchmaking.choose_first`, the earlier queue entry wins a tie at the closest eligible rating. Remove both players before choosing another pair. For a party with role quotas, see {ref "systems-check-match-result"}[role assignments].
 
 # Check a delayed shot against the server history
 %%%
@@ -311,32 +280,6 @@ end SystemsExamples.MetaPatches
 By {name}`Gamelib.MetaDynamics.copyBetter_improves`, players earn at least as much on average against the previous population. Against the updated population, the average falls below zero because rushes now face more rushes.
 
 Use {name}`Gamelib.MetaDynamics.schedule` to change the rules between rounds. In the second round here, only half the players who see a better strategy adopt it. The fractions describe the model's population shares. Exact denominators can grow rapidly across rounds.
-
-# Forecast a population with a round budget
-%%%
-tag := "systems-population"
-%%%
-
-Use {name}`Gamelib.Population.forecast` when you need whole player counts and can afford only a fixed number of updates. Suppose all ten players switch strategies after each round. Starting with three rushers, you see seven after one round and three again after two.
-
-Import `Gamelib.Simulation.Population`.
-
-```lean
-namespace SystemsExamples.SwitchSides
-open Gamelib
-
-def players : Population := ⟨10,by decide⟩
-def swap : MetaDynamics Bool := ⟨fun _ rush => .certain (!rush)⟩
-def third : MetaDynamics Bool := ⟨fun _ _ => ⟨[(true,1),(false,2)],by decide⟩⟩
-
-#guard players.expected third 7 == 10/3
-#guard (players.step third 7).val == 3
-#guard ((players.forecast swap 3 1).get? 2).isNone
-#guard (players.forecast swap 3 2).get? (10^30+1) matches some (.ok ⟨7,_⟩)
-end SystemsExamples.SwitchSides
-```
-
-At a budget of one round, you cannot yet confirm a cycle. At two rounds you can reuse it for later lookups. By {name}`Gamelib.Population.forecast_correct`, each available answer agrees with repeated whole-player updates. {name}`Gamelib.Population.step_error` bounds the rounding loss for the true strategy to less than one player per update. Later rounds use the rounded counts, so this bound applies to a single step.
 
 # Distinguish a rotating strategy mix from a fixed point
 %%%

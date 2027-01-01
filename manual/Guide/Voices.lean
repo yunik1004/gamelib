@@ -1,30 +1,26 @@
 import VersoManual
-import Gamelib.Presentation.CaptionTiming
 import Gamelib.Time.Allocation
 import Gamelib.Time.Capacity.Peak.Basic
 import Gamelib.Time.Capacity.Runs
-import Gamelib.Time.Channels
 import Gamelib.Time.Fade.Voices
-import Gamelib.Time.LoadIndex
-import Gamelib.Time.Playback
+import Gamelib.Time.Routing.Channels
 import Gamelib.Time.Routing.Search
 import Gamelib.Time.Schedule.Booking
 import Gamelib.Time.Schedule.Debounce.Bounded
 import Gamelib.Time.Schedule.Debounce.Stream
 import Gamelib.Time.Segments
-import Gamelib.Time.VoiceLimits.Basic
-import Gamelib.Time.VoiceLimits.Repair
-import Gamelib.Time.VoicePlan
-import Gamelib.Time.VoiceStealing
-import Gamelib.Time.VoiceStealing.Grouped
-import Gamelib.Time.VoiceStealing.GroupedLimits
-import Gamelib.Time.VoiceStealing.Playback
 import Gamelib.Time.Voices.Durations
 import Gamelib.Time.Voices.Inference
+import Gamelib.Time.Voices.Limits.Basic
+import Gamelib.Time.Voices.Limits.Repair
 import Gamelib.Time.Voices.Measurement
 import Gamelib.Time.Voices.Planning
+import Gamelib.Time.Voices.Scenarios
+import Gamelib.Time.Voices.Stealing
+import Gamelib.Time.Voices.Stealing.Grouped
+import Gamelib.Time.Voices.Stealing.GroupedLimits
+import Gamelib.Time.Voices.Stealing.Playback
 import Gamelib.Time.Voices.Validation
-import Gamelib.Time.WeightedAdmission.Planning
 
 open Verso.Genre Manual InlineLean
 
@@ -259,78 +255,6 @@ Their input clocks agree. For every key, the bounded stream returns the same tim
 For any gap within the limit, {name Gamelib.Timeline.Debouncer.Bounded.push_matches}`push_matches` proves that if the reference accepts a batch, the bounded stream emits the same events in the same order.
 It keeps the limit unchanged and preserves the comparison for the next batch, even if the gap changes.
 
-# Compare extra reservations on one timeline
-%%%
-tag := "audio-compare-extra-reservations-on-one-timeline"
-%%%
-
-A bus already carries two sounds at tick 4. Adding one sound there reaches the limit of three. Adding two would exceed it. Compare both proposals from the same index.
-
-Import `Gamelib.Time.LoadIndex`.
-
-```lean
-namespace AudioExamples.CompareExtraReservationsOnOneTimeline
-open Gamelib
-
-def bus : Capacity String := {limit := 3}
-def sounds : List (Booking Unit String) :=
-  [⟨(),"wind",⟨0,6,by decide⟩⟩,⟨(),"chime",⟨4,8,by decide⟩⟩]
-def original := LoadIndex.build bus () sounds 12
-def overlap : Window := ⟨4,6,by decide⟩
-def oneMore := original.add overlap 1
-def proposed : List (Booking Unit String) :=
-  [⟨(),"click",overlap⟩,⟨(),"echo",overlap⟩]
-def twoMore := original.addBookings bus () proposed
-
-example : twoMore = LoadIndex.build bus () (sounds ++ proposed) 12 :=
-  (LoadIndex.build_append bus () sounds 12 proposed).symm
-
-#guard original.peakDuring overlap == 2
-#guard oneMore.peakDuring overlap == bus.limit
-#guard twoMore.peakDuring overlap == 4
-#guard oneMore.firstExcess ⟨0,12,by decide⟩ bus.limit == none
-#guard twoMore.firstExcess ⟨0,12,by decide⟩ bus.limit == some (4,4)
-#guard twoMore.firstExcess ⟨5,8,by decide⟩ bus.limit == some (5,4)
-#guard twoMore.peakDuring ⟨6,8,by decide⟩ == 1
-#guard twoMore.peakDuring ⟨12,20,by decide⟩ == 0
-#guard twoMore.peakPointDuring? ⟨0,12,by decide⟩ == some (4,4)
-#guard twoMore.peakPointDuring? ⟨9,20,by decide⟩ == some (9,0)
-#guard twoMore.peakPointDuring? ⟨12,20,by decide⟩ == none
-
-def short := LoadIndex.build bus () sounds 4
-#guard short.peakPointDuring? ⟨0,8,by decide⟩ == some (0,1)
-#guard original.peakPointDuring? ⟨0,8,by decide⟩ == some (4,2)
-
-example (w : Window) (inside : w.stop ≤ 12) :
-    original.peakDuring w = bus.peakDuring () sounds w :=
-  (LoadIndex.build_represents bus () sounds 12).peakDuring_eq bus () sounds w
-    (by simpa using inside)
-
-#guard bus.firstOverload? () sounds == none
-#guard bus.firstExcess () sounds ⟨0,4,by decide⟩ 1 == none
-#guard bus.firstExcess () sounds ⟨0,8,by decide⟩ 1 == some (4,2)
-#guard bus.firstExcessAfter () sounds 5 1 == some (5,2)
-#guard (LoadIndex.build bus () sounds 4).firstExcess ⟨0,8,by decide⟩ 1 == none
-
-example (w : Window) (limit : Nat) (inside : w.stop ≤ 12) :
-    original.firstExcess w limit = bus.firstExcess () sounds w limit :=
-  (LoadIndex.build_represents bus () sounds 12).firstExcess_eq bus () sounds w limit
-    (by simpa using inside)
-end AudioExamples.CompareExtraReservationsOnOneTimeline
-```
-
-Use `Capacity.firstOverload?` to check the configured limit over the whole recording. The original bus stays under three voices. To preview a limit of one, use `Capacity.firstExcess` for a window or `Capacity.firstExcessAfter` for all ticks from a cut onward. The wind and chime first overlap at tick 4. An index ending at tick 4 misses that overlap. `Represents.firstExcess_filter` proves that the index retains the first excess exactly when its tick precedes the index end.
-
-`LoadIndex.firstExcess` returns the first tick above the limit inside the query and the load at that tick. A query starting during an overload reports its own start. Equality passes. The search skips spans whose peak fits the limit. `Represents.firstExcess_spec` proves the reported load and excludes earlier failures in the query. `Represents.firstExcess_none` equates a clean result with a passing peak check.
-
-The last argument of `build` is the exclusive stop tick. `peakPointDuring?` returns the earliest peak tick and its load. The index ending at tick 4 sees only the wind, so its peak is one voice at tick 0. The longer index sees both sounds at tick 4. {name Gamelib.LoadIndex.Represents.peakPointDuring_clip}`Represents.peakPointDuring_clip` proves agreement with the calendar after clipping the window to the index horizon.
-
-A silent window starting at tick 9 still contains three indexed ticks. Its first peak is `some (9,0)`. A window starting at tick 12 contains no indexed ticks. Both `peakPointDuring?` and `peakTimeDuring?` return `none` there, while `peakDuring` returns zero.
-
-Use `LoadIndex.empty stop` to start without bookings. `add` reserves a nonnegative amount over one window. `addBookings` adds each matching booking at its assigned cost, including repeated entries. Both operations preserve earlier versions and record demand above the limit. `build_append` proves that adding a batch gives the same index as building the concatenated schedule. Each individual reservation or query visits a logarithmic number of nodes in the horizon.
-
-`build_represents` relates the index to the chosen owner's scheduled load. `Represents.add` describes the updated cost at every indexed tick. `Represents.peakDuring_iff` proves that a peak fits a budget exactly when every indexed tick in the query fits.
-
 # Simulate voice stealing on an audio bus
 %%%
 tag := "audio-simulate-voice-stealing-on-an-audio-bus"
@@ -396,47 +320,6 @@ Use `durations` to check how much of each sound plays. The first wind plays for 
 
 `frames_valid` proves that every arrival appears once, a loss requires a full pool, and no lost voice outranks a survivor. `no_resumption` excludes lost occurrences from all later frames. A new booking of the same clip can play again. The model assumes fixed priority and immediate cuts. It does not model fades or virtual playback.
 
-## Validate a recorded voice trace
-%%%
-tag := "audio-validate-voice-trace"
-%%%
-
-A bell replaces a spoken line at tick 6. The recording must list the interrupted line in `lost`. Omitting it would make duration calculations treat the line as playing until tick 9.
-
-Import `Gamelib.Time.Voices.Validation`, `Gamelib.Presentation.CaptionTiming`.
-
-```lean
-namespace AudioExamples.ValidateVoiceTrace
-open Gamelib VoicePool
-
-def clips : List (Booking Unit String) :=
-  [⟨(),"line",⟨1,9,by decide⟩⟩, ⟨(),"bell",⟨6,8,by decide⟩⟩]
-def line : Voice String := ⟨0,"line",⟨1,9,by decide⟩⟩
-def bell : Voice String := ⟨1,"bell",⟨6,8,by decide⟩⟩
-def first : Frame String := ⟨1,[line],[]⟩
-def trace : List (Frame String) := [first,⟨6,[bell],[line]⟩]
-
-#guard traceIssue () clips [first] == some (.missingFrame 6)
-#guard traceIssue () clips [first,⟨6,[bell],[]⟩] == some (.accounting 6)
-#guard traceIssue () clips trace == none
-
-def text (v : Voice String) := if v.task == "line" then some "Stop!" else none
-def fade (_ : Voice String) : Fade := {}
-def level (_ : Voice String) : Rat := 1
-def rows := Caption.timeTrace () clips text String.length fade level 0 0 trace
-
-#guard rows.map (fun c => (c.slot.start,c.slot.stop)) == [(1,6)]
-example : (Caption.auditGainTrace rows () clips fade level
-    (fun v => (text v).isSome) 0 0 trace).ok := by
-  have path := (traceIssue_eq_none_iff () clips trace).mp (by decide)
-  exact Caption.timeTrace_audit () clips text String.length fade level 0 0 trace path
-end AudioExamples.ValidateVoiceTrace
-```
-
-Import `Gamelib.Time.Voices.Validation` alone for the recording check. Supply one frame per distinct start tick on the selected bus, in ascending order. Use the original booking indices across all buses. Each surviving or arriving voice must appear exactly once across `playing` and `lost`. Order within each list is unrestricted. Omit voices that end naturally at or before the tick.
-
-`traceIssue` stops at the first mismatch. It reports an early end, extra trailing frame, wrong tick or accounting error. The check compares the index, task and both window endpoints. It requires decidable task equality. A result of `none` proves `Follows` for this schedule. The recording may still exceed a channel limit or disregard priorities. Use {ref "audio-compare-voice-policy"}[the policy comparison] to check those decisions.
-
 ## Compare a recording with a voice policy
 %%%
 tag := "audio-compare-voice-policy"
@@ -476,7 +359,7 @@ Pass the reference frames first. Use `pool.frames` for fixed priorities or `poli
 
 At the first mismatch, `.trace` reports a tick or accounting error. If both frames contain the same voices, `.playingCount` reports the expected and recorded counts, or `.selection` lists the expected and recorded survivors by booking index. A count mismatch can mean too few or too many voices.
 
-`SameAllocation.follows` transfers a valid reference's accounting proof to the recording. `SameAllocation.snapshot_perm` preserves playback membership at every tick. If the reference itself comes from an external recording, {ref "audio-validate-voice-trace"}[check its accounting] first. Two matching recordings alone cannot establish which policy produced them.
+`SameAllocation.follows` transfers a valid reference's accounting proof to the recording. `SameAllocation.snapshot_perm` preserves playback membership at every tick. Two matching recordings alone cannot establish which policy produced them.
 
 ## Infer the channel count from a recording
 %%%
@@ -527,7 +410,7 @@ tag := "audio-shared-recorded-capacity"
 
 Two scenes use the same sound schedule. In the first recording a warning cuts off the loop. In the second both play. The first recording requires exactly one channel and the second requires at least two. Each recording is possible on its own.
 
-Import `Gamelib.Time.Voices.Inference`, `Gamelib.Time.VoiceLimits.Basic`.
+Import `Gamelib.Time.Voices.Inference`, `Gamelib.Time.Voices.Limits.Basic`.
 
 ```lean
 namespace AudioExamples.SharedRecordedCapacity
@@ -583,7 +466,7 @@ Three scenes need one shared channel count. The menu accepts 1 or 2, the arena a
 
 In each `Limits` table, the array starts at capacity 0. The final Boolean applies to every capacity beyond the array. The {ref "audio-shared-recorded-capacity"}[recording constraint] defaults to `.atLeast 0` and stays fixed when you remove a check.
 
-Import `Gamelib.Time.VoiceLimits.Repair`.
+Import `Gamelib.Time.Voices.Limits.Repair`.
 
 ```lean
 namespace AudioExamples.RepairVoiceLimits
@@ -733,7 +616,7 @@ tag := "audio-share-one-priority-policy-across-scenes"
 
 A short notification and a longer voice line start together on a bus with one voice. In the lobby, missing the notification costs one point and losing the line costs three. The tutorial requires the notification to play. Its minimum rules out the cheaper lobby policy.
 
-Import `Gamelib.Time.VoicePlan`.
+Import `Gamelib.Time.Voices.Scenarios`.
 
 ```lean
 namespace AudioExamples.ShareOnePriorityPolicyAcrossScenes
@@ -772,7 +655,7 @@ tag := "audio-carry-playback-across-scene-transitions"
 
 A music cue starts at tick 1 in a three-tick intro. A line of dialogue starts when the next scene opens at tick 3. The music can continue until tick 9. With one voice, equal priorities leave the music playing and reject the line. A policy that favors speech plays the full line and cuts the music after two ticks.
 
-Import `Gamelib.Time.Segments`, `Gamelib.Time.VoicePlan`.
+Import `Gamelib.Time.Segments`, `Gamelib.Time.Voices.Scenarios`.
 
 ```lean
 namespace AudioExamples.CarryPlaybackAcrossSceneTransitions
@@ -855,7 +738,7 @@ tag := "audio-protect-dialogue-and-replace-the-oldest-ambience"
 
 Keep two voices on the effects bus. When another sound arrives, replace wind first, then music. Protect every other sound. If both voices are protected, reject the arrival.
 
-Import `Gamelib.Time.VoiceStealing.Playback`.
+Import `Gamelib.Time.Voices.Stealing.Playback`.
 
 ```lean
 namespace AudioExamples.ProtectDialogueAndReplaceTheOldestAmbience
@@ -882,7 +765,7 @@ end AudioExamples.ProtectDialogueAndReplaceTheOldestAmbience
 
 `score incoming incumbent` returns `none` to protect a voice or `some n` to allow replacement. The lowest score goes first. Ties favor removing the earliest start, then the earliest booking. To require a more important arrival, return `none` whenever the incumbent has equal or higher priority.
 
-At each start tick the policy releases expired voices, then handles arrivals in booking order. A later arrival can displace one from the same tick. The frame lists only the final survivors in start order and records losses in decision order. Interrupted sounds never resume. Use {ref "text-end-captions-when-a-voice-is-replaced"}[the resulting durations to check captions]. For simultaneous selection by fixed priority, use {ref "audio-simulate-voice-stealing-on-an-audio-bus"}[the batch policy].
+At each start tick the policy releases expired voices, then handles arrivals in booking order. A later arrival can displace one from the same tick. The frame lists only the final survivors in start order and records losses in decision order. Interrupted sounds never resume. For simultaneous selection by fixed priority, use {ref "audio-simulate-voice-stealing-on-an-audio-bus"}[the batch policy].
 
 `Stealing.victim_spec` and `replace_oldest` characterize the removed voice and the order of survivors. `keep_protected` proves that one admission preserves protected voices. `frames_bound` proves that no frame exceeds the limit.
 
@@ -893,7 +776,7 @@ tag := "audio-grouped-voices"
 
 Give the bus four voices and allow one voice per group. Put both feet in the same group. Protect the spoken line and give wind the lowest replacement score.
 
-Import `Gamelib.Time.VoiceStealing.Grouped`.
+Import `Gamelib.Time.Voices.Stealing.Grouped`.
 
 ```lean
 namespace AudioExamples.GroupedVoices
@@ -944,7 +827,7 @@ tag := "audio-grouped-capacity"
 
 Protect a spoken line and allow one footstep at a time. The second step starts one tick after the first. Find the smallest shared pool that gives each clip at least one tick, then raise the requirement to two ticks.
 
-Import `Gamelib.Time.VoiceStealing.GroupedLimits`.
+Import `Gamelib.Time.Voices.Stealing.GroupedLimits`.
 
 ```lean
 namespace AudioExamples.GroupedCapacity
@@ -984,7 +867,7 @@ tag := "audio-grouped-warning"
 
 At tick 0, request a spoken hint, a bell and a spoken warning in that order. Allow one voice for speech and one for the bell. The warning can replace the bell but cannot interrupt the hint. Check whether the warning plays through its last tick.
 
-Import `Gamelib.Time.VoiceStealing.GroupedLimits`.
+Import `Gamelib.Time.Voices.Stealing.GroupedLimits`.
 
 ```lean
 namespace AudioExamples.GroupedWarning
@@ -1020,7 +903,7 @@ tag := "audio-size-a-pool-with-protected-voices"
 
 Music starts first. An alert can replace it, but the dialogue that follows cannot replace the alert. One voice drops the dialogue at tick 3. Two voices play the alert and dialogue in full. Preserving the music too would require three.
 
-Import `Gamelib.Time.VoiceStealing`.
+Import `Gamelib.Time.Voices.Stealing`.
 
 ```lean
 namespace AudioExamples.SizeAPoolWithProtectedVoices
@@ -1098,98 +981,6 @@ For several budgets, compute `frontier` once at the largest limit. It lists the 
 
 `allocate_optimal` proves the budget, maximum score and minimum cost at that score. `frontier_optimal` gives the same guarantees for every smaller budget. `select_le_allocate` compares the score with any priority ordering. These guarantees cover one decision with additive values. For successive decisions, decide which tasks may stop or resume before building the next candidate list.
 
-## Schedule uninterrupted clips on one channel
-%%%
-tag := "audio-schedule-uninterrupted-clips-on-one-channel"
-%%%
-
-Use `Booking.schedule` when every selected clip must play from its fixed start to its fixed stop. The recap occupies the whole eight-tick window and scores eight. The intro and exit share a boundary at tick four and score nine together.
-
-Import `Gamelib.Time.Playback`.
-
-```lean
-namespace AudioExamples.ScheduleUninterruptedClipsOnOneChannel
-open Gamelib
-
-abbrev Clip := Booking String (String × Int)
-def queue : List Clip := [
-  ⟨"voice",("exit",5),⟨4,8,by decide⟩⟩,
-  ⟨"voice",("intro",4),⟨0,4,by decide⟩⟩,
-  ⟨"voice",("recap",8),⟨0,8,by decide⟩⟩,
-  ⟨"music",("theme",20),⟨0,8,by decide⟩⟩
-]
-
-def value (clip : Clip) := clip.task.2
-def chosen := Booking.schedule value "voice" queue
-#guard chosen.entries.map (·.task.1) == ["intro","exit"]
-#guard chosen.score == 9
-
-example (t : Nat) : (Capacity.activeAt "voice" chosen.entries t).length ≤ 1 :=
-  Booking.schedule_single value "voice" queue t
-end AudioExamples.ScheduleUninterruptedClipsOnOneChannel
-```
-
-Pass a signed value per booking and the owner of the resource. You can supply bookings in any order. The result lists the selected occurrences in playback order. Use separate calls for independent channels. Each channel allows one active booking at a time.
-
-The scheduler sorts the start and stop events and scans backward. At each start, it compares skipping the clip with taking it plus the best schedule available at its stop. On equal totals it skips the current candidate. For equal starts the scan visits later input entries first. An empty schedule scores zero.
-
-`Booking.schedule_optimal` proves that the result uses available occurrences, respects every selected window and scores at least as much as any compatible subset for the owner. `Booking.schedule_single` bounds the active count at every tick.
-
-When all clips have equal value and the bus has a fixed number of channels, use {ref "modeling-fit-the-most-requests-into-a-fixed-number-of-slots"}[`Window.select`]. Pass `Booking.slot` and filter the input to one bus before selection. Use `Booking.channels` to assign the retained clips to channels.
-
-## Maximize playback value across a fixed channel pool
-%%%
-tag := "audio-maximize-playback-value-across-a-fixed-channel-pool"
-%%%
-
-Use `Booking.scheduleWithin` when each clip has a score and can use any channel on its bus. Each selected clip needs one channel throughout its window.
-
-With two channels, assigning the opening and closing cues to the first channel scores 16. The middle cues overlap, so the second channel can play only one of them for another 4. Planning both channels together scores 24. Put the opening and the second middle cue on one channel, then the first middle cue and the closing on the other.
-
-Import `Gamelib.Time.WeightedAdmission.Planning`.
-
-```lean
-namespace AudioExamples.MaximizePlaybackValueAcrossAFixedChannelPool
-open Gamelib
-
-abbrev Cue := Booking String (String × Int)
-def clips : List Cue := [
-  ⟨"fx", ("opening", 8), {start := 0, stop := 2}⟩,
-  ⟨"fx", ("middle A", 4), {start := 1, stop := 3}⟩,
-  ⟨"fx", ("middle B", 4), {start := 2, stop := 4}⟩,
-  ⟨"fx", ("closing", 8), {start := 3, stop := 5}⟩,
-  ⟨"fx", ("ambience", 1), {start := 0, stop := 5}⟩
-]
-
-def score (b : Cue) := b.task.2
-def chosen := Booking.scheduleWithin score 2 "fx" clips
-def tracks := Booking.channels "fx" chosen.entries
-#guard chosen.score == 24
-#guard tracks.length == 2
-#guard (Booking.scheduleWithin score 3 "fx" clips).score == 25
-
-example : tracks.length ≤ 2 :=
-  (Booking.scheduleWithin_channels score 2 "fx" clips).1
-
-example : (Booking.scheduleWithin score 1 "fx" clips).score =
-    (Booking.schedule score "fx" clips).score :=
-  Booking.scheduleWithin_one_score score "fx" clips
-
-example : chosen.score ≤ (Booking.scheduleWithin score 3 "fx" clips).score :=
-  Booking.scheduleWithin_score_mono score "fx" clips (by decide)
-end AudioExamples.MaximizePlaybackValueAcrossAFixedChannelPool
-```
-
-The scheduler ignores other buses and clips with nonpositive scores. A zero-channel pool scores zero. Use `Booking.channels` for playback order. The entry order and the choice among tied maxima are unspecified.
-
-`scheduleWithin_optimal` proves the score is maximal over all feasible subsets, including repeated occurrences. `scheduleWithin_channels` proves that the channel assignment uses each selected occurrence once, respects the channel count and plays each row in chronological order.
-
-Adding channels cannot lower the best score. With one channel, `scheduleWithin` and `schedule` agree on the score even when they choose different clips. If every occurrence earns one point, import `Gamelib.Time.WeightedAdmission` for `scheduleWithin_unit_score`. It equates the score to the number of clips that `Window.select` keeps after filtering by bus.
-
-When all positive clips fit, the scheduler keeps them all. Otherwise it starts a new group whenever all earlier clips end at or before the next start. If every clip in a group shares a tick, the scheduler takes the highest scores up to the channel limit.
-
-For other groups, it keeps the best score for each distinct list of active end times. The number of lists can grow exponentially when many overlapping clips have different end times. For one channel, use {ref "audio-schedule-uninterrupted-clips-on-one-channel"}[the single-channel scheduler]. For equal scores, use {ref "modeling-fit-the-most-requests-into-a-fixed-number-of-slots"}[maximum-count selection].
-
 ## Play every clip with the fewest channels
 %%%
 tag := "audio-play-every-clip-with-the-fewest-channels"
@@ -1197,7 +988,7 @@ tag := "audio-play-every-clip-with-the-fewest-channels"
 
 Use `Booking.channels` when each booking needs one interchangeable channel for its whole window. In this queue, the chime overlaps both lines. The two lines can reuse the same channel because one ends when the next begins.
 
-Import `Gamelib.Time.Channels`.
+Import `Gamelib.Time.Routing.Channels`.
 
 ```lean
 namespace AudioExamples.PlayEveryClipWithTheFewestChannels
@@ -1340,5 +1131,3 @@ end AudioExamples.KeepChannelChangesWithinBudget
 Use zero-based booking indices for both lists. Each missed preference incurs its own cost. A channel outside a booking's eligible list makes a fixed pin impossible. As a preference it always incurs its cost. An out-of-range index in either list gives `.invalidRow` before the feasibility check. For `.impossible`, use `routePinned` with the fixed pins to diagnose the conflict.
 
 `routePreferred_sound` proves that the routing keeps all bookings and fixed pins, reports the exact missed preferences and minimizes their total cost. Use `routeWithin` to start the search with an inclusive budget. It returns `some (pairs, total)` for a minimum-cost routing or `none` for invalid indices, infeasibility or insufficient budget. The theorems `routeWithin_valid` and `routeWithin_iff` cover these guarantees.
-
-See {ref "text-check-captions-against-audible-playback"}[caption timing] to compare subtitles with actual playback after interruptions.

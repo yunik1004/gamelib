@@ -1,4 +1,4 @@
-import Gamelib.Time.UnitPlayback
+import Gamelib.Time.UnitClock
 
 namespace GamelibTest.UnitPlayback
 open Gamelib Gamelib.UnitClock
@@ -24,11 +24,5 @@ def keys : Timeline (Quantity Frame) String :=
 example : True := by
   fail_if_success have _wrong := movie.convert? game (⟨1⟩ : Quantity Tick)
   trivial
-
-inductive Meter
-def v : Velocity3 Meter Second := ⟨⟨3⟩,⟨-1⟩,⟨1/2⟩⟩
-#guard (v.perSample game).displacement ⟨30⟩ == ⟨⟨3/2,-1/2,1/4⟩⟩
-#guard (v.perSample movie).displacement ⟨12⟩ == v.displacement (seconds ⟨500⟩)
-#guard (v.perSample movie).displacement ⟨0⟩ == ⟨⟨0,0,0⟩⟩
 
 end GamelibTest.UnitPlayback

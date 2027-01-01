@@ -176,6 +176,18 @@ def Look.clearRamp (l : Look) (ink a b : String) (least : Rat) : Bool := match l
   | some i,some x,some y => SRGB.compareBounds i ⟨min x.low y.low,max x.high y.high⟩ least == .pass
   | _,_,_ => false
 
+/-- The style with other inks, so that each pair of an ink, a ground and a least contrast is clear. An ink goes in small steps toward white or black and stops at the first color that is clear on all its
+grounds, so it changes as little as this way allows. The grounds stay. Nothing if an ink cannot be clear on all its grounds. -/
+def Style.mended (s : Style) (pairs : List (String × String × Rat)) (iterations : Nat := 14) : Option Style :=
+  (pairs.map (·.1)).eraseDups.foldlM (init := s) fun s ink => do
+    let old ← s.color? ink
+    let grounds ← (pairs.filter (·.1 == ink)).mapM fun (_,g,least) => (s.color? g).map fun c => (SRGB.luminance c iterations,least)
+    let clear (c : RGB) : Bool := let x := SRGB.luminance c iterations; grounds.all fun (g,least) => SRGB.compareBounds x g least == .pass
+    let move (k goal v : Nat) : UInt8 := ((v*(32-k) + goal*k + 16)/32).toUInt8
+    let step (k goal : Nat) : RGB := ⟨move k goal old.red.toNat,move k goal old.green.toNat,move k goal old.blue.toNat⟩
+    let new ← ((List.range 33).flatMap fun k => [step k 255,step k 0]).find? clear
+    return {s with colors := s.colors.map fun t => if t.name == ink then {t with value := new} else t}
+
 /-- A row changes its ground and its ink at the same time. If one of the two is lighter by the ratio `r` at both ends, it stays lighter by `r` during the whole blend
 in linear light. Swapped roles, such as white on black to black on white, pass through equal light and fall outside of this statement. -/
 theorem blend_keeps {ink0 ink1 ground0 ground1 r t : Rat} (a : r*(ground0+1/20) ≤ ink0+1/20) (b : r*(ground1+1/20) ≤ ink1+1/20) (t0 : 0 ≤ t) (t1 : t ≤ 1) :

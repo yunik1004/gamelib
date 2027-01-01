@@ -1,6 +1,6 @@
 import Gamelib.Core.Threshold.Basic
 import Gamelib.Time.PlaybackRate
-import Gamelib.Time.Coverage
+import Gamelib.Time.Runs.Coverage
 
 namespace Gamelib
 

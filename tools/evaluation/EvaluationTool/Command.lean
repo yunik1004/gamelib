@@ -39,7 +39,7 @@ private def natural (s : String) : IO Nat := do
   let some n := s.toNat? | throw (IO.userError "Expected a natural number")
   return n
 
-private def assignment (s : String) : IO (String × Endpoint) := do
+def assignment (s : String) : IO (String × Endpoint) := do
   let engine :: rest := (s.splitOn "=").reverse | throw (IO.userError "Invalid judge")
   let name := String.intercalate "=" rest.reverse
   ensure (!name.isEmpty) "Use --judge ID=provider[:model]"

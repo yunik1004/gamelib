@@ -27,9 +27,9 @@ def world_ : Continent where
       {name := "Rock",needs := ["boat"],steps := [⟨"Rock","Land.",10⟩],grants := ["end"]}]
   start := "Harbor"
   mover
-def world : World := world_.build
+def world : Continent.World := world_.build
 def g : Ground := world.ground
-def rebuilt (f : Gamelib.Continent → Gamelib.Continent) : World := (f world_).build
+def rebuilt (f : Gamelib.Continent → Gamelib.Continent) : Continent.World := (f world_).build
 
 /-! ## Land -/
 
@@ -88,7 +88,7 @@ def over (m : Mover) (from_ to : Int × Int) : Option Nat := (cliff.flood m 0 #[
 #guard world.rounds.any (·.held.contains "end")
 -- Nobody leaves the rock without a dock.
 #guard world.traps ["key"] == [] && world.traps ["key","boat"] == ["Rock"]
-def mended : World := rebuilt fun c => {c with places := c.places.map fun p => if p.name == "Rock" then {p with siting := .shore 100,dock := true} else p}
+def mended : Continent.World := rebuilt fun c => {c with places := c.places.map fun p => if p.name == "Rock" then {p with siting := .shore 100,dock := true} else p}
 #guard mended.traps ["key","boat"] == []
 #guard world.close 100 == [] && (world.close 100000).length = 55 && (world.crowd 0).1 = 1 && (world.crowd 100000).1 = 11
 #guard let l := world.empties ["key"]; !l.isEmpty && l.any (·.2 = 0) && l.all fun (i,_) => g.land i
@@ -115,9 +115,9 @@ def slow : Stream := {tile := 5,ring := 1,near := 1,rate := 5,budget := 20000}
 
 def detail (up : Float) : Detail :=
   let (x,y) := g.middle (world.cell "Harbor")
-  {place := "Harbor",door := ⟨0,0,g.smooth (Float.ofInt x) (Float.ofInt y)/100+up⟩,level := {solids := #[g.patch (x,y) 20],floor := -40}}
+  {place := "Harbor",door := ⟨0,0,g.smooth (Float.ofInt x) (Float.ofInt y)/100+up⟩,level := {things := #[g.patch (x,y) 20]}}
 #guard world.detailIssues [detail 0] == [] && world.detailIssues [detail 3] == [.offGround "Harbor" 300] && world.detailIssues [{detail 0 with place := "Moon"}] == [.unknown "Moon"]
-#guard world.detailIssues [{detail 0 with level := {(detail 0).level with solids := #[.box "flat" ⟨0,0,0⟩ ⟨0,1,1⟩]}}] == [.badLevel "Harbor"]
+#guard world.detailIssues [{detail 0 with level := {(detail 0).level with things := #[Blockout.Solid.box "flat" ⟨0,0,0⟩ ⟨0,1,1⟩]}}] == [.badLevel "Harbor"]
 
 /-! ## Travellers -/
 

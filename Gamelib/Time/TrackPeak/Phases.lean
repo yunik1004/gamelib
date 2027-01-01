@@ -1,5 +1,5 @@
 import Gamelib.Time.CycleIndices
-import Gamelib.Time.TrackBookings.Demand
+import Gamelib.Time.TrackPeak.Demand
 import Gamelib.Time.TrackPeak.Mix
 import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Threshold.Basic

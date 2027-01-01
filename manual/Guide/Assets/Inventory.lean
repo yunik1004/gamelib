@@ -1,11 +1,12 @@
 import VersoManual
 import Gamelib.Logic.Basic
 import Gamelib.Presentation.Assembly.Audit
-import Gamelib.Presentation.ParticleMotion
-import Gamelib.Presentation.PoseBlend
 import Gamelib.Presentation.RGB
-import Gamelib.Presentation.Surface
 import Gamelib.Verification.Inspection.Evidence
+import Gamelib.Verification.MountWaivers
+import Gamelib.Verification.Mounts.Replay
+import Gamelib.Verification.VariantPlan.Budget
+import Gamelib.Verification.VariantPlan.Strategy
 
 open Verso.Genre Manual InlineLean
 
@@ -15,6 +16,8 @@ set_option verso.code.warnLineLength 110
 %%%
 tag := "assets-inventory-rules-and-mounts"
 %%%
+
+Check what a character carries, where each asset is mounted and which exceptions a game state permits.
 
 # Require exactly one matching accessory
 %%%
@@ -241,77 +244,281 @@ ties a clean result to a resolved path, one matching record and passing checks.
 The caller reads the files and assigns revision IDs. These checks cannot verify the
 origin of the measurements or recognize a sword from its shape.
 
-# Check a sword strike from material to sparks
+# Add delays along a mount path
 %%%
-tag := "assets-sword-strike"
+tag := "assets-add-delays-along-a-mount-path"
 %%%
 
-The sword uses a blue steel tint and a normal map stored as data.
-At tick 15 the hand reaches halfway between the guard and thrust poses.
-Use the grip position to solve the elbow bend. Start a spark two units
-beyond the grip along the blade.
+A light cue passes from a character rig through a lamp to its lens. Each part adds a delay in ticks. The lens starts after 10 ticks through the lamp and after 5 through the badge.
 
-Import `Gamelib.Presentation.Surface`, `Gamelib.Presentation.PoseBlend`, `Gamelib.Presentation.ParticleMotion`.
+Import `Gamelib.Presentation.Assembly.Audit`.
 
 ```lean
-namespace AssetsExamples.SwordStrike
+namespace AssetsExamples.AddDelaysAlongAMountPath
 open Gamelib
 
-def steel : RGB := ⟨90,150,210⟩
-def normal : Surface.Texture String := {id := "blade-normal", encoding := .data}
-def sword : Visual String (Surface String String String) RGB :=
-  ⟨"longsword",⟨"metal",[("normal",normal)],
-    [("metallic",.scalar (4/5)),("roughness",.scalar (1/5))]⟩,steel⟩
+def rig : Assembly String String Nat :=
+  [⟨⟨"rig","",2⟩,[⟨"hand","lamp"⟩,⟨"badge","lens"⟩]⟩,
+   ⟨⟨"lamp","",5⟩,[⟨"window","lens"⟩]⟩,
+   ⟨⟨"lens","",3⟩,[]⟩]
 
-def style : List (Surface.Rule String String String) :=
-  [.shader "metal",.texture "normal" normal,.palette [steel],
-   .parameter "metallic" (.scalar (4/5)),.scalar "roughness" ⟨0,1/5,by decide +kernel⟩]
+def delay := rig.foldPath (fun ticks part => ticks + part.content) 0 "rig"
+private def checkResult1 : Bool :=
+  (delay ["hand","window"]).toOption.map (fun (t,p) => (t,p.asset.id)) ==
+    some (10,"lens")
+#guard checkResult1
+#guard (delay ["badge"]).toOption.map Prod.fst == some 5
+#guard (delay []).toOption.map Prod.fst == some 2
+private def checkResult2 : Bool :=
+  delay ["hand","badge"] matches .error (.missingSlot "lamp" "badge")
+#guard checkResult2
 
-#guard (Surface.issues style sword).isEmpty
-#guard Surface.issues style {sword with material.textures := []} == [(1,.texture "normal" [])]
+#guard rig.prepareAudit.errors.isEmpty
+def broken : Assembly String String Nat :=
+  [⟨⟨"rig","",2⟩,[⟨"badge","lens"⟩,⟨"badge","rig"⟩]⟩]
+#guard broken.prepareAudit.errors ==
+  [.occupied "rig" "badge",.missing "rig" "badge" "lens",.cycle ["rig","rig"]]
 
-def strike : Animation.BlendTree String Nat :=
-  .mix (fun tick bone => if bone == "hand" then (tick : Rat) / 30 else 0)
-    (.leaf fun _ bone => if bone == "hand" then {position := ⟨4,0,0⟩} else {})
-    (.leaf fun _ _ => {position := ⟨8,0,0⟩})
+def catalog := rig.index
+#guard (rig.inspectChain "rig" ["hand","window"]).toOption.map (·.map Asset.id) ==
+  some ["rig","lamp","lens"]
+private def missingBadge : Bool :=
+  catalog.inspectChain "rig" ["hand","badge"] matches .error (.missingSlot "lamp" "badge")
+#guard missingBadge
+#guard (catalog.resolve "rig" ["badge"]).map Asset.id == some "lens"
+#guard catalog.child "rig" "hand" == some "lamp"
+#guard (catalog.foldPath (fun t p => t + p.content) 0 "rig" ["hand","window"]).toOption.map
+  Prod.fst == some 10
 
-def grip := strike.sample 15 "hand"
-def arm : Animation.TwoBone := ⟨⟨0,0,0⟩,⟨5,0,0⟩,⟨10,0,0⟩⟩
-#guard (strike.sample 15 "foot").position == ⟨0,0,0⟩
-#guard arm.solve? grip.position ⟨0,1,0⟩ == some ⟨arm.root,⟨3,4,0⟩,⟨6,0,0⟩⟩
-#guard (arm.solve? ⟨11,0,0⟩ ⟨0,1,0⟩).isNone
-
-def sparks : Particle.Emitter String :=
-  {id := "steel", start := 15, lifetime := 3, burst := 1}
-def flight : Particle.Motion :=
-  {origin := grip.point ⟨2,0,0⟩, velocity := ⟨1,2,0⟩, acceleration := ⟨0,-1,0⟩}
-def glow : Animation.Clip Particle.Appearance :=
-  { first := ⟨2,⟨1,1,0⟩,1⟩
-    rest := [⟨2,⟨0,⟨1,0,0⟩,0⟩⟩]
-    duration := 3
-    positive := by decide
-    ordered := by simp
-    inside := by simp }
-
-def sparkAt := sparks.sample? flight glow.index 15 0
-#guard sparkAt 16 == some ⟨⟨9,3/2,0⟩,⟨1,1,0⟩,⟨1,⟨1,1/2,0⟩,1/2⟩⟩
-#guard (sparkAt 18).isNone
-end AssetsExamples.SwordStrike
+def plan := rig.prepareAudit
+def faster := plan.mapContent fun key ticks => if key == "lens" then 1 else ticks
+def limits : List (MountSpec String String Nat) :=
+  [⟨"rig",["badge"],[1],none⟩, ⟨"rig",["hand","window"],[1],none⟩]
+def withinLimit (ticks : Nat) (a : Asset String Nat) := decide (a.content ≤ ticks)
+#guard (plan.audit withinLimit limits).length == 2
+#guard (faster.audit withinLimit limits).isEmpty
+end AssetsExamples.AddDelaysAlongAMountPath
 ```
 
-{name Gamelib.Surface.issues}`Surface.issues` reports the missing normal map at rule
-index 1. Duplicate bindings also fail. The check uses the declared inputs and
-cannot verify the texture file or the rendered color.
+`foldPath` applies the supplied function to the root and each subsequent placement in order. It returns the accumulated value and the terminal part, including its child slots. It stops at the first missing part or slot. Use `issues` to check the entire assembly for duplicates, missing links and cycles.
 
-{name Gamelib.Animation.BlendTree.sample}`BlendTree.sample` takes a separate weight
-for each bone. Here both poses use the same world frame.
-{name Gamelib.Animation.TwoBone.solve?}`TwoBone.solve?` bends the elbow toward
-the pole above the shoulder. Both links have length five, so a grip eleven units
-away is out of reach. A reachable grip can also give `none` if the bend direction
-is ambiguous or the calculation needs an irrational square root. For the latter,
-{ref "assets-radical-joint"}[keep the exact bend or request a numeric pose].
+`foldPath_value` proves agreement with a left fold over `lineage`. `foldPath_resolve` proves the terminal asset matches `resolve`. By `foldPath_error_iff`, changing the accumulator or update function preserves the path error.
 
-{name Gamelib.Particle.Emitter.sample?}`Emitter.sample?` selects birth tick 15 and
-ordinal 0. At tick 16 the spark has moved for one tick under constant acceleration.
-Size, linear RGB and opacity are halfway between the two keys. At tick 18
-the spark has expired.
+For a large catalog, `prepareAudit.errors` uses hash tables to count IDs and slots, resolve children and track visited parts. It reports duplicate IDs first. For each part in source order it lists occupied slots before missing children. It then reports the first cycle found in traversal order. `prepareAudit_errors` proves that this list matches `issues` exactly.
+
+A shared child can occur on several branches. The traversal remembers completed parts across branches and removes each part from the active path on return. Only a link back to an active ancestor closes a cycle. For a path `[0,1,2,3,2]`, the diagnostic contains `[2,3,2]`. The indexed traversal stores pending visits and returns in a list. It processes each child before its next sibling without adding a call frame for each level. The list still needs memory for pending work.
+
+If you also need path checks, use `prepareAudit` once and read `plan.errors`. The structural check shares its index with the plan.
+
+Use `inspectChain` to see the assets along a path and identify its first missing part or slot. The lamp has no badge slot, so the error names the lamp and the requested slot. An empty path still checks the root. `inspectChain_toOption` proves that discarding the error gives the same result as `lineage`. Import `Gamelib.Presentation.Assembly.Index` for these operations alone.
+
+For repeated queries, build `rig.index` once and reuse it across roots and paths. On the first occurrence of each part ID, the index stores the part and builds its slot table. It skips slot construction for later copies. Both ID and slot types need `Hashable` instances. Rebuild the index when parts, IDs, order or links change. For payload edits, use `catalog.mapContent` to keep both tables. A direct lookup avoids building tables for a single short path.
+
+`index_foldPath` and `index_resolve` prove agreement with direct lookup, including failures. The first part with a given ID supplies all its slots. A later duplicate cannot add a slot. Within the chosen part, the first matching slot wins. Indexing leaves structural validation to `issues` and `audit`.
+
+Both the badge and the lamp window use the same lens. Reducing its delay from three ticks to one clears both failures. `prepareAudit` saves the structural diagnostics and index. Start each independent preview from the original plan. Each lookup applies the edit again, so chaining previews also chains their edits.
+
+`prepareAudit_mapContent` and `prepareAudit_audit` prove that a preview reports the same issues in the same order as a fresh audit. If the assembly has structural errors, both audits return those errors before checking any paths.
+
+# Review exceptions across game states
+%%%
+tag := "assets-review-exceptions-across-game-states"
+%%%
+
+A signal starts at level zero. One input raises it to level one. The opening rule requires zero in both states. An exception looks unnecessary at the opening but suppresses a rejection after the input.
+
+Import `Gamelib.Verification.MountWaivers`, `Gamelib.Verification.Mounts.Replay`.
+
+```lean
+namespace AssetsExamples.ReviewExceptionsAcrossGameStates
+open Gamelib
+
+abbrev ExceptionList := List (MountWaiver Nat Nat Nat)
+
+def plan : MountPlan Nat Unit Unit Nat Nat Nat Nat Unit where
+  parts s := [⟨⟨0,"signal",s⟩,[]⟩]
+  accept level a := a.content == level
+  rules _ := [⟨0,[],[0],none⟩]
+  compare _ a b := a.content == b.content
+  changes _ _ _ := [⟨⟨0,[]⟩,⟨0,[]⟩,[()]⟩]
+
+def game : Gamelib.System Nat Unit Unit := ⟨0,fun _ _ => some ⟨1,[]⟩⟩
+def exceptions : ExceptionList := [⟨0,⟨0,[]⟩,0⟩]
+
+#guard plan.reviewWaivers exceptions [0,1] ==
+  .reviewed [(0,⟨[],exceptions,[]⟩),(1,⟨exceptions,[],[]⟩)] exceptions
+#guard plan.activeWaivers exceptions [0,1] == .active exceptions
+#guard plan.activeReachable exceptions game [()] 1 == .exact (.active exceptions)
+#guard plan.reviewReachable exceptions game [()] 0 ==
+  .throughLimit (.reviewed [(0,⟨[],exceptions,[]⟩)] [])
+#guard (plan.withWaivers exceptions).audit 1 == []
+#guard (plan.withWaivers exceptions).findIssue game [()] 1 == .found [()]
+#guard plan.findWaiverUse game ⟨0,⟨0,[]⟩,0⟩ [()] 1 == .found [()]
+#guard plan.findWaiverChange exceptions game [] [()] 0 == .cutoff
+#guard plan.findWaiverChange exceptions game [] [()] 1 == .found [()]
+#guard plan.waiverChanges exceptions [] 1 == exceptions
+end AssetsExamples.ReviewExceptionsAcrossGameStates
+```
+
+`MountPlan.reviewWaivers` takes an explicit state list. A successful `.reviewed rows active` contains a review for each state in input order. The shared list keeps each exception needed anywhere in those states once, in exception declaration order. A structural or path error returns `.blocked state issues` at the first affected state. `reviewWaivers_order` proves this ordering, including repeated states.
+
+The survey removes duplicate exceptions once before checking the states. It keeps a review for every listed state, so memory still grows with the number of rows. For a custom traversal, `Assembly.reviewDistinctWaivers` accepts a precomputed list and a proof that it has no duplicates.
+
+Use `activeWaivers` or `activeReachable` when you only need the shared list. Both discard each state’s audit after checking it. They keep checking for structural errors even after every exception has matched. `activeWaivers_eq` and `activeReachable_eq` prove that the exception order and first failure agree with the full survey. Reachability still stores the checked states.
+
+`reviewReachable` uses `System.checkedStates`. An `.exact` result covers every state reachable with the listed actions. A `.throughLimit` result covers only paths up to the given input count. The order of those states is unspecified. An `.invalidCertificate` result gives no recommendation. In the example, the empty list at depth zero misses the exception needed at depth one.
+
+`withWaivers` applies exceptions to each state's own rules. The transition still fails because the comparison requires the signal level to stay constant. `reviewReachable_spec` proves the shared list is the least set preserving all state audits in scope. `SurveySpec.auditStep_eq` extends that guarantee to the full transition report when both endpoints are in scope.
+
+# Replay the first use of an exception
+%%%
+tag := "assets-replay-the-first-use-of-an-exception"
+%%%
+
+In the signal example, `findWaiverUse` returns the shortest input sequence to a rejected state. In that state the original audit rejects the specified rule at that path and asset ID. The query works before the exception has been granted. It searches for an actual rejection. If a structural issue prevents the rule check, use `reviewReachable` to investigate the blocked review.
+
+Use `findWaiverChange old game new actions limit` to compare two exception lists. It detects differences anywhere in the state report, even if both versions fail on the same first rule. Replay a returned path and pass its final state to `waiverChanges old new state` to list the exceptions responsible. Reordering or repeating entries alone cannot change the report.
+
+A result of `.found []` points to the opening state. A `.cutoff` rules out differences through the inclusive limit. An `.unreachable` result rules them out at every depth for the listed actions. With coverage of every enabled action, `findWaiverChange_unreachable` extends this guarantee to all reachable state and transition reports. An `.invalidCertificate` result gives no guarantee.
+
+See the example in {ref "assets-review-exceptions-across-game-states"}[Review exceptions across game states].
+
+# Choose a theme before the next player input
+%%%
+tag := "assets-choose-a-theme-before-the-next-player-input"
+%%%
+
+A player can enter a snowfield or a forest. Each destination requires a matching cloak. If the cloak cannot change after the player chooses a route, every recorded route has a solution but no opening cloak works for both routes.
+
+Import `Gamelib.Verification.VariantPlan.Strategy`.
+
+```lean
+namespace AssetsExamples.ChooseAThemeBeforeTheNextPlayerInput
+open Gamelib
+
+inductive Route where
+  | snow | forest
+  deriving DecidableEq, Hashable
+
+def routes := [Route.snow,.forest]
+def game : System (Option Route) Route Unit :=
+  ⟨none,fun s a => if s.isSome then none else some ⟨some a,[]⟩⟩
+
+def locked : VariantPlan (Option Route) Route Unit Route where
+  available
+    | none => routes
+    | some route => [route]
+  allows _ _ _ u v := u == v
+
+#guard locked.findConflict game routes 2 == .unreachable
+#guard locked.strategy game routes routes 1 == .impossible
+
+-- Only the forest cloak can switch to the other appearance.
+def reversible : VariantPlan (Option Route) Route Unit Route :=
+  { locked with allows := fun _ _ _ u v => u == v || u == .forest }
+
+def showCloaks (path : List Route) :=
+  match reversible.strategy game routes routes 1 with
+  | .ready safe => reversible.display game routes routes safe path
+  | _ => none
+
+#guard showCloaks [] == some [.forest]
+#guard showCloaks [.snow] == some [.forest,.snow]
+#guard showCloaks [.forest] == some [.forest,.forest]
+end AssetsExamples.ChooseAThemeBeforeTheNextPlayerInput
+```
+
+Pass the player actions, the variant catalog and the exploration depth to `strategy`. The depth counts game actions after the opening choice. A ready table covers every playable sequence of the supplied actions, including longer paths than the exploration depth. An impossible result rules out a strategy using that catalog. A cutoff leaves the question open.
+
+Reuse the same ready table for every input. `display_spec` verifies each choice against the state and transition rules. `display_prefix` proves that extending a recording keeps the earlier choices. To update one step at a time, use `(plan.online game actions catalog).reply` with the table. Start with state `none` and input `none`, then pass the returned state and `some action` for each move.
+
+# Budget for every player branch
+%%%
+tag := "assets-budget-for-every-player-branch"
+%%%
+
+The player chooses a snowfield or a forest after the opening scene. Starting with the matching cloak costs nothing. Changing to the snow cloak costs two, while changing to the forest cloak costs seven. Each known route admits a free choice. To cover both routes with one opening choice, start with the forest cloak and reserve two.
+
+Import `Gamelib.Verification.VariantPlan.Budget`.
+
+```lean
+namespace AssetsExamples.BudgetForEveryPlayerBranch
+open Gamelib
+
+inductive Route where
+  | snow | forest
+  deriving DecidableEq, Hashable
+
+def routes := [Route.snow,.forest]
+def game : System (Option Route) Route Unit :=
+  ⟨none,fun s a => if s.isSome then none else some ⟨some a,[]⟩⟩
+
+def plan : VariantPlan (Option Route) Route Unit Route where
+  available
+    | none => routes
+    | some route => [route]
+  allows _ _ _ _ _ := true
+
+def fees : VariantPlan.Pricing (Option Route) Route Unit Route where
+  change _ _ _ u v := if u == v then 0 else if v == .snow then 2 else 7
+
+#guard routes.all fun a => (plan.minimize game fees [a]).map (·.cost) == some 0
+#guard plan.budgetStrategy game routes routes fees 1 1 == .impossible
+def strategy := plan.budgetStrategy game routes routes fees 2 1
+def showRoute (path : List Route) :=
+  match strategy with
+  | .ready safe => plan.budgetDisplay game routes routes fees 2 safe path
+  | _ => none
+
+#guard showRoute [] == some ⟨.forest,[],0⟩
+#guard showRoute [.snow] == some ⟨.forest,[.snow],2⟩
+#guard showRoute [.forest] == some ⟨.forest,[.forest],0⟩
+end AssetsExamples.BudgetForEveryPlayerBranch
+```
+
+The last two arguments to `budgetStrategy` are the total budget and the exploration depth. A ready table covers all playable continuations within the supplied actions. A cutoff means the search needs more information. An impossible result rules out any such table for that budget. `affordable_mono` proves that a feasible budget stays feasible when increased.
+
+The opening visit and every later visit count toward the total. A transition also incurs its change cost. The budget cannot disable player actions. A forced loop that charges on every visit eventually exhausts any finite budget. The search tracks the remaining balance, so a large budget can increase the number of states.
+
+`Pricing.finish` applies when no listed action is playable. Stopping a recording midway leaves this check pending. `budgetDisplay_spec` proves that a ready table returns an allowed sequence with its exact accumulated cost within budget. The first safe reply in catalog order may cost more than the cheapest choice for a known route.
+
+# Find the minimum live budget
+%%%
+tag := "assets-find-the-minimum-live-budget"
+%%%
+
+A player can keep entering rooms. Renting a costume costs one per entry. Buying it costs five at the start. The opening choice is permanent. A short search can verify that buying works before it can rule out renting at every lower budget.
+
+Import `Gamelib.Verification.VariantPlan.Budget`.
+
+```lean
+namespace AssetsExamples.FindTheMinimumLiveBudget
+open Gamelib
+
+def rooms : System Bool Unit Unit := ⟨false,fun _ _ => some ⟨true,[]⟩⟩
+def options := [false,true]
+def styles : VariantPlan Bool Unit Unit Bool :=
+  ⟨fun _ => options,fun _ _ _ before after => before == after⟩
+def fees : VariantPlan.Pricing Bool Unit Unit Bool where
+  visit entered buy :=
+    if buy then (if entered then 0 else 5) else (if entered then 1 else 0)
+
+def quote := styles.minimumBudget rooms [()] options fees
+private def checkResult1 : Bool :=
+  quote 1 10 matches .unresolved 2 (some (5,_))
+#guard checkResult1
+#guard quote 1 4 == .unresolved 2 none
+#guard quote 4 4 == .overCap
+private def checkResult2 : Bool :=
+  quote 4 10 matches .minimum 5 _
+#guard checkResult2
+end AssetsExamples.FindTheMinimumLiveBudget
+```
+
+The last two arguments are exploration depth and inclusive budget cap. `minimumBudget_spec` gives these guarantees.
+
+- `.minimum n table` returns a strategy at the least feasible budget. Every larger budget is feasible.
+- `.overCap` rules out every budget through the cap.
+- `.unresolved lower upper` rules out every budget below `lower`. The search at `lower` reached its depth limit. If `upper` contains an amount and a table, pass both to `budgetDisplay` for a verified strategy. Otherwise the cap itself was inconclusive.
+
+The search uses binary probes. It checks the lower boundary first, then looks for a ready table if the boundary was inconclusive. The bounds need not be tight. They remain valid even if the search reaches its depth limit at scattered budgets.

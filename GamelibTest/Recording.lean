@@ -1,6 +1,6 @@
 import Gamelib.Simulation.ClockCues
 import Gamelib.Simulation.Recording
-import Gamelib.Time.Recharge
+import Gamelib.Time.Recharge.Basic
 
 namespace GamelibTest.Recording
 open Gamelib

@@ -1,20 +1,13 @@
 import VersoManual
 import Gamelib.Physics.Capsule
 import Gamelib.Physics.Contact
-import Gamelib.Physics.Sweep.Basic
 import Gamelib.Physics.Drag.Auto
-import Gamelib.Interaction.CommandInput
-import Gamelib.Simulation.Bout.Combo
-import Gamelib.Simulation.Bout.Pilot
-import Gamelib.Simulation.Racing.Race
+import Gamelib.Physics.Sweep.Basic
 import Gamelib.Space.CameraRoute
 import Gamelib.Space.Crossing
 import Gamelib.Space.Crossing.Gate
 import Gamelib.Space.Crossing.Path
 import Gamelib.Space.Passage
-import Gamelib.Space.PhasePlan
-import Gamelib.Space.Rows
-import Gamelib.Space.Traffic
 import Gamelib.Time.TickGrid
 import Gamelib.Time.TimeTrial.Step
 
@@ -290,66 +283,6 @@ A racer who finished in an earlier frame has no new finish.
 
 The collision cutoff filters crossings. The clock still charges all 12 active ticks when the car misses gate B, then four more in the empty frame. Supply the active duration separately if a crash pauses the clock. `advance` rejects decreasing offsets and offsets past the frame duration. It processes ties in list order.
 
-# Wait for a timed door
-%%%
-tag := "modeling-wait-for-a-timed-door"
-%%%
-
-The middle tile closes on turn 0 of a three-turn cycle. Starting on turn 0, the actor can wait once, enter the doorway on turn 1 and leave on turn 2.
-
-Import `Gamelib.Space.PhasePlan`.
-
-```lean
-namespace ModelingExamples.WaitForATimedDoor
-open Gamelib
-
-def doors := PhasePlan.periodic fun phase : Fin 3 =>
-  ⟨⟨0,0,3,1⟩, if phase == 0 then [⟨1,0,1,1⟩] else []⟩
-
-#guard doors.route (1,1) (0,0,0) (2,0) [.east 1,.wait] 3 ==
-  .found [.wait,.east 1,.east 1]
-#guard doors.route (1,1) (0,0,0) (2,0) [.east 1] 3 == .unreachable
-#guard doors.follow (1,1) (2,0,0) [.east 1] == none
-#guard doors.follow (1,1) (2,1,0) [.east 1] == some (0,2,0)
-end ModelingExamples.WaitForATimedDoor
-```
-
-The starting state contains the phase, x and y. Each move takes one turn. Include `GridMove.wait` (an alias for `.east 0`) to let the actor stay put for a turn. The actor must clear the whole move under the current layout and fit at the destination under the next layout. On turn 2 the actor can leave the doorway before it closes. Entering it on that turn fails. Walls switch between turns without traveling through intervening space.
-
-Use `PhasePlan.route` to find a shortest path to the target in any phase. The search distinguishes visits to the same tile in different phases. `route_sound` uses the same {ref "planning-find-a-reachable-goal"}[result guarantees] as `System.findRoute`. With `periodic`, `periodic_arrival` proves the final phase equals the starting phase plus the path length modulo the period.
-
-For a pressure plate, supply a custom `PhasePlan.update` that records whether the actor stepped on the plate. It receives the prior phase, departure point, move and arrival point. Use `turn_on_path` to recover the clearance checks and phase change for any step of a successful path.
-
-# Route past moving obstacles
-%%%
-tag := "modeling-route-past-moving-obstacles"
-%%%
-
-A cart and the player exchange positions in a single turn. Both endpoints are free when the player occupies them. The two actors overlap between one quarter and three quarters of the turn.
-
-Import `Gamelib.Space.Traffic`.
-
-```lean
-namespace ModelingExamples.RoutePastMovingObstacles
-open Gamelib
-
-def aisle : Traffic (Fin 2) String where
-  plan := PhasePlan.periodic fun _ => ⟨⟨0,0,3,2⟩,[]⟩
-  obstacles := ["cart"]
-  extent _ := (1,1)
-  anchor phase _ := if phase == 0 then (2,1) else (0,1)
-
-#guard aisle.conflicts (1,1) (0,0,1) (1,2,1) == [("cart",1/4,3/4)]
-#guard aisle.advance (1,1) (0,0,1) (.east 2) == none
-#guard aisle.route (1,1) (0,0,1) (2,1) [.east 2,.wait] 2 == .unreachable
-#guard aisle.route (1,1) (0,0,0) (2,0) [.east 2,.wait] 2 == .found [.east 2]
-end ModelingExamples.RoutePastMovingObstacles
-```
-
-List moving obstacles separately from the walls in `plan.layout`. Each obstacle keeps its dimensions and travels in a straight line between its two phase anchors at constant speed. The player follows the same timing, even when a move covers multiple cells. Waiting can cause a collision. Touching edges alone is safe.
-
-Pass two states to `conflicts` to inspect a proposed translation. It reports obstacle IDs and time bounds in list order. It checks moving obstacles only. Use `advance` to check the underlying phase update and walls too. `route_sound` gives the shortest-path guarantees for `route`. For any step in a successful replay, `turn_on_path` proves that the phase plan accepts the move. No listed obstacle overlaps the player at any rational time strictly inside the turn.
-
 # Check a moving body
 %%%
 tag := "modeling-check-a-moving-body"
@@ -402,37 +335,6 @@ Use {name Gamelib.Motion.dampAuto}`dampAuto` to find the first order that passes
 
 With nonzero rate and duration, `Motion.damp_iff` gives the exact acceptance test for a computed interval. {name Gamelib.Motion.damp_error_bound}`damp_error_bound` proves that for any multiplier in that interval the velocity error is at most the magnitude of the input velocity times the tolerance. The optional mathlib project in `proofs/` establishes interval membership for the real exponential. Import `GamelibProofs.Drag` there to use `Gamelib.Motion.dragBounds_real`, `Gamelib.Motion.damp_error_real` and `Gamelib.Motion.dampAuto_error_real`. For the example above, the absolute difference between `-19` and `-44 × exp(-1)` is at most `44 × (3/44) = 3`.
 
-# Clear full rows on a sparse board
-%%%
-tag := "modeling-clear-full-rows"
-%%%
-
-Give each occupied cell a column, a row and a value.
-Count from zero at the bottom left.
-In this example, rows 0 and 2 fill both columns.
-The top cell drops two rows. The cell between them drops one row.
-
-Import `Gamelib.Space.Rows`.
-
-```lean
-namespace ModelingExamples.ClearRows
-open Gamelib.Rows
-
-def board : List (Cell String) :=
-  [⟨1,3,"top"⟩,⟨0,2,"a"⟩,⟨0,0,"b"⟩,⟨0,1,"middle"⟩,⟨1,0,"c"⟩,⟨1,2,"d"⟩]
-
-#guard clear? 2 4 board == some ⟨[0,2],[⟨1,1,"top"⟩,⟨0,0,"middle"⟩]⟩
-#guard clear? 2 4 (⟨1,3,"extra"⟩ :: board) == none
-
-end ModelingExamples.ClearRows
-```
-
-Supply the width, height and occupied cells to {name Gamelib.Rows.clear?}`clear?`.
-A zero dimension, a repeated position or a cell outside the board gives `none`.
-Read the original row numbers in ascending order. The remaining cells keep their input order.
-Empty rows keep their space.
-Use {name Gamelib.Rows.mem_cleared}`mem_cleared` to relate each removed row to the number of cells it contained.
-
 # Reflect a moving box
 %%%
 tag := "modeling-reflect-box"
@@ -458,121 +360,3 @@ end ModelingExamples.Reflect
 Use {name Gamelib.Motion.Box.sweepClosed}`Box.sweepClosed` to count a touch at the last instant.
 A corner reverses both components.
 {name Gamelib.Motion.EntryAxis.reflect}`EntryAxis.reflect` leaves the velocity unchanged for an initial overlap.
-
-# Test the numbers of a racing vehicle
-%%%
-tag := "modeling-racing"
-%%%
-
-A kart has a top speed of 22 meters per second. It slides through corners to earn a boost. Players must not win time with slides on a straight road.
-
-Import `Gamelib.Simulation.Racing.Race`.
-
-```lean
-namespace ModelingExamples.KartRace
-open Gamelib Vehicle Road Racing
-
-def kart : Vehicle := {name := "kart", top := 22, pull := 15, slide := some {}}
-#guard kart.issues.isEmpty
--- The kart stops from its top speed within eleven meters.
-#guard kart.stopping 22 ≤ 11
--- It clears a gap of 19 meters only with a boost.
-def ramp : World := {gravity := 18, over := true}
-#guard leap ramp.gravity 22 ramp.ramp < 19 && 19 < leap ramp.gravity 27.5 ramp.ramp
-
-/-- Slides from side to side for half a second to three and a half seconds. -/
-def gain (v : Vehicle) : Float :=
-  ((List.range 61).map fun i => v.snake (0.5+i.toFloat*0.05)).foldl max (-1000)
-#guard gain kart < 0
-def strong : Slide := {levels := [(1,0.35),(1.8,0.8),(2.8,1.4)]}
-#guard 10 < gain {kart with slide := some strong}
-
-/-- Two straights and two half circles. The road closes, and the inner side has room. -/
-def oval : Road := {closed := true, pieces := [go 80 12,arc 25 180 12,go 80 12,arc 25 180 12]}
-#guard oval.issues.isEmpty && (oval.hard kart 18).isEmpty
-def ring : Course := match Course.of? "ring" oval with | .ok c => c | .error _ => default
-
-/-- Two drivers of each kind race twelve times. -/
-def seats : Array Seat := #[.novice,.regular,.novice,.regular].map fun d => {vehicle := kart, driver := d}
-def runs : List Record := races {world := ramp} #[ring] seats 12
-#guard runs.all (·.heat.complete)
-#guard (Lab.firsts (table runs (·.driver.name)) "regular").1 == 12
-end ModelingExamples.KartRace
-```
-
-1. Write the numbers of the vehicle as {name Gamelib.Vehicle}`Vehicle`. Use the formulas first, for example {name Gamelib.Vehicle.stopping}`Vehicle.stopping` and {name Gamelib.Vehicle.leap}`Vehicle.leap`.
-2. Test many beats with {name Gamelib.Vehicle.snake}`Vehicle.snake`. A gain above zero means that players slide on each straight.
-3. Lay the road with {name Gamelib.Road.arc}`Road.arc`. {name Gamelib.Road.hard}`Road.hard` lists the bends that a vehicle cannot hold at a speed.
-4. Build the course with {name Gamelib.Racing.Course.of?}`Course.of?`. Give shortcuts as swaps, and read their price with {name Gamelib.Racing.Course.detour}`Course.detour`.
-5. Compare drivers, vehicles and rules with {name Gamelib.Racing.races}`races`. Test each claim again with seeds that you did not use for tuning.
-
-The vehicle is a point, and the drivers follow simple rules. The results compare versions of a design. They do not show how a kart feels, and they do not predict real players.
-
-# Check the frame data, combos and commands of a fighting game
-%%%
-tag := "modeling-fighting-game"
-%%%
-
-Describe the moves once. Then read the frame data and the combos from the engine. This cook has a fast ladle and a slow pan. The ladle can go into the pan.
-
-Import `Gamelib.Simulation.Bout.Combo`.
-
-```lean
-namespace ModelingExamples.FightingGame
-open Gamelib Bout
-
-def ladle : Move := {
-  name := "Ladle", act := act 4 3 7 (some 4), area := ⟨0,95,90,120⟩, into := [1]
-  blow := {damage := 50, hit := 15, guard := 11, push := 20}}
-def pan : Move := {
-  name := "Pan", act := act 10 4 18, area := ⟨0,135,70,120⟩
-  blow := {damage := 100, hit := 24, guard := 14, push := 45}}
-def cook : Profile := {
-  name := "Cook", width := 60, tall := 180, low := 110, walk := 4, back := 3, moves := #[ladle,pan]}
-def rules : Rules := {
-  cast := #[cook], health := 800, wall := some 500, scale := #[100,80,60], decay := 3}
-def near : Scene := opening 0 0 70
-
-#guard (rules.frame near 0).guard == some 1
-#guard (rules.frame near 1).guard == some (-8)
-#guard (rules.frame near 1).punish == [0]
-#guard (rules.frame (opening 0 0 110) 1).punish == []
-
-def links : List Link := [{move := 0},{move := 1}]
-#guard (rules.chain near links).any (·.b.harm == 130)
-#guard rules.slack near links == some [3]
-def hits : RunResult Link → Option Nat | .longest _ run => some run.length | _ => none
-#guard hits (rules.endless near links) == some 4
-
-def slip : Rules := {rules with
-  decay := 0, cast := #[{cook with moves := #[{ladle with blow := {ladle.blow with push := 0}},pan]}]}
-def goesOn : RunResult Link → Bool | .unbounded .. => true | _ => false
-#guard goesOn (slip.endless near links)
-end ModelingExamples.FightingGame
-```
-
-At 70 units the rival can punish the pan with the ladle. At 110 units the push makes the pan safe. {name Gamelib.Bout.Rules.slack}`slack` gives the ticks by which the second input can come later. If the ladle does not push and the stun does not fall, {name Gamelib.Bout.Rules.endless}`endless` finds a combo without an end. The search knows only the links of your list.
-
-Find commands that hide each other. The directions are the numbers of a keypad.
-
-Import `Gamelib.Interaction.CommandInput`.
-
-```lean
-namespace ModelingExamples.FightingCommands
-open Gamelib CommandInput
-
-def strokes (l : List Nat) : List (Stroke Nat) := l.map fun d => {any := [d]}
-def wave : Command Nat Char String := {move := "wave", path := strokes [2,3,6], button := 'P'}
-def rise : Command Nat Char String := {move := "rise", path := strokes [6,2,3], button := 'P'}
-def short : Command Nat Char String := {rise with tail := 1}
-def walk : List (Nat × Nat) := [(6,20)]
-
-#guard mistaken [rise,wave] 3 == []
-#guard mistaken [rise,wave] 3 walk == [("wave",some "rise")]
-#guard mistaken [short,wave] 3 walk == []
-end ModelingExamples.FightingCommands
-```
-
-After a walk forward, the wave becomes a rise. A shorter `tail` repairs it, because the last direction must then lie in the tick of the button. {name Gamelib.CommandInput.found_iff}`found_iff` proves that the recognizer finds each input that fits.
-
-Use {name Gamelib.Bout.Pilot}`Bout.Pilot` for win rates. Play it against players who know only one idea before you trust a rate. {name Gamelib.Bout.step_swap}`step_swap` proves that no side has an advantage. The rates hold for these players and not for people.

@@ -18,8 +18,8 @@ def bend : Note := {beat := 2,lane := 1,path := [(1,3),(2,3),(4,0)]}
 #guard ((tap 0 8).mirror 7).mirror 7 != tap 0 8
 
 /-! Time. -/
-#guard song.clock.due 0 == 2000 && song.clock.due 1 == 2500 && song.length == 10000
-#guard {song with changes := [(4,60)]}.clock.due 5 == 5000
+#guard song.due 0 == 2000 && song.due 1 == 2500 && song.length == 10000
+#guard {song with changes := [(4,60)]}.due 5 == 5000
 #guard song.starts.map (·.2) == [0,8]
 #guard (song.sectionAt? 8).any (·.1.name == "b") && (song.sectionAt? 16).isNone
 #guard song.fill [[[tap 1 0],[tap 2 1]],[[tap 0 2]]] == [tap 1 0,tap 6 1,tap 8 2,tap 12 2]

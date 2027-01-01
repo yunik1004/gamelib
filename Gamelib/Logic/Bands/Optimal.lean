@@ -1,5 +1,5 @@
 import Gamelib.Core.EraseIndices
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 import Gamelib.Logic.Bands.Coverage
 import Gamelib.Logic.Bands.Repair
 import Gamelib.Core.IndexedSearch

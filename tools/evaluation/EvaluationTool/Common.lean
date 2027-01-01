@@ -16,4 +16,10 @@ def writeJson (file : FilePath) (value : Json) : IO Unit :=
 def ensure (ok : Bool) (message : String) : IO Unit :=
   unless ok do throw (IO.userError message)
 
+private def malformedMark := "Malformed answer: "
+
+/-- Mark each error of `act` as the fault of an answer that came back. Another error means that no answer came. -/
+def malformed {α : Type} (act : IO α) : IO α := try act catch e => throw (IO.userError (malformedMark ++ e.toString))
+def isMalformed (e : IO.Error) : Bool := e.toString.contains malformedMark
+
 end EvaluationTool

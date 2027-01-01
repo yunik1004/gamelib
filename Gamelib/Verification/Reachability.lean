@@ -9,5 +9,8 @@ import Gamelib.Verification.Reachability.Path
 import Gamelib.Verification.Reachability.Peak
 import Gamelib.Verification.Reachability.Result
 import Gamelib.Verification.Reachability.Search
+import Gamelib.Verification.Reachability.Breach
+import Gamelib.Verification.Reachability.StateSet
+import Gamelib.Verification.Reachability.Trace
 
 /-! Route search, endpoint diagnostics, input covers, alternative paths and peak scores. -/

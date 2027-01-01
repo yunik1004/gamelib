@@ -3,7 +3,7 @@ import Gamelib.Verification.Model.Basic
 import Gamelib.Verification.Model.CTL
 import Gamelib.Verification.Model.Lasso
 import Gamelib.Verification.Model.System
-import Gamelib.Verification.Progress
+import Gamelib.Verification.Model.Progress
 
 /-! Finite models, temporal formulas, repeating traces and system certificates. -/
 

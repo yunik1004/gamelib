@@ -1,9 +1,9 @@
 import VersoManual
-import Gamelib.Core.ConditionalModifier
 import Gamelib.Core.IndexedSearch
+import Gamelib.Core.Modifier.Conditional
 import Gamelib.Core.Modifier.Endpoints
+import Gamelib.Core.Modifier.Frontier
 import Gamelib.Core.Modifier.Tuning
-import Gamelib.Core.ModifierFrontier
 import Gamelib.Core.NatRange
 import Gamelib.Core.Probability
 import Gamelib.Core.Probability.Expectation
@@ -454,7 +454,7 @@ With zero slots, compiled code immediately returns an empty list ({name Gamelib.
 
 When requests outnumber the available slots, the planner scans active requests directly for pools of up to 32 slots. For larger pools, it groups requests by stop tick in a tree. Each branch stores a count so the planner can skip whole groups when counting active requests. A request that stops when another starts frees its slot in time. Both paths use the same eviction rule and return the same input positions.
 
-`Window.select_optimal` proves that the result fits the limit and no feasible sublist contains more requests. `Window.select_finished` proves the same bound for completions by any deadline. For one key, use `selectKey_finished` with a sublist of that key's requests and a bound on its `requiredLimit`. A request counts as complete at its stop tick. For a single slot with different values per request, see {ref "audio-schedule-uninterrupted-clips-on-one-channel"}[weighted playback].
+`Window.select_optimal` proves that the result fits the limit and no feasible sublist contains more requests. `Window.select_finished` proves the same bound for completions by any deadline. For one key, use `selectKey_finished` with a sublist of that key's requests and a bound on its `requiredLimit`. A request counts as complete at its stop tick.
 
 # Find the first time a total reaches a target
 %%%
@@ -643,7 +643,7 @@ tag := "modeling-trigger-a-modifier-at-a-stat-threshold"
 
 A runner can enter a boost zone at speed 4, 6 or 8. Only speeds from 5 through 7 unlock a triple-speed boost. The fastest exit comes from the middle entry speed. Keeping only the lowest and highest entry speeds would lose this path.
 
-Import `Gamelib.Core.ConditionalModifier`.
+Import `Gamelib.Core.Modifier.Conditional`.
 
 ```lean
 namespace ModelingExamples.TriggerAModifierAtAStatThreshold
@@ -687,7 +687,7 @@ tag := "modeling-compare-stats-on-the-same-equipment-choices"
 
 A runner can keep their current shoes at speed 8 for free. They can also spend 3 points to reach speed 12 or 5 points to reach speed 10. The last option costs more and runs slower than the 3-point upgrade. The fastest and cheapest options come from different choices.
 
-Import `Gamelib.Core.ModifierFrontier`.
+Import `Gamelib.Core.Modifier.Frontier`.
 
 ```lean
 namespace ModelingExamples.CompareStatsOnTheSameEquipmentChoices
@@ -725,7 +725,7 @@ The Pareto frontier keeps options for which no permitted choice improves one sta
 
 Use `Policy.budget` in place of `Policy.unrestricted` to limit spending. Use `Conditional.tradeoffs` when a running stat determines eligibility. To compare more than two stats, call `Policy.track` once per additional stat and pass a state comparison to `Policy.frontier`. Each call to `track` pairs the previous state with the new stat.
 
-Import `Gamelib.Core.ModifierFrontier`.
+Import `Gamelib.Core.Modifier.Frontier`.
 
 ```lean
 namespace ModelingExamples.CompareStatsOnTheSameEquipmentChoices2
@@ -829,51 +829,3 @@ end ModelingExamples.SimplifyAProof
 ```
 
 The first proof combines `Check.validate_iff` from the core rules with `Motion.Frame.roundTrip` from the spatial rules. The second uses `Motion.Frame.world_localPoint` for the reverse trip. Import `Gamelib.Tactic` to load all seven groups into the same `game_simps` set. Use `decide` for closed, decidable goals.
-
-# Check what a composition guarantees
-%%%
-tag := "modeling-check-what-a-composition-guarantees"
-%%%
-
-Use the [composition tests](https://github.com/yunik1004/gamelib/blob/main/GamelibTest/Composition.lean) to compare these cases. Each test supplies the relevant state, inputs or measurements.
-
-:::table +header
-*
-  * Design question
-  * Operation
-  * Limit
-*
-  * Which offered route meets a deadline at minimum cost?
-  * Filter by arrival time, then use `preferBy` with cost, arrival, stops and ID in that order.
-  * The caller supplies routes. `System.plan` minimizes action count, so it can prefer one expensive step to two cheap steps.
-*
-  * Does a sprite sheet contain all required frames?
-  * Map each state to a cell with `Zones.grid` and check the sheet bounds and anchors with `Zones.valid`.
-  * Supply the mapping and pivot. Bounds alone cannot identify the artwork in a cell.
-*
-  * Does a choice require several facts and one of two alternatives?
-  * Put the shared facts in `Gate.required` and each alternative in its own list.
-  * Compute facts such as level thresholds from the current state before calling `opened`.
-*
-  * Can a player pay from a specific account?
-  * Give each account a separate key and call `Exchange.settle`.
-  * The caller decides who may spend from each account.
-*
-  * Did each prompt receive a response?
-  * Use `Response.answered` for independent deadlines.
-  * One input can satisfy two overlapping prompts. Use `Prompt.judge` for exclusive presses.
-*
-  * Did music pause while menu sounds continued?
-  * Check track membership with `Presentation.expected`.
-  * A shared track emits no start or stop. Use `Clocks` to track each playback position across pause and resume.
-*
-  * Do objects touch at a boundary?
-  * Use `Box3.touches` for closed contact and `Box3.penetrates` for positive volume.
-  * Use `Motion.Body.contact` for penetration and `Motion.Capsule.sweep` for translating capsules.
-*
-  * Do pieces cover a board exactly?
-  * Use `Cover.exactFit` for occupied cells or `Cover.solve` to enumerate placements.
-  * Distinct origins from `allocations` alone allow overlapping pieces.
-:::
-
-Keep story interpretations, authored mappings and design priorities in the project. When a requirement depends on player understanding or perceived quality, supply observations and specify the acceptance criterion separately.

@@ -1,9 +1,6 @@
 import VersoManual
-import Gamelib.Interaction.Feedback
-import Gamelib.Interaction.LightLayer
-import Gamelib.Interaction.Rhythm.Transition
+import Gamelib.Interaction.LaneChart
 import Gamelib.Presentation.Feedback.Plan
-import Gamelib.Presentation.Merge
 import Gamelib.Simulation.Dynamics.Signals
 import Gamelib.Time.CycleIndices
 import Gamelib.Time.CycleIntersection
@@ -14,7 +11,7 @@ import Gamelib.Time.Pulse.Residues
 import Gamelib.Time.Pulse.Search
 import Gamelib.Time.Runs.Onsets
 import Gamelib.Time.Runs.Sampling
-import Gamelib.Time.TrackBookings
+import Gamelib.Time.TrackPeak.Bookings
 import Gamelib.Time.TrackPeak.Channels
 import Gamelib.Time.TrackPeak.Mix
 import Gamelib.Time.TrackPeak.Phases
@@ -24,7 +21,8 @@ import Gamelib.Time.Transition.Cycles
 import Gamelib.Time.Transition.Delay
 import Gamelib.Time.Transition.Grid
 import Gamelib.Time.Transition.Plan
-import Gamelib.Verification.Observation.Inputs
+import Gamelib.Verification.Balance.Edge
+import Gamelib.Verification.Balance.Timed
 import Gamelib.Verification.Observation.Reports
 
 open Verso.Genre Manual InlineLean
@@ -36,10 +34,10 @@ set_option verso.code.warnLineLength 110
 tag := "audio"
 %%%
 
-* Feedback: {ref "audio-check-feedback-on-accepted-and-rejected-inputs"}[a cue for each accepted or rejected input] and {ref "audio-suppress-repeated-warnings-after-a-rejection"}[repeated warnings].
+* Feedback: {ref "audio-check-feedback-on-accepted-and-rejected-inputs"}[a cue for each accepted or rejected input].
 * Beats: {ref "audio-give-sound-and-effects-a-shared-period"}[a shared period] and {ref "audio-align-a-scene-change-with-musical-beats"}[a scene change on a beat].
 
-For limits on simultaneous sounds, see {ref "audio-concurrent-sounds"}[voices and channels]. For volume, see {ref "audio-music"}[volume, fades and music]. For rooms, see {ref "audio-space"}[sound in space].
+For limits on simultaneous sounds, see {ref "audio-concurrent-sounds"}[voices and channels]. For volume, see {ref "audio-music"}[volume, fades and music]. For sounds in a world, see {ref "show-cues"}[cues].
 
 # Check feedback on accepted and rejected inputs
 %%%
@@ -93,102 +91,9 @@ Both failures return `.count 0 0` for the first cue requirement. {name Gamelib.S
 
 The diagnostic receives the prior state, the attempted input and the result of `System.step`. Return `none` when the input meets the rule. A rejected input has no game events, so supply the UI response separately. Each attempt here has its own closed two-tick recording. Use {ref "systems-check-a-complete-feedback-recording"}[a complete recording] when response windows overlap across inputs.
 
-`firstInputIssue` stops at the first issue or rejection. The search also stops that branch on a rejection, even if the rule accepts the rejection. Use {ref "audio-suppress-repeated-warnings-after-a-rejection"}[`System.withFeedback`] to keep processing inputs after a denial.
+`firstInputIssue` stops at the first issue or rejection. The search also stops that branch on a rejection, even if the rule accepts the rejection.
 
 `findInputIssue_sound` proves that a found sequence is shortest. The limit includes the failing input. A cutoff excludes issues through that limit, and an unreachable result excludes them at every depth for the supplied inputs. An invalid certificate gives no verdict. By `findInputIssue_last`, the prefix before the last input replays successfully and the last attempt produces the reported issue.
-
-# Change visual effects without changing play
-%%%
-tag := "audio-presentation-controls"
-%%%
-
-A rhythm game lets players reduce motion between taps. The next beat falls ten ticks after the previous scheduled beat. A tap before the scheduled tick is invalid. A late tap resets the streak. Keep the beat sound and judgement in the game log. Show the streak after each valid tap and add a spark on exact hits when motion is enabled.
-
-Import `Gamelib.Interaction.Feedback`.
-
-```lean
-namespace AudioExamples.BeatDisplay
-open Gamelib
-
-inductive Signal where
-  | beat | grade (exactHit : Bool)
-  deriving DecidableEq
-
-inductive Visual where
-  | streak (count : Nat) | spark | motion (enabled : Bool)
-  deriving DecidableEq
-
-def rhythm : Gamelib.System (Nat × Nat) Nat Signal where
-  initial := (10,0)
-  step s tick :=
-    if tick < s.1 then none else
-    let hit := tick == s.1
-    some ⟨(s.1 + 10,if hit then s.2 + 1 else 0),[.beat,.grade hit]⟩
-
-def paint (motion : Bool) (_ : Nat × Nat) (_ : Nat)
-    (result : Change (Nat × Nat) Signal) : Change Bool Visual :=
-  let streak := result.state.2
-  ⟨motion,[.streak streak] ++ if motion && streak > 0 then [.spark] else []⟩
-
-def toggle (_ : Bool) (_ : Nat × Nat) (enabled : Bool) : Change Bool Visual :=
-  ⟨enabled,[.motion enabled]⟩
-
-def display := rhythm.withPresentation true paint toggle
-
-#guard (display.replay [.inl 10,.inr false,.inl 20]).any fun c =>
-  c.state == ((30,2),false) && c.signals == [
-    .inl .beat,.inl (.grade true),.inr (.streak 1),.inr .spark,
-    .inr (.motion false),.inl .beat,.inl (.grade true),.inr (.streak 2)]
-#guard (display.replay [.inr false,.inl 9]).isNone
-
-example (path : List (Nat ⊕ Bool)) :
-    (display.replay path).map (fun c =>
-      Change.mk c.state.1 (c.signals.filterMap Sum.getLeft?)) =
-      rhythm.replay (path.filterMap Sum.getLeft?) :=
-  rhythm.withPresentation_replay true paint toggle path
-end AudioExamples.BeatDisplay
-```
-
-Use {name Gamelib.System.withPresentation}`System.withPresentation` for controls such as camera changes, subtitles or motion settings that leave gameplay untouched. Send game actions through `.inl` and presentation controls through `.inr`. A control can read the game state and update presentation memory. An accepted game action emits game signals before presentation signals. A rejected game action stops the replay. Use {ref "audio-suppress-repeated-warnings-after-a-rejection"}[feedback on rejected inputs] when the log needs to continue after rejection.
-
-{name Gamelib.System.withPresentation_replay}`System.withPresentation_replay` proves the equality above for every mixed input list. {name Gamelib.System.withPresentation_runFrom}`System.withPresentation_runFrom` also covers restored states and memory. {name Gamelib.System.withPresentation_reachable}`System.withPresentation_reachable` proves equality of reachable game states after dropping presentation memory. These guarantees concern the model. A renderer or audio engine can still drop a signal.
-
-# Suppress repeated warnings after a rejection
-%%%
-tag := "audio-suppress-repeated-warnings-after-a-rejection"
-%%%
-
-A player can press Claim again after collecting a reward. Play a warning on the first rejected press and keep subsequent presses quiet.
-
-Import `Gamelib.Interaction.Feedback`, `Gamelib.Verification.Observation.Inputs`.
-
-```lean
-namespace AudioExamples.SuppressRepeatedWarningsAfterARejection
-open Gamelib
-
-def reward : Gamelib.System Bool Unit String :=
-  ⟨false,fun claimed _ => if claimed then none else some ⟨true,["claim"]⟩⟩
-
-def player (repeatWarning : Bool) := reward.withFeedback false fun warned _ _ result =>
-  if result.isSome then ⟨false,["chime"]⟩
-  else ⟨true,if warned && !repeatWarning then [] else ["warning"]⟩
-
-def repeated (before : Bool × Bool) (_ : Unit)
-    (out : Option (Change (Bool × Bool) (String ⊕ String))) :=
-  if before.2 && out.any (fun c => c.signals.contains (.inr "warning"))
-  then some "repeated warning" else none
-
-#guard (player true).findInputIssue repeated [()] 3 == .found [(),(),()]
-#guard (player false).findInputIssue repeated [()] 3 == .unreachable
-#guard ((player false).replay [(),(),()]).any fun out =>
-  out.signals == [.inl "claim",.inr "chime",.inr "warning"]
-#guard reward.acceptedInputs false [(),(),()] == [()]
-end AudioExamples.SuppressRepeatedWarningsAfterARejection
-```
-
-`System.withFeedback` pairs game state with feedback memory. Its callback receives the previous memory, previous game state, input and optional game result. It returns the next memory and any feedback events. Rejections pass `none` and leave the game state unchanged. Each accepted step emits its game events (`.inl`) before the callback's events (`.inr`).
-
-`withFeedback_run` proves that every input sequence runs to completion. Replay `acceptedInputs` on the original game to obtain the same game state and ordered game events. `withFeedback_reachable` proves that the set of reachable game states stays the same. Search also tracks feedback memory, so an unbounded counter can prevent the search from finishing within the limit. A Boolean flag suffices here.
 
 # Count distinct pulses across layers
 %%%
@@ -259,68 +164,6 @@ end AudioExamples.SampleATimelineBySubdividingWindows
 
 `sampleRuns_spec` requires a proof that every definite classification agrees with every sample in that window. A wrong classification can skip ticks without evaluating them. Returning `none` everywhere visits every tick.
 
-## Count pulses after alpha blending
-%%%
-tag := "audio-count-pulses-after-alpha-blending"
-%%%
-
-Use `LightLayer` when overlapping layers change the brightness at the same point. Supply relative luminance in linear light and opacity between zero and one. Draw from back to front over an opaque scene. A layer's fade multiplies its opacity.
-
-Import `Gamelib.Interaction.LightLayer`.
-
-```lean
-namespace AudioExamples.CountPulsesAfterAlphaBlending
-open Gamelib
-
-def glow : LightLayer :=
-  {slot := ⟨1,8,by decide⟩, shade := 1, opacity := 1/2, fade := ⟨2,0⟩}
-def halo : LightLayer :=
-  {slot := ⟨3,10,by decide⟩, shade := 1, opacity := 1/2}
-def mask : LightLayer := {slot := ⟨4,6,by decide⟩, shade := 0}
-def layers := [glow,halo,mask]
-def view : Window := ⟨0,11,by decide⟩
-
-#guard LightLayer.composite layers 0 2 == 1/4
-#guard LightLayer.composite layers 0 3 == 3/4
-#guard LightLayer.composite layers 0 4 == 0
-#guard LightLayer.composite [mask,glow,halo] 0 4 == 3/4
-
-def bright := LightLayer.above layers 0 (1/2) view
-#guard bright.map (fun w => (w.start,w.stop)) == [(3,4),(6,8)]
-#guard Window.onsets bright == [3,6]
-end AudioExamples.CountPulsesAfterAlphaBlending
-```
-
-Neither white layer alone exceeds half brightness on black. Together they reach three quarters. The opaque mask hides both at ticks 4 and 5. Moving it behind them leaves one continuous pulse.
-
-`LightLayer.above_iff` proves that the returned runs contain exactly the observed ticks strictly above the cap. The result clips runs at the observation boundaries. To distinguish a new pulse from one already in progress, include the previous tick before counting starts and discard starts before the period of interest.
-
-`LightLayer.bounds` encloses the samples in a window. The search splits windows whose bounds straddle the cap. In the worst case it can inspect every tick. This model assumes uniform layers at a single point and linear source-over blending. Supply the scene luminance in the range `[0,1]`. The model omits tone mapping, additive effects and spatial filtering.
-
-# Merge clip and mix edits
-%%%
-tag := "audio-merge-clip-and-mix-edits"
-%%%
-
-A sound designer replaces the chime while a mixer changes its bus and gain. Each field accepts a one-sided change or two identical edits. Two different replacements for the same clip cause a conflict.
-
-Import `Gamelib.Presentation.Merge`.
-
-```lean
-namespace AudioExamples.MergeClipAndMixEdits
-open Gamelib
-
-abbrev Cue := Audio String String Nat
-def chime : Cue := ⟨"bell","effects",80⟩
-def replacement : Cue := ⟨"glass","effects",80⟩
-def mix : Cue := ⟨"bell","ui",60⟩
-#guard chime.mergeFields? replacement mix == some ⟨"glass","ui",60⟩
-#guard chime.mergeFields? replacement {mix with clip := "harp"} == none
-end AudioExamples.MergeClipAndMixEdits
-```
-
-For {ref "assets-merge-fields-inside-an-asset"}[mounted audio assets], pass `fun _ => Audio.mergeFields?` to `Assembly.mergeChangesWith`. Use mount requirements to check that the chosen clip can play on the resulting bus.
-
 # Give sound and effects a shared period
 %%%
 tag := "audio-give-sound-and-effects-a-shared-period"
@@ -367,7 +210,7 @@ tag := "audio-count-channels-for-repeating-clips-across-a-window"
 
 A bell starts at tick 1 and repeats every four ticks. Each ring lasts six ticks. At tick 6 the first two rings are still playing. Counting starts inside the playback window would miss both.
 
-Import `Gamelib.Time.TrackBookings`.
+Import `Gamelib.Time.TrackPeak.Bookings`.
 
 ```lean
 namespace AudioExamples.CountChannelsForRepeatingClipsAcrossAWindow
@@ -552,7 +395,7 @@ def cue := TransitionRule.during [⟨1,5,by decide⟩]
 end AudioExamples.PairedEvents
 ```
 
-For a custom schedule, prove that `firstIndex t ≤ i` exactly when event `i` falls at or after tick `t`. The schedule must provide an event for every index and reach arbitrarily late ticks. Use `Cycle.toEventGrid` for fixed periods or `BeatGrid.toEventGrid` for tempo changes.
+For a custom schedule, prove that `firstIndex t ≤ i` exactly when event `i` falls at or after tick `t`. The schedule must provide an event for every index and reach arbitrarily late ticks. Use `Cycle.toEventGrid` for fixed periods.
 
 The search includes both cut bounds. `EventGrid.waitTicks_le_iff` relates a wait limit to the presence of an event between the request and the deadline, including both ticks.
 
@@ -590,8 +433,6 @@ Two cycles can meet when the difference between their first ticks is divisible b
 tag := "audio-align-a-scene-change-with-musical-beats"
 %%%
 
-For tempo changes or fractional subdivisions, use {ref "modeling-schedule-bars-and-subdivisions-across-tempo-changes"}[`BeatGrid`] to find the next playback tick or list the beats due in an audio buffer.
-
 A bell and a tap start together at ticks 9, 21 and 33. A scene change can start at tick 9, but the cue closes at tick 10. With one tick of possible delay, tick 21 is the first shared beat that leaves enough time.
 
 Import `Gamelib.Time.Transition.Cycles`, `Gamelib.Time.Transition.Delay`.
@@ -617,50 +458,6 @@ end AudioExamples.AlignASceneChangeWithMusicalBeats
 `onCycle` converts a tick rule to a rule on zero-based occurrence indices. In the example, bell occurrence 1 lands at tick 5. Apply `tolerate` before `onCycle` to measure delay in ticks, or after it to measure delay in occurrences.
 
 `earliestAligned_spec` proves that the chosen tick is the first passing occurrence of every cycle in the range. Incompatible cycles give `none`. An empty list permits every tick. The search uses `Cycle.common` and maps changes in the rule to occurrence indices without enumerating every beat.
-
-# Prepare a scene across tempo changes
-%%%
-tag := "audio-prepare-a-scene-across-tempo-changes"
-%%%
-
-The music slows at beat 4 and speeds up at beat 6. The first permitted bar starts at tick 4500. Preparation takes 300 to 400 ticks. A wait limit of 100 ticks forces the request to start at tick 4100. With 150 ticks of waiting available, it can start at tick 4050.
-
-Import `Gamelib.Interaction.Rhythm.Transition`.
-
-```lean
-namespace AudioExamples.PrepareASceneAcrossTempoChanges
-open Gamelib
-
-def intro : Tempo := { bpm := 120, ticksPerMinute := 60000 }
-def song := (intro.toMap.change 4 60).change 6 240
-def bars : BeatGrid := { step := 4 }
-def request := TransitionRule.during [Window.mk 3900 4101]
-def cut := TransitionRule.during [Window.mk 2001 4501]
-def duration : Interval Nat := ⟨300,400,by decide⟩
-
-#guard cut.earliestOnGrid? bars song 0 4500 == some 4500
-#guard request.bufferedOnGrid? cut duration bars song 2000 4500 99 == none
-#guard request.bufferedOnGrid? cut duration bars song 2000 4500 100 == some ⟨4100,4500⟩
-#guard request.bufferedOnGrid? cut duration bars song 2000 4500 150 == some ⟨4050,4500⟩
-
-def starts := TransitionRule.during [Window.mk 1000 1001, Window.mk 4100 4101]
-def anyCut := TransitionRule.all []
-#guard starts.bufferedOnGrid? anyCut duration bars song 2000 4500 700 == some ⟨1000,2000⟩
-#guard starts.minimumHoldOnGrid? anyCut duration bars song 2000 4500 == some (100,⟨4100,4500⟩)
-end AudioExamples.PrepareASceneAcrossTempoChanges
-```
-
-`Gamelib.Interaction.Rhythm.Transition` imports `Gamelib.Time.Transition.Plan`. The queries take inclusive cut bounds in clock ticks. Only the cut must land on a {ref "modeling-schedule-bars-and-subdivisions-across-tempo-changes"}[grid position]. The request can precede the lower bound.
-
-`onGrid` converts a tick rule to a rule on grid indices. It maps each reset boundary through the tempo map and keeps all positions due at the same tick together. `earliestOnGrid_spec` proves the search returns the earliest passing tick or rules out all grid positions in the range. The search skips positions before the lower bound.
-
-`bufferedOnGrid_spec` proves that one request and cut work for every duration in the interval. The scheduler minimizes the cut tick, then the request tick. If it returns `none`, no pair meets all conditions. The scene must be able to wait after preparation finishes.
-
-Use `minimumHoldOnGrid?` to size the waiting allowance. In the second example, the cut at tick 2000 can require 700 ticks of waiting. Waiting for the next bar lets the game start preparation at tick 4100 and hold the prepared scene for at most 100 ticks.
-
-`minimumHoldOnGrid_spec` proves that the result minimizes the allowance, then the cut tick, then the request tick. A result of `none` rules out every allowance. `minimumHoldOnGrid_exact` proves that the shortest preparation uses the entire allowance. The scheduler uses binary search between zero and the upper cut bound.
-
-For shared memory or audio limits, {ref "transitions-keep-a-musical-cut-within-the-resource-budget"}[check the resource budget across all three phases].
 
 # Start preparation before a beat
 %%%
@@ -825,3 +622,53 @@ For two keys, `Mix.peakDemand_pair` proves that the peak equals `upperBound` if 
 For a lower threshold, compiled `firstDemand` checks when the baseline can cover the target with zero, one or two extra copies. It then finds the next tick with the required windows active. At tick 24 the baseline covers six copies and one track adds the seventh. A seven-channel bus fits that peak exactly. `Mix.peakDemand_eq_byOverlap` and `Mix.peakDemand_eq_byPhase` prove that all three searches give the same peak count even when they pick different ticks. `Mix.firstDemand_eq_byOverlap` and `Mix.firstDemand_eq_byPhase` prove that all three return the same earliest tick or all return `none`.
 
 For recurring UI or effect windows, `Cycle.Pulse.concurrent` counts how many windows are active at a tick. It counts each window once, even when its own repetitions overlap. `Cycle.Pulse.overlaps` returns cycles paired with guaranteed counts. At each tick the largest count among the cycles firing then equals the actual count, as proved by `overlaps_spec`. Different pairs can describe the same tick, so adding their counts would overstate demand.
+
+# Check a chart with lanes for hands, difficulty and score
+%%%
+tag := "modeling-lane-chart"
+%%%
+
+Notes come down in seven lanes, and two thumbs play them. The chart is legal data and fits the accents of the song. A second chart asks for a sixteenth note right after two notes, and no thumb is free for it.
+
+Import `Gamelib.Interaction.LaneChart`.
+
+```lean
+namespace ModelingExamples.LaneChartHands
+open Gamelib LaneChart
+
+def tap (b : Rat) (l : Nat) : Note := {beat := b, lane := l}
+def song : Song := {name := "Short Circuit", bpm := 150, preview := (0,16), sections := [
+  ⟨"verse",16,3,[0,2]⟩,⟨"chorus",16,7,[0,1,2,3]⟩]}
+def verse : List Note := [tap 0 1, tap 2 5]
+def chorus : List Note := [tap 0 1, tap 0 5, tap 1 3, tap 2 2, tap 3 4]
+def chart : Chart := {song, name := "easy", level := 3, notes := song.fill [[verse],[chorus]]}
+/-- A sixteenth right after two notes. -/
+def rushed : Chart := {chart with notes := [tap 0 1, tap 0 5, tap (1/4) 2]}
+
+#guard chart.issues 7 == [] && chart.onAccent == 1 && chart.against == []
+#guard song.previewIssues 5000 25000 == []
+
+def phone : Screen := {name := "phone", first := 230, pitch := 190, fall := 520}
+def thumb (name : String) (root low : Int) : Finger :=
+  {name, root := (root,60), low, high := low+850}
+def thumbs : List Finger := [thumb "left" (-50) 0,thumb "right" 1650 750]
+def hands : Hands := {name := "", fingers := thumbs, speed := 450, glide := 350, again := 110, flick := 60}
+
+#guard (plan? hands phone chart.hits).isSome
+#guard stuck? hands phone rushed.hits == some 2
+#guard contested 80 0 chart.hits == []
+
+def rules : Rules := {windows := [40,65,80], worth := [100,80,50,0], harm := [0,0,20,60], keeps := 2}
+def result (grades : List Nat) := tally rules [] [] (chart.hits.map (·.start)) grades
+#guard (result (chart.notes.map fun _ => 0)).full
+#guard (result (chart.notes.map fun _ => 3)).fell.isSome
+end ModelingExamples.LaneChartHands
+```
+
+Beats are exact, and `hits` turns them into milliseconds. Lengths on the screen are tenths of a millimeter. {name Gamelib.LaneChart.plan?}`plan?` tries all assignments that the rules of the hands allow and returns one with the least load. {name Gamelib.LaneChart.plan?_none}`plan?_none` proves that a chart without a plan has no allowed assignment. The proof covers the model. Measure the reach and the speed of real hands.
+
+Use {name Gamelib.LaneChart.Chart.rate}`Chart.rate` for a difficulty number and {name Gamelib.LaneChart.Scale.mislabeled}`Scale.mislabeled` to compare it with the shown level. The number is a model of load, so compare the order of the charts with real clear rates. Give the charts to {name Gamelib.LaneChart.tangled}`tangled` in the order of play to find two new patterns that appear together.
+
+{name Gamelib.LaneChart.Player.perform}`Player.perform` plays a chart with a timing spread, missed notes and tired hands. The numbers of a player are assumptions. {name Gamelib.LaneChart.bestTeam?}`bestTeam?` tries all teams of cards. For the card draw and the event, {name Gamelib.Lab.Banner.worst}`Banner.worst` gives the price that always suffices and {name Gamelib.Lab.paywalled}`paywalled` lists the rewards that nobody reaches without money. To compare skill with cards, fill a {name Gamelib.Lab.Ladder}`Ladder` with a result for each player and team. {name Gamelib.Lab.Ladder.overtakes}`Ladder.overtakes` lists each weaker player whose cards beat a better player.
+
+The accents and the strain of a section are your statements. No check hears the song, so play each chart with the music.

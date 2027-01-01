@@ -1,4 +1,4 @@
-import Gamelib.Time.VoiceStealing.GroupedLimits
+import Gamelib.Time.Voices.Stealing.GroupedLimits
 
 namespace GamelibTest.GroupedLimits
 open Gamelib Gamelib.VoicePool

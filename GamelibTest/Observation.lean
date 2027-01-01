@@ -1,6 +1,6 @@
 import Gamelib.Verification.Observation
 import Gamelib.Core.Words
-import Gamelib.Presentation.Feedback
+import Gamelib.Presentation.Feedback.Plan
 
 namespace GamelibTest.Observation
 open Gamelib

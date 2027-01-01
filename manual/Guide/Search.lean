@@ -2,6 +2,9 @@ import VersoManual
 import Gamelib.Verification.CostRoute
 import Gamelib.Verification.CostRoute.Budget
 import Gamelib.Verification.CostRoute.Search
+import Gamelib.Verification.CostRoute.Tradeoffs
+import Gamelib.Verification.CostRoute.Tradeoffs.Certificate
+import Gamelib.Verification.CostRoute.Tradeoffs.Plans
 import Gamelib.Verification.LoopRoute.Basic
 import Gamelib.Verification.LoopRoute.Limit
 import Gamelib.Verification.LoopRoute.Longest
@@ -10,11 +13,8 @@ import Gamelib.Verification.Reachability.Issues
 import Gamelib.Verification.Reachability.Peak
 import Gamelib.Verification.Reachability.Resume
 import Gamelib.Verification.Reachability.Search
-import Gamelib.Verification.StateSet
-import Gamelib.Verification.StateSet.Certificate
-import Gamelib.Verification.Tradeoffs
-import Gamelib.Verification.Tradeoffs.Certificate
-import Gamelib.Verification.Tradeoffs.Plans
+import Gamelib.Verification.Reachability.StateSet
+import Gamelib.Verification.Reachability.StateSet.Certificate
 
 open Verso.Genre Manual InlineLean
 
@@ -236,7 +236,7 @@ tag := "planning-list-reachable-states"
 
 Use `System.checkedStates` to compute a set of states for another check. A menu with three pages reaches its last page after two presses. Further presses leave the state unchanged.
 
-Import `Gamelib.Verification.StateSet`.
+Import `Gamelib.Verification.Reachability.StateSet`.
 
 ```lean
 namespace PlanningExamples.ListReachableStates
@@ -262,7 +262,7 @@ tag := "planning-count-the-fewest-inputs-to-each-state"
 
 A shortcut opens the last page directly. The last page takes one input even though two forward presses also reach it.
 
-Import `Gamelib.Verification.StateSet`.
+Import `Gamelib.Verification.Reachability.StateSet`.
 
 ```lean
 namespace PlanningExamples.CountTheFewestInputsToEachState
@@ -301,7 +301,7 @@ With both buttons available on every page, the shortcut takes state 0 at depth 0
 
 With `buttons`, only page 1 offers the shortcut. The same distance table now passes. Removing the row for page 2 leaves a missing successor on page 1. `checkedStatesBy` and `checkedDepthsBy` count only inputs available at their source page. An empty list ends that branch.
 
-Import `Gamelib.Verification.StateSet.Certificate` alone to check tables without importing the search. `checkDepthsBy_iff` proves that a table passes exactly when it covers all permitted paths in range and records a shortest distance for each listed state. `depthIssuesBy_nil_iff` relates an empty diagnostic list to the same check.
+Import `Gamelib.Verification.Reachability.StateSet.Certificate` alone to check tables without importing the search. `checkDepthsBy_iff` proves that a table passes exactly when it covers all permitted paths in range and records a shortest distance for each listed state. `depthIssuesBy_nil_iff` relates an empty diagnostic list to the same check.
 
 :::table +header
 *
@@ -624,7 +624,7 @@ tag := "planning-compare-time-and-energy-across-deadlines"
 
 Use `System.tradeoffs` when you need the best alternatives for several budgets. Each plan records its price, usage and action list. The example uses energy as price and travel time as usage.
 
-Import `Gamelib.Verification.Tradeoffs`.
+Import `Gamelib.Verification.CostRoute.Tradeoffs`.
 
 ```lean
 namespace PlanningExamples.CompareTimeAndEnergyAcrossDeadlines
@@ -667,7 +667,7 @@ Waiting returns to the same state, spends time and saves no energy. The search d
 
 At a given state, equal price and usage keep the first arrival. The search orders surviving labels by usage. As usage increases, price must decrease. To check a new arrival, the search looks up the highest usage that still fits. If its price is low enough, that label covers the new arrival. Otherwise the search inserts the arrival and removes any labels it dominates.
 
-Import `Gamelib.Verification.Tradeoffs.Certificate` to check saved candidates without running the search. Give `certifyTradeoffs` a list of lower bounds for each state. Each pair lists price first and usage second. In the example the initial pair covers waiting. The destination needs both pairs because walking saves energy and riding saves time. Omitting the walk leaves a feasible route uncovered. Use `certifyTradeoffsBy` when the input list depends on the current state.
+Import `Gamelib.Verification.CostRoute.Tradeoffs.Certificate` to check saved candidates without running the search. Give `certifyTradeoffs` a list of lower bounds for each state. Each pair lists price first and usage second. In the example the initial pair covers waiting. The destination needs both pairs because walking saves energy and riding saves time. Omitting the walk leaves a feasible route uncovered. Use `certifyTradeoffsBy` when the input list depends on the current state.
 
 The checker filters candidates before replay. For equal cost pairs it keeps the last candidate. Only the returned plans carry replay guarantees. Missing bounds or a failed replay can produce `.invalidCertificate`. A complete empty list rules out every goal path under the supplied inputs.
 
@@ -679,7 +679,7 @@ The verifier builds separate budget indexes from the proposed labels and finishe
 
 A completed route can also rule out an entire branch. If both costs of the unfinished route already meet or exceed those of a completed route, no extension can improve either cost. The search checks this before counting an expansion. This can finish a search even when waiting creates infinitely many clock states.
 
-Import `Gamelib.Verification.Tradeoffs`.
+Import `Gamelib.Verification.CostRoute.Tradeoffs`.
 
 ```lean
 namespace PlanningExamples.CompareTimeAndEnergyAcrossDeadlines2
@@ -710,7 +710,7 @@ tag := "planning-reuse-local-choices-across-budgets"
 
 A route through room 1 saves energy, but takes two turns. The direct route to room 3 takes one turn. Room 2 has no exit, so any route through it fails even though the transition function accepts every destination.
 
-Import `Gamelib.Verification.Tradeoffs`.
+Import `Gamelib.Verification.CostRoute.Tradeoffs`.
 
 ```lean
 namespace PlanningExamples.ReuseLocalChoicesAcrossBudgets
@@ -752,7 +752,7 @@ tag := "planning-query-many-budgets"
 
 Build a `Tradeoff.index` once when a menu or a balance test asks about the same plans at many budgets. The index returns the cheapest affordable plan, including the original action list.
 
-Import `Gamelib.Verification.Tradeoffs.Plans`.
+Import `Gamelib.Verification.CostRoute.Tradeoffs.Plans`.
 
 ```lean
 namespace PlanningExamples.QueryManyBudgets

@@ -1,5 +1,5 @@
 import Gamelib.Core.Foundation.Lists
-import Gamelib.Core.Stock
+import Gamelib.Core.Resources
 
 /-! Settle one exchange, move items between owners and name the kinds that are short. For ordered exchanges use `Exchange.Sequence`. -/
 

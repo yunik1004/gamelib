@@ -1,5 +1,4 @@
-import Gamelib.Time.VoiceStealing
-import Gamelib.Presentation.Captions.Playback
+import Gamelib.Time.Voices.Stealing
 
 open Gamelib VoicePool
 namespace VoiceStealingTest
@@ -61,19 +60,9 @@ def checkAll (xs : List Nat) : Nat → Bool
 
 def lengths := effects.rule.durations "fx" sounds
 #guard lengths.map Prod.snd == [3,1,3,5,0,3]
-def rows : List (Caption String) :=
-  [⟨0,"Music",⟨0,4,by decide⟩⟩,⟨2,"Alert",⟨2,4,by decide⟩⟩,
-   ⟨4,"Wind",⟨4,5,by decide⟩⟩]
-def report := Caption.auditDurations rows lengths (·.slot.start) (·.task == "alert") 0 0
-#guard report.gaps == [(2,4)]
-#guard report.outside.map Caption.booking == [0,4]
-
 def simultaneous := [booking 0,booking 1,booking 2]
 def short := (policy 1).rule.durations () simultaneous
 #guard short.map Prod.snd == [0,0,1]
-#guard (Caption.auditDurations [⟨0,"Wind",⟨1,2,by decide⟩⟩] short
-  (·.slot.start) (fun _ => false) 10 10).outside.map Caption.booking == [0]
-
 def choices : List (Booking Unit Nat) := (List.range 3).flatMap fun x =>
   [⟨(),x,⟨0,4,by decide⟩⟩,⟨(),x,⟨1,2,by decide⟩⟩,⟨(),x,⟨2,5,by decide⟩⟩]
 
@@ -121,24 +110,5 @@ private def checkMinimum (xs : List (Booking Unit Nat)) (mask : Nat) :=
 
 #guard choices.all fun x => choices.all fun y => choices.all fun z =>
   (List.range 8).all (checkMinimum [x,y,z])
-
-def traced := Caption.auditTrace rows "fx" sounds (·.task == "alert") 0 0 trace
-#guard traced.gaps == [(2,4)]
-#guard traced.outside.map Caption.booking == [0,4]
-
-example : ∃ v ∈ requests "fx" sounds, v.index = 2 ∧ v.task == "alert" ∧
-    v ∈ snapshot trace 4 ∧
-    (∀ c ∈ rows, c.booking = 2 → ¬c.slot.active 4) ∧
-    ∀ u, u < 4 → v ∈ snapshot trace u → ∃ c ∈ rows, c.booking = 2 ∧ c.slot.active u :=
-  Caption.gapTrace_spec rows "fx" sounds (·.task == "alert") 0 0 trace
-    (effects.rule.follows_frames "fx" sounds) (by native_decide)
-
-def fixed : List (Caption String) := [⟨2,"Alert",⟨2,5,by decide⟩⟩]
-#guard (Caption.auditTrace fixed "fx" sounds (·.task == "alert") 0 0 trace).ok
-
-example : ∀ v ∈ requests "fx" sounds, v.task == "alert" → ∀ t, v ∈ snapshot trace t →
-    ∃ c ∈ fixed, c.booking = v.index ∧ c.slot.active t :=
-  ((Caption.auditTrace_iff fixed "fx" sounds (·.task == "alert") 0 0 trace
-    (effects.rule.follows_frames "fx" sounds)).mp (by native_decide)).1
 
 end VoiceStealingTest

@@ -30,8 +30,7 @@ def replayFocusFrom (index : Nat) (current : S × I) (rev : List E) :
 
 /-- Replay from any game state and focus, stopping at the first rejected key.
 An empty recording succeeds without checking the panel or starting focus.
-Use `Panel.controller` to validate the initial setup separately. With `Focus.Indexed`, compiled code reuses
-the screen index until an activation. -/
+Use `Panel.controller` to validate the initial setup separately. -/
 def replayFocus [Hashable I] [Hashable K] (start : S × I) (keys : List K) :=
   p.replayFocusFrom game plan 0 start [] keys
 

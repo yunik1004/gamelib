@@ -1,12 +1,8 @@
 import VersoManual
-import Gamelib.Simulation.Initiative
 import Gamelib.Simulation.Checkpoint
-import Gamelib.Simulation.Combat
-import Gamelib.Simulation.Combat.Feedback
-import Gamelib.Simulation.Combat.Sequence
-import Gamelib.Verification.Checkpoint
 import Gamelib.Verification.Mounts.Slots
-import Gamelib.Verification.Search.Trace
+import Gamelib.Verification.Reachability.Trace
+import Gamelib.Verification.Save.Retry
 
 open Verso.Genre Manual InlineLean
 
@@ -24,7 +20,7 @@ tag := "systems-replay-a-failing-input"
 
 Suppose a counter can reach three but the display can show at most one. Search for the shortest input that violates the display constraint.
 
-Import `Gamelib.Verification.Search.Trace`.
+Import `Gamelib.Verification.Reachability.Trace`.
 
 ```lean
 namespace SystemsExamples.ReplayAFailingInput
@@ -55,133 +51,6 @@ tag := "systems-scope-and-cost"
 
 - `counterexample_sound` proves that replay reproduces the outcome and the predicate fails.
 - `safe_replay` proves that a clean search covers every successful replay within the bound over the given actions. Rejected actions lie outside that guarantee.
-
-# Count one hit per target during a sword swing
-%%%
-tag := "systems-combat-hits"
-%%%
-
-A swing takes two ticks to start. The blade can hit on ticks 2, 3 and 4. Recovery takes ticks 5 and 6. The player can cancel on ticks 3 or 4. A cancel takes effect before contact on the same tick.
-
-Import `Gamelib.Simulation.Combat`.
-
-```lean
-namespace SystemsExamples.CombatHits
-open Gamelib Gamelib.Combat
-
-def swing : Action :=
-  { startup := 2, active := 3, recovery := 2, cancels := [{start := 3, stop := 5}] }
-
-def blade : Rect := ⟨1,2,3,1⟩
-def pair (tick : Nat) (target : String) (x : Nat) : Timed Nat (Contact String) :=
-  ⟨tick,target,blade,⟨x,2,1,1⟩⟩
-
-def samples :=
-  [pair 4 "guard" 2, pair 2 "scout" 4, pair 2 "guard" 3,
-   pair 3 "scout" 3, pair 5 "archer" 2]
-
-#guard swing.phase 2 == .active
-#guard swing.phase 5 == .recovery
-#guard swing.phase 7 == .done
-#guard swing.hits samples == [pair 2 "guard" 3, pair 3 "scout" 3]
-#guard swing.hits samples (some 3) == [pair 2 "guard" 3]
-#guard !swing.canCancel 2
-#guard swing.hits samples (some 2) == swing.hits samples
-end SystemsExamples.CombatHits
-```
-
-Supply one {name Gamelib.Combat.Contact}`Contact` per candidate hitbox and hurtbox pair in a common grid. At tick 2, the scout touches the blade’s right edge at x = 4. The two boxes share no cell until tick 3. The guard overlaps twice. {name Gamelib.Combat.Action.hits}`Action.hits` keeps the tick 2 sample even though tick 4 appears first in the recording. At equal ticks, input order breaks ties.
-
-Use one call per swing with ticks relative to its start. A new swing can hit the same target again. The check covers the supplied samples and skips motion between them. {name Gamelib.Combat.Action.canCancel}`canCancel` tests whether a request falls inside a cancel window before the action ends. An invalid request leaves the swing unchanged. {name Gamelib.Combat.Action.hits_of_valid_cancel}`hits_of_valid_cancel` proves that a valid request keeps the prefix of the uncancelled hit list strictly before the cancel tick. It drops every hit on that tick, including ties.
-
-# Update the HUD and schedule three cues for each hit
-%%%
-tag := "systems-combat-feedback"
-%%%
-
-A sword hit adds one to the combo counter, starts a flinch animation and shows sparks. The impact sound follows one tick later. Bind all three assets once and use the same {ref "systems-combat-hits"}[hit selection] for the counter and the cues.
-
-Import `Gamelib.Simulation.Combat.Feedback`.
-
-```lean
-namespace SystemsExamples.CombatFeedback
-open Gamelib Gamelib.Combat
-
-inductive Channel where
-  | animation | effect | audio
-  deriving DecidableEq
-
-def assets : Catalog String Channel :=
-  ⟨[("flinch",[.animation]),("sparks",[.effect]),("impact",[.audio])]⟩
-
-def response : HitFeedback assets String Nat where
-  update combo _ := combo + 1
-  responses _ :=
-    [.on .animation {id := "flinch"},.on .effect {id := "sparks"},.on .audio {id := "impact"} 1]
-
-def swing : Action :=
-  { startup := 2, active := 3, recovery := 2, cancels := [{start := 3, stop := 5}] }
-def touch (t : Nat) (target : String) : Timed Nat (Contact String) :=
-  ⟨t,target,⟨1,2,3,1⟩,⟨2,2,1,1⟩⟩
-def samples := [touch 2 "guard",touch 2 "guard",touch 3 "scout"]
-def full := swing.feedback samples response 4
-#guard full.state == 6
-#guard full.hud == [⟨2,"guard",5⟩,⟨3,"scout",6⟩]
-
-def stopped := swing.feedback samples response 4 (some 3)
-#guard stopped.hud == [⟨2,"guard",5⟩]
-#guard stopped.cues ==
-  [⟨2,"guard",.animation,"flinch"⟩,⟨2,"guard",.effect,"sparks"⟩,⟨3,"guard",.audio,"impact"⟩]
-
-def first := stopped.atStart 10 "swing-1"
-def nextSwing := (swing.feedback samples response first.state).atStart 13 "swing-2"
-#guard first.hud == [⟨12,("swing-1","guard"),5⟩]
-#guard nextSwing.hud == [⟨15,("swing-2","guard"),6⟩,⟨16,("swing-2","scout"),7⟩]
-#guard (first.cues ++ nextSwing.cues).filter (fun c => c.event.channel == .audio) ==
-  [⟨13,("swing-1","guard"),.audio,"impact"⟩,⟨16,("swing-2","guard"),.audio,"impact"⟩,
-   ⟨17,("swing-2","scout"),.audio,"impact"⟩]
-end SystemsExamples.CombatFeedback
-```
-
-{name Gamelib.Combat.Response.on}`Response.on` requires a reference for the chosen channel. Putting `"impact"` on the animation channel would fail the binding check. Use a slot from {name Gamelib.Catalog.bindSlots}`Catalog.bindSlots` for assets chosen at runtime.
-
-{name Gamelib.Combat.Action.feedback}`Action.feedback` updates the HUD once for the guard despite the repeated contact. Canceling on tick 3 prevents the scout’s hit. The guard’s sound remains scheduled for tick 3. Cues at the same tick follow hit order, then declaration order. Each cue uses the target as its cause within this swing.
-
-Use {name Gamelib.Combat.HitReport.atStart}`HitReport.atStart` to add the start tick to both timelines and pair each target with a unique activation ID. The guard takes another hit on tick 15. Pass the first swing’s final counter into the second swing to continue the combo. Here the first swing’s last sound precedes the next swing’s first cue. If cue times overlap, use {name Gamelib.TimeOrder.sort}`TimeOrder.sort` with `Timed.atTime` on the combined list.
-
-Overlapping actions can change the HUD in different ways. A sweep adds one point per hit. A second attack triples the current score. Starting from one point, the guard takes the first hit on tick 12. The second attack lands on tick 13, before the sweep hits the scout on tick 14.
-
-Import `Gamelib.Simulation.Combat.Sequence`.
-
-```lean
-namespace SystemsExamples.OverlappingHits
-open Gamelib Gamelib.Combat
-
-def sounds : Catalog String String := ⟨[("clang",["audio"])]⟩
-def contact (tick : Nat) (name : String) : Timed Nat (Contact String) :=
-  ⟨tick,name,⟨0,0,3,2⟩,⟨2,1,1,1⟩⟩
-def sweep : Activation sounds String Nat where
-  start := 10
-  action := {startup := 2, active := 3, recovery := 2}
-  samples := [contact 2 "guard",contact 4 "scout"]
-  binding :=
-    { update := fun score _ => score + 1
-      responses := fun _ => [.on "audio" {id := "clang"} 1] }
-def triple : Activation sounds String Nat where
-  start := 11
-  action := sweep.action
-  samples := [contact 2 "guard"]
-  binding := {update := fun score _ => score * 3}
-
-def result := Activation.feedback [sweep,triple] 1
-#guard result.hud ==
-  [⟨12,(0,"guard"),2⟩,⟨13,(1,"guard"),6⟩,⟨14,(0,"scout"),7⟩]
-#guard result.state == 7
-#guard result.cues == [⟨13,(0,"guard"),"audio","clang"⟩,⟨15,(0,"scout"),"audio","clang"⟩]
-end SystemsExamples.OverlappingHits
-```
-
-{name Gamelib.Combat.Activation.feedback}`Activation.feedback` orders hits on the shared clock before applying any score updates. Finishing the sweep first would give nine points. Each action keeps its own cancellation rules and passes relative ticks to its callbacks. The first number in each cause is the action’s zero-based list position. At the same tick, hits follow that list order and then the order of contact samples. Delayed cues with the same due tick follow hit order and then response order.
 
 # Find a stale equipment icon
 %%%
@@ -326,7 +195,7 @@ tag := "systems-checkpoint-diagnosis"
 
 Crossing a gate takes one tick and saves the new position. A retry costs three ticks. The faulty restore resets the clock only after the player has crossed a gate, so retrying from the start misses the bug.
 
-Import `Gamelib.Verification.Checkpoint`.
+Import `Gamelib.Verification.Save.Retry`.
 
 ```lean
 namespace SystemsExamples.RetryAudit
@@ -365,7 +234,7 @@ tag := "systems-checkpoint-record"
 
 The timer grows on every step, so the search cannot visit every state. A cutoff at three inputs still lets us prove the timer formula for every accepted trace of length at most three, including the last retry.
 
-Import `Gamelib.Verification.Checkpoint`.
+Import `Gamelib.Verification.Save.Retry`.
 
 ```lean
 namespace SystemsExamples.RetryTimer
@@ -407,53 +276,3 @@ end SystemsExamples.RetryTimer
 {name Gamelib.RouteResult.ExcludesThrough}`RouteResult.ExcludesThrough` gives the usable length bound. An unreachable result covers all lengths. A shortest failure at length four covers lengths zero through three. A cutoff at three covers those same lengths. An invalid certificate supplies no bound.
 
 For a system without checkpoints, {name Gamelib.System.run_record}`System.run_record` lets you prove the update rule at each step using the preceding inputs and their endpoint.
-
-# Choose when to cancel an attack
-%%%
-tag := "systems-turn-initiative"
-%%%
-
-Two units have one hit point each. Both choose an attack.
-Use {name Gamelib.Initiative.schedule}`Initiative.schedule` to put the faster unit first.
-For a tie, submit the player action first.
-Use {name Gamelib.Initiative.resolve}`Initiative.resolve` to check each attacker before the strike.
-
-Import `Gamelib.Simulation.Initiative`.
-
-```lean
-namespace ReplayExamples.Duel
-open Gamelib
-
-inductive Side | player | rival deriving DecidableEq
-structure Health where
-  player : Nat := 1
-  rival : Nat := 1
-  deriving DecidableEq
-
-def key (_ : Health) (a : Side) : Initiative :=
-  ⟨1,if a == .player then 3 else 5⟩
-
-def attack (commit : Bool) (opening current : Health) (a : Side) :
-    Except Side (Change Health Side) := do
-  let available := if commit then opening else current
-  match a with
-  | .player =>
-    if available.player == 0 then throw a
-    return ⟨{current with rival := current.rival - 1},[.rival]⟩
-  | .rival =>
-    if available.rival == 0 then throw a
-    return ⟨{current with player := current.player - 1},[.player]⟩
-
-def duel (commit : Bool) :=
-  Initiative.resolve key (fun _ => false) (attack commit) {} [.player,.rival]
-
-#guard (duel false).state == ⟨0,1⟩
-#guard (duel false).signals == [(.rival,.applied [.player]),(.player,.canceled .player)]
-#guard (duel true).state == ⟨0,0⟩
-end ReplayExamples.Duel
-```
-
-The first rule checks the current health. The second rule checks the opening health.
-Both rules apply damage to the current state.
-The log keeps each action in order, including a canceled attack.
-Use a stop condition to skip the remaining actions after a terminal event.

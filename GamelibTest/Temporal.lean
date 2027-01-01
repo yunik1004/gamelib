@@ -1,5 +1,5 @@
 import Gamelib.Verification.Temporal
-import Gamelib.Verification.Search
+import Gamelib.Verification.Reachability.Breach
 
 namespace GamelibTest.Temporal
 open Gamelib

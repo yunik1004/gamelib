@@ -2,7 +2,7 @@ import Gamelib.Verification.Inspection
 import Gamelib.Verification.Inspection.Conflict
 import Gamelib.Verification.Inspection.Markers
 import Gamelib.Verification.Inspection.Placement
-import Gamelib.Verification.Rig
+import Gamelib.Verification.Inspection.Rig
 
 namespace GamelibTest.Inspection
 open Gamelib

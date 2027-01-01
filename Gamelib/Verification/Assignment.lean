@@ -12,3 +12,5 @@ import Gamelib.Verification.Assignment.CountAudit
 import Gamelib.Verification.Assignment.Impact
 import Gamelib.Verification.Assignment.Shared
 import Gamelib.Verification.Assignment.Limits
+import Gamelib.Verification.Assignment.All
+import Gamelib.Verification.Assignment.Repair

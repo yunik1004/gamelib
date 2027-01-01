@@ -1,6 +1,6 @@
 import Gamelib.Core.Foundation.Lists
 import Gamelib.Time.Routing.Audit
-import Gamelib.Time.Channels
+import Gamelib.Time.Routing.Channels
 import Gamelib.Time.Capacity.Peak.Basic
 
 /-! Find peak demand and route an interchangeable pool in booking order. -/

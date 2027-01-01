@@ -1,6 +1,8 @@
 import Gamelib.Presentation.RGB
 import Gamelib.Logic.Basic
-import Gamelib.Presentation.Assembly
+import Gamelib.Presentation.Assembly.Attachments
+import Gamelib.Presentation.Assembly.Pairs
+import Gamelib.Presentation.Assembly.Slots
 
 namespace GamelibTest.Relations
 open Gamelib

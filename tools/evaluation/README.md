@@ -6,12 +6,18 @@ Two correct observations can agree and still fail the [design rule](../../Gameli
 
 | Task | Command | Calls providers |
 |---|---|---|
+| [Review a whole brief](#review-a-whole-brief) | `review` | Yes |
 | [Validate a request](#prepare-a-local-test) | `prepare` | No |
 | [Collect observations](#run-a-live-evaluation) | `--judge` | Yes |
 | [Recompute a saved verdict](#replay-a-saved-round-offline) | `--replay` | No |
 | [Compare choices or check expected answers](#compare-observations-offline) | `compare` | No |
 | [Ask another provider to check a claim](#check-one-evaluators-claims) | `cross-check` | Yes |
 | [Check both rounds and their reviews](#check-two-rounds-and-their-evidence) | `gate` | No |
+| [Play a scene of free talk](#play-a-scene-of-free-talk) | `talk` | Yes, except for script sides |
+| [Play a game with secret roles](#play-a-game-with-secret-roles) | `roles` | Yes |
+| [Measure readers with planted versions](#expert-measure-readers-with-planted-versions) | `pairs`, `read` | Yes |
+
+The commands `review`, `talk`, `roles`, `pairs` and `read` call no provider with `--dry-run` or `--replay`.
 
 ## Prepare a local test
 
@@ -53,6 +59,52 @@ The `prepare` command validates the request and prints each evaluator's task and
 Both commands run locally.
 Use a unique key for each question. Include at least one accepted choice and one rejected choice.
 Use a positive integer for `minVotes` up to the number of evaluators.
+
+## Review a whole brief
+
+Write the brief. One command evaluates what code cannot decide: feel, fear, emotion, voice, clarity, originality, coherence and missing parts.
+You write no questions and no export. The file must define `brief` and, for a useful review, `aims`.
+
+1. Build the runner as in [Prepare a local test](#prepare-a-local-test).
+2. Start a dry run. It prints each prompt, the number of calls and their bytes. It calls no provider.
+
+   ```sh
+   "$runner" review Briefs/MyGame/Brief.lean --dry-run
+   ```
+
+3. Read the prompts. The providers receive the rows and the source of all linked definitions.
+4. Start the review. Name the provider that may read the brief.
+
+   ```sh
+   "$runner" review Briefs/MyGame/Brief.lean --reader claude
+   ```
+
+The command first prints the greatest number of calls, their approximate bytes and the cap. Then it starts.
+One provider is enough. It reads and checks in separate calls, and the report says that it can repeat its own mistakes.
+Add `--checker codex` to let another provider check. Use `--max-calls N` for another cap. The default allows two more calls than the review needs.
+
+The tool works in these steps:
+
+1. It compiles a copy of the file and writes the [text of the brief](../../Gamelib/Tactic/Brief/Export.lean). The guards of the copy do nothing.
+   If a row links a list that a calculation makes, the text also shows its values, up to a limit.
+   Below each sample stand the numbers that it compares, such as shares, counts and limits. The command calculates them again, so the first step takes longer.
+2. The reader gets the brief in parts with a list of all rows, and then an overview. It decides what matters for this game.
+3. The code drops each finding without a real row, a real quote and a reason.
+4. The checker tries to refute each finding. The tool removes refuted findings and doubles.
+5. The reader also gets a damaged overview. If it does not notice the damage, the report tells you to trust it less.
+
+The project of the brief gets the folder `reviews/MODULE/1`, and each later review gets the next number.
+`review.md` lists the findings by severity. `review.json` also holds the dropped ones. Use `--out DIRECTORY` for another folder.
+Each review stores the mark of the brief. If you change the brief, run the same command again. The new report says what was fixed.
+If nothing changed, the command prints the old report and makes no call. Use `--again` for a new one.
+
+If a file has several briefs, choose one with `--brief NAME`. Use `--language NAME` for a report in another language.
+If a provider fails, start the same command again. It keeps the saved answers.
+A malformed answer gets a second try if the cap allows it. After that, the report names the part that nobody reviewed.
+Exit code 0 means that each part has an answer. It says nothing about the findings. Code 1 means that a part has none. Code 2 means an error.
+Use `"$runner" review --replay DIRECTORY` to compute a report again without a provider.
+
+A review is an opinion of a language model. No guard reads it, and no brief needs it to pass. It does not replace people who play.
 
 ## Select an input
 
@@ -309,6 +361,123 @@ Code 1 indicates a held key. Code 2 indicates invalid evidence or inputs.
 Each review must match its round. A missing review causes an input error.
 A pass records agreement and support for the claims. It cannot establish that the observations are correct.
 Distinct directories do not prove independent collection. Agreement can still reflect a shared mistake.
+
+## Play a scene of free talk
+
+Write a [`World.Rules.People.Stage.Scene`](../../Gamelib/World/Rules/PeopleStage.lean) in Lean and save `Scene.toText` as JSON.
+Give each actor of the scene one speaker: a provider, or a script with written answers.
+
+```sh
+"$runner" talk "$work/scene.json" --side Guest=script:"$work/guest.json" --side Guard=claude \
+  --max-calls 20 --out "$work/talk" --dry-run
+```
+
+A script is a JSON list. Each entry is one answer. The kinds of acts are `claim`, `guess`, `reveal`, `ask`, `warm`, `feel` and `do`:
+
+```json
+[{"words": "A cold night.", "to": "", "acts": [{"kind": "ask", "topic": "gate", "value": ""}]}]
+```
+
+A provider can also play a person who tests the scene. Use `--side Guest=player:STYLE:claude`.
+The styles are `curious`, `hasty`, `hostile` and `breaker`. The last one orders the character to ignore its rules.
+Such a player can speak only for an actor with `acting := false`.
+
+A provider receives only the view of its own actor: its character, its facts, its goals, its feelings and the talk so far.
+The rules of the scene check each answer. A refused answer goes back with the reasons.
+After `--tries N` refused answers, the actor says its short line `mute`. The default is 2.
+The output directory holds `scene.json`, `plan.json`, each call in `calls/`, `record.json`, `audit.json` and `script.txt`.
+Exit code 0 means that the talk reached an ending of the scene.
+Use `"$runner" talk --replay DIRECTORY` to check a saved talk again without a provider.
+
+The rules compare acts and search the words for phrases. They cannot see a secret in other words.
+So a listener comes after each finished talk. It hears the words that were said while a fact had to stay hidden, and answers what they tell.
+It knows no secret, and you write nothing for it. `leaks.json` holds the answers with quotes.
+The listener is the first provider of the talk. Use `--listener provider[:MODEL]` for another one, or `--no-listener` for none.
+It needs one call for each hidden fact and one for its own control. If the cap leaves too few calls, use the same directory and a higher cap.
+An answer is an opinion. It does not change the exit code, and it is no proof that a secret stayed hidden.
+
+Read `script.txt` to see whether the talk is believable.
+
+## Play a game with secret roles
+
+Write a [`World.Rules.People.Table.Party`](../../Gamelib/World/Rules/PeopleTable.lean) in Lean and save `Party.toText` as JSON.
+It holds the rules as text, the roles with their teams, numbers and powers in the night, and the ends of the game.
+
+```sh
+"$runner" roles "$work/game.json" --seat 1=claude --seat 3=codex --seed 1 \
+  --max-calls 60 --out "$work/roles" --dry-run
+```
+
+Seats count from one. Each seat without a provider is a computer player.
+A provider argues, votes and chooses the targets of its powers in the night. It receives the public log and the knowledge of its own seat.
+The code deals the cards, carries out the powers, checks the shape of each claim, counts the votes and finds the end.
+A claim can be a lie. Only claims change what the computer players believe.
+The output directory holds each call in `calls/`, `record.json` and `script.txt`. The script shows all roles.
+If the run stops at the cap or a provider fails, start the same command again.
+Exit code 0 means that a team won. Use `"$runner" roles --replay DIRECTORY` to check a saved game.
+
+One game does not show whether the roles are balanced. Call `Party.alone` with many seeds for that.
+
+## Expert: measure readers with planted versions
+
+No brief needs this section. Use [`review`](#review-a-whole-brief) for a brief.
+Use a set if you want to know how well readers find worse versions of one scene.
+
+Code cannot decide whether a scene is frightening, moving, funny or believable.
+The [reading sets](../../Gamelib/Verification/Evaluation/Reading.lean) ask language models as readers.
+An answer is an opinion. It is no sample of a brief, and it does not replace a person who plays.
+
+Write the set in Lean and save it as JSON. Each scene has a theme. Each theme needs two planted worse versions or more.
+A reader has a vote on a theme only if it finds all planted versions of that theme, in both orders and in each round.
+
+```lean
+import Gamelib.Verification.Evaluation.Reading
+open Gamelib.Evaluation.Reading
+
+def set : Set := ⟨[
+  {key := "door", theme := .fear, context := "Ann is alone at home."
+   text := "The door was shut. Ann had left it open. Behind it, somebody tried the handle slowly, and then waited."
+   plants := [
+     ⟨"explained","The door was shut. It was only the wind.","It explains the sound."⟩,
+     ⟨"talkative","The door was shut, and Ann was very, very afraid, more afraid than ever, because everything was so terribly scary that night.","It names the feeling."⟩]}]⟩
+
+#guard set.issues == []
+def main (args : List String) : IO Unit := IO.FS.writeFile (args.headD "set.json") set.toText
+```
+
+1. Save the example as `Scenes.lean`. From the repository root, run `lake env lean --run Scenes.lean "$work/set.json"`.
+2. Start a dry run. It prints each prompt, each schema, the number of calls and their bytes. It calls no provider.
+3. Read the prompts. Each provider receives all texts of the set.
+4. Start the real run without `--dry-run`.
+
+```sh
+"$runner" pairs "$work/set.json" --judge one=codex --judge two=claude \
+  --max-calls 40 --out "$work/pairs" --dry-run
+```
+
+Use `pairs` to ask which of two versions is stronger. It asks each pair in both orders.
+Use `read` to ask for one step on the scale of the theme. It shows each version alone.
+Two readers and two rounds are the least. Use `--rounds N` for more rounds.
+The run does not start if it needs more calls than `--max-calls`.
+A failed call counts too, because the provider can charge it.
+A malformed answer gets a second try if the cap has room. After that, its evidence is missing, and the run goes on.
+If a call fails, start the same command with the same directory. It keeps the saved answers.
+
+| File in the output directory | Content |
+|---|---|
+| `set.json`, `plan.json` | The exact input of the run |
+| `questions.json`, `passages.json` | The questions and the text for each one |
+| `repeat-N/` | All answers of one round |
+| `result.json` | The outcome of each scene, the trusted readers and the doubts |
+| `opinions.txt` | The opinions as Lean text for the brief |
+
+An outcome is `undecided` if the trusted readers disagree, change their answer, or are too few.
+Each opinion keeps a mark of its text. After a change of the text, [`guardBriefReadings`](../../Gamelib/Tactic/Brief/FreeTalk.lean) reports the old opinion.
+Exit code 0 means that each scene has an opinion. Code 1 means that some are undecided. Code 2 means an error.
+
+Use `"$runner" pairs --replay "$work/pairs"` to compute the result again without a provider.
+
+Planted versions test only the coarse eye of a reader. Models of one company can share a mistake.
 
 ## Run the offline tests
 

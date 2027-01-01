@@ -3,9 +3,9 @@ import Gamelib.Core.Foundation.Checks
 import Gamelib.Logic.BandImpact
 import Gamelib.Logic.Bands.Diff
 import Gamelib.Logic.Bands.Table
-import Gamelib.Logic.CheckRevision
 import Gamelib.Logic.Decision
 import Gamelib.Logic.Readings
+import Gamelib.Logic.RuleSuite
 import Gamelib.Logic.Specification
 import Gamelib.Tactic.Brief.Trace
 import Gamelib.Tactic.DesignTrace
@@ -394,7 +394,7 @@ With a budget of 16 coins, paying 15 to the level 30 player leaves both players 
 tag := "verification-3-prove-that-a-goal-remains-reachable"
 %%%
 
-Start a counter at 2. At each step, keep its value or subtract 1. To prove that a path leads to 0, use the counter itself as the [progress rank](https://github.com/yunik1004/gamelib/blob/main/Gamelib/Verification/Progress.lean). The steps from 2 to 1 and from 1 to 0 each decrease the rank.
+Start a counter at 2. At each step, keep its value or subtract 1. To prove that a path leads to 0, use the counter itself as the [progress rank](https://github.com/yunik1004/gamelib/blob/main/Gamelib/Verification/Model/Progress.lean). The steps from 2 to 1 and from 1 to 0 each decrease the rank.
 
 Import `Gamelib.Verification.Model`.
 
@@ -423,7 +423,7 @@ end VerificationExamples.ProveThatAGoalRemainsReachable
 
 `Progress.issues_iff` proves that the issue list is empty if and only if `Progress.valid` holds. Use `checked` to derive validity from an empty list. Pass that proof to `safe` along with a proof that the starting state belongs to `states`.
 
-`Progress.playable` also needs a proof that the state list has no duplicates. The rank check allows repeated entries. The model checker rejects them. Import `Gamelib.Verification.Progress` alone if you only need the rank check.
+`Progress.playable` also needs a proof that the state list has no duplicates. The rank check allows repeated entries. The model checker rejects them. Import `Gamelib.Verification.Model.Progress` alone if you only need the rank check.
 
 `canFinish` guarantees a finite path to 0 from every state reachable from 2. A player can still choose to stay at 2 forever.
 
@@ -435,7 +435,7 @@ tag := "verification-diagnose-a-failed-progress-check"
 %%%
 
 1. Check that `states` includes every successor of each listed state.
-2. For each state outside the goal, find a successor with a lower rank. A poor choice of rank can fail this check even when a path exists. Use [progressTo](https://github.com/yunik1004/gamelib/blob/main/Gamelib/Verification/Allocation.lean) to compute ranks by following edges backward from the goal.
+2. For each state outside the goal, find a successor with a lower rank. A poor choice of rank can fail this check even when a path exists. Use [progressTo](https://github.com/yunik1004/gamelib/blob/main/Gamelib/Verification/Model/Progress.lean) to compute ranks by following edges backward from the goal.
 
 # Document model assumptions
 %%%
@@ -683,7 +683,7 @@ tag := "verification-check-revision"
 Both versions accept an 80 ms delay. The new limit also accepts 101 ms.
 Use {name Gamelib.Check.newlyAccepted}`Check.newlyAccepted` to find that change.
 
-Import `Gamelib.Logic.CheckRevision`.
+Import `Gamelib.Logic.RuleSuite`.
 
 ```lean
 namespace VerificationExamples.DelayRevision

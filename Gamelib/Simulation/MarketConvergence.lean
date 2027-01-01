@@ -1,5 +1,5 @@
 import Gamelib.Core.Foundation.Sum
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 import Gamelib.Simulation.RoundTable
 
 /-! Joint price and balance convergence under signed affine market updates. -/

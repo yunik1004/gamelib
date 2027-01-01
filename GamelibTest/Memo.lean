@@ -1,4 +1,4 @@
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 
 open Gamelib
 

@@ -26,104 +26,12 @@ def chair : Body := {body with seat := some 450}
 #guard needs 0 10 10 == 1000000
 #guard glide 1000 10000 20 ⟨0,0,0⟩ ⟨0,0,0⟩ ⟨500,0,0⟩ == (⟨4,0,0⟩,⟨200,0,0⟩)
 #guard (Nat.fold 200 (fun _ _ (p,v) => glide 1000 10000 20 p v ⟨500,0,0⟩) ((⟨0,0,0⟩,⟨0,0,0⟩) : Vec3 × Vec3)).1 == ⟨500,0,0⟩
-def skill : Skill := .exact
 -- Less time gives a larger error.
 def person : Skill := {name := "person",beat := 40}
 #guard person.spread 500 200 > person.spread 500 400
 #guard person.spread 500 5000 == person.steady
 #guard near ⟨0,3,5⟩ ⟨0,0,0⟩ ⟨0,0,10⟩ 3 && !near ⟨0,3,5⟩ ⟨0,0,0⟩ ⟨0,0,10⟩ 2 && !near ⟨0,0,14⟩ ⟨0,0,0⟩ ⟨0,0,10⟩ 3
 #guard along ⟨10,0,0⟩ ⟨5,0,0⟩ 1000 && !along ⟨10,0,0⟩ ⟨0,5,0⟩ 1 && !along ⟨0,0,0⟩ ⟨0,5,0⟩ (-1000)
-
-/-! ## Throws -/
-#guard (lands ⟨0,1000,400⟩ (launch ⟨0,1000,400⟩ ⟨300,800,2000⟩) ⟨300,800,2000⟩).any (· ≤ 30)
-#guard lands ⟨0,0,0⟩ ⟨0,100,1000⟩ ⟨0,2000,2000⟩ == none
-
-/-! ## Play -/
-def stick : Tool := {name := "stick",long := 500}
-def rules : Rules := {travel := 200}
-def hit (t : Nat) (h : Which) (x y : Int) (way : Int × Int) : Call := ⟨t,h,{side := x,up := y,ahead := 1150},.strike way⟩
-def chart : Chart := {name := "test",long := 9000,calls := #[hit 2000 .right 300 (-300) (0,-1),hit 2500 .left (-300) (-300) (1,0),⟨3500,.both,{},.under 500 300⟩,
-  ⟨4500,.right,{side := 350,up := -300,ahead := 650},.toss {side := 400,up := -700,ahead := 2500} 1000⟩,⟨7000,.both,{up := -100,ahead := 600},.hold {up := -400,ahead := 0} 1000⟩]}
-def setup : Setup := {body,skill,tool := stick,rules}
-def marks (s : Setup) (c : Chart := chart) : List Mark := (play s c (.ofSeed 1)).marks.toList
-#guard marks setup == [.good,.good,.good,.good,.good]
-#guard issues setup chart == []
-#guard marks setup == marks setup
--- A turn of the wrist counts only if the rules ask for no way of the hand.
-def lazy : Skill := {skill with stroke := 90,wrist := 600}
-#guard (marks {setup with skill := lazy}).take 2 == [.tiny,.tiny]
-#guard (marks {setup with skill := lazy,rules := {}}).take 2 == [.good,.good]
-#guard (marks {setup with skill := {skill with style := .still}}).drop 2 == [.missed,.missed,.missed]
-#guard (marks {setup with body := {body with duck := 0},fit := body})[2]? == some .missed
--- The light goes out after two misses.
-#guard (play {setup with skill := {skill with style := .still},rules := {rules with life := 100,loss := 60}} chart (.ofSeed 1)).out.any (· < 3000)
--- A miss while the headset does not see the hand costs no light.
-def blind : Setup := {setup with rig := {drops := 1000,gone := 2000}}
-#guard (marks blind).take 2 == [.lost,.lost]
-#guard (play blind {chart with calls := chart.calls.take 2} (.ofSeed 1)).light == 1000
-#guard (play {blind with rules := {rules with mercy := false}} {chart with calls := chart.calls.take 2} (.ofSeed 1)).light == 880
-
--- A thing that is never thrown falls down and costs its own share.
-def holder : Setup := {setup with skill := {skill with style := .keeps},rules := {rules with spill := 5000}}
-#guard marks holder == [.good,.good,.good,.missed,.good]
-#guard (play holder chart (.ofSeed 1)).light == 1000-5*60+12
--- The strike of the other hand waits behind the spark. It cannot bring the light back after the spark took all of it.
-def doused : Chart := {name := "doused",long := 6000,calls := #[⟨2000,.right,{side := 350,up := -300,ahead := 650},.toss {side := 400,up := -700,ahead := 2500} 1000⟩,
-  hit 2500 .left (-300) (-300) (1,0)]}
-#guard let r := play {holder with rules := {rules with life := 100,spill := 5000}} doused (.ofSeed 1); r.marks == #[.missed,.good] && r.light == 0 && r.out.isSome
--- One play without a loss of light tells the result for each loss and gain.
-def shaky : Setup := {setup with skill := {skill with beat := 90}}
-def lasting (loss gain : Nat) : List (Bool × Bool) := (List.range 40).map fun n =>
-  let r := {rules with life := 300,loss,gain}
-  ((play {shaky with rules := r} chart (.ofSeed n)).won,r.lasts chart (play {shaky with rules := {r with loss := 0}} chart (.ofSeed n)).marks)
-#guard [(150,10),(299,0),(300,0),(100,40)].all fun (l,g) => (lasting l g).all fun (a,b) => a == b
-#guard (lasting 300 0).any (·.1) && (lasting 300 0).any (!·.1)
-/-! ## Time and delay -/
-/-- Good calls and the mean time from the call to the touch, in many plays. -/
-def beats (k : Skill) (rig : Rig) : Nat × Int :=
-  let l := (List.range 60).map fun n => play {setup with skill := k,rig} {chart with calls := chart.calls.take 2} (.ofSeed n)
-  let e := l.flatMap (·.errors.toList)
-  ((l.map (·.good)).sum,e.sum/max 1 e.length)
-def timed : Skill := {skill with beat := 40}
--- Without a delay, the touch comes on the beat, for the exact player and for a person.
-#guard (beats skill {lag := 0,jitter := 0}).2.natAbs ≤ 10 && (beats timed {lag := 0,jitter := 0}).2.natAbs ≤ 10
--- A habit moves the touch by its own size.
-#guard ((beats {skill with offset := 40} {lag := 0,jitter := 0}).2-(beats skill {lag := 0,jitter := 0}).2-40).natAbs ≤ 5
--- A hidden delay never helps, a visible one costs less, and a changing one hurts also a player who sees it.
-def hidden (n : Nat) : Nat := (beats {timed with adapts := 0} {lag := n,jitter := 0}).1
-#guard hidden 120 < hidden 60 && hidden 60 < hidden 0
-#guard hidden 100 < (beats timed {lag := 100,jitter := 0}).1
-#guard (beats timed {lag := 0,jitter := 100}).1 < hidden 0
--- No call stays open in a finished play, also if the delay changes.
-#guard (List.range 60).all fun n => let r := play {setup with rig := {jitter := 120}} chart (.ofSeed n); !r.won || !r.marks.contains .open_
-
-/-! ## Room -/
-def small : Room := {ground := {arena := some ⟨(-2000,-500),(2000,700)⟩}}
-#guard 0 < (play {setup with room := small} chart (.ofSeed 1)).bumps
-#guard (play setup chart (.ofSeed 1)).bumps == 0
-#guard small.clear ⟨0,0,700⟩ 0 && !small.clear ⟨0,0,701⟩ 0
-def visit : Room := {ground := {},guests := #[{at_ := (0,900),from_ := 1000,to := 3000}],watch := 1000}
--- The game waits for the guest and nobody is hurt.
-#guard let r := play {setup with room := visit} chart (.ofSeed 1); r.time == 11020 && r.bumps == 0
-#guard 0 < (play {setup with room := {visit with watch := 0}} chart (.ofSeed 1)).bumps
-
-/-! ## Audit -/
-def one (c : Call) (s : Setup := setup) : List Issue := issues s {name := "one",long := 9000,calls := #[c]}
-#guard one (hit 2000 .right 300 1500 (0,1)) == [.reach 0 .right]
-#guard one ⟨2000,.both,{},.under 1100 300⟩ == [.deep 0]
-#guard one (hit 9500 .right 300 0 (0,1)) == [.order 0]
-#guard one ⟨2000,.right,{side := 350,up := -300,ahead := 650},.toss {ahead := 9000} 1000⟩ == [.throw_ 0]
-#guard one (hit 2000 .right 300 0 (0,1)) {setup with room := small} == [.wall 0]
-#guard one (hit 2000 .right 300 (-300) (0,1)) {setup with body := chair,fit := body} == []
-#guard one (hit 2000 .right 300 300 (0,1)) {setup with body := chair,fit := body} == [.reach 0 .right]
-def two (a b : Call) : List String := (issues setup {name := "two",long := 9000,calls := #[a,b]}).map (·.kind)
-#guard two (hit 2000 .right 300 0 (0,1)) (hit 2200 .right 300 0 (0,1)) == ["rushed"]
-#guard two (hit 2000 .right 300 0 (0,1)) (hit 2800 .right 300 0 (0,1)) == []
-#guard two (hit 2000 .right (-150) 0 (0,1)) (hit 2000 .left 150 0 (0,1)) == ["crossed"]
-
-/-! ## Charts for other bodies -/
-#guard chart.suited body == chart
-#guard (chart.suited {body with hands := [.right],duck := 100}).calls.toList.map (fun c => (c.at_,c.hand)) == [(2000,.right),(4500,.right),(7000,.right)]
 
 /-! ## Ways and eyes -/
 def u : Unease := {}
@@ -134,5 +42,45 @@ def u : Unease := {}
 #guard (journey u 90 1000 (Leg.moments ⟨3000,90⟩ (.blink 1500 400) (.snap 45 200))) == (1200,0,0)
 #guard (journey u 90 1000 (Leg.moments ⟨3000,0⟩ (.drive 1000) .body)).2.1 > (journey u 90 1000 (Leg.moments ⟨3000,0⟩ (.drive 1000 800) .body)).2.1
 #guard ({} : Optics).issues [⟨"near",⟨0,0,400⟩,0⟩,⟨"far",⟨0,0,9000⟩,40⟩,⟨"high",⟨0,2000,2000⟩,0⟩,⟨"good",⟨0,0,2000⟩,40⟩] == [.near "near" 1834,.small "far" 15,.neck "high"]
+
+/-! ## Discomfort over a session -/
+def c : Comfort := {}
+def ride : Scene := {name := "ride",seconds := 1200,speed := 1600,push := 300,turn := 90,moves := 500}
+def pause : Scene := {name := "rest",seconds := 300,rest := true}
+def people : List Feeler := [{name := "firm",tender := 400},{name := "middle"},{name := "tender",tender := 2000},{name := "very",tender := 4000}]
+def very : Feeler := {name := "very",tender := 4000}
+-- Each part of the movement adds to the conflict. A narrow field and a cabin take from it, and a late picture adds.
+#guard [{ride with speed := 3000},{ride with push := 900},{ride with turn := 180},{ride with sway := 500},{ride with snaps := 30},{ride with moves := 800},{ride with field := 130},
+  {ride with frame := 20000}].all
+  (c.conflict ride < c.conflict ·)
+#guard [{ride with field := 50},{ride with cabin := true},{ride with speed := 0},{ride with moves := 100}].all (c.conflict · < c.conflict ride)
+#guard c.conflict {ride with field := 200} == c.conflict {ride with field := 140} && c.conflict {ride with rest := true} == 0
+example (s : Scene) (h : s.rest = true) : c.conflict s = 0 := c.conflict_rest s h
+-- More sensitive people stop earlier, and the firm one does not stop.
+#guard people.map (fun p => (c.stops p [ride]).map (·.1)) == [none,none,none,some 479]
+#guard people.map (fun p => c.due p [ride]) == [none,none,some 479,some 113]
+#guard (people.map (c.peak · [ride])).Pairwise (· < ·)
+-- It builds up with time and fades in a rest.
+#guard c.peak very [{ride with seconds := 60}] < c.peak very [{ride with seconds := 600}]
+#guard let l := (c.session people[1]! [ride,pause]).1; (l.map (·.after)).Pairwise (· > ·) && (l.map (·.start)) == [0,1200]
+example (s : Scene) (x : Comfort.Load) (h : s.rest = true) : (c.second 0 s x).quick ≤ x.quick := (c.second_rest s x h).1
+-- People who got used to it feel less, but never less than the limit says.
+#guard c.peak {very with before := 3} [ride] < c.peak very [ride] && c.tender {very with before := 50} == 2000
+-- The audit: who stops, when a break is due, a break that is too short and a long way home.
+def kinds_ (l : List Scene) (p : List Feeler := people) : List String := (c.concerns p l).map (·.kind) |>.eraseDups
+#guard kinds_ [ride,pause] [very] == ["stop","due","short"] && kinds_ [{ride with seconds := 60},pause] == []
+#guard c.concerns [people[2]!] [ride] == [.due "tender" "ride" 479 none]
+#guard kinds_ [{ride with speed := 0,push := 0,turn := 0,seconds := 1801}] == ["long"] && kinds_ [{ride with seconds := 30,frame := 20000}] == ["frame"]
+#guard kinds_ [{pause with rest := false,seconds := 1800,reads := 1000,text := 400}] == ["eyes"] && kinds_ [{pause with rest := false,seconds := 1800,reads := 1000}] == []
+#guard (c.concerns [very] [ride] {tail := 60}).any (·.kind == "tail") && !(c.concerns [very] [{ride with seconds := 20}] {tail := 60}).any (·.kind == "tail")
+-- Which option helps most. Each one helps here.
+#guard (c.helps people[2]! [ride] [.calm,.edge 60,.snap 30,.cabin,.blink]).map (·.1) ==
+  ["turn by jumps of 30 degrees","dark edge, 60 degrees stay","a fixed frame around the view","jump from place to place","steady speed and a still view"]
+#guard (c.helps people[2]! [ride] [.calm,.edge 60,.snap 30,.cabin,.blink]).all fun (_,old,new,_) => new < old
+-- A measured time gives the sensitivity: with it the person stops in time, and with a little less it does not.
+#guard (c.fitted {name := "test"} ride 600).any fun n =>
+  (c.stops {name := "test",tender := n} [{ride with seconds := 600}]).isSome && (c.stops {name := "test",tender := n-10} [{ride with seconds := 600}]).isNone
+#guard c.fitted {name := "test"} pause 600 == none
+#guard ({nausea := 2,oculomotor := 3,disorientation := 1} : SicknessScore).scores == (1908,2274,1392,2244)
 
 end BodyPlayTest

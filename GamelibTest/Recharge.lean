@@ -1,8 +1,8 @@
-import Gamelib.Time.RechargeRegions
-import Gamelib.Time.RechargeTuning
-import Gamelib.Time.RechargePeriod
-import Gamelib.Time.ParallelRecharge
-import Gamelib.Time.Recharge
+import Gamelib.Time.Recharge.Regions
+import Gamelib.Time.Recharge.Tuning
+import Gamelib.Time.Recharge.Period
+import Gamelib.Time.Recharge.Parallel
+import Gamelib.Time.Recharge.Basic
 
 namespace GamelibTest.Recharge
 open Gamelib

@@ -1,4 +1,4 @@
-import Gamelib.Time.VoicePlan
+import Gamelib.Time.Voices.Scenarios
 
 namespace GamelibTest.VoicePlan
 open Gamelib Gamelib.VoicePool

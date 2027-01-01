@@ -1,4 +1,4 @@
-import Gamelib.Time.MixBalance
+import Gamelib.Time.GainMix.Balance
 
 open Gamelib VoicePool GainMix
 

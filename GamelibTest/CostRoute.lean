@@ -1,5 +1,5 @@
 import Gamelib.Verification.CostRoute
-import Gamelib.Verification.Tradeoffs
+import Gamelib.Verification.CostRoute.Tradeoffs
 
 namespace GamelibTest.CostRoute
 open Gamelib

@@ -2,7 +2,7 @@ import Gamelib.Core.Threshold.Basic
 import Gamelib.Core.Threshold.Changes
 import Gamelib.Core.Threshold.Pairs
 import Gamelib.Simulation.AttemptMenu
-import Gamelib.Simulation.AttemptEfficiency
+import Gamelib.Simulation.AttemptMenu.Efficiency
 
 namespace GamelibTest.AttemptMenu
 open Gamelib

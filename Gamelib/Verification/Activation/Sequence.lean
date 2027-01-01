@@ -1,5 +1,5 @@
 import Gamelib.Interaction.Focus.Basic
-import Gamelib.Verification.SignalRoute
+import Gamelib.Verification.Observation.SignalRoute
 
 namespace Gamelib.Panel
 variable {I S P K A E : Type} [DecidableEq I] [DecidableEq K]

@@ -1,5 +1,5 @@
 import Gamelib.Time.GainMix
-import Gamelib.Time.VoiceStealing.Playback
+import Gamelib.Time.Voices.Stealing.Playback
 
 open Gamelib VoicePool GainMix
 namespace GainMixTest

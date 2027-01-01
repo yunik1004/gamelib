@@ -1,4 +1,4 @@
-import Gamelib.Core.Frontier
+import Gamelib.Core.Pareto.Pairs
 
 namespace GamelibTest.Frontier
 open Gamelib

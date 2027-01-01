@@ -1,12 +1,10 @@
 import VersoManual
-import Gamelib.Simulation.CaseFile
 import Gamelib.Simulation.Dialogue
 import Gamelib.Verification.DialogueKnowledge
 import Gamelib.Verification.DialogueStory
 import Gamelib.Verification.Disclosure
 import Gamelib.Verification.Disclosure.Alternatives
 import Gamelib.Verification.Disclosure.Output
-import Gamelib.Verification.Disclosure.Proofs
 import Gamelib.Verification.Inquiry.Audit
 import Gamelib.Verification.Inquiry.Search
 
@@ -21,7 +19,7 @@ tag := "stories"
 
 * Dialogue: {ref "verification-contextual-dialogue"}[an ending for each state] and {ref "verification-dialogue-knowledge"}[a character who says too much]. For branches and translations, see {ref "text"}[text and captions].
 * Clues: {ref "verification-detect-an-early-reveal"}[an early reveal], {ref "verification-check-whether-clues-identify-a-guest"}[clues that identify a guest] and {ref "verification-find-the-fewest-questions-needed-to-solve-a-mystery"}[the fewest questions].
-* A whole story: {ref "verification-case-file"}[the case of a detective story] and {ref "verification-story-measure"}[the choices of a story].
+* A whole story: {ref "verification-story-measure"}[the choices of a story].
 
 # Detect an early reveal
 %%%
@@ -387,50 +385,6 @@ end VerificationExamples.Scout
 A script from {name Gamelib.Dialogue.Script.contextual}`Script.contextual` keeps its state in the node, and its own state is `Unit`. Use {name Gamelib.Dialogue.Script.auditKnowledgeAt}`Script.auditKnowledgeAt` for it, and read the state with `s.1.2`. A memory for {name Gamelib.Dialogue.Script.auditKnowledge}`Script.auditKnowledge` can only be constant there, so its answer says nothing.
 
 The search groups visible replies by key, so the action key must be hashable. Two visible replies with the same key block that action.
-
-# Check the case of a detective story
-%%%
-tag := "verification-case-file"
-%%%
-
-Write the truth as a timetable. Then compare each statement with it. {name Gamelib.CaseFile.pairFaults}`CaseFile.pairFaults` finds a contradiction that the game refuses, so a right thought of the player never counts as wrong. {name Gamelib.Needed.smallest}`Needed.smallest` lists the smallest sets of clues that prove the case.
-
-Import `Gamelib.Simulation.CaseFile`, `Gamelib.Verification.Disclosure.Proofs`.
-
-```lean
-namespace VerificationExamples.Tower
-open Gamelib
-
-/-- Minutes in a tower with a bell. The stairs take four minutes. The yard sees the bell. -/
-def night : CaseFile String String where
-  night := [⟨"Ida","yard",0,30⟩,⟨"Ida","bell",34,40⟩,⟨"Max","yard",0,40⟩,⟨"Uma","cellar",0,40⟩]
-  travel := fun a b => some (if a = b then 0 else 4)
-  sees := fun a b => a = "yard" && b = "bell"
-
-def statements : List (CaseFile.Statement String String String) := [
-  {key := "Ida stayed", speaker := "Ida", claim := ⟨"Ida","yard",0,40⟩, kind := .lie "She rang the bell."},
-  {key := "Max looked up", speaker := "Max", claim := ⟨"Ida","bell",34,40⟩, source := .saw}]
-#guard night.issues == []
-#guard night.statementFaults statements == []
--- The lie and the look contradict each other. The game must accept this pair.
-#guard night.pairFaults statements [] [] == [.refused "Ida stayed" "Max looked up"]
-
-/-- Three minutes at the bell. Uma was in the cellar until 36, so the time is too short with the stairs. -/
-def deed : CaseFile.Deed String := ⟨"bell",30,40,3⟩
-#guard night.present deed "Ida"
-#guard !night.chance [⟨"Uma","cellar",0,36⟩] deed "Uma"
-
-/-- Each clue leaves some people. -/
-def fits (clue who : String) : Bool :=
-  if clue = "small shoe" then who = "Ida" || who = "Uma" else if clue = "wet coat" then who != "Uma" else true
-def solved := Disclosure.settles fits id ["Ida","Max","Uma"] "Ida"
-#guard Needed.smallest solved ["small shoe","wet coat","feather"] == [["small shoe","wet coat"]]
-#guard Needed.vital solved ["small shoe","wet coat","feather"] == ["small shoe","wet coat"]
-#guard Needed.spare solved ["small shoe","wet coat","feather"] == ["feather"]
-end VerificationExamples.Tower
-```
-
-{name Gamelib.Needed.smallest_complete}`Needed.smallest_complete` proves that no smallest set is missing if more things never hurt. {name Gamelib.Disclosure.settles_monotone}`Disclosure.settles_monotone` proves this condition for clues. {name Gamelib.CaseFile.onlookers}`CaseFile.onlookers` lists people who could watch the deed.
 
 # Measure the choices of a story
 %%%

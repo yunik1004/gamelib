@@ -1,5 +1,4 @@
 import Gamelib.Interaction.Menu.Flow
-import Gamelib.Tactic.Brief.Interfaces
 
 /-! Pages, cursors, ways back, losses by habit, shortest ways, remapped buttons, input in motion and answers. -/
 namespace GamelibTest.MenuFlow
@@ -94,8 +93,4 @@ private def replies : List Reply := [⟨"moved","tick","plate jumps",1⟩,⟨"di
 #guard Reply.issues [⟨"did","tick","x",1⟩,⟨"refused","tick","y",1⟩] style 3 ["did","refused"] == ["refused"] && Reply.issues [⟨"moved","boom","x",1⟩] style 3 ["moved"] == ["moved"]
 #guard piled 9 3 == 3 && piled 10 3 == 4 && piled 0 3 == 0
 example : piled 12 6 ≤ 2 := (piled_le (by decide)).mpr (by decide)
-
-/-! Topics -/
-open Gamelib.DesignDoc.Brief in
-#guard ((InterfaceTopic.menus ++ InterfaceTopic.battle ++ InterfaceTopic.talk).map (·.title)).eraseDups.length == 18
 end GamelibTest.MenuFlow

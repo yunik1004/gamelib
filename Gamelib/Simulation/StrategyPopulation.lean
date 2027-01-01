@@ -1,9 +1,17 @@
-import Gamelib.Simulation.Population
 import Gamelib.Core.Probability.Compact
+import Gamelib.Simulation.MetaDynamics
+import Gamelib.Verification.Orbit.Basic
 
 /-! Round a finite strategy distribution to whole players and reuse repeated rounds. -/
 
-namespace Gamelib.Population
+namespace Gamelib
+
+/-- A fixed number of players who each choose one strategy. -/
+structure Population where
+  size : Nat
+  positive : 0 < size := by decide
+
+namespace Population
 
 variable {A : Type} (p : Population)
 
@@ -99,4 +107,5 @@ theorem forecast_equilibrium {rows result : List (A × Nat)} {budget round : Nat
     rw [← Nat.add_assoc,Orbit.after,ih]
     exact p.equilibrium_forever model fixed 1
 
-end Gamelib.Population
+end Population
+end Gamelib

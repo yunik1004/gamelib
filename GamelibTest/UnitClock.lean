@@ -19,15 +19,22 @@ def video : UnitClock Frame := {rate := ⟨30000/1001⟩}
 #guard video.convert? audio ⟨5⟩ == some ⟨8008⟩
 #guard video.convert? audio ⟨5*10^30⟩ == some ⟨8008*10^30⟩
 
+-- A span ignores the origins of both clocks.
+#guard film.convertSpan? logic ⟨0⟩ == some ⟨0⟩
+#guard film.convertSpan? logic ⟨1⟩ == none
+#guard film.convertSpan? logic ⟨2⟩ == some ⟨5⟩
+#guard film.convertSpan? logic ⟨12⟩ == some ⟨30⟩
+#guard logic.convertSpan? film ⟨30⟩ == some ⟨12⟩
+
 inductive Meter
 def speed : Rate Meter Second := ⟨6⟩
 #guard film.distance speed ⟨12⟩ == ⟨3⟩
 #guard film.distance speed ⟨0⟩ == ⟨0⟩
 #guard speed.apply (seconds ⟨125⟩) == ⟨3/4⟩
 
-def click : Cue Nat String String := ⟨42,"fx","click"⟩
-#guard video.cue? audio ⟨⟨1⟩,click⟩ == none
-#guard video.cue? audio ⟨⟨5⟩,click⟩ == some ⟨8008,click⟩
-#guard logic.cue? {audio with origin := ⟨1⟩} ⟨⟨59⟩,click⟩ == none
+-- A cue keeps its event. A position between two ticks gives no cue.
+#guard video.timeline? audio [⟨⟨1⟩,"click"⟩] == none
+#guard video.timeline? audio [⟨⟨5⟩,"click"⟩] == some [⟨⟨8008⟩,"click"⟩]
+#guard logic.timeline? {audio with origin := ⟨1⟩} [⟨⟨59⟩,"click"⟩] == none
 
 end UnitClockTest

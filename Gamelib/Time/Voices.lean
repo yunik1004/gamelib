@@ -8,5 +8,8 @@ import Gamelib.Time.Voices.Measurement
 import Gamelib.Time.Voices.Playback
 import Gamelib.Time.Voices.Durations
 import Gamelib.Time.Voices.Planning
+import Gamelib.Time.Voices.Limits
+import Gamelib.Time.Voices.Scenarios
+import Gamelib.Time.Voices.Stealing
 
 /-! Import voice scheduling, trace validation, capacity inference and pool sizing. -/

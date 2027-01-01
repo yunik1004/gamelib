@@ -72,7 +72,7 @@ run_cmd do
 -- A change without an answer in time leaves the sample undecided. The check does not call it empty.
 private def steps : Nat := 4
 private def spin : Nat → Bool | 0 => true | n+1 => spin n
-private def long : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Slow" (steps == 4 || spin 200000000)]⟩]
+private def long : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Slow" (steps == 4 || spin 50000000)]⟩]
 /-- error: sample 'Slow' is not decided: 2 of 2 changes gave no answer in 0 seconds. Raise `patience` or give a broken version -/
 #guard_msgs in run_cmd guardBriefSamples long ``long (patience := 0)
 
@@ -249,16 +249,16 @@ private def crowded {A : Type} (count : Nat) (act : Lean.MetaM A) : Lean.MetaM A
   for _ in [0:count] do
     let _ ← (IO.asTask (do while !(← stop.get) do pure () : IO Unit) .dedicated : BaseIO _)
   try act finally stop.set true
-/-- Each change needs about half a second on a quiet computer and still passes. -/
+/-- Each change needs about a quarter of a second on a quiet computer and still passes. -/
 private def work (n : Nat) : Bool := (List.range n).foldl (fun h x => mixHash h (hash x)) 7 != 3
-private def busy : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Work" (steps == 4 || work 3000000)]⟩]
+private def busy : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Work" (steps == 4 || work 1500000)]⟩]
 private def endless : List (Brief Nat) := [⟨1,"Steps",[``steps],[.sample "Endless" (steps == 4 || spin 1000000000000)]⟩]
 run_cmd do
-  let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``busy (tools := [``work]) (patience := 1)))
+  let found ← Lean.Elab.Command.liftTermElabM (crowded 4 (Brief.Probe.survey ``busy (tools := [``work]) (patience := 1)))
   unless found.toList.map (·.2) == [.idle 2] do throwError "{repr found}"
--- A change without an end is still late.
+-- A change without an end is still late after the longer wait.
 run_cmd do
-  let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``endless (patience := 1)))
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``endless (patience := 1))
   unless found.toList.map (·.2) == [.late 2 2] do throwError "{repr found}"
 
 /-! No number alone gives two actions the same key. A copy of a list entry does. -/

@@ -3,7 +3,8 @@ import Std.Data.HashSet
 
 /-! Prove that a player cannot reach a place. The model knows only limits: the speed over the
 ground, the speed of a jump at each support and gravity. It covers every sequence of inputs, every
-timing and every way to steer that keeps these limits. All numbers are whole, so the proof has no rounding. -/
+timing and every way to steer that keeps these limits. All numbers are whole, so the proof has no rounding.
+An `Ascent` bounds the height alone, without a search. -/
 
 namespace Gamelib
 
@@ -19,7 +20,9 @@ coordinate never changes.
 
 In a cell of `danger` a hit adds at most `blow` to the upward speed. From the first hit until the next support,
 gravity counts only as `fade`. A game can use this for repeated hits if gravity takes more than `blow` between two
-of them: choose `fade` so that `gravity - fade` times the ticks between two hits is at least `blow`. -/
+of them: choose `fade` so that `gravity - fade` times the ticks between two hits is at least `blow`.
+
+A walking body steps up at once, without a speed. In one tick it gets from a cell of `stand` to another cell of `stand` that lies up to `lift` units higher, if both have a support. -/
 structure Envelope where
   cell : Nat
   run : Nat
@@ -34,6 +37,8 @@ structure Envelope where
   danger : Envelope.Cell → Bool := fun _ => false
   blow : Nat := 0
   fade : Nat := 1
+  stand : Envelope.Cell → Bool := fun _ => false
+  lift : Nat := 0
 
 namespace Envelope
 variable (e : Envelope)
@@ -57,7 +62,7 @@ def wide : Nat := if e.side = 0 then 0 else e.side + e.jolt
 /-- The speed that one tick takes from the upward speed. -/
 def drag (hurt : Bool) : Nat := if hurt then e.fade else e.gravity
 
-/-- Every movement that keeps the limits. `hop` uses a support, `hit` is the first hit after it and `move` is one tick.
+/-- Every movement that keeps the limits. `hop` uses a support, `hit` is the first hit after it and `move` is one tick. `climb` is one tick of a walk over a step.
 A player on a support that is as good as the present speed must use it, and then `hurt` ends. -/
 inductive Motion (start : Cell) : State → Prop where
   | start {s : State} {j : Nat} : s.at_ e = start → e.support start = some j → s.w ≤ j → s.spare ≤ e.slip → s.hurt = false → Motion start s
@@ -71,6 +76,9 @@ inductive Motion (start : Cell) : State → Prop where
       (t.y - s.y).natAbs ≤ (if e.side = 0 then 0 else e.side + (s.spare - t.spare)) →
       -e.fall ≤ t.z - s.z → t.z - s.z ≤ e.rise → t.z - s.z ≤ t.w → e.free (t.at_ e) = true →
       Motion start t
+  | climb {s t : State} {j : Nat} : Motion start s → e.stand (s.at_ e) = true → e.stand (t.at_ e) = true → e.support (t.at_ e) = some j →
+      t.w ≤ j → t.spare ≤ e.slip → t.hurt = false → (t.x - s.x).natAbs ≤ e.run + e.jolt → (t.y - s.y).natAbs ≤ e.wide →
+      -e.fall ≤ t.z - s.z → t.z - s.z ≤ e.rise → t.z - s.z ≤ e.lift → e.free (t.at_ e) = true → Motion start t
 
 /-- Twice the greatest height after some ticks, if each tick takes `g` from the speed `j`. -/
 def height (g j t : Nat) : Int := 2*j*t - g*(t*(t+1))
@@ -107,6 +115,7 @@ inductive Act where
   | rest
   | hit
   | go (d : Cell)
+  | climb (d : Cell)
 
 /-- The search state holds the last support and the present cell. -/
 def step (s : Base × Cell) : Act → Option (Base × Cell)
@@ -117,6 +126,9 @@ def step (s : Base × Cell) : Act → Option (Base × Cell)
     match e.speed s.1 with
     | some j => if e.fresh s.1 s.2 ∧ e.free q ∧ e.covers (e.drag s.1.2) j s.1.1 q ∧ d ∈ e.moves then some (s.1,q) else none
     | none => none
+  | .climb d =>
+    let q := (s.2.1+d.1,s.2.2.1+d.2.1,s.2.2.2+d.2.2)
+    if e.stand s.2 ∧ e.stand q ∧ (e.support q).isSome ∧ e.free q ∧ (e.cell:Int)*(d.2.2-1) ≤ e.lift ∧ d ∈ e.moves then some ((q,false),q) else none
 
 def system (start : Cell) : System (Base × Cell) Act Empty where
   initial := ((start,false),start)
@@ -124,7 +136,19 @@ def system (start : Cell) : System (Base × Cell) Act Empty where
 
 /-- All results of `step`. Give `e.moves` as `moves`, so that it is computed once. -/
 def nexts (moves : List Cell) (s : Base × Cell) : List (Base × Cell) :=
-  (e.step s .rest).toList ++ (e.step s .hit).toList ++ if e.fresh s.1 s.2 then moves.filterMap fun d => e.step s (.go d) else []
+  let gone := match e.speed s.1 with
+    | some j => if e.fresh s.1 s.2 then
+        let g := e.drag s.1.2
+        moves.filterMap fun d =>
+          let q := (s.2.1+d.1,s.2.2.1+d.2.1,s.2.2.2+d.2.2)
+          if e.covers g j s.1.1 q && e.free q then some (s.1,q) else none
+      else []
+    | none => []
+  let up := if e.stand s.2 then moves.filterMap fun d =>
+      let q := (s.2.1+d.1,s.2.2.1+d.2.1,s.2.2.2+d.2.2)
+      if e.stand q && (e.cell:Int)*(d.2.2-1) ≤ e.lift && (e.support q).isSome && e.free q then some ((q,false),q) else none
+    else []
+  (e.step s .rest).toList ++ (e.step s .hit).toList ++ gone ++ up
 
 /-- `proved` means that no movement within the limits enters the goal. `found` gives a goal cell that the
 limits allow. It does not prove that a player can get there. `unsupported` means that the start has no support, so
@@ -171,16 +195,26 @@ private theorem mem_nexts {s t : Base × Cell} {a : Act} (h : e.step s a = some 
   | rest => simp [nexts,h]
   | hit => simp [nexts,h]
   | go d =>
-    have all := h
-    simp only [step] at all
-    split at all
-    · split at all
+    simp only [step] at h
+    split at h
+    · rename_i j speed
+      split at h
       · rename_i ok
-        have mem : t ∈ e.moves.filterMap fun d => e.step s (.go d) := List.mem_filterMap.mpr ⟨d,ok.2.2.2,h⟩
-        rw [nexts,ite_eq_left ok.1]
-        exact List.mem_append_right _ mem
-      · cases all
-    · cases all
+        cases h
+        simp only [nexts,speed,ok.1]
+        refine List.mem_append_left _ (List.mem_append_right _ (List.mem_filterMap.mpr ⟨d,ok.2.2.2,?_⟩))
+        simp [ok.2.1,ok.2.2.1]
+      · cases h
+    · cases h
+  | climb d =>
+    simp only [step] at h
+    split at h
+    · rename_i ok
+      cases h
+      simp only [nexts,ok.1]
+      refine List.mem_append_right _ (List.mem_filterMap.mpr ⟨d,ok.2.2.2.2.2,?_⟩)
+      simp [ok.2.1,ok.2.2.1,ok.2.2.2.1,ok.2.2.2.2.1]
+    · cases h
 
 private theorem height_succ (g j t : Nat) : height g j (t+1) = height g j t + 2*(j - g*((t:Int)+1)) := by
   simp only [height]; push_cast; grind
@@ -399,6 +433,20 @@ private theorem covered (cell : 0 < e.cell) (g : 0 < e.fade) (le : e.fade ≤ e.
     rw [height_succ]
     have : (e.drag a.2:Int)*((n:Int)+1) = e.drag a.2*n + e.drag a.2 := by grind
     omega
+  | @climb s t j _ here there sup w spare calm x y z z' up free ih =>
+    obtain ⟨a,r,_⟩ := ih
+    refine ⟨(t.at_ e,false),?_,fun _ => by simp [fresh],calm.symm,t,j,0,rfl,by simp [speed,sup],by simpa using spare,by simpa using spare,
+      by simp [height],by simpa using w,spare⟩
+    refine r.next (a := .climb (t.x/e.cell - s.x/e.cell,t.y/e.cell - s.y/e.cell,t.z/e.cell - s.z/e.cell)) (c := ⟨((t.at_ e,false),t.at_ e),[]⟩) ?_
+    have q : ((s.at_ e).1 + (t.x/e.cell - s.x/e.cell),(s.at_ e).2.1 + (t.y/e.cell - s.y/e.cell),(s.at_ e).2.2 + (t.z/e.cell - s.z/e.cell)) = t.at_ e := by
+      simp only [State.at_]; refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> simp only <;> omega
+    have near : (e.cell:Int)*(t.z/e.cell - s.z/e.cell - 1) ≤ e.lift := by
+      have ha := cell_low e.cell cell s.z
+      have hb := cell_low e.cell cell t.z
+      have : (e.cell:Int)*(t.z/e.cell - s.z/e.cell - 1) = e.cell*(t.z/e.cell) - e.cell*(s.z/e.cell) - e.cell := by grind
+      omega
+    simp only [system,step,q]
+    simp [here,there,sup,free,near,e.mem_moves cell (s := s) (t := t) (by omega) (by omega) (by omega) (by omega) z z']
 
 /-- The answer `proved` is never empty, because movements begin at the start. -/
 theorem survey_supported {start : Cell} {goal : Cell → Bool} {limit : Nat}
@@ -458,13 +506,19 @@ def next (s : State) (x y z : Int) : Option State :=
     (y - s.y).natAbs ≤ (if e.side = 0 then 0 else e.side + (s.spare - t.spare)) ∧
     -e.fall ≤ z - s.z ∧ z - s.z ≤ e.rise ∧ z - s.z ≤ t.w ∧ e.free (t.at_ e) = true then some t else none
 
+/-- The state after a step up, if the step keeps the limits. -/
+def over (s : State) (x y z : Int) : Option State := (e.support (State.at_ e ⟨x,y,z,0,0,false⟩)).bind fun j =>
+  let t : State := ⟨x,y,z,j,e.slip,false⟩
+  if e.stand (s.at_ e) = true ∧ e.stand (t.at_ e) = true ∧ (x - s.x).natAbs ≤ e.run + e.jolt ∧ (y - s.y).natAbs ≤ e.wide ∧
+    -e.fall ≤ z - s.z ∧ z - s.z ≤ e.rise ∧ z - s.z ≤ e.lift ∧ e.free (t.at_ e) = true then some t else none
+
 /-- All states after a tick to a new place. The player can first use a support and then take a hit. The empty list means that
 the tick breaks the limits. -/
 def track (states : List State) (hit : Bool) (x y z : Int) : List State :=
   let hop := states ++ states.filterMap fun s => (e.support (s.at_ e)).map fun j => {s with w := j,spare := e.slip,hurt := false}
   let all := hop ++ if hit then hop.filterMap fun s =>
     if s.hurt = false ∧ e.danger (s.at_ e) = true then some {s with w := s.w + e.blow,hurt := true} else none else []
-  (all.filterMap fun s => e.next s x y z).eraseDups
+  (all.filterMap (fun s => e.next s x y z) ++ states.filterMap fun s => e.over s x y z).eraseDups
 
 theorem rest_motion {cell : Cell} {x y z : Int} {s : State} (h : s ∈ e.rest cell x y z) :
     e.Motion cell s ∧ s.x = x ∧ s.y = y ∧ s.z = z := by
@@ -484,11 +538,20 @@ private theorem next_motion {start : Cell} {s t : State} {x y z : Int} (m : e.Mo
   obtain ⟨⟨calm,_,jolt,x,y,z,z',up,free⟩,rfl⟩ := h
   exact ⟨.move m rfl (fun hu k sup => calm hu k sup) (Int.le_refl _) (Nat.sub_le ..) jolt x y z z' up free,rfl,rfl,rfl⟩
 
+private theorem over_motion {start : Cell} {s t : State} {x y z : Int} (m : e.Motion start s) (h : e.over s x y z = some t) :
+    e.Motion start t ∧ t.x = x ∧ t.y = y ∧ t.z = z := by
+  simp only [over,Option.bind_eq_some_iff,Option.ite_none_right_eq_some,Option.some.injEq] at h
+  obtain ⟨j,sup,⟨here,there,x,y,z,z',up,free⟩,rfl⟩ := h
+  exact ⟨.climb m here there sup (Int.le_refl _) (Nat.le_refl _) rfl x y z z' up free,rfl,rfl,rfl⟩
+
 /-- Each tracked state is a movement within the limits. -/
 theorem track_motion {start : Cell} {states : List State} {hit : Bool} {x y z : Int} (m : ∀ s ∈ states, e.Motion start s)
     {t : State} (h : t ∈ e.track states hit x y z) : e.Motion start t ∧ t.x = x ∧ t.y = y ∧ t.z = z := by
-  simp only [track,List.mem_eraseDups,List.mem_filterMap] at h
-  obtain ⟨s,mem,h⟩ := h
+  simp only [track,List.mem_eraseDups,List.mem_append (s := List.filterMap (fun s => e.next s x y z) _),List.mem_filterMap (f := fun s => e.next s x y z),
+    List.mem_filterMap (f := fun s => e.over s x y z)] at h
+  rcases h with ⟨s,mem,h⟩ | ⟨s,mem,h⟩
+  rotate_left
+  · exact e.over_motion (m s mem) h
   refine e.next_motion ?_ h
   have hop : ∀ s ∈ states ++ states.filterMap (fun s => (e.support (s.at_ e)).map fun j => {s with w := (j:Int),spare := e.slip,hurt := false}),
       e.Motion start s := by
@@ -510,4 +573,50 @@ theorem track_motion {start : Cell} {states : List State} {hit : Bool} {x y z : 
     · cases mem
 
 end Envelope
+
+/-! ## Height with stamina
+
+An envelope has no stamina. An `Ascent` bounds only the height, but for a player who climbs with stamina and rides the wind. -/
+
+/-- Heights in whole units. No ground lies above `ground`, and no wind lifts a player above `wind`. Between
+two contacts with the ground a player climbs at most `climb` and jumps at most `hop`. -/
+structure Ascent where
+  ground : Int
+  wind : Int
+  climb : Nat
+  hop : Nat
+
+namespace Ascent
+
+/-- The height of a player with the rest of the climb and of the jump. -/
+structure State where
+  z : Int
+  climb : Nat
+  hop : Nat
+
+variable (a : Ascent)
+
+/-- Every way to change the height. A step can last any time. -/
+inductive Motion : State → Prop where
+  | stand {z : Int} : z ≤ a.ground → Motion ⟨z,a.climb,a.hop⟩
+  | up {s : State} {climb hop : Nat} : Motion s → climb ≤ s.climb → hop ≤ s.hop →
+      Motion ⟨s.z+climb+hop,s.climb-climb,s.hop-hop⟩
+  | down {s : State} {z : Int} : Motion s → z ≤ s.z → Motion {s with z}
+  | lift {s : State} {z : Int} : Motion s → z ≤ a.wind → Motion {s with z}
+
+/-- Nobody rises above this height. -/
+def ceiling : Int := max a.ground a.wind + a.climb + a.hop
+
+theorem below_ceiling {s : State} (h : a.Motion s) : s.z ≤ a.ceiling := by
+  have : s.z + s.climb + s.hop ≤ a.ceiling ∧ s.climb ≤ a.climb ∧ s.hop ≤ a.hop := by
+    unfold ceiling
+    induction h with
+    | stand h => simp only; omega
+    | up _ _ _ ih => simp only at *; omega
+    | down _ _ ih => simp only at *; omega
+    | lift _ _ ih => simp only at *; omega
+  omega
+
+end Ascent
+
 end Gamelib

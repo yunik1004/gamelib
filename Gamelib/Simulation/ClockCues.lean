@@ -1,7 +1,7 @@
 import Gamelib.Simulation.Clock
 import Gamelib.Simulation.Recording
-import Gamelib.Time.Recharge
-import Gamelib.Time.ParallelRecharge
+import Gamelib.Time.Recharge.Basic
+import Gamelib.Time.Recharge.Parallel
 import Gamelib.Time.BoundedRate.Basic
 
 /-!

@@ -1,5 +1,5 @@
 import Gamelib.Time.TrackPeak.Search
-import Gamelib.Time.TrackBookings
+import Gamelib.Time.TrackPeak.Bookings
 
 namespace GamelibTest.CadenceMix
 open Gamelib Gamelib.Cadence

@@ -1,3 +1,5 @@
+import Gamelib.Space.Network
+
 /-! Read a transition table in declaration order. -/
 
 namespace Gamelib
@@ -11,6 +13,9 @@ structure Edge (State Action : Type) where
 abbrev Transitions (S A : Type) := List (Edge S A)
 namespace Transitions
 variable {S A : Type} [DecidableEq S] (edges : Transitions S A)
+
+/-- All declared edges. Check determinism before using this graph to reason about `step`. -/
+def network : Network S := ⟨fun s => (edges.filter (·.source == s)).map Edge.target⟩
 
 /-- Take the first row matching the state and action. -/
 def step [DecidableEq A] (s : S) (a : A) : Option S :=

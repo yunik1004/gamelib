@@ -1,17 +1,11 @@
 import VersoManual
 import Gamelib.Core.Slider
-import Gamelib.Presentation.Feedback.Audio
-import Gamelib.Presentation.LoopMix
-import Gamelib.Presentation.LoopPlayback.Basic
-import Gamelib.Presentation.LoopPlayback.Events
-import Gamelib.Presentation.LoopPlayback.History
-import Gamelib.Presentation.LoopPlayback.HistoryEvents
 import Gamelib.Time.Ducking
 import Gamelib.Time.Fade.Basic
 import Gamelib.Time.Fade.Voices
 import Gamelib.Time.GainMix
-import Gamelib.Time.LiveMix
-import Gamelib.Time.MixBalance
+import Gamelib.Time.GainMix.Balance
+import Gamelib.Time.GainMix.Live
 import Gamelib.Time.Segments
 import Gamelib.Time.SnapshotLog.Basic
 import Gamelib.Time.SnapshotLog.Index
@@ -25,8 +19,7 @@ set_option verso.code.warnLineLength 110
 tag := "audio-music"
 %%%
 
-* Fades: {ref "audio-crossfade-two-clips"}[two clips], {ref "audio-crossfade-looping-scenes"}[looping scenes] and {ref "audio-change-volume-during-a-fade"}[a volume change during a fade].
-* Commands: {ref "audio-query-a-history-of-music-commands"}[a history of music commands] and {ref "audio-play-an-intro-once"}[an intro before a loop].
+* Fades: {ref "audio-crossfade-two-clips"}[two clips] and {ref "audio-change-volume-during-a-fade"}[a volume change during a fade].
 * Mix: {ref "audio-duck-music-during-playback"}[ducking], {ref "audio-keep-dialogue-above-background-music"}[clear dialogue] and {ref "audio-fit-a-mix-to-a-gain-limit"}[a gain limit].
 
 # Find the clip at a playback tick
@@ -121,240 +114,12 @@ For an individual sound or visual effect, sample `Fade.gain` with independent `r
 
 `Fade.above` returns the window where scheduled gain strictly exceeds a cap, or `none` if no tick qualifies. The incoming clip reaches half gain at tick 6 and exceeds it at tick 7. The result stays within the scheduled window even for a negative cap. If playback ends early, restrict the result to the ticks actually played.
 
-# Crossfade looping scenes
-%%%
-tag := "audio-crossfade-looping-scenes"
-%%%
-
-Both scenes use two logical channels. Rain keeps playing while the music changes. The mixer needs three voices throughout the four-tick overlap, including the first tick when the incoming track is silent.
-
-Import `Gamelib.Presentation.LoopMix`.
-
-```lean
-namespace AudioExamples.CrossfadeLoopingScenes
-open Gamelib
-
-def menu : LoopScene String String :=
-  ⟨[("music","theme"),("weather","rain")]⟩
-def harbor : LoopScene String String :=
-  ⟨[("weather","rain"),("music","docks")]⟩
-def mix := menu.crossfade harbor ⟨12,16,by decide⟩
-
-#guard mix.voices.length == 3
-#guard mix.sample 12 ==
-  [("music","theme",1),("music","docks",0),("weather","rain",1)]
-#guard (mix.isolate "music").sample 13 ==
-  [("music","theme",3/4),("music","docks",1/4)]
-#guard mix.sample 16 == [("music","docks",1),("weather","rain",1)]
-
-example : ∀ t, (mix.sample t).length ≤ 3 :=
-  (mix.fits_iff 3).mp (by decide)
-end AudioExamples.CrossfadeLoopingScenes
-```
-
-`LoopScene.crossfade` compiles a gain schedule for a nonempty overlap. Use the {ref "transitions-carry-loops-across-a-scene-change"}[immediate handoff] for a cut. The schedule visits channels in first occurrence order across the two scenes and takes the first key per channel in each scene. A changed channel carries the outgoing voice first. Channels present on only one side fade in or out. Sample before the start for the outgoing scene and at or after the stop for the incoming scene.
-
-`LoopMix.fits_iff` proves that the number of planned voices is the exact capacity needed to play the entire schedule. It counts a voice even at zero gain. `sample_bounds` bounds every gain between zero and one. `LoopMix.crossfade_sum` proves unit total gain on each channel occupied on both sides. These are linear coefficients. Perceived loudness depends on the recordings. The plan assumes every voice plays and does not simulate stealing or device output.
-
-# Interrupt a crossfade
-%%%
-tag := "audio-interrupt-a-crossfade"
-%%%
-
-The title track is still at `3/4` gain when the player backs out of the harbor. Returning to the title raises that voice from its current level. Switching to a third track instead requires a third voice.
-
-Import `Gamelib.Presentation.LoopMix`.
-
-```lean
-namespace AudioExamples.InterruptACrossfade
-open Gamelib
-
-def music (song : String) : LoopScene String String := ⟨[("music",song)]⟩
-def opening := (music "title").crossfade (music "harbor") ⟨4,8,by decide⟩
-def back := opening.retarget (music "title") ⟨5,9,by decide⟩
-def chase := opening.retarget (music "chase") ⟨5,9,by decide⟩
-
-#guard back.voices.length == 2
-#guard back.sample 7 == [("music","title",7/8),("music","harbor",1/8)]
-#guard chase.sample 7 ==
-  [("music","title",3/8),("music","harbor",1/8),("music","chase",1/2)]
-#guard (chase.retarget {} ⟨7,9,by decide⟩).sample 9 == []
-end AudioExamples.InterruptACrossfade
-```
-
-Pass the new fade window to `retarget`. Its start tick selects the snapshot of the previous mix. Before that tick, the replacement holds each key's gain from the snapshot but uses the new voice allocation. Sample the previous plan for earlier ticks. The replacement reaches its target at the stop tick. To change direction again, call `LoopBlend.retarget` on the latest plan. Use nondecreasing start ticks for a chronological sequence.
-
-`LoopMix.retarget_start` and `LoopBlend.retarget_start` prove that every channel/key pair retains its gain at the interruption. `LoopMix.level` reads a missing voice as zero. An abandoned voice already at zero releases its slot. An incoming voice reserves a slot immediately. `sample_nodup` rules out duplicate pairs and `fits_iff` gives the exact voice budget for the replacement. The model tracks gain and allocation. For playback positions, {ref "audio-resume-a-track-during-a-reversal"}[attach local cursors].
-
-# Resume a track during a reversal
-%%%
-tag := "audio-resume-a-track-during-a-reversal"
-%%%
-
-At tick 4, the title track has already played 12 ticks. The harbor track starts at tick 4. Reversing at tick 7 keeps the title cursor. Waiting until tick 8 releases the title voice, so switching back then starts it at zero.
-
-Import `Gamelib.Presentation.LoopPlayback.Basic`.
-
-```lean
-namespace AudioExamples.ResumeATrackDuringAReversal
-open Gamelib
-
-def song (key : String) : LoopScene String String := ⟨[("music",key)]⟩
-def fade := (song "title").crossfade (song "harbor") ⟨4,8,by decide⟩
-def player := fade.playback (fun _ _ => {ticks := 12})
-
-#guard player.sample 4 ==
-  [("music","title",1,⟨12,false⟩),("music","harbor",0,⟨0,false⟩)]
-#guard (player.retarget (song "title") ⟨7,9,by decide⟩).any fun back =>
-  back.cursor? 8 ("music","title") == some ⟨16,false⟩ &&
-    (back.cursor? 9 ("music","title")).map (fun c => (c.phase 8).val) == some 1
-#guard (player.retarget (song "title") ⟨8,10,by decide⟩).any fun back =>
-  back.cursor? 8 ("music","title") == some ⟨0,false⟩
-end AudioExamples.ResumeATrackDuringAReversal
-```
-
-`LoopMix.playback` takes the outgoing and steady cursors at the first overlap tick. The default is zero. Each incoming voice starts at zero even if the callback supplies a different value. A running cursor advances one local tick per clock tick, including silent ticks while allocated. A paused cursor stays frozen while the fade clock advances.
-
-`LoopPlayback.retarget` rejects a window that starts before the current segment. Use the previous segment to query earlier ticks. `sample` returns an empty list before the segment and `cursor?` returns `none` for a voice outside its allocation. `retarget_cursor` and `retarget_level` prove how cursor and gain carry across a switch. A cursor measures scheduled playback time. Device latency and seeking delays are outside this model.
-
-# Pause one voice during a fade
-%%%
-tag := "audio-pause-one-voice-during-a-fade"
-%%%
-
-Hold the incoming track at tick 5. Its local clock stops at 1 while the fade continues to full gain. Resume at tick 9 and read the position two ticks later.
-
-Import `Gamelib.Presentation.LoopPlayback.Basic`.
-
-```lean
-namespace AudioExamples.PauseOneVoiceDuringAFade
-open Gamelib
-
-def track (key : String) : LoopScene String String := ⟨[("music",key)]⟩
-def fade := (track "menu").crossfade (track "port") ⟨4,8,by decide⟩
-def port (channel key : String) := channel == "music" && key == "port"
-
-#guard (fade.playback.setPaused 5 port true).any fun held =>
-  held.sample 6 == [("music","menu",1/2,⟨2,false⟩),("music","port",1/2,⟨1,true⟩)] &&
-  held.sample 8 == [("music","port",1,⟨1,true⟩)] &&
-  (held.setPaused 9 port false).any fun resumed =>
-    resumed.cursor? 11 ("music","port") == some ⟨3,false⟩
-end AudioExamples.PauseOneVoiceDuringAFade
-```
-
-`setPaused` selects allocated voices by channel and key. The gain is the scheduled coefficient, even for a paused voice. The command leaves the fade window and release times intact. A voice that loses its slot also loses its pause state. `setPaused_cursor` proves the change at the command tick and `setPaused_levels` proves that the remaining gain schedule stays the same.
-
-Each successful command creates a snapshot with `since` equal to the command tick, even if the selection was empty. Apply commands at the same tick in call order. Both `setPaused` and `retarget` reject times earlier than `since`. Keep the previous snapshot for earlier queries. On the adjusted snapshot, `levels` and `sample` return empty lists before the command and `cursor?` returns `none`.
-
-# Play an intro once
-%%%
-tag := "audio-play-an-intro-once"
-%%%
-
-A 12-tick clip plays ticks 0 through 2 once, then repeats ticks 3 through 7. The last four ticks stay unused while looping. Pass the local cursor to the loop so a reversal keeps the correct position even after several repeats.
-
-Import `Gamelib.Presentation.Feedback.Audio`, `Gamelib.Presentation.LoopPlayback.Basic`.
-
-```lean
-namespace AudioExamples.PlayAnIntroOnce
-open Gamelib
-
-def scene (key : String) : LoopScene String String := ⟨[("music",key)]⟩
-def mix := (scene "title").crossfade (scene "port") ⟨4,8,by decide⟩
-def play := mix.playback (fun _ _ => ⟨12,false⟩)
-
-def titleTick (cut tick : Nat) : Option Nat := do
-  let loopArea ← Audio.loopWindow? 12 3 8
-  let back ← play.retarget (scene "title") ⟨cut,cut+2,by omega⟩
-  let cursor ← back.cursor? tick ("music","title")
-  return loopArea.loopTick cursor.ticks
-
-#guard titleTick 7 9 == some 7
-#guard titleTick 7 10 == some 3
-#guard titleTick 8 9 == some 1
-#guard (Audio.loopWindow? 12 3 13).isNone
-end AudioExamples.PlayAnIntroOnce
-```
-
-At tick 7 the title voice still holds its slot. At tick 8 the slot has been released, so switching back starts the intro again. A missing voice and invalid metadata both return `none` in this example.
-
-`Audio.loopWindow?` accepts exactly the points that pass `Audio.loopFits`. Use the same unit for the duration, both loop points and the cursor. `Audio.loopWindow_bounds` proves every mapped position lies inside the clip. `Window.loopTick_add` lets a player resume from a mapped position when it only needs the next position. Keep the original cursor for total elapsed time and {ref "assets-repeat-markers-after-an-intro"}[markers across repeated sections].
-
-# Read music markers during a transition
-%%%
-tag := "audio-read-music-markers-during-a-transition"
-%%%
-
-The port track starts silently at tick 4. Pause just before its first beat at tick 5 and resume at tick 10. The beat now fires at tick 10. The outgoing menu track releases its slot at tick 8, so its next beat never fires.
-
-Import `Gamelib.Presentation.LoopPlayback.Events`.
-
-```lean
-namespace AudioExamples.ReadMusicMarkersDuringATransition
-open Gamelib
-
-def track (key : String) : LoopScene String String := ⟨[("music",key)]⟩
-def play := ((track "menu").crossfade (track "port") ⟨4,8,by decide⟩).playback
-def region : Window := ⟨1,4,by decide⟩
-def cues : Timeline Nat String := [⟨0,"intro"⟩,⟨1,"beat"⟩]
-def port (channel key : String) := channel == "music" && key == "port"
-
-#guard play.events ("music","menu") region cues 0 20 == [⟨4,"intro"⟩,⟨5,"beat"⟩]
-#guard play.events ("music","port") region cues 4 5 == [⟨4,"intro"⟩]
-#guard (play.setPaused 5 port true).any fun held =>
-  held.events ("music","port") region cues 5 10 == [] &&
-  (held.setPaused 10 port false).any fun resumed =>
-    resumed.events ("music","port") region cues 10 14 == [⟨10,"beat"⟩,⟨13,"beat"⟩]
-end AudioExamples.ReadMusicMarkersDuringATransition
-```
-
-`LoopPlayback.events` takes one channel and track, a {ref "assets-repeat-markers-after-an-intro"}[loop region and local markers], and a half-open range of global ticks. It returns global timestamps. Read the old snapshot up to each command tick and the new snapshot starting at that tick. A paused voice emits nothing. A running voice at zero gain still emits markers. Apply a separate gain rule if the effect depends on audibility.
-
-`activeUntil` clips the query to the voice allocation before expanding repeats. `events_at` relates each batch to `cursor?` and `events_append` proves that splitting a query within one snapshot preserves the event list.
-
-# Query a history of music commands
-%%%
-tag := "audio-query-a-history-of-music-commands"
-%%%
-
-Record each command when a later query may span several transitions. Here the port track pauses at tick 5, resumes at tick 10 and fades out from tick 12 to tick 15. One query covers the entire sequence.
-
-Import `Gamelib.Presentation.LoopPlayback.HistoryEvents`.
-
-```lean
-namespace AudioExamples.QueryAHistoryOfMusicCommands
-open Gamelib
-
-def scene (key : String) : LoopScene String String := ⟨[("music",key)]⟩
-def port (c k : String) := c == "music" && k == "port"
-def history : Option (LoopHistory String String) := do
-  let fade := (scene "menu").crossfade (scene "port") ⟨4,8,by decide⟩
-  let h ← fade.playback.history.setPaused 5 port true
-  let h ← h.setPaused 10 port false
-  h.retarget (scene "menu") ⟨12,15,by decide⟩
-
-#guard history.any fun h =>
-  let region : Window := ⟨1,4,by decide⟩
-  let cues := [Timed.mk 0 "intro", Timed.mk 1 "beat"]
-  let idx := h.index
-  idx.cursor? 7 ("music","port") == some ⟨1,true⟩ &&
-  idx.events ("music","port") region cues 0 20 ==
-    [⟨4,"intro"⟩,⟨10,"beat"⟩,⟨13,"beat"⟩]
-end AudioExamples.QueryAHistoryOfMusicCommands
-```
-
-Each command uses the latest state and rejects earlier ticks. Commands at the same tick run in call order. Only their final state owns that tick. Use `snapshot?` to inspect a past mix or `cursor?` for a single voice. Both return `none` before the first snapshot. `LoopHistory.events_at` identifies the markers at each tick and `events_append` preserves their order across query boundaries.
-
-The underlying `SnapshotLog` works with any state that supplies a start tick. `push?` takes constant time for a constant-time start lookup. Queries scan from the newest snapshot back to the requested tick or interval start. `events` calls the supplied reader once per intersecting interval and joins the results in chronological order. Its proofs require the reader to report exactly the expected batch at each tick and to return events in time order.
-
 # Index a fixed history
 %%%
 tag := "audio-index-a-fixed-history"
 %%%
 
-Use `LoopHistory.index` for repeated seeks, as in the example above. An index keeps the history it was built from. To record new commands, {ref "audio-extend-an-index-during-play"}[extend the index].
-
-For other state types, supply the start tick as a function. This log stores a scene name at each change. The final command at tick 12 replaces the earlier one.
+A log keeps one state per tick, such as the music of each scene. Supply the start tick as a function. This log stores a scene name at each change. The final command at tick 12 replaces the earlier one.
 
 Pass updates to `extend?` in chronological order. A rewind rejects the whole batch. The resulting `entries` list runs from newest to oldest and keeps one state per tick.
 
@@ -399,77 +164,6 @@ end AudioExamples.IndexAFixedHistory
 ```
 
 `SnapshotLog.withIndex` builds the index once outside the query loop. Each array entry points to an existing suffix of the history. For *n* snapshots, construction takes linear time and space. With constant-time start lookups, a point query takes constant time at or after the latest snapshot and logarithmic time for earlier ticks. Import `Gamelib.Time.SnapshotLog` for interval events. An interval query visits the intersecting snapshots. It needs a binary search only when the latest snapshot starts at or after the exclusive end. Reading and joining the events adds to this cost. `index_snapshot` and `index_events` prove equality with the direct queries for every tick and range.
-
-# Extend an index during play
-%%%
-tag := "audio-extend-an-index-during-play"
-%%%
-
-Apply commands to the current index and keep the result for the next command. Here the incoming track pauses after one tick. The fade completes during the pause. At tick 12 the resumed track has advanced three ticks in total.
-
-Import `Gamelib.Presentation.LoopPlayback.History`.
-
-```lean
-namespace AudioExamples.ExtendAnIndexDuringPlay
-open Gamelib
-
-def song (id : Nat) : LoopScene Nat Nat := ⟨[(0,id)]⟩
-def live : Option (LoopHistory.Index Nat Nat) := do
-  let mix := (song 1).crossfade (song 2) ⟨4,8,by decide⟩
-  let held ← mix.playback.history.index.setPaused 5 (fun _ k => k == 2) true
-  let running ← held.setPaused 10 (fun _ k => k == 2) false
-  running.retarget (song 3) ⟨12,15,by decide⟩
-
-#guard live.any fun idx =>
-  idx.cursor? 8 (0,2) == some ⟨1,true⟩ &&
-  idx.cursor? 12 (0,2) == some ⟨3,false⟩ &&
-  idx.cursor? 15 (0,2) == none
-end AudioExamples.ExtendAnIndexDuringPlay
-```
-
-`LoopHistory.index_setPaused` and `index_retarget` prove that each command gives the same result as applying it to the history and rebuilding the index, including rejected commands. Use `toHistory` to recover the recorded states.
-
-For arbitrary states, use `SnapshotLog.Index.push?` for a single update or `extend?` for a batch. Each later tick adds an entry. A matching tick replaces the last entry. An earlier tick rejects the entire batch. `index_extend` proves the result agrees with a sequence of ordinary log updates.
-
-Lean can reuse the array when the update consumes the only reference to the index. Keeping another reference, for example to branch from the same history, can require a linear copy on the next write. Use `extend?` to pass the updated index directly to each successive write.
-
-# Branch a replay at a command tick
-%%%
-tag := "audio-branch-a-replay-at-a-command-tick"
-%%%
-
-Try a different resume time while keeping the original replay. The port track pauses at tick 5. One run resumes at tick 10 and the other at tick 7.
-
-Import `Gamelib.Presentation.LoopPlayback.History`.
-
-```lean
-namespace AudioExamples.BranchAReplayAtACommandTick
-open Gamelib
-
-def scene (id : Nat) : LoopScene Nat Nat := ⟨[(0,id)]⟩
-def port (c k : Nat) := c == 0 && k == 2
-def original : Option (LoopHistory Nat Nat) := do
-  let mix := (scene 1).crossfade (scene 2) ⟨4,8,by decide⟩
-  let held ← mix.playback.history.setPaused 5 port true
-  held.setPaused 10 port false
-
-#guard original.any fun h =>
-  let idx := h.index
-  (idx.forkIndexed? 3).isNone &&
-  (idx.forkIndexed? 5).any fun branch =>
-    branch.cursor? 8 (0,1) == none &&
-    branch.cursor? 10 (0,2) == some ⟨1,true⟩ &&
-    (branch.setPaused 7 port false).any fun changed =>
-      changed.cursor? 10 (0,2) == some ⟨4,false⟩ &&
-      h.cursor? 10 (0,2) == some ⟨1,false⟩
-end AudioExamples.BranchAReplayAtACommandTick
-```
-
-`fork?` keeps all commands through the cut tick, including the final state of any same-tick changes. A cut before the first state returns `none`. A fade already in progress continues on its original schedule. In the example, the menu track still releases at tick 8. The branch accepts commands from its last retained timestamp. To preserve the entire replay through the cut, schedule new commands strictly after it.
-
-`SnapshotLog.fork?` scans past later commands. `SnapshotLog.Index.fork?` checks the latest snapshot first and uses binary search for earlier cuts. Both return a log that shares the retained states. For an indexed branch, use `SnapshotLog.Index.forkIndexed?` or `LoopHistory.Index.forkIndexed?`. A cut that keeps the full history reuses the array. An earlier cut copies one array entry per retained snapshot and shares the snapshot lists. Use `fork?` when you only need the log.
-
-`LoopHistory.index_forkIndexed` proves that the new index equals the one built from the ordinary branch. `LoopHistory.fork_cursor` and `fork_events` prove that the unedited branch preserves cursors through the cut and events in ranges ending at or before `cut + 1`.
 
 # Find the peak combined gain
 %%%
@@ -552,8 +246,6 @@ Use `fixedAttack` to model interruptions that the mixer cannot predict. The atta
 
 To check recovery, pass the deadline and the end of the monitoring period as a window to `Duck.firstExcess`. At tick 4 the mix still carries 2 dB of attenuation. A cap of 2 dB passes, but a requirement to restore the original level fails until tick 5. The check includes new triggers anywhere in the window. A negative cap fails at the start even with no requests. `Duck.firstExcess_spec` proves that the result is the earliest violation or that the whole window passes.
 
-Use {ref "text-check-captions-across-ducking-intervals"}[the caption coverage check] when a bus reduction changes which ticks require subtitles.
-
 # Change volume during a fade
 %%%
 tag := "audio-change-volume-during-a-fade"
@@ -561,7 +253,7 @@ tag := "audio-change-volume-during-a-fade"
 
 A clip fades in over eight ticks. The player mutes it at tick 2 and restores the volume at tick 6. The fade continues during mute, so the gain at tick 6 is already `3/4`. The voice loses its channel at tick 10. Raising the volume then cannot bring it back.
 
-Import `Gamelib.Time.LiveMix`.
+Import `Gamelib.Time.GainMix.Live`.
 
 ```lean
 namespace AudioExamples.ChangeVolumeDuringAFade
@@ -597,7 +289,7 @@ tag := "audio-require-uninterrupted-playback-across-volume-changes"
 
 A cue plays for ten ticks. The player mutes it at tick 3, restores half volume at tick 7 and raises it to full volume at tick 8. The cue meets a gain threshold of `1/2` for six ticks in total. Neither run lasts four ticks.
 
-Import `Gamelib.Time.LiveMix`.
+Import `Gamelib.Time.GainMix.Live`.
 
 ```lean
 namespace AudioExamples.RequireUninterruptedPlaybackAcrossVolumeChanges
@@ -629,7 +321,7 @@ tag := "audio-keep-dialogue-above-background-music"
 
 Require the dialogue gain to be at least twice the combined background gain. Music rises from zero to full gain in six ticks, then fades out. At tick 3 the music reaches `1/2`, which still passes. At tick 4 it reaches `2/3`. The dialogue gain is 1, leaving a deficit of `1/3`.
 
-Import `Gamelib.Time.MixBalance`.
+Import `Gamelib.Time.GainMix.Balance`.
 
 ```lean
 namespace AudioExamples.KeepDialogueAboveBackgroundMusic
@@ -662,7 +354,7 @@ tag := "audio-find-the-loudest-safe-background-mix"
 
 The dialogue gain is 1. Reserve a floor of `1/3` and require twice the background gain on top of that. Music peaks at 1, so a background multiplier of `1/3` uses the full allowance.
 
-Import `Gamelib.Time.MixBalance`.
+Import `Gamelib.Time.GainMix.Balance`.
 
 ```lean
 namespace AudioExamples.FindTheLoudestSafeBackgroundMix
@@ -699,7 +391,7 @@ tag := "audio-map-a-safe-range-to-slider-positions"
 
 A menu divides full volume into nine equal steps. A background limit of `1/2` allows positions 0 through 4. The loudest allowed position gives `4/9`. Rounding up to 5 would exceed the limit.
 
-Import `Gamelib.Time.MixBalance`.
+Import `Gamelib.Time.GainMix.Balance`.
 
 ```lean
 namespace AudioExamples.MapASafeRangeToSliderPositions

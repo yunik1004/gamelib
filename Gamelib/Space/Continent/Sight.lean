@@ -126,24 +126,24 @@ end World
 /-! ## Detailed maps -/
 
 open Blockout in
-/-- The land around a point as one solid for `Blockout`, `edge` meters wide in each direction, with a height each `cell` meters. The point has the coordinates zero, and the heights stay as in the
+/-- The land around a point as one solid thing, `edge` meters wide in each direction, with a height each `cell` meters. The point has the coordinates zero, and the heights stay as in the
 world.
 So a detailed map stands on the same ground as the world. -/
-def Ground.patch (g : Ground) (at_ : Int × Int) (edge : Nat) (cell : Nat := 4) : Solid :=
+def Ground.patch (g : Ground) (at_ : Int × Int) (edge : Nat) (cell : Nat := 4) : Gamelib.World.Thing :=
   let n := 2*edge/max 1 cell
-  {name := "land",shape := .ground cell.toFloat n n fun x y => g.smooth (Float.ofInt at_.1-edge.toFloat+x) (Float.ofInt at_.2-edge.toFloat+y)/100,at_ := ⟨-edge.toFloat,-edge.toFloat,0⟩}
+  Solid.of "land" (.ground cell.toFloat n n fun x y => g.smooth (Float.ofInt at_.1-edge.toFloat+x) (Float.ofInt at_.2-edge.toFloat+y)/100) ⟨-edge.toFloat,-edge.toFloat,0⟩
 
 /-- The detailed map of a place. The middle of the cell of the place has the coordinates zero, and the sea has the height zero. `door` is the point where the way of the world ends and the detailed
 map begins. -/
 structure Detail where
   place : String
-  level : Blockout
+  level : Gamelib.World
   door : Blockout.Vec
   deriving Inhabited
 
 inductive Detail.Issue where
   | unknown (place : String)
-  /-- The solids have mistakes, see `Blockout.issues`. -/
+  /-- The solids have mistakes, see `Blockout.Solid.issues`. -/
   | badLevel (place : String)
   /-- The door lies more than `gap` centimeters over or under the ground of the world. -/
   | offGround (place : String) (gap : Nat)
@@ -153,5 +153,5 @@ def World.detailIssues (w : World) (l : List Detail) : List Detail.Issue := l.fl
   if !w.index.contains d.place then [.unknown d.place] else
   let (x,y) := w.ground.middle (w.cell d.place)
   let gap := (w.ground.smooth (Float.ofInt x+d.door.x) (Float.ofInt y+d.door.y)-100*d.door.z).abs.round.toUInt64.toNat
-  (if d.level.issues.isEmpty then [] else [.badLevel d.place]) ++ if gap ≤ 50 then [] else [.offGround d.place gap]
+  (if (Blockout.Solid.issues d.level.things.toList).isEmpty then [] else [.badLevel d.place]) ++ if gap ≤ 50 then [] else [.offGround d.place gap]
 end Gamelib.Continent

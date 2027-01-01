@@ -1,11 +1,10 @@
-import Gamelib.Space.Navigation
 import Gamelib.Space.Reverse
 import Gamelib.Space.Route
-import Gamelib.Verification.Allocation
+import Gamelib.Verification.Model.Progress
 import Gamelib.Verification.Flow
 import Gamelib.Verification.FlowRepair
-import Gamelib.Verification.FlowRoute
-import Gamelib.Verification.FlowRoute.Indexed
+import Gamelib.Verification.Flow.Route
+import Gamelib.Verification.Flow.Route.Indexed
 
 namespace GamelibTest.Navigation
 open Gamelib
@@ -222,62 +221,6 @@ private def fan : Network Nat :=
 example {r : Nat} (h : r ≤ 10) :
     (line.distance 0 10 10).filter (fun d => decide (d ≤ r)) = line.distance 0 10 r :=
   line.distance_restrict 0 10 h
-#guard (perceive line 3 [⟨"b", 1, 2⟩, ⟨"a", 1, 2⟩]).map Stimulus.id == some "a"
-#guard (perceive line 3 [⟨"a", 1, 1⟩, ⟨"b", 4, 5⟩]).isNone
-#guard (perceive line 3 [⟨"a",1,2⟩,⟨"z",2,1⟩]).map Stimulus.id == some "z"
-#guard (perceive line 3 [⟨"a",1,4⟩,⟨"a",1,2⟩]).map Stimulus.radius == some 4
-#guard (perceive line 3 [⟨"a",1,2⟩,⟨"a",1,4⟩]).map Stimulus.radius == some 2
-#guard (perceive line 3 [⟨"ahead",4,1⟩]).isNone
-#guard (perceive line 3 [⟨"local",3,0⟩]).isSome
-#guard (perceive line 3 [⟨"remote",2,0⟩]).isNone
-
--- Enumerate walk lengths and IDs in priority order, then take the first matching row.
-private def checkSignals (net : Network Nat) (dst : Nat) : Bool :=
-  let signals : List (Stimulus Nat) := [⟨"b",0,2⟩,⟨"a",1,1⟩,⟨"a",1,2⟩,⟨"a",0,0⟩]
-  let fields := fun s : Stimulus Nat => (s.id,s.origin,s.radius)
-  [[],signals,signals.reverse,signals.take 2].all fun rows =>
-    let expected := nodes.findSome? fun d =>
-      ["a","b"].findSome? fun name =>
-        rows.find? fun s =>
-          s.id == name && d ≤ s.radius && (walks net s.origin d).contains dst
-    (perceive net dst rows).map fields == expected.map fields
-
-example : (List.range 512).all (fun mask => nodes.all (checkSignals (graph mask))) = true := by
-  native_decide
-
-#guard (perceive line 0 (⟨"a",0,1⟩ :: List.replicate 99999 ⟨"a",0,0⟩)).map Stimulus.radius == some 1
-
--- The largest radius at an origin must not make its shorter signals audible.
-#guard
-  letI : Hashable Nat := ⟨fun _ => 0⟩
-  let rows : List (Stimulus Nat) :=
-    [⟨"a",1,1⟩,⟨"a",4,5⟩,⟨"b",1,3⟩,⟨"b",1,2⟩,⟨"c",0,4⟩]
-  (perceive line 3 rows).map Stimulus.radius == some 3 &&
-    (perceive line 3 rows.reverse).map Stimulus.radius == some 2 &&
-    (perceive line 3 (rows.take 2)).isNone &&
-    (perceive line 3 (rows ++ [⟨"local",3,0⟩])).map Stimulus.id == some "local"
-
-#guard
-  let rows : List (Stimulus Nat) := List.replicate 99999 ⟨"a",0,31⟩ ++ [⟨"b",0,32⟩]
-  (perceive line 32 rows).map Stimulus.id == some "b"
-
-#guard
-  let audible := fun (net : Network Nat) (distance : Nat) =>
-    let rows : List (Stimulus Nat) := [⟨"a",0,distance-1⟩,⟨"b",0,distance⟩]
-    (perceive net 20001 rows).map Stimulus.id == some "b"
-  audible line 20001 && audible fan 2
-
-#guard Memory.recall ⟨"sound", 10⟩ 9 == some "sound"
-#guard Memory.recall ⟨"sound", 10⟩ 10 == none
-
-private def gate : Gate Nat := ⟨[0], [1], [[2,3], [4]]⟩
-#guard gate.opened [0,4] && gate.opened [0,2,3]
-#guard !gate.opened [0,1,4] && !gate.opened [0,2] && !gate.opened [4]
-#guard ({gate with alternatives := []}).opened [0]
-#guard ({gate with alternatives := [[2],[]]}).opened [0]
-#guard !({gate with alternatives := [[]]}).opened [0,1]
-#guard !({gate with alternatives := [[]]}).opened []
-#guard !({gate with forbidden := [0]}).opened [0,4]
 private def edges : Transitions Nat Nat := [⟨0,1,2⟩, ⟨0,1,3⟩]
 #guard !edges.deterministic && edges.step 0 1 == some 2
 #guard edges.network.neighbors 0 == [2,3]

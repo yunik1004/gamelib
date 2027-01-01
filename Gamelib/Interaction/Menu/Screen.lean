@@ -261,6 +261,21 @@ def marks (selected other : Screen) (entry : String) (move : Rat := 8) (reach : 
     if a.fill != b.fill || a.labels.map (·.ink) != b.labels.map (·.ink) then [.paint] else []
   | _,_ => []
 
+/-- The upper left corner of a free upright box of this size, as near as possible to `wish`. Use it for a notice or a hint. The box lies in the safe area and `gap` units away from the boxes around all
+elements that count. Nothing if there is no such place. -/
+def room (s : Screen) (w h : Rat) (wish : P) (gap : Rat := 0) (counts : Element → Bool := (·.needed)) : Option P :=
+  let taken := (s.elements.filter fun e => counts e && !e.shape.isEmpty).map (·.shape.bounds)
+  let (x0,y0) := (s.safe*s.width,s.safe*s.height)
+  let (x1,y1) := (s.width - x0 - w,s.height - y0 - h)
+  if x1 < x0 || y1 < y0 then none else
+  let clip (a b x : Rat) : Rat := max a (min b x)
+  -- The nearest place lies at the wish or touches an edge in each direction.
+  let xs := (clip x0 x1 wish.x :: taken.flatMap fun (a,_,c,_) => [a - gap - w,c + gap]).filter fun x => x0 ≤ x && x ≤ x1
+  let ys := (clip y0 y1 wish.y :: taken.flatMap fun (_,b,_,d) => [b - gap - h,d + gap]).filter fun y => y0 ≤ y && y ≤ y1
+  let far (p : P) : Rat := (p.x - wish.x)*(p.x - wish.x) + (p.y - wish.y)*(p.y - wish.y)
+  ((xs.flatMap fun x => ys.map (⟨x,·⟩)).filter fun p => taken.all fun (a,b,c,d) => p.x + w + gap ≤ a || c + gap ≤ p.x || p.y + h + gap ≤ b || d + gap ≤ p.y).foldl (init := none) fun m p =>
+    if m.all (far p < far ·) then some p else m
+
 /-- A rough number for the pull on the eye: the share of the picture times the contrast ratio with the paint behind the middle, and twice as much if the element
 moves. It knows no faces, no meaning and no habit of reading. Use it to find a decoration that beats the thing that matters, and test the first look with players. -/
 def pull (s : Screen) (style : Style) (moving : List String := []) : List (String × Float) :=

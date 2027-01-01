@@ -1,51 +1,31 @@
 import VersoManual
-import Gamelib.Space.UnitDirection
 import Guide.Assets.Inventory
-import Guide.Assets.Motion
 import Guide.Assets.Equipment
-import Guide.Assets.Mounts
-import Guide.Assets.Revisions
 import Guide.Assets.Transfers
-import Guide.Assets.Animation
-import Guide.Assets.Particles
 import Guide.Assets.Catalog
-import Guide.Assets.Assembly
+import Gamelib.Space.UnitDirection
 
 open Verso.Genre Manual InlineLean
 
 set_option verso.code.warnLineLength 110
 
-#doc (Manual) "Character assets and assembly" =>
+#doc (Manual) "Equipment and assets" =>
 %%%
 tag := "assets"
 %%%
 
 Check characters, items and effects before they reach the game engine.
 
-* Items: {ref "assets-inventory-rules-and-mounts"}[inventory rules and mounts], {ref "assets-find-appearance-issue"}[transfers and attachments], {ref "assets-check-impact-timing"}[strike timing and appearance].
-* Selection: {ref "assets-catalog-selection"}[a catalog under several budgets], {ref "assets-nested-assets-and-revisions"}[nested assets].
-* Mounts: {ref "assets-add-delays-along-a-mount-path"}[mount paths and exceptions], {ref "assets-revise-a-shared-asset-and-check-every-required-path"}[revisions].
-* Motion: {ref "assets-radical-joint"}[joints, contact and fluids], {ref "assets-layer-a-landing-over-a-walk-cycle"}[animation layers], {ref "assets-budget-overlapping-particle-effects"}[particles].
+* Items: {ref "assets-inventory-rules-and-mounts"}[inventory rules, mounts and exceptions], {ref "assets-find-appearance-issue"}[transfers and attachments], {ref "assets-check-impact-timing"}[strike timing and appearance].
+* Selection: {ref "assets-catalog-selection"}[a catalog under several budgets].
 
 {include 1 Guide.Assets.Inventory}
 
-{include 1 Guide.Assets.Motion}
-
 {include 1 Guide.Assets.Equipment}
-
-{include 1 Guide.Assets.Mounts}
-
-{include 1 Guide.Assets.Revisions}
 
 {include 1 Guide.Assets.Transfers}
 
-{include 1 Guide.Assets.Animation}
-
-{include 1 Guide.Assets.Particles}
-
 {include 1 Guide.Assets.Catalog}
-
-{include 1 Guide.Assets.Assembly}
 
 # Check a spotlight cone without rounding directions
 %%%

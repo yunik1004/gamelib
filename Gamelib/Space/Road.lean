@@ -1,5 +1,5 @@
 import Gamelib.Core.Decimal
-import Gamelib.Space.Blockout.Basic
+import Gamelib.Space.Blockout.Solid
 
 /-! Roads, rails and walking ways with real sizes. A road is a list of straight pieces and arcs, or a list of corners.
 
@@ -336,8 +336,8 @@ structure Build where
   skip : List String := []
   deriving Repr, Inhabited
 
-/-- The road as solids. Boxes overlap a little in corners, so the ground has no gaps there. A sharp corner gets a square of the road width. -/
-def solids (name : String) (b : Build := {}) : List Blockout.Solid :=
+/-- The road as solid things for a world. Boxes overlap a little in corners, so the ground has no gaps there. A sharp corner gets a square of the road width. -/
+def solids (name : String) (b : Build := {}) : List World.Thing :=
   if b.tile ≤ 0 then [] else
   let pieces := l.legs.toList.flatMap fun (s,p,q) =>
     let n := max 1 (Blockout.parts (q.length/b.tile-1e-6))
@@ -348,8 +348,8 @@ def solids (name : String) (b : Build := {}) : List Blockout.Solid :=
   pieces.zipIdx.flatMap fun ((at_,heading,slope,bank,bend,width,long),i) =>
     let turns := [(⟨1,0,0⟩,-bank),(⟨0,1,0⟩,-degrees slope.atan),((⟨0,0,1⟩ : Vec),heading)]
     let wide := width+2*b.edge
-    let frame := ({name := "", shape := .box {}, at_, turns} : Blockout.Solid).start
-    let box (n : String) (side up : Float) (size : Vec) : Blockout.Solid := {name := s!"{name} {n}{i}", shape := .box size, at_ := frame.toWorld ⟨0,side,up⟩, turns}
+    let frame := (Blockout.Solid.of "" (.box {}) at_ turns).frame
+    let box (n : String) (side up : Float) (size : Vec) : World.Thing := Blockout.Solid.of s!"{name} {n}{i}" (.box size) (frame.toWorld ⟨0,side,up⟩) turns
     -- The outer side of a bend is longer than the middle line.
     let stretch (side : Float) := long*(1+slope*slope).sqrt*(1+side.abs*bend.abs)+0.02
     box "" 0 (-b.thick/2) ⟨stretch (wide/2),wide,b.thick⟩ ::

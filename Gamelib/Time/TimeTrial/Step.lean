@@ -1,8 +1,44 @@
 import Gamelib.Space.Crossing
 import Gamelib.Time.TimeTrial
 import Gamelib.Time.Order
+import Gamelib.Time.PausePlan
 
-/-! Feed within-step checkpoint offsets into a time trial. -/
+/-! Feed checkpoint marks into a time trial: offsets within a step, or a log with wall time and planned pauses. -/
+
+namespace Gamelib.TimeTrial
+variable {G : Type} {p : PausePlan} (idx : p.Index)
+
+/-- Change a log with wall ticks into crossings with active ticks. A mark during a pause does not count. The next
+mark that counts gets the active time before it. `wall` is the wall tick of the start or of the last mark before the log. Reject a log that goes back in time, also after the finish. -/
+def crossings (wall : Nat) : Timeline Nat (Mark G) → Option (List (Crossing G))
+  | [] => some []
+  | x :: xs =>
+    if x.atTime < wall then none
+    else if idx.paused x.atTime then (crossings x.atTime xs).map fun
+      | [] => []
+      | c :: cs => {c with ticks := idx.elapsed x.atTime - idx.elapsed wall + c.ticks} :: cs
+    else (crossings x.atTime xs).map (⟨idx.elapsed x.atTime - idx.elapsed wall,x.event⟩ :: ·)
+
+/-- Exactly the marks outside of the pauses count. -/
+theorem crossings_marks {wall : Nat} {log : Timeline Nat (Mark G)} {out : List (Crossing G)} (h : crossings idx wall log = some out) :
+    out.map Crossing.mark = (log.filter fun x => !p.paused x.atTime).map Timed.event := by
+  induction log generalizing wall out with
+  | nil => cases h; rfl
+  | cons x xs ih =>
+    rw [crossings] at h
+    split at h
+    · contradiction
+    · split at h
+      all_goals
+        rename_i pause
+        obtain ⟨rest,ok,rfl⟩ := Option.map_eq_some_iff.mp h
+        have tail := ih ok
+        rw [idx.paused_eq] at pause
+      · rw [List.filter_cons,ite_eq_right (by simp [pause]),← tail]
+        cases rest <;> rfl
+      · rw [List.filter_cons,ite_eq_left (by simpa using pause),List.map_cons,List.map_cons,tail]
+
+end Gamelib.TimeTrial
 
 namespace Gamelib.TimeTrial.State
 variable {G : Type} [DecidableEq G] (s : State G)

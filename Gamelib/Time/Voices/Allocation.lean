@@ -1,4 +1,4 @@
-import Gamelib.Time.VoiceStealing.Playback
+import Gamelib.Time.Voices.Stealing.Playback
 import Gamelib.Time.Voices.Scheduling
 
 /-! Select a fixed priority or sequential admission policy at a given capacity. -/

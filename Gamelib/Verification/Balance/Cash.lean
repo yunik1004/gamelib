@@ -1,5 +1,5 @@
 import Gamelib.Core.Budget
-import Gamelib.Verification.Search.Trace
+import Gamelib.Verification.Reachability.Trace
 
 /-! Search for profitable cycles and prove that repeated trades stay solvent. -/
 

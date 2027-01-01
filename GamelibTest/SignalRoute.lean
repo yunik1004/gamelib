@@ -1,4 +1,4 @@
-import Gamelib.Verification.SignalRoute
+import Gamelib.Verification.Observation.SignalRoute
 
 namespace GamelibTest.SignalRoute
 open Gamelib

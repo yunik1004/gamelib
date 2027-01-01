@@ -1,4 +1,4 @@
-import Gamelib.Space.PhasePlan
+import Gamelib.Space.Passage
 
 open Gamelib
 namespace PhasePlanTest
@@ -6,7 +6,7 @@ namespace PhasePlanTest
 def corridor (closed : Bool) : FloorPlan :=
   ⟨⟨0,0,3,1⟩, if closed then [⟨1,0,1,1⟩] else []⟩
 
-def doors := PhasePlan.periodic (fun t : Fin 3 => corridor (t == 0))
+def doors : PhasePlan (Fin 3) := .periodic (fun t : Fin 3 => corridor (t == 0))
 def moves : List GridMove := [.east 1,.wait]
 
 #guard doors.route (1,1) (0,0,0) (2,0) moves 2 == .cutoff
@@ -43,7 +43,7 @@ private def firstArrival (mask t : Nat) (frontier : List Nat) : Nat → Option N
     (firstArrival mask (t+1) next fuel).map Nat.succ
 
 private def check (mask : Nat) : Bool :=
-  let plan := PhasePlan.periodic fun t : Fin 3 =>
+  let plan : PhasePlan (Fin 3) := .periodic fun t : Fin 3 =>
     let walls := [0,1,2].filter fun x => !free mask t.val x
     ⟨⟨0,0,3,1⟩,walls.map fun x => ⟨x,0,1,1⟩⟩
   ([0,1,2] : List (Fin 3)).all fun t =>
@@ -56,4 +56,58 @@ private def check (mask : Nat) : Bool :=
     | _ => false
 
 #guard (List.range 512).all check
+/-! ## Moving obstacles -/
+
+def crossing : PhasePlan (Fin 2) String :=
+  .periodic (fun _ => ⟨⟨0,0,3,4⟩,[]⟩) ["cart"] (anchor := fun phase _ => if phase == 0 then (1,0) else (1,2))
+
+#guard {crossing with obstacles := []}.advance (1,1) (0,0,1) (.east 2) == some (1,2,1)
+#guard crossing.advance (1,1) (0,0,1) (.east 2) == none
+#guard crossing.advance (1,1) (0,1,1) .wait == none
+#guard crossing.advance (1,1) (0,0,1) .wait == some (1,0,1)
+#guard crossing.route (1,1) (0,0,1) (2,1) [.east 2,.wait] 2 == .unreachable
+#guard crossing.route (1,1) (0,1,0) (1,0) [.wait] 1 == .unreachable
+#guard crossing.route (1,1) (0,0,1) (2,1) [.east 2,.north 1,.south 1] 5 ==
+  .found [.south 1,.south 1,.east 2,.north 1,.north 1]
+
+def narrow : PhasePlan (Fin 2) String :=
+  {crossing with layout := fun _ => ⟨⟨0,0,3,3⟩,[]⟩}
+#guard narrow.route (1,1) (0,0,1) (2,1) [.east 2,.north 1,.south 1] 18 == .unreachable
+
+def swap : PhasePlan (Fin 2) String :=
+  { crossing with anchor := fun phase _ => if phase == 0 then (2,1) else (0,1) }
+
+#guard swap.conflicts (1,1) (0,0,1) (1,2,1) == [("cart",1/4,3/4)]
+#guard swap.conflicts (1,1) (0,0,0) (1,2,0) == []
+#guard swap.conflicts (1,1) (0,0,1) (1,1,1) == [("cart",1/3,1)]
+#guard swap.conflicts (2,1) (0,0,1) (1,0,1) == [("cart",0,1)]
+
+-- Two adjacent actors moving together keep their shared edge.
+def convoy : PhasePlan (Fin 2) String :=
+  { crossing with anchor := fun phase _ => if phase == 0 then (1,1) else (2,1) }
+#guard convoy.advance (1,1) (0,0,1) (.east 1) == some (1,1,1)
+
+private def cells : List Point2 := (List.range 9).map fun i => (i%3,i/3)
+
+-- Relative speeds are integers from -4 through 4. Every boundary time
+-- is a multiple of 1/12, so the twelve open intervals suffice.
+private def checkPair (p q r s : Point2) : Bool :=
+  let pos := fun (t a b : Nat) => (24-t)*a+t*b
+  let expected := (List.range 12).any fun k =>
+    let t := 2*k+1
+    let overlap := fun (a b : Nat) => a < b+24 && b < a+24
+    overlap (pos t p.1 q.1) (pos t r.1 s.1) &&
+      overlap (pos t p.2 q.2) (pos t r.2 s.2)
+  let world := { crossing with anchor := fun phase _ => if phase == 0 then r else s }
+  (world.contact (1,1) (0,p) (1,q) "cart").isSome == expected
+
+#guard cells.all fun p => cells.all fun q => cells.all fun r => cells.all (checkPair p q r)
+
+-- An obstacle on the start leaves no path, also not an empty one.
+#guard crossing.follow (1,1) (0,1,0) [] == none && crossing.follow (1,1) (0,0,0) [] == some (0,0,0)
+#guard crossing.route (1,1) (0,1,0) (1,0) [.wait] 9 == .unreachable && crossing.route (1,1) (0,0,0) (0,0) [.wait] 0 == .found []
+
+example {s t : Fin 2 × Point2} {path : List GridMove} (h : crossing.follow (1,1) s path = some t) :
+    t.1.val = (s.1.val + path.length) % 2 := PhasePlan.periodic_arrival h
+
 end PhasePlanTest

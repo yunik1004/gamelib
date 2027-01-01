@@ -1,4 +1,4 @@
-import Gamelib.Simulation.StockAttempt
+import Gamelib.Simulation.AttemptPlan.Stock
 
 namespace GamelibTest.StockAttempt
 open Gamelib

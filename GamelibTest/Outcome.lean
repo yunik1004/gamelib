@@ -1,6 +1,6 @@
 import Gamelib.Verification.Outcome
 import Gamelib.Verification.Matching
-import Gamelib.Verification.Search.Trace
+import Gamelib.Verification.Reachability.Trace
 import Gamelib.Verification.Reachability.Search
 
 /-! Distinguish a missing witness from an exclusion, an error and a budget stop. -/

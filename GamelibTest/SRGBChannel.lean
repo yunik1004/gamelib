@@ -1,4 +1,4 @@
-import Gamelib.Interaction.SRGB.Channel
+import Gamelib.Interaction.SRGB
 
 namespace GamelibTest.SRGBChannel
 open Gamelib

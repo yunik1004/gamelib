@@ -6,8 +6,6 @@ import Gamelib.Space.Interpolation.Camera
 import Gamelib.Space.Interpolation.Collisions
 import Gamelib.Space.Interpolation.Timed
 import Gamelib.Space.Occlusion
-import Gamelib.Space.ShakeReview.Basic
-import Gamelib.Space.ShakeTransition
 import Gamelib.Space.Viewpoint
 import Gamelib.Space.Zoom
 import Gamelib.Time.TickGrid
@@ -518,127 +516,6 @@ Both functions check whether start times are in nondecreasing order. If they are
 
 `Tween.collision_sound` proves that the two segments overlap at the reported time. `Tween.collisions_empty_iff` proves that the report is empty exactly when no pair overlaps at any rational time while both segments are active.
 
-# Find HUD crossings during shake
-%%%
-tag := "modeling-find-hud-crossings-during-shake"
-%%%
-
-The camera pans eight pixels from tick 10 to tick 12. A one-pixel vertical shake moves the runner into the panel's row until tick 11. At tick 10 the runner is still to the right of the panel. At tick 11 the shake has ended. Sampling only at whole ticks misses the overlap.
-
-Import `Gamelib.Space.ShakeTransition`.
-
-```lean
-namespace ModelingExamples.FindHudCrossingsDuringShake
-open Gamelib Gamelib.CameraRig Gamelib.CameraShake
-
-def pan : Window := ⟨10,12,by decide⟩
-def startShot : Shot := ⟨{value := 1},(0,0)⟩
-def endShot : Shot := ⟨{value := 1},(8,0)⟩
-def runner : Target String := ⟨"runner",⟨8,1,1,1⟩,⟨0,0,10,5⟩⟩
-def panel : Rect := ⟨4,2,1,1⟩
-def shake := play 0 10 [(1,(0,1))]
-def hits := crossings 0 shake pan startShot endShot [runner] [panel]
-
-#guard (startShot.obstructions endShot [runner] [panel]).isEmpty
-#guard hits.map (·.lower) == [43/4]
-#guard hits.map (·.upper) == [11]
-#guard hits.map (·.witness) == [87/8]
-end ModelingExamples.FindHudCrossingsDuringShake
-```
-
-`crossings` interpolates projected screen edges linearly as the camera pans or zooms. It applies the active offset after projection. `Window.partition` splits the timeline at shake starts and stops. Each report covers one hold, subject and panel, in that order. The list can contain adjacent reports for the same pair.
-
-`Crossing.During` includes the start of a hold if the boxes already overlap. It excludes edge contact, the end of the hold and both transition endpoints. `witness` gives an absolute time inside the overlap. `crossings_iff` covers every rational time, including changes in offset. Check the two endpoint shots separately with `issues` and the offsets at those ticks. Use `checkBounds` below to check subject windows and map coverage.
-
-# Check map and subject edges during shake
-%%%
-tag := "modeling-check-map-and-subject-edges-during-shake"
-%%%
-
-A camera pans across an 18-pixel map. At tick 10 a shift of two pixels to the right exposes the left edge of the map. It also pushes the runner past the right edge of the screen. The runner returns to the screen before the camera covers the gap on the left.
-
-Import `Gamelib.Space.ShakeTransition`.
-
-```lean
-namespace ModelingExamples.CheckMapAndSubjectEdgesDuringShake
-open Gamelib Gamelib.CameraRig Gamelib.CameraShake
-
-def rig : CameraRig := ⟨⟨0,0,18,5⟩,(10,5)⟩
-def runner : Target Nat := ⟨1,⟨8,1,1,1⟩,rig.screen⟩
-def limits : List (Limit Nat) := [.map rig,.subject runner]
-def pan : Window := ⟨10,12,by decide⟩
-def a : Shot := ⟨{value := 1},(0,0)⟩
-def b : Shot := ⟨{value := 1},(8,0)⟩
-def shake := play 0 10 [(1,(2,0))]
-
-#guard checkBounds 0 [] pan a b limits
-#guard !checkBounds 0 shake pan a b limits
-#guard (breaches 0 shake pan a b limits).map (fun x => (x.side,x.witness)) ==
-  [(.left,41/4),(.right,81/8)]
-#guard gapAt 0 shake pan a b (.subject runner) .right (81/8) == 1/2
-end ModelingExamples.CheckMapAndSubjectEdgesDuringShake
-```
-
-Use `.map` to require the projected map to cover the screen. Use `.subject` for each subject that must stay inside its assigned window. Validate the base shots and window dimensions with `Shot.check` first. A positive `gapAt` measures the excess in screen pixels. Zero means the edges touch.
-
-`checkBounds_iff` covers every rational time including both endpoints. `breaches` reports the open transition in hold, limit and side order. Each `witness` lies inside a violation. Its value need not be the first or worst instant. If a new shake starts exactly at the final tick, `checkBounds` can fail with no interior breach. Use `gapAt` at the final tick to inspect that offset.
-
-# Review a camera move with shake on and off
-%%%
-tag := "modeling-review-a-camera-move-with-shake-on-and-off"
-%%%
-
-Use `CameraShake.review` when players can disable shake. This pan carries a runner across a fixed panel. A one-pixel shift moves the runner below the panel for the entire pan. Turning shake off reveals the obstruction.
-
-Import `Gamelib.Space.ShakeReview.Basic`.
-
-```lean
-namespace ModelingExamples.ReviewACameraMoveWithShakeOnAndOff
-open Gamelib Gamelib.CameraRig Gamelib.CameraShake
-
-def rig : CameraRig := ⟨⟨0,0,18,9⟩,(10,5)⟩
-def runner : Target Nat := ⟨1,⟨8,3,1,1⟩,rig.screen⟩
-def pan : Window := ⟨10,12,by decide⟩
-def a : Shot := ⟨{value := 1},(0,2)⟩
-def b : Shot := ⟨{value := 1},(8,2)⟩
-def shake := play 0 10 [(2,(0,1))]
-def inspectPanel (y : Nat) :=
-  review 0 shake pan a b rig [runner] [⟨4,y,1,1⟩] {pan := some 8}
-
-#guard checkMove 0 shake pan a b rig [runner] [⟨4,3,1,1⟩] {pan := some 8}
-#guard !checkMove 0 shake pan a b rig [runner] [⟨4,2,1,1⟩] {pan := some 8}
-#guard !(inspectPanel 1).passed
-#guard (inspectPanel 1).baseObstructions.length == 1
-#guard (inspectPanel 1).crossings.isEmpty
-#guard (inspectPanel 2).crossings.map (·.witness) == [11]
-#guard (inspectPanel 3).passed
-end ModelingExamples.ReviewACameraMoveWithShakeOnAndOff
-```
-
-:::table +header
-*
-  * Report field
-  * What to inspect
-*
-  * `panOK`, `zoomOK`
-  * Movement between base shots and change in scale against the supplied limits
-*
-  * `start`, `finish`
-  * Base shot validity, shifted subject issues and edge excesses in pixels at each endpoint
-*
-  * `baseObstructions`
-  * Panel overlaps with shake off, in normalized transition time
-*
-  * `crossings`, `breaches`
-  * Panel overlaps and edge violations with shake on, in absolute ticks between endpoints
-:::
-
-Use `checkMove` for a yes or no answer. It checks the base move and both endpoints before scanning the interior holds. It stops at the first failure. `checkMove_eq` proves that the answer matches the full report’s `passed` field.
-
-Use `review` to locate every violation. The compiled search looks up the combined displacement once per hold and shares it between panel and edge checks. It checks the final tick separately because a new hold can start there.
-
-`review_iff` proves that `passed` is equivalent to `SafeMove`. It checks the base camera leg and the shifted projections throughout the move, including a new offset at the final tick. The two settings stay fixed for the duration of each check. Use `firstExcess?` separately for a limit on shake amplitude.
-
 # Check what a 3D camera shows
 %%%
 tag := "modeling-viewpoint"
@@ -654,9 +531,10 @@ open Gamelib Blockout Viewpoint
 
 def ida : Vec := ⟨0,0,1.2⟩
 def tom : Vec := ⟨2,0,1.2⟩
-def room : Blockout := {solids := #[
-  .box "pillar" ⟨-0.5,-2,1.5⟩ ⟨0.4,0.4,3⟩,.box "floor" ⟨1,0,-0.1⟩ ⟨12,12,0.2⟩]}
-def scene : Array Scene := Scene.blocks room
+def block (name : String) (at_ size : Vec) : World.Thing :=
+  {name, frame := {at_}, parts := #[{shape := .box size}]}
+def scene : World := {things := #[
+  block "pillar" ⟨-0.5,-2,1.5⟩ ⟨0.4,0.4,3⟩, block "floor" ⟨1,0,-0.1⟩ ⟨12,12,0.2⟩]}
 
 def pair : Viewpoint := {at_ := ⟨1,-3.5,1.5⟩, aim := ⟨1,0,1.1⟩, tall := 40}
 /-- Each face fills at least a fifteenth of the height of the picture. -/
@@ -679,7 +557,7 @@ def chase : Chase := {back := 4, up := 2}
 end ModelingExamples.TableTalk
 ```
 
-1. Compute the solids once with {name Gamelib.Blockout.Scene.blocks}`Scene.blocks`. {name Gamelib.Viewpoint.issues}`Viewpoint.issues` then names each subject that is outside, hidden or too small.
+1. Give {name Gamelib.Viewpoint.issues}`Viewpoint.issues` the world of your game. It names each subject that is outside, hidden or too small.
 2. Test each cut with {name Gamelib.Viewpoint.crosses}`Viewpoint.crosses` and {name Gamelib.Viewpoint.jumps}`Viewpoint.jumps`.
 3. Follow a target with {name Gamelib.Viewpoint.Chase.along}`Chase.along`. {name Gamelib.Viewpoint.swing}`Viewpoint.swing` gives the fastest turn, and {name Gamelib.Viewpoint.warning}`Viewpoint.warning` gives the time in which a point stays in sight.
 4. Use {name Gamelib.Viewpoint.arcOf}`Viewpoint.arcOf` for the visual angle on a real screen. It also works for a part of a split screen.

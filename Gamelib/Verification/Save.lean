@@ -19,5 +19,6 @@ import Gamelib.Verification.Save.Slots
 import Gamelib.Verification.Save.Storage
 import Gamelib.Verification.Save.Upgrade
 import Gamelib.Verification.Save.UpgradeSearch
+import Gamelib.Verification.Save.Retry
 
 /-! Save formats, lost checkpoints, collisions, reloads and version conversion. -/

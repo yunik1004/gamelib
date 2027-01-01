@@ -1,7 +1,7 @@
 import Gamelib.Logic.Contract
 import Gamelib.Core.Words
 import Gamelib.Simulation.Dynamics
-import Gamelib.Verification.Search
+import Gamelib.Verification.Reachability.Breach
 import Gamelib.Verification.Reachability
 import Gamelib.Logic.Unlock
 

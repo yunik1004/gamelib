@@ -1,4 +1,4 @@
-import Gamelib.Time.Recharge
+import Gamelib.Time.Recharge.Basic
 import Gamelib.Verification.Balance.Sample
 import Gamelib.Verification.Balance.Stages
 

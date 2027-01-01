@@ -1,5 +1,4 @@
 import Gamelib.Core.Blank
-import Gamelib.Presentation.Text
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -7,6 +6,31 @@ import Std.Data.HashSet
 the declared number of times, in any order. -/
 
 namespace Gamelib
+
+/-- A text is a list of fixed pieces and slots. -/
+inductive TextPart (V : Type) where
+  | literal (text : String)
+  | slot (name : V)
+  deriving DecidableEq, Repr
+
+namespace TextPart
+variable {V : Type}
+
+def slots (parts : List (TextPart V)) : List V :=
+  parts.filterMap fun
+    | .literal _ => none
+    | .slot v => some v
+
+def format (parts : List (TextPart V)) (value : V → String) : String :=
+  String.join (parts.map fun
+    | .literal text => text
+    | .slot v => value v)
+
+end TextPart
+
+/-- Measure the final display string using the caller's font, code point or cell metric. -/
+def textFits (measure : String → Nat) (limit : Nat) (value : String) : Bool :=
+  measure value ≤ limit
 
 inductive TextError (V : Type) where
   | undeclared

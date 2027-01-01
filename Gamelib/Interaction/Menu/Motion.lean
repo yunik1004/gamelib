@@ -3,7 +3,7 @@ import Gamelib.Interaction.Menu.Screen
 /-! Motion of the plates of a game interface: slides one after another, a cut between two screens and what the player sees at each tick.
 
 A `Change` builds the picture of each tick as a `Screen`, so all checks of a still screen also work in the middle of a motion. Motion here means a slide or a late appearance.
-Plates do not grow, turn or fade. `SRGB.inkContrast` and `Contrast.fadePasses` check a text that fades. -/
+Plates do not grow, turn or fade. `SRGB.inkContrast` checks a text at one moment of a fade. -/
 
 namespace Gamelib.Menu
 

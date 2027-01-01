@@ -1,4 +1,4 @@
-import Gamelib.Verification.Tradeoffs
+import Gamelib.Verification.CostRoute.Tradeoffs
 
 namespace GamelibTest.BudgetIndex
 open Gamelib

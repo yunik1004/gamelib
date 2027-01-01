@@ -1,5 +1,5 @@
 import Gamelib.Time.Routing.Audit
-import Gamelib.Time.BookingSearch
+import Gamelib.Time.Routing.BookingSearch
 import Gamelib.Verification.Assignment.Choices
 
 /-! Assign eligible channels and isolate conflicting bookings. -/

@@ -4,12 +4,10 @@ import Gamelib.Core.Probability.Bind
 import Gamelib.Core.Probability.Conditional
 import Gamelib.Core.Probability.Evolution
 import Gamelib.Core.Probability.Rates
-import Gamelib.Core.TicketSource
 import Gamelib.Core.TicketSource.Wide
 import Gamelib.Core.Tickets.Rank
 import Gamelib.Core.Tickets.Replay
 import Gamelib.Core.Variation
-import Gamelib.Presentation.ProbabilityText
 
 open Verso.Genre Manual InlineLean
 
@@ -22,7 +20,7 @@ tag := "rewards"
 
 Describe a reward table with weights. Lean calculates each chance as an exact fraction.
 
-* One table: {ref "finite-weighted-reward"}[its mean and its chance of loss], {ref "finite-audit-rates"}[its rates] and {ref "finite-check-displayed-reward-probabilities"}[the rates on the screen].
+* One table: {ref "finite-weighted-reward"}[its mean and its chance of loss] and {ref "finite-audit-rates"}[its rates].
 * Several draws: {ref "finite-combine-weighted-draws"}[combined draws] and {ref "finite-merge-repeated-outcomes"}[repeated outcomes].
 * Recorded draws: {ref "finite-replay-draws-from-a-seed"}[replay from a seed] and {ref "finite-check-recorded-draws-after-a-patch"}[checks after a patch].
 
@@ -482,65 +480,3 @@ A distance of zero means every event has the same probability. The same ticket c
 For any score from zero to one, `expectation_gain_le` and `expectation_loss_le` bound the change in its mean. Applying the same grouping or random follow-up to both tables cannot increase the distance. In the example, each gem grants a bonus half the time, so the chance of a bonus rises by 1/10.
 
 When both the table and the follow-up change, `totalVariation_bind_le` adds the first draw's distance to the mean distance between follow-ups, weighted by the original draw. Use `totalVariation_triangle` to combine bounds across successive patches.
-
-# Check displayed reward probabilities
-%%%
-tag := "finite-check-displayed-reward-probabilities"
-%%%
-
-A chest awards gems from two rows. The UI shows one fraction per reward. The retired map has no tickets, so it should have no row.
-
-Import `Gamelib.Presentation.ProbabilityText`.
-
-```lean
-namespace FiniteExamples.CheckDisplayedRewardProbabilities
-open Gamelib
-
-def chest : Distribution String :=
-  ⟨[("gem",1),("coin",4),("gem",1),("map",0)],by decide⟩
-
-#guard chest.rates == [("gem",1/3),("coin",2/3)]
-#guard ProbabilityText.labels chest == [("gem","1/3"),("coin","2/3")]
-#guard ProbabilityText.audit chest [("coin","2/3"),("gem","1/3")] == none
-#guard ProbabilityText.audit chest [("gem","1/2"),("coin","1/2")] ==
-  some (.changed 0 "gem" "1/3" "1/2")
-#guard ProbabilityText.audit chest [("coin","2/3")] == some (.missing "gem" "1/3")
-
-example : (chest.rates.map Prod.snd).sum = 1 := chest.sum_rates
-
-def bundle : Distribution String :=
-  ⟨[("ruby",1),("coin",4),("opal",1)],by decide⟩
-
-#guard ProbabilityText.auditOrdered bundle [("coin","2/3")] == some (.missing "ruby" "1/6")
-#guard ProbabilityText.auditOrdered bundle [("coin","1/2")] ==
-  some (.changed 0 "coin" "2/3" "1/2")
-#guard ProbabilityText.auditOrdered bundle [("opal","1/6"),("coin","2/3"),("ruby","1/6")] == none
-
-example (shown : List (String × String)) :
-    ProbabilityText.auditOrdered bundle shown = none ↔ shown.Perm (ProbabilityText.labels bundle) :=
-  ProbabilityText.auditOrdered_perm bundle shown (fun _ => toString)
-
-def category (item : String) := if item == "coin" then "currency" else "gem"
-
-#guard (bundle.map category).rates == [("gem",1/3),("currency",2/3)]
-def shown : List (String × ProbabilityText.RateLabel) :=
-  [("gem",.rounded 33 100),("coin",.rounded 67 100)]
-#guard ProbabilityText.matchesRates chest.rates shown
-#guard ProbabilityText.matchesRates [("gem",33/100),("coin",67/100)] shown
-#guard !ProbabilityText.matchesRates [("gem",33/100),("coin",2/3)] shown
-end FiniteExamples.CheckDisplayedRewardProbabilities
-```
-
-Use {name Gamelib.ProbabilityText.matchesRates}`ProbabilityText.matchesRates` when the display rounds probabilities. Give the exact rates and the labels in the same order. Each label specifies an exact fraction or a count and a scale. For example, 33 percent uses a count of 33 and a scale of 100. At the midpoint, use the higher count. Both tables in the first two checks fit the same labels. The last table fails because its exact rates do not sum to one.
-
-Use `rates` for calculations. `mem_rates_iff` identifies each positive outcome with its exact probability. `sum_filter_rates` proves that summing any selection of rows recovers the probability of that event. Use `map` before `rates` to group items by category. `mem_rates_map_iff` relates each group to the corresponding event in the original table.
-
-The compiled {name Gamelib.ProbabilityText.audit}`ProbabilityText.audit` starts by adding up weights in a list. The retired map counts as a distinct ID even though its zero weight leaves it off the display. If more rows follow the ninth distinct ID, the audit copies the accumulated weights into a hash table, including zeros. It continues with the next row. The hash table merge skips the original rows whose weights the list already contains.
-
-Use stable IDs as keys when checking UI text. Both audits accept any display order and report the first changed, duplicate or unexpected row with a zero-based index. They check for missing IDs only after all supplied rows match.
-
-When several IDs are missing, `audit` picks one in hash table traversal order. Use {name Gamelib.ProbabilityText.auditOrdered}`ProbabilityText.auditOrdered` to report the first missing ID in label order. A display with just the coin omits both ruby and opal. The audit reports ruby because it comes first in the bundle. {name Gamelib.ProbabilityText.auditOrdered_perm}`auditOrdered_perm` proves that the display passes exactly when its rows form a permutation of the expected labels.
-
-For other UI tables, pass the expected rows and then the displayed rows to {name Gamelib.TableAudit.diagnoseOrdered}`TableAudit.diagnoseOrdered`. If an ID repeats in the expected rows, its first occurrence sets the order and its last occurrence sets the value.
-
-The default formatter expects `1/3` even when the source weights give `2/6`. Pass a function of the outcome ID and exact probability to `labels`, `audit` or `auditOrdered` for localized text. `audit_iff` proves agreement with that formatter. If it rounds two probabilities to the same text, the audit cannot distinguish them.

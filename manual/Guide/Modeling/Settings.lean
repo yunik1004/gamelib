@@ -1,5 +1,4 @@
 import VersoManual
-import Gamelib.Space.ShakeReview.Settings
 import Gamelib.Time.Capacity.Overload
 import Gamelib.Time.Capacity.Peak
 import Gamelib.Time.Order
@@ -12,7 +11,6 @@ import Gamelib.Time.Runs.Gaps
 import Gamelib.Time.Runs.Index
 import Gamelib.Time.Runs.Merge
 import Gamelib.Time.Settings.Basic
-import Gamelib.Time.Settings.Bookings
 import Gamelib.Time.Settings.Compact
 import Gamelib.Time.Settings.Cursor
 import Gamelib.Time.Settings.Index
@@ -25,70 +23,6 @@ open Verso.Genre Manual InlineLean
 set_option verso.code.warnLineLength 110
 
 #doc (Manual) "Settings and display schedules" =>
-
-# Change settings during a camera move
-%%%
-tag := "modeling-change-settings-during-a-camera-move"
-%%%
-
-At tick 5 the player turns shake off. The next hold begins at tick 6 while shake is hidden. Turning it back on at tick 8 reveals the second hold for its two remaining ticks.
-
-Import `Gamelib.Space.ShakeReview.Settings`.
-
-```lean
-namespace ModelingExamples.ChangeSettingsDuringACameraMove
-open Gamelib Gamelib.CameraRig Gamelib.CameraShake
-
-def plan := play 0 4 [(2,(0,2)),(4,(1,0))]
-def changes : Timeline Nat Bool := [⟨5,false⟩,⟨8,true⟩]
-def visible := withSettings plan true changes
-
-#guard offset 0 visible 4 == (0,2)
-#guard offset 0 visible 5 == (0,0)
-#guard offset 0 visible 8 == (1,0)
-#guard offset 0 visible 10 == (0,0)
-#guard firstExcess? 0 visible 1 == some 4
-
-def rig : CameraRig := ⟨⟨0,0,20,15⟩,(10,5)⟩
-def runner : Target Nat := ⟨1,⟨8,5,1,1⟩,rig.screen⟩
-def safeAt (y : Nat) :=
-  checkAllSettings 0 plan ⟨4,10,by decide⟩ ⟨{value := 1},(3,4)⟩ ⟨{value := 1},(5,4)⟩
-    rig [runner] [⟨5,y,1,1⟩] {pan := some 2}
-
-#guard safeAt 4
-#guard !safeAt 3
-end ModelingExamples.ChangeSettingsDuringACameraMove
-```
-
-Pass `visible` to `review` to check this schedule. To cover all schedules, call {name}`Gamelib.CameraShake.checkAllSettings`. At tick 4, shake moves the runner down two pixels onto the panel at row 3. Moving the panel to row 4 keeps the runner clear.
-
-The checker tests two constant settings, off and on. By {name}`Gamelib.CameraShake.checkAllSettings_iff`, both checks pass exactly when `review` passes for either initial setting and every finite sequence of changes. Switching takes effect immediately, including at the final tick. Hiding shake leaves its clock running.
-
-`Timed.valueAt` uses the initial setting until the first assignment. Assignments apply on their tick, even at tick zero. The last input at a tied tick wins. `Booking.selectBy` accepts any setting type and a predicate on the setting, owner and task. It splits bookings at changes. `activeAt_selectBy` guarantees the same active tasks in the same order as filtering at each tick, including duplicate tasks. Use this for sustained effects. A system that treats each booking start as a trigger would retrigger on split boundaries.
-
-Compiled `Booking.selectBy` builds an index, seeks to each booking's start and scans changes up to its end. Equal-time assignments produce one cut. An assignment that repeats the current value still splits a hold.
-
-When several effects share the same setting, prepare the history once. Here a reduced-motion setting replaces a moving highlight with a stationary outline. The two effects use the same timing but opposite predicates.
-
-Import `Gamelib.Time.Settings.Bookings`.
-
-```lean
-namespace ModelingExamples.SharedMotionSetting
-open Gamelib
-
-def reduced := Timed.prepare false [⟨5,true⟩,⟨8,false⟩]
-def effect (name : String) : List (Booking Unit String) :=
-  [⟨(),name,Window.mk 4 10⟩]
-
-def moving := reduced.selectBy (fun on _ _ => !on) (effect "highlight")
-def still := reduced.selectBy (fun on _ _ => on) (effect "outline")
-
-#guard moving.map (fun b => (b.slot.start,b.slot.stop)) == [(4,5),(8,10)]
-#guard still.map (fun b => (b.slot.start,b.slot.stop)) == [(5,8)]
-end ModelingExamples.SharedMotionSetting
-```
-
-`Timed.SettingIndex.selectBy_prepare` proves that reusing the index returns the same fragments as `Booking.selectBy`. By `Timed.SettingIndex.selectBy_append`, you can process batches separately and concatenate their results in input order.
 
 # Seek through setting changes
 %%%

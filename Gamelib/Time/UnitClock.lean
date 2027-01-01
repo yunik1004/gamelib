@@ -1,8 +1,7 @@
 import Gamelib.Core.Rate
-import Gamelib.Presentation.Feedback.Rules
-import Gamelib.Time.TickGrid.Basic
+import Gamelib.Time.TickGrid
 
-/-! Convert tagged frame and tick positions through exact timestamps in seconds. -/
+/-! Convert tagged frame and tick positions and whole timelines through exact timestamps in seconds. -/
 
 namespace Gamelib
 
@@ -76,28 +75,106 @@ theorem convert?_reverse {target : UnitClock V} {i : Quantity U} {j : Quantity V
     (ok : source.convert? target i = some j) : target.convert? source j = some i :=
   (target.convert?_iff source j i).mpr ((source.convert?_iff target i j).mp ok).symm
 
+/-- Duration of a sample count in seconds, independent of the clock origin. -/
+def elapsed (count : Quantity U) : Seconds := ⟨count.value / source.rate.value⟩
+
+/-- Convert durations, ignoring offsets on both clocks. Reject fractional target counts. -/
+def convertSpan? (target : UnitClock V) (count : Quantity U) : Option (Quantity V) :=
+  ({target with origin := ⟨0⟩} : UnitClock V).position? (source.elapsed count)
+
+theorem convertSpan?_iff (target : UnitClock V) (a : Quantity U) (b : Quantity V) :
+    source.convertSpan? target a = some b ↔ source.elapsed a = target.elapsed b := by
+  rw [convertSpan?,position?_iff]
+  simp [timeAt,grid,TickGrid.timeAt,elapsed,Rat.zero_add,eq_comm]
+
 /-- Apply speed to a count of elapsed units. The clock origin contributes
 no extra travel time. The distance unit follows the speed's numerator. -/
 def distance (speed : Rate D Second) (elapsed : Quantity U) : Quantity D Rat :=
-  speed.apply ⟨elapsed.value / source.rate.value⟩
+  speed.apply (source.elapsed elapsed)
 
-/-- Convert a tagged cue position to a tick on the playback clock. Erase
-the tick tag only after checking representability. Preserve the occurrence. -/
-def cue? {E C I : Type} (playback : UnitClock Tick)
-    (entry : Timed (Quantity U) (Cue E C I)) : Option (Timed Nat (Cue E C I)) :=
-  (source.convert? playback entry.atTime).map fun tick => ⟨tick.value,entry.event⟩
+section Timelines
+variable {A : Type} (target : UnitClock V)
 
-theorem cue?_iff {E C I : Type} (playback : UnitClock Tick)
-    (entry : Timed (Quantity U) (Cue E C I)) (out : Timed Nat (Cue E C I)) :
-    source.cue? playback entry = some out ↔
-      source.timeAt entry.atTime = playback.timeAt ⟨out.atTime⟩ ∧ entry.event = out.event := by
-  cases out
-  simp only [cue?,Option.map_eq_some_iff,convert?_iff,Timed.mk.injEq]
-  constructor
-  · rintro ⟨⟨n⟩,ok,rfl,rfl⟩
-    exact ⟨ok,rfl⟩
-  · rintro ⟨ok,rfl⟩
-    exact ⟨_,ok,rfl,rfl⟩
+/-- Resolve absolute seconds without sorting or combining simultaneous events. -/
+def timestamps (events : Timeline (Quantity U) A) : Timeline Rat A :=
+  events.map fun e => ⟨(source.timeAt e.atTime).value,e.event⟩
+
+/-- Change clocks without rounding. Reject the whole timeline if any position
+is unrepresentable. Use `playback?` to enforce order and an end position. -/
+def timeline? (events : Timeline (Quantity U) A) : Option (Timeline (Quantity V) A) :=
+  events.mapM fun e => (source.convert? target e.atTime).map fun t => ⟨t,e.event⟩
+
+theorem timeline?_iff (events : Timeline (Quantity U) A) (out : Timeline (Quantity V) A) :
+    source.timeline? target events = some out ↔
+      source.timestamps events = target.timestamps out := by
+  unfold timeline? timestamps
+  induction events generalizing out with
+  | nil => cases out <;> simp
+  | cons x xs ih =>
+    cases out with
+    | nil => simp [List.mapM_cons,Option.bind_eq_some_iff]
+    | cons y ys =>
+      cases x
+      cases y
+      simp [List.mapM_cons,Option.bind_eq_some_iff,Option.map_eq_some_iff,
+        convert?_iff,ih,timeAt]
+      grind
+
+/-- The first off-grid event. The index starts at zero. A negative target
+position precedes the target origin. Otherwise the position is fractional. -/
+structure TimingIssue (From To : Type) where
+  index : Nat
+  position : Quantity From
+  targetPosition : Quantity To Rat
+
+instance {U V : Type} : DecidableEq (TimingIssue U V)
+  | ⟨a,b,c⟩, ⟨x,y,z⟩ =>
+    decidable_of_iff (a = x ∧ b = y ∧ c = z) (by simp)
+
+instance {U V : Type} : Repr (TimingIssue U V) where
+  reprPrec v _ := "TimingIssue " ++ repr (v.index,v.position,v.targetPosition)
+
+private def scanTimes : Nat → Timeline (Quantity U) A → Option (TimingIssue U V)
+  | _, [] => none
+  | i, e::es =>
+    if (source.convert? target e.atTime).isSome then scanTimes (i+1) es
+    else
+      let t := source.timeAt e.atTime
+      some ⟨i,e.atTime,⟨(t.value-target.origin.value)*target.rate.value⟩⟩
+
+/-- Diagnose exact conversion before applying any sorting or stop-time policy. -/
+def timelineIssue? (events : Timeline (Quantity U) A) := source.scanTimes target 0 events
+
+theorem timelineIssue?_none (events : Timeline (Quantity U) A) :
+    source.timelineIssue? target events = none ↔ (source.timeline? target events).isSome := by
+  unfold timelineIssue? timeline?
+  generalize 0 = i
+  induction events generalizing i with
+  | nil => simp [scanTimes]
+  | cons e es ih =>
+    rw [scanTimes,List.mapM_cons]
+    cases h : source.convert? target e.atTime with
+    | none => simp
+    | some tick =>
+      simp only [Option.isSome_some,↓reduceIte,ih]
+      cases es.mapM (fun e => (source.convert? target e.atTime).map fun t => ⟨t,e.event⟩ :
+        Timed (Quantity U) A → Option (Timed (Quantity V) A)) <;> simp
+
+/-- Produce a native timeline for the target clock. The target origin and
+the converted stop are inclusive. Equal ticks preserve input order. -/
+def playback? (stop : Quantity U) (events : Timeline (Quantity U) A) :=
+  target.grid.frame? (source.timeAt stop).value (source.timestamps events)
+
+theorem playback?_iff (stop : Quantity U) (events : Timeline (Quantity U) A)
+    (duration : Nat) (ticks : Timeline Nat A) :
+    source.playback? target stop events = some (duration,ticks) ↔
+      target.timeAt ⟨duration⟩ = source.timeAt stop ∧
+      target.grid.times ticks = source.timestamps events ∧
+      ticks.Pairwise (fun x y => x.atTime ≤ y.atTime) ∧
+      ∀ x ∈ ticks, x.atTime ≤ duration := by
+  simp only [playback?,TickGrid.frame?_eq_some_iff,timeAt,Quantity.mk.injEq]
+
+end Timelines
 
 end UnitClock
 end Gamelib

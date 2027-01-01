@@ -1,4 +1,4 @@
-import Gamelib.Time.TrackBookings.Demand
+import Gamelib.Time.TrackPeak.Demand
 import Gamelib.Time.Pulse.Basic
 import Gamelib.Time.CycleIntersection
 

@@ -1,6 +1,6 @@
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Logic.Bands.Fitting
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 
 /-! Intersect each candidate range with the required ranges for its key. -/
 

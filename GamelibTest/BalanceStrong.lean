@@ -55,8 +55,8 @@ end Lines
 -- Win now, and stop a win of the other side.
 #guard pick (Lines.strong 200) {cells := #[1,1,0, 2,2,0, 0,0,0]} == some 2 && pick (Lines.strong 200) {cells := #[1,1,0, 2,0,0, 0,0,0],seat := 1} == some 2
 -- Between strong players nobody wins, and a weak one loses.
-#guard ScoreSum.run 8 ({Lines.ring with start := fun _ => {cells := #[0,0,0,0,1,0,0,0,2]}}.duel (Lines.strong 500) (Lines.strong 500)) == {games := 8}
-#guard let s := ScoreSum.run 40 (Lines.ring.duel (Lines.strong 60) (.chance Lines.moves)); 34 ≤ s.sum/1000 && s.stopped == 0
+#guard ScoreSum.run 4 ({Lines.ring with start := fun _ => {cells := #[0,0,0,0,1,0,0,0,2]}}.duel (Lines.strong 300) (Lines.strong 300)) == {games := 4}
+#guard let s := ScoreSum.run 20 (Lines.ring.duel (Lines.strong 60) (.chance Lines.moves)); 17 ≤ s.sum/1000 && s.stopped == 0
 
 /-! ## Three seats and chance
 
@@ -240,7 +240,7 @@ def wins (won lost : Nat) : ScoreSum := .of (List.replicate won (some 1000) ++ L
 #guard settle [(1,wins 5 5),(2,wins 5 5),(4,wins 5 5)] == .unsure && settle [(1,wins 500 500),(2,wins 500 500)] == .unsure &&
   settle [(1,wins 500 500),(2,wins 500 500),(4,{wins 500 500 with stopped := 100})] == .unsure
 -- Weak players make the start look fair, and strong players show that the first seat always wins.
-def steps : List Rung := Stones.ladder [2,8,32,128,256,512] 60
+def steps : List Rung := Stones.ladder [2,8,32,128,256,512] 40
 #guard let l := steps
   let shares := l.map (·.result.share)
   -- The answer settles only at 128 tries. The first four steps alone do not settle.

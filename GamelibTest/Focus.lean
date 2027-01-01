@@ -1,7 +1,8 @@
 import Gamelib.Verification.Activation
-import Gamelib.Interaction.Focus
+import Gamelib.Interaction.Focus.Extension
+import Gamelib.Interaction.Focus.Mixed
+import Gamelib.Interaction.Focus.Modal
 import Gamelib.Verification.Reachability
-import Gamelib.Verification.Search
 
 namespace GamelibTest.Focus
 open Gamelib
@@ -215,127 +216,5 @@ private def hidden : Panel Nat Nat Unit Key :=
 -- Reaching the same screen from different buttons must keep distinct callers.
 #guard run [.right,.enter,.back] == some (0,[],1,[1,0])
 #guard run [.enter,.back] == some (0,[],0,[1,0])
-
--- The same visible list position should survive a changed filter when its
--- previous ID vanishes. An ID that remains available takes priority.
-private def listPanel : Panel Nat Nat Unit Nat where
-  viewport := ⟨0,0,60,60⟩
-  widgets := (List.range 6).map fun i =>
-    { id := i, frame := ⟨0,10*i,60,10⟩, handle := fun _ _ => none }
-
-private def filters : FocusPlan Nat Nat Nat Nat where
-  moves _ := []
-  activate _ _ mask := some mask
-  inScope mask id := mask.testBit id
-
-private def applyFilter : System Nat Nat Nat :=
-  ⟨63,fun before after => some ⟨after,[before,after]⟩⟩
-
-private def checkIndex (before after : Nat) :=
-  let rows := fun (mask : Nat) => (List.range 6).filter mask.testBit
-  let dst := rows after
-  (rows before).zipIdx.all fun (i,pos) =>
-    let expected := if after.testBit i then some i else (dst.drop pos).head?.or dst.getLast?
-    match listPanel.focusStep applyFilter (listPanel.keepFocusIndex filters) (before,i) after with
-    | .ok out => expected == some out.state.2 && out.state.1 == after && out.signals == [before,after]
-    | .error (.lostFocus id) => dst.isEmpty && id == i
-    | _ => false
-
-#guard (List.range 64).all fun before => (List.range 64).all (checkIndex before)
-
-#guard match menu.controller game (menu.keepFocusIndex broken) 0 with
-  | .ok ui => (ui.replay [.right,.enter,.back]).any fun out =>
-    out.state == (false,0) && out.signals == [1,2,3]
-  | _ => false
-#guard match menu.focusStep game (menu.keepFocusIndex broken) (true,2) .right with
-  | .error (.blockedMove 0) => true
-  | _ => false
-
--- A valid saved caller overrides the plan. With a stale caller and a stale
--- preferred ID, use the former position in the new dialog's scope.
-#guard match layers.modalStep dialogs (layers.keepFocusIndex nav) effect closing .back with
-  | .ok out => out.state == (⟨1,[1]⟩,3)
-  | _ => false
-#guard match (disabled [2]).modalStep dialogs ((disabled [2]).keepFocusIndex nav) effect
-    (⟨2,[0,1]⟩,5) .back with
-  | .ok out => out.state == (⟨1,[1]⟩,3) && out.signals == [1]
-  | _ => false
-#guard match layers.focusStep dialogs (layers.keepFocusIndex nav) (0,1) .enter with
-  | .ok out => out.state == (1,2)
-  | _ => false
-
-private def guarded := menu.reserveNavigation plan fun dialog =>
-  if dialog then [.right] else [.right,.right,.enter]
-
--- The second right and enter stay on widget 1. Back still closes the dialog.
-#guard (guarded.moves false).deterministic
-#guard !(guarded.moves true).deterministic
-#guard match menu.controller game guarded 0 with
-  | .error _ => false
-  | .ok ui => match ui.runFrom ui.initial [.right,.right,.enter] with
-    | some out => out.state == (false,1) && out.signals == []
-    | none => false
-#guard match menu.focusStep game guarded (true,2) .back with
-  | .ok out => out.state == (false,1) && out.signals == [3]
-  | _ => false
-#guard match menu.focusStep game guarded (true,2) .right with
-  | .error (.blockedMove 0) => true
-  | _ => false
-#guard match menu.focusStep game guarded (false,2) .enter with
-  | .error (.unavailable 2) => true
-  | _ => false
-
-private def checkReserved (mask : Nat) (screen : Bool) :=
-  let buttons : List Key := [.right,.enter,.back,.other]
-  let keys := buttons.zipIdx.filterMap fun (k,n) => if mask.testBit n then some k else none
-  let updated := menu.reserveNavigation plan (fun _ => keys ++ keys)
-  let observe := fun (result : Except (FocusIssue Nat) (Change (Bool × Nat) Nat)) =>
-    match result with
-    | .error e => Sum.inl e
-    | .ok out => Sum.inr (out.state,out.signals)
-  (List.range 4).all fun i => buttons.all fun k =>
-    let original := menu.focusStep game plan (screen,i) k
-    let live := if screen then i == 2 else i < 2
-    let edge := k == .right && (if screen then i == 2 else i == 0)
-    let expected := if live && keys.contains k && !edge then .ok ⟨(screen,i),[]⟩ else original
-    observe (menu.focusStep game updated (screen,i) k) == observe expected
-
-#guard (List.range 16).all fun mask => [true,false].all (checkReserved mask)
-
-private abbrev Event := PanelInput Key Unit
-private def clickable : Panel Nat Bool Unit Bool :=
-  {menu with widgets := menu.widgets.map fun w => {w with handle := fun _ _ => some (w.id == 1)}}
-private def original : FocusPlan Nat Bool Key Bool :=
-  {plan with moves := fun s => plan.moves s ++ [⟨0,.other,0⟩]}
-private def reserved (dialog : Bool) : List Key :=
-  if dialog then [.right,.enter] else [.right,.back,.other]
-private def trim := clickable.stripBoundary game original reserved (false,0)
-private def clickAt (x : Nat) : Event := .click ⟨(),(),(x,10)⟩
-
--- Keep a declared self-loop even when it emits nothing.
-#guard trim [.key .other,.key .back,.key .right,.key .right] == [.key .other,.key .right]
-#guard trim [.key .back,clickAt 40,.key .enter,.key .back,.key .back] ==
-  [clickAt 40,.key .back]
-#guard trim [clickAt 40,.key .enter,clickAt 10,.key .back] == [clickAt 40,clickAt 10]
--- A blocked move or missed click ends filtering before the next reserved key.
-#guard trim [clickAt 40,.key .right,.key .enter] == [clickAt 40,.key .right,.key .enter]
-#guard trim [.key .back,clickAt 60,.key .back] == [clickAt 60,.key .back]
-
-private def events : List Event :=
-  [.key .right,.key .enter,.key .back,.key .other,clickAt 10,clickAt 40,clickAt 60]
-
-private def playMixed (pad : FocusPlan Nat Bool Key Bool) (path : List Event) := do
-  let ui ← (clickable.mixedController game pad 0).toOption
-  let out ← ui.replay path
-  return (out.state,out.signals)
-
-#guard playMixed original (trim [clickAt 40,.key .enter,.key .back,.key .back]) ==
-  some ((false,1),[1,2,3])
-
-#guard events.all fun a => events.all fun b => events.all fun c => events.all fun d =>
-  let path := [a,b,c,d]
-  let short := trim path
-  trim short == short &&
-    playMixed original short == playMixed (clickable.reserveNavigation original reserved) path
 
 end GamelibTest.Focus

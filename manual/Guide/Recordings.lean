@@ -12,14 +12,14 @@ import Gamelib.Verification.Ambiguity
 import Gamelib.Verification.Observation.Coverage
 import Gamelib.Verification.Observation.Reconstruction
 import Gamelib.Verification.Observation.Reports
+import Gamelib.Verification.Observation.SignalRoute
+import Gamelib.Verification.Reachability.Breach
 import Gamelib.Verification.ReplayAudit.Basic
 import Gamelib.Verification.ReplayAudit.Changes
 import Gamelib.Verification.ReplayAudit.Delta
 import Gamelib.Verification.ReplayAudit.Inspect
 import Gamelib.Verification.ReplayAudit.Stops
 import Gamelib.Verification.ReplayAudit.Timeline
-import Gamelib.Verification.Search
-import Gamelib.Verification.SignalRoute
 
 open Verso.Genre Manual InlineLean
 
@@ -140,7 +140,7 @@ tag := "verification-find-a-shortest-contract-violation"
 
 A menu should emit one click for every accepted press. The second press closes the menu silently. The third key in the input list is unbound.
 
-Import `Gamelib.Verification.Search`.
+Import `Gamelib.Verification.Reachability.Breach`.
 
 ```lean
 namespace VerificationExamples.FindAShortestContractViolation
@@ -593,7 +593,7 @@ tag := "verification-reproduce-an-exact-event-sequence"
 
 A single input can emit several signals. Other inputs may move the player without emitting anything. Use `System.signalRoute` when the event order and final state both matter.
 
-Import `Gamelib.Verification.SignalRoute`.
+Import `Gamelib.Verification.Observation.SignalRoute`.
 
 ```lean
 namespace VerificationExamples.ReproduceAnExactEventSequence
@@ -627,7 +627,7 @@ A new build might add telemetry, rename controls or move an audio cue to a later
 
 Use `System.mapSignals` to select a channel. Return an empty list to drop an event, a singleton to rename it or several signals to expand it. The following check finds the shortest way to play the chime and reach the exit. It permits any number of telemetry events.
 
-Import `Gamelib.Verification.SignalRoute`.
+Import `Gamelib.Verification.Observation.SignalRoute`.
 
 ```lean
 namespace VerificationExamples.ReproduceSelectedEventsOrCompleteSteps
@@ -794,7 +794,7 @@ tag := "verification-diagnose-a-recording-that-fails-to-replay"
 
 Use `System.diagnoseSignals` to separate a missing event sequence from a final state that the recording cannot reach. The returned path counts inputs. The reported count measures signals.
 
-Import `Gamelib.Verification.SignalRoute`.
+Import `Gamelib.Verification.Observation.SignalRoute`.
 
 ```lean
 namespace VerificationExamples.DiagnoseARecordingThatFailsToReplay

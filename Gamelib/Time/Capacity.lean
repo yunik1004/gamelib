@@ -8,5 +8,6 @@ import Gamelib.Time.Capacity.Runs
 import Gamelib.Time.Capacity.Peak
 import Gamelib.Time.Capacity.Excess
 import Gamelib.Time.Capacity.Limits
+import Gamelib.Time.Capacity.BookingIndex
 
 /-! Priority admission, booking profiles, rate totals, peaks and overload reports. -/

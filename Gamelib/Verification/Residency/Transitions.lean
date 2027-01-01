@@ -1,7 +1,7 @@
 import Gamelib.Core.Threshold.Witness
 import Gamelib.Time.Transition.Basic
 import Gamelib.Verification.Assignment.Isolation
-import Gamelib.Verification.Repair.Preferences
+import Gamelib.Verification.Assignment.Repair.Preferences
 
 /-! Resolve transition conflicts and find later cuts with lower penalties. -/
 

@@ -1,4 +1,4 @@
-import Gamelib.Time.VoiceLimits.Basic
+import Gamelib.Time.Voices.Limits.Basic
 
 namespace GamelibTest.VoiceCapacity
 open Gamelib.VoicePool

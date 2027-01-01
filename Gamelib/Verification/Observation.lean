@@ -6,5 +6,6 @@ import Gamelib.Verification.Observation.Inputs
 import Gamelib.Verification.Observation.Reports
 import Gamelib.Verification.Observation.Coverage
 import Gamelib.Verification.Observation.Availability
+import Gamelib.Verification.Observation.SignalRoute
 
 /-! Observation recordings, reconstruction, comparison and input checks. -/

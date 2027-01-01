@@ -1,5 +1,4 @@
 import Gamelib.Space.Rotation
-import Gamelib.Presentation.Animation
 
 namespace GamelibTest.Rotation
 open Gamelib
@@ -26,13 +25,6 @@ private def start := Rotation3.identity
 #guard (start.mix turn (-1)).rotate z == z
 #guard (start.mix turn 2).rotate z == ⟨0,0,-1⟩
 #guard (Rotation3.mk ⟨2,0,1,0⟩ (by decide +kernel)).rotate z == ⟨4/5,0,3/5⟩
-
-private def sample : Option (List Vector3) := do
-  let anim : Animation Nat Rotation3 := ⟨[⟨0,start⟩,⟨4,turn.opposite⟩]⟩
-  let clip ← anim.prepare 6
-  return (List.finRange clip.duration).map fun t => (clip.sample Rotation3.mix t).rotate z
-
-#guard sample == some [z,⟨3/5,0,4/5⟩,x,⟨3/5,0,-4/5⟩,⟨0,0,-1⟩,⟨0,0,-1⟩]
 
 private def check (n : Nat) : Bool :=
   let values : List Rotation3 := [start,yaw,pitch,turn,{q := ⟨1,2,-3,4⟩},{q := ⟨1,-4,2,-3⟩}]

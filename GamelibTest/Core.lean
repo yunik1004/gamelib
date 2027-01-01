@@ -5,7 +5,7 @@ import Gamelib.Core.Foundation.Types
 import Gamelib.Core.Foundation.Checks
 import Gamelib.Core.Foundation.Sum
 import Gamelib.Core.Grouping
-import Gamelib.Core.Pareto
+import Gamelib.Core.Pareto.Basic
 import Gamelib.Core.Threshold
 import Gamelib.Core.Resources
 import Gamelib.Core.Rounding
@@ -163,7 +163,6 @@ private def link : Relation Nat Nat := ⟨"next", fun x y => x + 1 = y⟩
 private def positive : Requirement Nat := ⟨"positive", fun n => n > 0⟩
 example : (link.among [1] positive).holds 0 := ⟨1, by simp, rfl, Nat.zero_lt_succ 0⟩
 example : ¬(link.among [] positive).holds 0 := by simp [Relation.among]
-
 
 open Gamelib.Budget in
 example : solvent 4 [-4, 9, -8] ∧ ¬ solvent 3 [-4, 9, -8] := by
@@ -384,7 +383,6 @@ private def attemptKey (v : Nat) := if v == 0 then none else some v
     (List.range (n+1)).all fun cut =>
       (xs.drop cut).foldl (fun s x => s.step (attemptKey x))
         (keyStreaks attemptKey (xs.take cut)) == actual
-
 
 -- A 1 ends the run. A 0 keeps the run open without adding any weight.
 private def suffixWeight (xs : List Nat) := (xs.reverse.takeWhile (· != 1)).sum

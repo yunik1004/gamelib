@@ -1,7 +1,7 @@
 import Gamelib.Core.Scale
 import Gamelib.Verification.Balance.Cash
 import Gamelib.Verification.Balance.Growth
-import Gamelib.Verification.Search
+import Gamelib.Verification.Reachability.Breach
 
 /-! Compare strategies and check reward growth and repeatable cash gains. -/
 

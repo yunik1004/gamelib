@@ -28,6 +28,11 @@ private def keep : MetaDynamics Bool := ⟨fun _ a => .certain a⟩
 private def thirds : Distribution Nat := ⟨[(0,1),(1,1),(2,1)],by decide⟩
 #guard (Population.mk 1 (by decide)).counts thirds == [(0,0),(1,0),(2,1)]
 #guard (Population.mk (3*10^50) (by decide)).counts thirds == [(0,10^50),(1,10^50),(2,10^50)]
-#guard (players.counts (players.mix 7)).head? == some (true,7)
+
+-- Two strategies with a rounded share, and a count far in the future.
+private def recruit : MetaDynamics Bool := ⟨fun _ _ => ⟨[(true,1),(false,2)],by decide⟩⟩
+#guard players.updateCounts recruit [(true,7),(false,3)] matches .ok [(true,3),(false,7)]
+#guard ((players.forecastCounts recruit [(true,0),(false,10)] 2).get? (10^30)).any fun x =>
+  x.toOption == some [(true,3),(false,7)]
 
 end GamelibTest.StrategyPopulation

@@ -1,17 +1,17 @@
 import VersoManual
-import Gamelib.Core.CompletionCost
 import Gamelib.Core.FirstHit.Budget
 import Gamelib.Core.FirstHit.Comparison
+import Gamelib.Core.FirstHit.Completion
 import Gamelib.Core.FirstHit.Reach
 import Gamelib.Core.FirstHit.Rewards
 import Gamelib.Core.FirstHit.Schedule
 import Gamelib.Core.FirstHit.Streak
 import Gamelib.Core.Probability.Expectation
-import Gamelib.Simulation.AttemptEfficiency
 import Gamelib.Simulation.AttemptMenu.Actions
 import Gamelib.Simulation.AttemptMenu.Budget
+import Gamelib.Simulation.AttemptMenu.Efficiency
 import Gamelib.Simulation.AttemptMenu.Frontier
-import Gamelib.Simulation.AttemptPlan
+import Gamelib.Simulation.AttemptPlan.Basic
 import Gamelib.Simulation.AttemptReplay
 import Gamelib.Verification.AttemptPatch.Replay
 import Gamelib.Verification.AttemptPatch.Search
@@ -470,7 +470,7 @@ tag := "finite-budget-for-several-rewards-after-odds-reset"
 
 A player needs two map fragments. Each chest costs two keys and has a one-half chance of giving a fragment. After a miss, three more keys guarantee the fragment. Each success resets the schedule.
 
-Import `Gamelib.Core.CompletionCost`.
+Import `Gamelib.Core.FirstHit.Completion`.
 
 ```lean
 namespace FiniteExamples.BudgetForSeveralRewardsAfterOddsReset
@@ -508,7 +508,7 @@ tag := "finite-change-the-next-attempt-after-a-draw"
 
 An expedition needs a map. The first search costs two keys and finds either a clue or a locked box. A clue leads to the map for one more key. Opening the box costs three keys. Half the boxes contain the map. The others contain a voucher for a free final search.
 
-Import `Gamelib.Simulation.AttemptPlan`.
+Import `Gamelib.Simulation.AttemptPlan.Basic`.
 
 ```lean
 namespace FiniteExamples.ChangeTheNextAttemptAfterADraw
@@ -554,7 +554,7 @@ tag := "finite-choose-a-draw-using-the-remaining-budget"
 
 A player searches for a map twice. A search costs one key and succeeds half the time. On the last attempt, the player buys a guaranteed map if exactly two keys remain. With more keys, the player saves them for the next expedition and tries the cheaper search again.
 
-Import `Gamelib.Simulation.AttemptPlan`.
+Import `Gamelib.Simulation.AttemptPlan.Basic`.
 
 ```lean
 namespace FiniteExamples.ChooseADrawUsingTheRemainingBudget
@@ -998,7 +998,7 @@ tag := "finite-minimize-spending-at-maximum-success"
 
 Use `efficient` when the order of equally successful actions should depend on their expected total cost. In this menu, buying comes first. With one attempt, buying is the only guaranteed win. With two attempts, searching guarantees success too. Half the runs finish after spending one key. The other half need one more key to buy the map.
 
-Import `Gamelib.Simulation.AttemptEfficiency`.
+Import `Gamelib.Simulation.AttemptMenu.Efficiency`.
 
 ```lean
 namespace FiniteExamples.MinimizeSpendingAtMaximumSuccess
@@ -1030,7 +1030,7 @@ tag := "finite-reuse-decisions-across-repeated-draws"
 
 Two actions cost one key each. One has a one-half chance of success and the other a one-quarter chance. Both return the player to the same state on a miss. After any miss, both branches need the same decision for the remaining keys and attempts.
 
-Import `Gamelib.Simulation.AttemptEfficiency`, `Gamelib.Simulation.AttemptMenu.Budget`.
+Import `Gamelib.Simulation.AttemptMenu.Efficiency`, `Gamelib.Simulation.AttemptMenu.Budget`.
 
 ```lean
 namespace FiniteExamples.ReuseDecisionsAcrossRepeatedDraws

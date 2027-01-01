@@ -1,6 +1,6 @@
 import Gamelib.Core.Grouping.Conflicts
 import Gamelib.Core.IndexedSearch
-import Gamelib.Time.BookingScan
+import Gamelib.Time.Routing.BookingScan
 
 /-! Check eligibility, overlaps and changes of channel without searching for a routing. -/
 

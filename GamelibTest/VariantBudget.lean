@@ -1,4 +1,4 @@
-import Gamelib.Verification.VariantBudget
+import Gamelib.Verification.VariantPlan.Budget
 
 open Gamelib VariantPlan
 namespace VariantBudgetTest

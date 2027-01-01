@@ -1,4 +1,4 @@
-import Gamelib.Simulation.AttemptPlan
+import Gamelib.Simulation.AttemptPlan.Basic
 import Gamelib.Core.TicketSource.Wide
 
 namespace Gamelib.AttemptPolicy

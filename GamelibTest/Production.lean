@@ -1,5 +1,5 @@
 import Gamelib.Verification.Production
-import Gamelib.Verification.RecipeCost
+import Gamelib.Verification.Production.Cost
 open Gamelib
 
 namespace GamelibTest.Production

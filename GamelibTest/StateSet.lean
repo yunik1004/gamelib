@@ -1,4 +1,4 @@
-import Gamelib.Verification.StateSet
+import Gamelib.Verification.Reachability.StateSet
 
 namespace GamelibTest.StateSet
 open Gamelib

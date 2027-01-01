@@ -1,5 +1,4 @@
 import Gamelib.Verification.TableAudit
-import Gamelib.Simulation.StandingIndex.Save
 
 namespace GamelibTest.TableAudit
 open Gamelib
@@ -63,21 +62,11 @@ private def agrees (rows : List (Nat × Nat)) : Bool :=
   (List.range (5^len)).all fun n =>
     agrees ((List.range len).map fun i => choices[n / 5^i % 5]?.getD (0,0))
 
-private def rule (_ : Nat) : Standing Nat where
-  low := 0
-  initial := 1
-  high := 2
-  weight := fun id => if id == 1 then -1 else 1
-
-private def snapshot := (Standing.Index.empty rule).rebuild [[(0,0),(0,1)],[(3,2)]]
-private def audit := TableAudit.diagnose snapshot.table
-#guard audit snapshot.save.reverse == none
-#guard audit [(3,⟨2,[2]⟩)] == some (.missing 0 ⟨1,[0,1]⟩)
-#guard audit [(0,⟨1,[]⟩)] == some (.changed 0 0 ⟨1,[0,1]⟩ ⟨1,[]⟩)
-#guard audit [(0,⟨1,[1,0]⟩)] == some (.changed 0 0 ⟨1,[0,1]⟩ ⟨1,[1,0]⟩)
-
-example (rows : List (Nat × Standing.Entry Nat)) (pass : audit rows = none) :
-    (Standing.Index.load? rule rows).map Standing.Index.read = some snapshot.read :=
-  snapshot.load_perm ((TableAudit.diagnose_iff _ _).mp pass)
+-- Rows can hold lists. The order of the rows does not count, and the order inside of a row does.
+private def audit := TableAudit.diagnose (Std.HashMap.ofList [(0,[0,1]),(3,[2])])
+#guard audit [(3,[2]),(0,[0,1])] == none
+#guard audit [(3,[2])] == some (.missing 0 [0,1])
+#guard audit [(0,[])] == some (.changed 0 0 [0,1] [])
+#guard audit [(0,[1,0])] == some (.changed 0 0 [0,1] [1,0])
 
 end GamelibTest.TableAudit

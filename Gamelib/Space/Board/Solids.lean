@@ -1,11 +1,11 @@
 import Gamelib.Core.Decimal
-import Gamelib.Space.Blockout.Trek
 import Gamelib.Space.Board
+import Gamelib.World.Meet
 
 /-! Read a board of cells from solids in meters. So the walls in the picture, the free cells, the cover and the lines of sight come from the same data and cannot differ. -/
 
 namespace Gamelib.Board
-open Blockout (Vec Zone)
+open Blockout (Vec)
 
 /-- How the cells lie on the ground. `cell` is the width of a cell in meters and `corner` the corner with the lowest coordinates of the first cell. A solid between `step` and `body` meters over the
 ground at the middle of a cell closes the cell. So a unit walks through a door and under a bridge, if nothing hangs lower than `body`. Walls that are thinner than a cell can stand between two middles
@@ -39,25 +39,27 @@ def spot (c : Nat) (up : Float := 0) : Vec :=
   l.corner + ⟨(x.real+0.5+dx)*l.cell,(y.real*dy+0.5)*l.cell,up⟩
 /-- The cell that holds a point on the ground of a square board. -/
 def cellAt (p : Vec) : Nat := let q := p - l.corner; l.board.at_ (q.x/l.cell).floor.toUInt64.toNat (q.y/l.cell).floor.toUInt64.toNat
+/-- Solid things without mass stand on the board. Bodies that forces move are no part of it. -/
+private def wall (t : World.Thing) : Bool := t.solid && t.mass ≤ 0
 /-- The height of the highest solid that begins below `body` at the middle of a cell, up to five meters and rounded to a tenth of a meter. Zero means that nothing stands lower than `body`. A beam
 over a crate does not count. -/
-def rises (scene : Array Blockout.Scene) (c : Nat) : Float :=
-  let full (k : Nat) : Bool := let p := l.spot c ((k.real+0.5)/10); scene.any fun s => (s.solid.shape.gap (s.now.toLocal p)).1 ≤ 0
+def rises (w : World) (c : Nat) : Float :=
+  let full (k : Nat) : Bool := let p := l.spot c ((k.real+0.5)/10); !(w.near p 0 fun _ t => wall t).isEmpty
   let low (k : Nat) : Bool := (k.real+0.5)/10 < l.body
   match (List.range 50).reverse.find? fun k => low k && full k with
   | none => 0
   | some k => ((k+((List.range (50-k)).takeWhile fun i => full (k+i)).length).real)/10
-/-- Read the board. `terrain` lists areas with the steps for one cell, such as water with two steps. If areas overlap, the greatest number counts. The solids are those at time zero. -/
-def ground (level : Blockout) (terrain : List (Zone × Nat) := []) : Ground :=
-  let scene := Blockout.Scene.blocks level
-  let high := l.board.cells.map (l.rises scene)
+/-- Read the board from a world. `terrain` gives the steps for one cell in the areas of a kind, such as water with two steps. If areas overlap, the greatest number counts. -/
+def ground (w : World) (terrain : List (String × Nat) := []) : Ground :=
+  let high := l.board.cells.map (l.rises w)
+  let clear (a b : Vec) : Bool := let d := b - a; let n := d.length; n < 1e-6 || (w.ray a (d.scale (1/n)) n fun i => !(w.things[i]?).any wall).isNone
   let steps := (l.board.cells.zip high).map fun (c,h) => if l.step < h then 0 else
-    terrain.foldl (fun n (z,s) => let p := l.spot c; let d := p - z.at_; if d.x.abs ≤ z.size.x/2 && d.y.abs ≤ z.size.y/2 then max n s else n) 1
+    w.areas.foldl (fun n a => let d := l.spot c - a.at_; if d.x.abs ≤ a.size.x/2 && d.y.abs ≤ a.size.y/2 then max n ((terrain.lookup a.kind).getD n) else n) 1
   let steps := steps.toArray
   let cover := (high.map fun h => if l.step < h then l.cover h else 0).toArray
   let links := l.board.links
   {board := l.board,links,steps,cover
-   sight := l.board.sight links (fun c => steps.getD c 0 ≠ 0) (fun c d => Blockout.Scene.clear scene (l.spot c l.eye) (l.spot d l.eye)) (cover.getD · 0) l.most}
+   sight := l.board.sight links (fun c => steps.getD c 0 ≠ 0) (fun c d => clear (l.spot c l.eye) (l.spot d l.eye)) (cover.getD · 0) l.most}
 end Layout
 
 namespace Ground

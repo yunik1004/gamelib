@@ -1,6 +1,6 @@
 import Gamelib.Time.Routing.Search.Basic
 import Gamelib.Verification.Assignment.Constraints
-import Gamelib.Verification.Repair.Rows
+import Gamelib.Verification.Assignment.Repair.Rows
 
 /-! Pin channels, list alternatives and repair preferences. -/
 

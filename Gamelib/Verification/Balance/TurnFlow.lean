@@ -1,7 +1,7 @@
 import Init.Data.List.Lemmas
 import Init.Omega
 
-/-! Bound the moves of a turn that uses many resources, such as mana, cards in the hand, units, cards in the grave and waiting effects. `TurnPlay` does the same for energy and cards only. A move
+/-! Bound the moves of a turn that uses many resources, such as mana, cards in the hand, units, cards in the grave and waiting effects. A move
 can also have a limit for each turn. If no bound is found, name a small set of moves that can feed each other. -/
 
 namespace Gamelib

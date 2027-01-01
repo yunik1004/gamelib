@@ -1,5 +1,4 @@
 import Gamelib.Simulation.Milestone
-import Gamelib.Simulation.StandingIndex.Basic
 
 namespace GamelibTest.Milestone
 open Gamelib
@@ -36,18 +35,13 @@ private def check (n : Nat) : Bool :=
 
 #guard (List.range 3125).all check
 
-private def rules (_ : Nat) : Standing Nat where
-  low := 0
-  initial := 1
-  high := 2
-  weight := fun n => if n % 2 == 0 then 1 else -1
+/-- Two levels from 0 to 2 that go up and down together in one scene. -/
+private def two : Gamelib.System (Nat × Nat) (Nat × Nat × Nat × Nat) Unit :=
+  ⟨(1,1),fun (a,b) (up,down,up',down') => some ⟨(min 2 (a + up) - down,min 2 (b + up') - down'),[()]⟩⟩
+private def both : Milestone (Nat × Nat) Unit := ⟨[()],fun (a,b) _ => a ≥ 2 && b ≥ 2⟩
 
-private def both : Milestone (Standing.Index rules) Unit :=
-  ⟨[()],fun s _ => (s.read 0).level ≥ 2 && (s.read 1).level ≥ 2⟩
-
--- A gain and a loss in the same scene never satisfy both tracks at the boundary.
-#guard match (both.system (Standing.Index.system rules)).replay
-    [[(1,0)],[(0,0),(1,1)],[(1,2)],[(0,1)],[(0,2)]] with
+-- A gain and a loss in the same scene never satisfy both goals at the boundary.
+#guard match (both.system two).replay [(0,0,1,0),(1,0,0,1),(0,0,1,0),(0,1,0,0),(1,0,0,0)] with
   | none => false
   | some c => c.signals.filter (fun e => e.original.isNone) == [.first (),.lost (),.again ()]
 

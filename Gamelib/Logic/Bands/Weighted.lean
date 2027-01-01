@@ -1,6 +1,6 @@
 import Gamelib.Logic.Bands.Coverage
 import Gamelib.Logic.Bands.Fitting
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Core.Foundation.Sum
 

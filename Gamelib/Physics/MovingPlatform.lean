@@ -12,6 +12,18 @@ variable {Id : Type} (p : MovingPlatform Id) (f : Flight)
 
 def fixed (base : Platform Id) : MovingPlatform Id := ⟨base,fun _ => (0,0)⟩
 
+/-- Offset of a platform that moves by `reach` in `duration` ticks and then back, again and again. It is at its base position when
+the count `phase` + tick is zero. Give the age of this motion at takeoff as `phase`. Positions between whole units round down.
+With zero `duration` the platform stands still. -/
+def shuttle (reach : Point) (duration : Nat) (phase : Nat := 0) (n : Nat) : Point :=
+  let k := (phase+n) % (2*duration)
+  let m : Int := min k (2*duration-k)
+  (reach.1*m/duration,reach.2*m/duration)
+
+theorem shuttle_period (reach : Point) (duration phase n : Nat) :
+    shuttle reach duration phase (n+2*duration) = shuttle reach duration phase n := by
+  simp only [shuttle,← Nat.add_assoc,Nat.add_mod_right]
+
 /-- Signed vertical separation. Positive means the feet are above the surface. -/
 def gap (n : Nat) : Rat :=
   (f.jump.height n : Rat) - (p.offset n).2 - p.height

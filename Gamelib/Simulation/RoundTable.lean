@@ -1,4 +1,4 @@
-import Gamelib.Core.Memo
+import Gamelib.Core.Grouping.Memo
 
 /-! Advance a simultaneous update using the previous round's ordered rows.
 Each output sees the full input table without looking up individual keys. -/

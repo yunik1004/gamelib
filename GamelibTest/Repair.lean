@@ -1,4 +1,4 @@
-import Gamelib.Verification.Repair
+import Gamelib.Verification.Assignment.Repair
 
 open Gamelib.Assignment
 namespace RepairTest

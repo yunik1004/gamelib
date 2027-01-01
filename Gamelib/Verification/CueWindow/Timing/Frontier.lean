@@ -1,5 +1,5 @@
 import Gamelib.Verification.CueWindow.Timing.Replay
-import Gamelib.Verification.Tradeoffs
+import Gamelib.Verification.CostRoute.Tradeoffs
 
 /-! Compare elapsed ticks and input counts across failing replays. -/
 

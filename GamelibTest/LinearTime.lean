@@ -1,4 +1,4 @@
-import Gamelib.Verification.LinearTime
+import Gamelib.Verification.Model.LinearTime
 import Gamelib.Verification.Model.CTL
 
 namespace GamelibTest.LinearTime

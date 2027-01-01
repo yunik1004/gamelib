@@ -1,7 +1,7 @@
 import Gamelib.AI.Planning
 import Gamelib.Verification.Reachability.Peak
 import Gamelib.Verification.Reachability.Search
-import Gamelib.Verification.Search
+import Gamelib.Verification.Reachability.Breach
 
 namespace GamelibTest.Planning
 open Gamelib

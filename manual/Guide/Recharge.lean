@@ -1,6 +1,10 @@
 import VersoManual
 import Gamelib.Simulation.ClockCues
-import Gamelib.Time.RechargeRegions
+import Gamelib.Time.Recharge.Basic
+import Gamelib.Time.Recharge.Parallel
+import Gamelib.Time.Recharge.Period
+import Gamelib.Time.Recharge.Regions
+import Gamelib.Time.Recharge.Tuning
 
 open Verso.Genre Manual InlineLean
 open Gamelib Gamelib.System
@@ -22,7 +26,7 @@ tag := "recharge-size-a-pool-of-rechargeable-uses"
 
 A dash stores up to three uses. One use returns every five ticks until the pool fills. A dash that costs two uses must pay both at once. Supply each request as the elapsed ticks since the previous attempt and the number of uses to spend. Measure the first delay from the start of the trace.
 
-Import `Gamelib.Time.Recharge`.
+Import `Gamelib.Time.Recharge.Basic`.
 
 ```lean
 namespace Serial
@@ -52,7 +56,7 @@ tag := "recharge-recharge-spent-uses-independently"
 
 Use `parallelFull` when each spent use starts its own timer. Spending three uses at tick 0 restores all three at tick 5 for a five-tick period. With serial recharge, one use returns at each of ticks 5, 10 and 15.
 
-Import `Gamelib.Time.ParallelRecharge`.
+Import `Gamelib.Time.Recharge.Parallel`.
 
 ```lean
 namespace Parallel
@@ -109,7 +113,7 @@ tag := "recharge-compare-recharge-policies"
 
 Start both pools full and keep the same period and request times. If serial recharge accepts the whole trace, parallel recharge accepts it too. Afterward, the parallel pool has at least as many uses available at every idle tick. Any next request that can succeed under serial recharge can succeed at least as soon under parallel recharge.
 
-Import `Gamelib.Time.ParallelRecharge`.
+Import `Gamelib.Time.Recharge.Parallel`.
 
 ```lean
 namespace Compare
@@ -138,7 +142,7 @@ tag := "recharge-find-the-longest-recharge-period"
 
 A player needs three dashes at tick 0 and three more at tick 10. With storage for three uses, serial recharge must restore one use every three ticks or faster. Parallel timers can take ten ticks because all three uses return together.
 
-Import `Gamelib.Time.RechargePeriod`.
+Import `Gamelib.Time.Recharge.Period`.
 
 ```lean
 namespace Period
@@ -167,7 +171,7 @@ tag := "recharge-tune-one-period-against-several-play-patterns"
 
 A three-use dash should allow a second burst of three after ten ticks and reject it after six. With serial recharge, only a three-tick period satisfies both requirements.
 
-Import `Gamelib.Time.RechargeTuning`.
+Import `Gamelib.Time.Recharge.Tuning`.
 
 ```lean
 namespace Trials
@@ -209,7 +213,7 @@ tag := "recharge-tune-storage-at-a-fixed-recharge-period"
 
 Keep the four-tick period and change how many uses the pool stores. After spending three uses, the player must be able to spend three again after ten ticks but must fail after six.
 
-Import `Gamelib.Time.RechargeTuning`.
+Import `Gamelib.Time.Recharge.Tuning`.
 
 ```lean
 namespace Storage
@@ -240,7 +244,7 @@ tag := "recharge-tune-period-and-storage-together"
 
 Start with two stored uses and a six-tick recharge period. A burst costs three uses. Require a second burst after ten ticks and reject it after six. Increasing storage alone cannot separate the bursts because both gaps restore one use. Changing the period alone leaves too little storage for the first burst.
 
-Import `Gamelib.Time.RechargeRegions`.
+Import `Gamelib.Time.Recharge.Regions`.
 
 ```lean
 namespace Joint
@@ -276,7 +280,7 @@ tag := "recharge-diagnose-a-failed-trial"
 
 Use `audit` to check one period with the capacity in each trial. Use `auditPool` to test a single capacity and period across all trials. Each trial keeps its own recharge mode.
 
-Import `Gamelib.Time.RechargeTuning`.
+Import `Gamelib.Time.Recharge.Tuning`.
 
 ```lean
 namespace Audit

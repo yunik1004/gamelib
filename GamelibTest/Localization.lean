@@ -90,16 +90,4 @@ private def copies (code : Nat) :=
   {labels with entries}
 #guard (List.range 81).filter (fun n => (copies n).issues.isEmpty) == [40]
 
-private def repeated : List (TextPart Field) := [.slot player,.literal "🎲",.slot player]
-#guard TextPart.extent repeated String.length (fun _ => 8) == 17
-#guard TextPart.extent repeated String.utf8ByteSize (fun _ => 8) == 20
-
-example (value : Field → String) (h : (value player).length ≤ 8) :
-    (TextPart.format repeated value).length ≤ 17 := by
-  apply Nat.le_trans (TextPart.format_length_le repeated value (fun _ => 8) ?_)
-  · decide
-  · simpa [repeated,TextPart.slots] using h
-
-#guard TextPart.extent (List.replicate 100000 (.slot (2 : Nat))) String.length id == 200000
-
 end GamelibTest.Localization

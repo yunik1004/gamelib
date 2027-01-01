@@ -1,5 +1,4 @@
 import Gamelib.Core.Grouping.Memo
-import Gamelib.Core.Memo
 import Gamelib.Logic.Bands.Conflict
 import Gamelib.Logic.Bands.Weighted
 import Gamelib.Logic.Bands.Restrict

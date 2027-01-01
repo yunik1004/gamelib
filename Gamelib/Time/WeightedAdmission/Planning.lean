@@ -1,6 +1,7 @@
+import Gamelib.Time.WeightedAdmission.Schedule
 import Gamelib.Core.Grouping.Ordered
 import Gamelib.Time.Admission.Fits
-import Gamelib.Time.Channels
+import Gamelib.Time.Routing.Channels
 
 /-! Maximize signed booking scores for a fixed number of channels. -/
 
@@ -503,17 +504,5 @@ theorem scheduleWithin_score_mono {small large : Nat} (le : small ≤ large) :
       (scheduleWithin value large owner bookings).score :=
   (scheduleWithin_optimal value small owner bookings).score_le
     (scheduleWithin_optimal value large owner bookings) le
-
-/-- Both single-channel planners achieve the same score. Their tie choices can differ. -/
-theorem scheduleWithin_one_score :
-    (scheduleWithin value 1 owner bookings).score = (schedule value owner bookings).score := by
-  have single : OptimalWithin value 1 (bookings.filter (·.owner == owner))
-      (schedule value owner bookings) := by
-    obtain ⟨sub,_,score,best⟩ := schedule_optimal value owner bookings
-    exact ⟨sub,(fits_one_iff _).mpr (schedule_compatible value owner bookings),score,
-      fun ys h ok => best ys h ((fits_one_iff _).mp ok)⟩
-  have multi := scheduleWithin_optimal value 1 owner bookings
-  exact Int.le_antisymm (multi.score_le single (Nat.le_refl 1))
-    (single.score_le multi (Nat.le_refl 1))
 
 end Gamelib.Booking

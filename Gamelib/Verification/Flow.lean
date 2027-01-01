@@ -2,10 +2,10 @@ import Gamelib.Core.Grouping.Distinct
 import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Grouping.Hashed
 import Gamelib.Space.Reverse
-import Gamelib.Verification.Allocation
+import Gamelib.Verification.Model.Progress
 import Gamelib.Verification.Flow.Basic
-import Gamelib.Verification.FlowRoute.Indexed
-import Gamelib.Verification.FlowRoute.Search
+import Gamelib.Verification.Flow.Route.Indexed
+import Gamelib.Verification.Flow.Route.Search
 import Gamelib.Verification.Reachability.Result
 import Std.Data.HashSet
 

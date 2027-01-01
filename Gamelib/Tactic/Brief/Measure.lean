@@ -1,31 +1,47 @@
 import Gamelib.Core.Decimal
-import Gamelib.Space.Blockout.Play
 import Gamelib.Tactic.Brief.Flow
+import Gamelib.World.Check.Pace
 
-/-! Measure the beats of a flow on the solids of a course. -/
+/-! Measure the beats of a flow: from a plain list of attempts, or from the played runs of a world.
 
-namespace Gamelib
+The numbers hold for the computer players that made the attempts. They do not predict people. -/
+
+namespace Gamelib.DesignDoc.Flow
+
+/-- One attempt of a player at a beat. `seconds` is the time of the finish, `none` if the player did not finish. `falls` counts the falls and hits. `out` says that the player was out before the time ended. -/
+structure Attempt where
+  seconds : Option Float := none
+  falls : Nat := 0
+  out : Bool := false
+  deriving Repr, BEq, Inhabited
+
+/-- The measure of one beat from the attempts of single players. `best` is the smaller one of the given time, for example from a search, and the fastest attempt. An attempt that is out counts as one
+more fall and has no time. Another attempt without a finish counts with the whole `time`, and then `limit` holds this time. Set `time` above twice the seconds of the beat. -/
+def measured (beat : String) (attempts : List Attempt) (time : Float) (best : Option Float := none) : Measure :=
+  let done := attempts.filterMap (·.seconds)
+  let best := done.foldl (fun m x => some ((m.map (min x)).getD x)) best
+  if attempts.isEmpty then {beat,best} else
+    -- A player who is out did not run out of time, so this attempt has a fall and no time.
+    let gone := attempts.countP fun a => a.seconds.isNone && a.out
+    let timed := attempts.length - gone
+    let total := done.foldl (· + ·) 0 + (timed - done.length).real*time
+    {beat,best,usual := if done.isEmpty then none else some (total/timed.real)
+     trouble := some (((attempts.map (·.falls)).sum + gone).real/attempts.length.real),stuck := done.isEmpty
+     limit := if done.length < timed then some time else none}
+
+end Gamelib.DesignDoc.Flow
+
+namespace Gamelib.World.Check
 open DesignDoc
 
-/-- Measure one beat. One bot at a time plays the course, one for each number in `skills`. `best` is
-the time of the search or of the fastest bot. The bots are patient, so they wait for a ferry and
-return after a dead end. A bot that is out counts as one fall and has no time. Another bot that does not
-finish counts with the whole `time`, and then `limit` holds this time. Set `time` above twice the seconds of the beat. -/
-def Blockout.Trail.measure (c : Blockout.Trail) (beat : String) (hunt : Blockout.Hunt := {})
-    (skills : List Nat := [40,50,60,70,80,90]) (time : Float := 60) (carry : Bool := hunt.carry) : Flow.Measure :=
-  let best := c.best? hunt
-  let races := skills.zipIdx.map fun (skill,k) =>
-    c.race [{start := c.start,skill,aim := if hunt.angles.length ≤ 2 then 0 else 10,throws := carry,patient := true}] time (k+1)
-  -- A player who is out did not run out of time, so this run has a fall and no time.
-  let gone := races.countP fun r => r.finished.isEmpty && !r.out.isEmpty
-  let races' := races.filter fun r => !r.finished.isEmpty || r.out.isEmpty
-  let count := (max 1 skills.length).real
-  let done := races.filterMap fun r => (r.finished.head?).map (·.2)
-  let best := done.foldl (fun m x => some ((m.map (min x)).getD x)) best
-  let total := races'.foldl (fun s r => s + ((r.finished.head?).map (·.2)).getD time) 0
-  let falls := races.foldl (fun n r => n + r.falls.length + r.hits.length) 0
-  if skills.isEmpty then {beat,best} else
-    {beat,best,usual := if done.isEmpty then none else some (total/races'.length.real),trouble := some ((falls+gone).real/count),stuck := done.isEmpty,
-      limit := if done.length < races'.length then some time else none}
+/-- The attempt that one run shows. The first event for which `done` holds is the finish. Later events do not count. `falls` picks the events that are trouble, and `out` those that take the player out. -/
+def Tape.attempt (t : Tape) (done falls : Event → Bool) (out : Event → Bool := fun _ => false) : Flow.Attempt :=
+  let seconds := (t.times done).head?
+  let before (p : Event → Bool) : Nat := (t.times p).countP fun x => seconds.all (x ≤ ·)
+  {seconds,falls := before falls,out := before out > 0}
 
-end Gamelib
+/-- The measure of a beat from the runs of a game with one weak computer player in each world. Let the seed choose the skill of the player. `time` is the limit of the game. -/
+def Seen.measure (x : Seen) (beat : String) (time : Float) (done falls : Event → Bool) (out : Event → Bool := fun _ => false) (best : Option Float := none) : Flow.Measure :=
+  Flow.measured beat (x.tapes.map (·.attempt done falls out)) time best
+
+end Gamelib.World.Check

@@ -1,4 +1,4 @@
-import Gamelib.Time.VoiceLimits.Repair
+import Gamelib.Time.Voices.Limits.Repair
 import Gamelib.Verification.Assignment.Prefix
 
 namespace GamelibTest.VoiceConflict

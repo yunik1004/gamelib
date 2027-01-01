@@ -1,15 +1,14 @@
 import VersoManual
 import Gamelib.Core.History
-import Gamelib.Logic.Ranking
-import Gamelib.Logic.Ranking.Ties
 import Gamelib.Logic.Leaderboard.Basic
 import Gamelib.Logic.Leaderboard.Index
 import Gamelib.Logic.Leaderboard.Range
 import Gamelib.Logic.RankRewards
+import Gamelib.Logic.Ranking
+import Gamelib.Logic.Ranking.Ties
 import Gamelib.Simulation.Claims
 import Gamelib.Simulation.Season
 import Gamelib.Time.TimeTrial
-import Gamelib.Time.TrialClock
 
 open Verso.Genre Manual InlineLean
 
@@ -60,86 +59,6 @@ Each crossing carries the active ticks since the preceding crossing or the start
 Use `State.resume` to continue from a saved state. `TimeTrial.run_append` proves that resuming after any prefix gives the same state as replaying the entire log. `TimeTrial.done_iff` requires the complete route as an ordered subsequence. `TimeTrial.frozen` proves that later crossings cannot change a completed run.
 
 Save `Result.updated` for the course only when `finish` returns a result. The lap times add up to the elapsed ticks at the first valid finish of the last lap. The second lap improves the best lap by one tick, but the total is one tick slower than the old record. `delta` compares totals against the previous record. Negative values mean faster, zero means a tie, and `none` means there was no prior total. The caller chooses which saved records belong to this course.
-
-# Read time trials from wall timestamps
-%%%
-tag := "systems-read-time-trials-from-wall-timestamps"
-%%%
-
-Start the trial at tick 10. Two overlapping pauses cover ticks 12 through 17. The checkpoint at 12 does not count. The same checkpoint at 18 counts, and the finish at 21 gives five active ticks.
-
-Import `Gamelib.Time.TrialClock`.
-
-```lean
-namespace SystemsExamples.ReadTimeTrialsFromWallTimestamps
-open Gamelib TimeTrial
-
-def course : TimeTrial String := { gates := ["bridge"] }
-def index := (PausePlan.prepare [⟨15,18,by decide⟩,⟨12,16,by decide⟩]).index
-
-def first : Timeline Nat (Mark String) := [⟨12,.gate "bridge"⟩,⟨16,.finish⟩]
-def rest : Timeline Nat (Mark String) := [⟨18,.gate "bridge"⟩,⟨21,.finish⟩]
-
-def checkpoint := (course.beginAt 10).read index first
-#guard checkpoint.toOption.any fun c =>
-  c.state.elapsed == 2 && c.state.next == some (.gate "bridge")
-
-def finalClock := checkpoint.bind fun c => c.read index rest
-#guard finalClock.toOption.any fun c =>
-  c.wall == 21 && (c.result {}).map Result.total == some 5
-
-private def checkResult1 : Bool :=
-  (course.beginAt 10).read index (first ++ [⟨14,.finish⟩]) matches
-    .error ⟨16,14⟩
-#guard checkResult1
-end SystemsExamples.ReadTimeTrialsFromWallTimestamps
-```
-
-Use absolute timestamps for both the pause schedule and the log. Each pause includes its start and excludes its end. A paused mark contributes no route progress. The clock still counts the active ticks leading up to it. Simultaneous marks retain input order. Before the final finish, a timestamp earlier than the last reading returns `Rewind` with the previous and received timestamps. The clock ignores all input after the finish.
-
-Keep the `TrialClock` in memory between batches and reuse the same schedule. `TrialClock.read_append` proves that splitting a log preserves both success and failure. `TrialClock.done_iff` checks route completion against the unpaused marks. `TrialClock.result_total` proves that the saved total equals the difference between the active clock readings at the start and finish.
-
-# Verify a saved time trial against its log
-%%%
-tag := "systems-verify-a-saved-time-trial-against-its-log"
-%%%
-
-A saved run claims two three-tick laps. The total agrees with the race clock, but the crossings show laps of two and four ticks. Compare each split before updating personal records.
-
-Import `Gamelib.Time.TrialClock`.
-
-```lean
-namespace SystemsExamples.VerifyASavedTimeTrialAgainstItsLog
-open Gamelib TimeTrial
-
-def course : TimeTrial String := { gates := ["bridge"], laps := 2 }
-def start := course.beginAt 10
-def index := (PausePlan.prepare [⟨13,15,by decide⟩]).index
-def first : Timeline Nat (Mark String) := [⟨11,.gate "bridge"⟩,⟨12,.finish⟩]
-def rest : Timeline Nat (Mark String) := [⟨16,.gate "bridge"⟩,⟨18,.finish⟩]
-
-def saved : TrialClock.Snapshot := ⟨12,2,0,[2]⟩
-#guard (start.read index first).toOption.map TrialClock.snapshot == some saved
-#guard (start.restore index first saved).toOption.any fun clock =>
-  (clock.read index rest).toOption.any fun finalClock =>
-    (finalClock.result {}).map Result.total == some 6
-
-private def checkResult1 : Bool :=
-  start.restore index first {saved with remaining := 0} matches
-    .error (.remaining 2 0)
-#guard checkResult1
-private def checkResult2 : Bool :=
-  start.restore index (first ++ rest) ⟨18,0,0,[3,3]⟩ matches
-    .error (.lap ⟨0,some 2,some 3⟩)
-#guard checkResult2
-end SystemsExamples.VerifyASavedTimeTrialAgainstItsLog
-```
-
-Store the wall timestamp, the number of remaining marks including finish lines and the ticks in the current lap. Also store the completed lap times in chronological order. `TrialClock.snapshot_injective` proves that these fields distinguish all states reachable from the same starting clock under the same pause plan.
-
-Give `restore` the trusted starting clock, pause index and log up to the save point. It checks the replay for a timestamp reversal, then compares the fields in the order above. The first differing lap has a zero-based index, an expected time and a saved time. A missing side means that list ended. On success, `restore` returns the replayed clock. `TrialClock.restore_resume` proves that continuing from it matches uninterrupted replay.
-
-The snapshot omits course identity and pause history. Keep those with the trusted replay inputs. This check cannot authenticate the log or distinguish different histories that lead to the same state.
 
 # Rank personal bests and display ties
 %%%

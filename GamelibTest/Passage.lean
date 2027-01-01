@@ -1,4 +1,4 @@
-import Gamelib.Space.Navigation
+import Gamelib.Space.Network
 import Gamelib.Space.Passage
 
 open Gamelib

@@ -9,9 +9,8 @@ import Gamelib.Simulation.Prediction.Stream
 import Gamelib.Time.Admission.Fits
 import Gamelib.Time.Admission.Index
 import Gamelib.Time.Admission.Map
-import Gamelib.Time.BookingSearch
-import Gamelib.Time.LoadIndex
-import Gamelib.Time.LoadIndex.Peak
+import Gamelib.Time.Routing.BookingSearch
+import Gamelib.Time.Capacity
 import Gamelib.Time.Schedule.Debounce.Spacing
 import Gamelib.Time.Spacetime.Order
 import Gamelib.Time.TrackPeak.Pair
@@ -100,16 +99,9 @@ private theorem separated (a b : Booking Bool Nat × Unit)
 #guard (BookingSearch.place noOverlap (fun b => [(b,())]) (tasks ++ tasks) separated).isNone
 #guard (BookingSearch.conflict noOverlap (fun _ => []) tasks separated).any (·.length == 1)
 
-example : (LoadIndex.build cap true tasks 4).peakDuring late = cap.peakDuring true tasks late :=
-  LoadIndex.Represents.peakDuring_eq cap true tasks
-    (LoadIndex.build_represents _ _ _ _) late (by simp [late])
-
-example : (LoadIndex.build cap true tasks 4).firstExcess late 5 = cap.firstExcess true tasks late 5 :=
-  LoadIndex.Represents.firstExcess_eq cap true tasks
-    (LoadIndex.build_represents _ _ _ _) late 5 (by simp [late])
-
-#guard (LoadIndex.build cap true tasks 4).firstExcess late 4 == some (2,5)
-#guard (LoadIndex.build cap true tasks 4).firstExcess late 5 == none
+#guard cap.peakDuring true tasks late == 5
+#guard cap.firstExcess true tasks late 4 == some (2,5)
+#guard cap.firstExcess true tasks late 5 == none
 
 private def tracks : Cadence.Mix Bool :=
   ⟨[false,true],fun k => ⟨if k then 1 else 0,2,by decide⟩,fun _ => 1,2,by decide,

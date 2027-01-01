@@ -1,6 +1,6 @@
 import Gamelib.Time.Schedule.Booking
 import Gamelib.Time.Capacity.Admission
-import Gamelib.Time.BookingIndex
+import Gamelib.Time.Capacity.BookingIndex
 
 /-! Sample active tasks in booking order and reuse a calendar index. -/
 

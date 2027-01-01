@@ -1,4 +1,3 @@
-import Gamelib.Simulation.CardFight
 import Gamelib.Verification.Balance.Match
 
 /-! Shared helpers of the simulations: seeds in their order, shares, draws, empty lists and tables of pairs. -/

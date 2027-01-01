@@ -1,4 +1,4 @@
-import Gamelib.Simulation.AttemptPlan
+import Gamelib.Simulation.AttemptPlan.Basic
 
 namespace GamelibTest.AttemptPlan
 open Gamelib

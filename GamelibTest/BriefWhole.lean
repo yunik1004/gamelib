@@ -1,6 +1,7 @@
-import Gamelib.Simulation.Condition
+import Gamelib.Space.Blockout.Shape
 import Gamelib.Tactic.Brief.Draft
 import Gamelib.Tactic.Brief.Whole
+import Gamelib.World.Rules.Walk
 
 /-! A brief must be enough to build the game: questions, wires, units and rules from the library. -/
 namespace GamelibTest.BriefWhole
@@ -19,7 +20,7 @@ structure Move where
   use : Bool
 inductive Event where | hit | fall (n : Nat)
 
-def fast (n : Nat) : Nat := Condition.over ([] : List (Condition.Active Nat)) (·.speed) n
+def fast (n : Nat) : Nat := (Blockout.Vec.length ⟨n.toFloat,0,0⟩).toUInt64.toNat
 def brief : List (Brief Nat) := [⟨1,"Rules",[``Rules],[.sample "A step goes on" (({} : Rules).speed == 80)]⟩,⟨2,"Slow",[``fast],[.sample "Nothing changes the speed" (fast 80 == 81),.review "Walk."]⟩]
 def ask : List Brief.Question := [⟨"Camera","Where?"⟩,⟨"Look","What?"⟩]
 
@@ -61,16 +62,22 @@ run_cmd guardBriefUnits [``Rules] [⟨``Rules.speed,"cm in a tick","walk"⟩,⟨
 /-- error: 'GamelibTest.BriefWhole.Rules.steps' has no unit -/
 #guard_msgs in run_cmd guardBriefUnits [``Night] [⟨``Night.dark,"lux","light"⟩,⟨``Rules.speed,"cm in a tick","walk"⟩]
 
-run_cmd guardBriefBorrowed [``brief] [(`Gamelib.Simulation.Condition,"Percents round down after each stack.")]
-/-- error: the design takes rules from 'Gamelib.Simulation.Condition' without a word: Gamelib.Condition.over -/
+run_cmd guardBriefBorrowed [``brief] [(`Gamelib.Space.Blockout.Shape,"The length of a way in a straight line.")]
+/-- error: the design takes rules from 'Gamelib.Space.Blockout.Shape' without a word: Gamelib.Blockout.Vec.length -/
 #guard_msgs in run_cmd guardBriefBorrowed [``fast] []
 -- An entry is allowed, but not necessary, for a module that the design reaches only through another module or only as data.
-run_cmd guardBriefBorrowed [``brief] [(`Gamelib.Simulation.Condition,"Percents round down after each stack."),(`Gamelib.Tactic.Brief,"Rows.")]
-/-- error: 'Gamelib.Condition.over' stands outside the folder of this file, so the check cannot follow it
-the design takes rules from 'Gamelib.Simulation.Condition' without a word: Gamelib.Condition.over -/
-#guard_msgs in run_cmd guardBriefBorrowed [``Gamelib.Condition.over] []
+run_cmd guardBriefBorrowed [``brief] [(`Gamelib.Space.Blockout.Shape,"The length of a way in a straight line."),(`Gamelib.Tactic.Brief,"Rows.")]
+/-- error: 'Gamelib.Blockout.Vec.length' stands outside the folder of this file, so the check cannot follow it
+the design takes rules from 'Gamelib.Space.Blockout.Shape' without a word: Gamelib.Blockout.Vec.length -/
+#guard_msgs in run_cmd guardBriefBorrowed [``Gamelib.Blockout.Vec.length] []
 /-- error: the design takes no rule from 'Gamelib.Space.Board' -/
 #guard_msgs in run_cmd guardBriefBorrowed [``Rules] [(`Gamelib.Space.Board,"Steps.")]
+
+-- The rules of a world are rules of the library too.
+def moves := [World.Rules.walk]
+/-- error: the design takes rules from 'Gamelib.World.Rules.Walk' without a word: Gamelib.World.Rules.walk -/
+#guard_msgs in run_cmd guardBriefBorrowed [``moves] []
+run_cmd guardBriefBorrowed [``moves] [(`Gamelib.World.Rules.Walk,"Legs push a body against the ground.")]
 
 open Lean Elab Command in
 /-- The message without its times. -/

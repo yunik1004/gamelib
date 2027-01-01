@@ -1,15 +1,16 @@
 import VersoManual
 import Gamelib.Core.Grouping.Completion
 import Gamelib.Core.Grouping.Distinct
-import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Grouping.Hashed
+import Gamelib.Core.Grouping.Lookup
 import Gamelib.Core.Grouping.Ready
-import Gamelib.Interaction.Loop
-import Gamelib.Interaction.Rhythm.Resources
 import Gamelib.Time.Acquisition
 import Gamelib.Time.Capacity
 import Gamelib.Time.Capacity.AuditIndex
+import Gamelib.Time.Capacity.Limits
+import Gamelib.Time.Capacity.Overload
 import Gamelib.Time.Preparation
+import Gamelib.Time.Preparation.Planning
 import Gamelib.Time.Transition.Budget
 import Gamelib.Time.Transition.Delay
 import Gamelib.Verification.Assignment.Optimization.Minimum
@@ -39,55 +40,15 @@ Use the same tick length for preparation, playback and loading. A booking includ
   * What does it cost to release and reload an asset?
   * {ref "transitions-loading-costs"}[Loading costs]
 *
-  * Which effects keep playing across a cut?
-  * {ref "transitions-carry-loops-across-a-scene-change"}[Loop handoff]
-*
   * When can the game switch scenes?
   * {ref "transitions-cut-timing"}[Cut timing]
 *
   * Can the game hold a prepared scene until the next beat?
   * {ref "transitions-preparation-and-playback"}[Preparation and playback]
 *
-  * How much memory can a longer wait save?
-  * {ref "transitions-keep-a-musical-cut-within-the-resource-budget"}[Compare waiting time and capacity]
-*
   * Which assets cause the peak, and how much memory is necessary?
   * {ref "transitions-budget-all-three-transition-phases"}[Budget all three transition phases]
 :::
-
-# Carry loops across a scene change
-%%%
-tag := "transitions-carry-loops-across-a-scene-change"
-%%%
-
-The menu and the harbor share a rain track. The menu hum stops before the scene changes. The harbor starts a fog effect and a different music track. Closing the harbor stops all three remaining effects.
-
-Import `Gamelib.Interaction.Loop`.
-
-```lean
-namespace TransitionsExamples.CarryLoopsAcrossASceneChange
-open Gamelib
-
-def menu : LoopScene String String :=
-  ⟨[("ui","hum"),("weather","rain"),("music","theme")]⟩
-def harbor : LoopScene String String :=
-  ⟨[("fx","fog"),("music","docks"),("weather","rain")]⟩
-
-#guard menu.handoff harbor 12 ["enter"] ==
-  [.inr ("ui",⟨12,.stop "hum"⟩),.inr ("music",⟨12,.stop "theme"⟩),
-   .inl "enter",.inr ("fx",⟨12,.start "fog"⟩),.inr ("music",⟨12,.start "docks"⟩)]
-
-#guard harbor.handoff {} 30 ([] : List String) ==
-  [.inr ("fx",⟨30,.stop "fog"⟩),.inr ("music",⟨30,.stop "docks"⟩),
-   .inr ("weather",⟨30,.stop "rain"⟩)]
-end TransitionsExamples.CarryLoopsAcrossASceneChange
-```
-
-List only active channels. The first entry for a channel sets its key. A loop continues when both channel and key match. Moving a key to another channel stops the old channel and starts the new one. Stops follow the outgoing order and starts follow the incoming order. The game events go between them.
-
-`LoopScene.handoff_play` proves the commands leave every channel in its requested state. `handoff_minimal` proves no valid sequence of starts and stops for that channel is shorter. The model assumes playback begins in the outgoing state and changes immediately at the cut. To overlap two tracks on the same logical channel, {ref "audio-crossfade-looping-scenes"}[schedule a crossfade].
-
-For a changing game state, pass a state-to-scene function to `System.withLoopScenes`. It emits commands on each accepted input, including transitions that emit no game events. Supply the empty scene on shutdown. Ending a recording alone sends no stop commands.
 
 # Schedule a cut under audio and memory limits
 %%%
@@ -1121,67 +1082,6 @@ end TransitionsExamples.ReserveMemoryWhileWaitingForABeat
 `Capacity.roomFor` counts each key once in the chosen pool. `storedPlan?` checks the storage rule at every waiting tick for every possible preparation time. It chooses the earliest cut and then the earliest request. A result that finishes exactly at the cut needs no waiting space.
 
 `Plan.reserve` books the half-open interval from completion to the cut. Use the shortest possible duration to reserve the longest wait. `Stored.reserve_fits` proves that adding these reservations preserves the shared memory limit when the original scene fits.
-
-## Keep a musical cut within the resource budget
-%%%
-tag := "transitions-keep-a-musical-cut-within-the-resource-budget"
-%%%
-
-A scene uses three units of memory at tick 3. The new scene needs three units during preparation, one while waiting and two for the first two ticks of playback. The pool holds four units. The tempo doubles at beat 2, so the next three beats fall at ticks 4, 5 and 6.
-
-Import `Gamelib.Interaction.Rhythm.Resources`.
-
-```lean
-namespace TransitionsExamples.KeepAMusicalCutWithinTheResourceBudget
-open Gamelib
-
-def intro : Tempo := { bpm := 120, ticksPerMinute := 240 }
-def song := intro.toMap.change 2 240
-def pulse : BeatGrid := { step := 1 }
-def scene : List (Booking Unit String) := [⟨(),"old",Window.mk 3 4⟩]
-def pool : Capacity String :=
-  ⟨4, fun k => if k == "ready" then 1 else if k == "play" then 2 else 3⟩
-def use : TransitionRule.Resources String :=
-  { preparing := ["load"], waiting := ["ready"], playing := ["play"], playTicks := 2 }
-def allow := TransitionRule.all []
-def prep : Interval Nat := ⟨1,2,by decide⟩
-
-#guard use.planOnGrid? () scene pool allow allow prep pulse song 4 4 1 == none
-#guard use.planOnGrid? () scene pool allow allow prep pulse song 4 6 1 == some ⟨4,6⟩
-#guard use.minimumHoldOnGrid? () scene pool allow allow prep pulse song 4 4 == some (2,⟨1,4⟩)
-#guard use.minimumHoldOnGrid? () scene pool allow allow prep pulse song 4 6 == some (1,⟨4,6⟩)
-
-def budget (latest wait : Nat) :=
-  use.minimumLimitOnGrid? () scene allow allow prep pulse song 4 latest wait pool.cost
-
-#guard budget 4 1 == some (6,⟨2,4⟩)
-#guard budget 4 2 == some (4,⟨1,4⟩)
-#guard budget 6 1 == some (3,⟨4,6⟩)
-#guard budget 6 0 == none
-
-def choices (latest : Nat) :=
-  use.frontierOnGrid () scene allow allow prep pulse song 4 latest pool.cost
-
-#guard choices 4 == [(1,6),(2,4)]
-#guard choices 6 == [(1,3)]
-end TransitionsExamples.KeepAMusicalCutWithinTheResourceBudget
-```
-
-With the four-unit pool, request at tick 1 to cut at tick 4. Preparation finishes by tick 3 and the prepared scene fits alongside the existing scene. If preparation takes only one tick, the result must wait two ticks. With a one-tick wait limit, the earliest feasible request starts at tick 4 for a cut at tick 6.
-
-`Resources.cutRule` accepts a cut tick exactly when some request fits the timing and shared capacity constraints. It checks all possible preparation durations and the entire playback reservation, including ticks past the upper cut bound. An existing scene that already exceeds the limit rules out every cut.
-
-`Resources.planOnGrid?` applies the {ref "modeling-schedule-bars-and-subdivisions-across-tempo-changes"}[beat grid] to the feasible cuts. It minimizes the cut tick and then the request tick. `Resources.minimumHoldOnGrid?` minimizes the waiting allowance first. Both searches use inclusive cut bounds. See `cutRule_iff`, `planOnGrid_spec` and `minimumHoldOnGrid_spec`.
-
-Use `Resources.minimumLimitOnGrid?` to size the pool for a fixed wait limit. Pass the cost function alone. At tick 4 with one tick of waiting, preparation can overlap the old scene and require six units. Allowing two ticks of waiting reduces the peak to four. Extending the cut deadline to tick 6 lets the two scenes use separate time slots, so three units suffice.
-
-`minimumLimitOnGrid_spec` proves that the selected plan reaches the minimum peak. Ties favor the earliest cut, then the earliest request. A result of `none` means no plan meets the timing constraints at any capacity. The scheduler uses the peak of a feasible timing plan as the upper bound for binary search. For custom planners, `Resources.minimumLimitFor_spec` gives the same guarantee. It needs a feasible plan and a proof that the planner selects the earliest cut and request under each limit.
-
-Use `Resources.frontierOnGrid` when both the waiting allowance and capacity can change. Each pair gives the maximum wait in ticks and the shared capacity. With a deadline of tick 4, one extra tick of waiting saves two units of memory. With a deadline of tick 6, one tick of waiting and three units suffice. No extra wait saves more memory.
-
-`frontierOnGrid_spec` proves that the list contains every feasible pair for which reducing either value requires increasing the other. Pairs appear in increasing order of wait. The list is empty when no cut meets the timing constraints. The search bounds the wait by the latest cut tick and the capacity by the peak of a minimum-wait plan.
-
-Pass a pair’s capacity and wait to `planOnGrid?` to recover the earliest plan. `frontierOnGrid_plan` proves that the plan uses the full allowance after the shortest preparation and reaches the reported peak capacity.
 
 ## Budget all three transition phases
 %%%

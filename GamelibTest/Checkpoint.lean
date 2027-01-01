@@ -1,6 +1,6 @@
 import Gamelib.Simulation.Checkpoint
 import Gamelib.Verification.Branch
-import Gamelib.Verification.Checkpoint
+import Gamelib.Verification.Save.Retry
 
 namespace GamelibTest.Checkpoint
 open Gamelib

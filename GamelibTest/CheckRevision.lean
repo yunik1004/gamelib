@@ -1,4 +1,4 @@
-import Gamelib.Logic.CheckRevision
+import Gamelib.Logic.RuleSuite
 
 namespace CheckRevisionTest
 open Gamelib

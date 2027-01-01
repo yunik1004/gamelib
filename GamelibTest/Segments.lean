@@ -1,6 +1,6 @@
 import Gamelib.Time.Segments
 import Gamelib.Core.Words
-import Gamelib.Time.VoicePlan
+import Gamelib.Time.Voices.Scenarios
 
 namespace GamelibTest.Segments
 open Gamelib Gamelib.Booking

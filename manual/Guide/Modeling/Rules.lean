@@ -1,9 +1,8 @@
 import VersoManual
-import Gamelib.Tactic.RuleSuite
 import Gamelib.Presentation.RGB
-import Gamelib.Presentation.Representation.ColorConflict
-import Gamelib.Presentation.SlotBatch
 import Gamelib.Presentation.Template
+import Gamelib.Simulation.StepCheck
+import Gamelib.Tactic.RuleSuite
 import Gamelib.Verification.DesignDiff
 
 open Verso.Genre Manual InlineLean
@@ -106,99 +105,6 @@ Each `derive` applies its edit after the parent builds the value. Use `adapt` to
 
 For a known value, use `rule.certify` with evidence that the check passes. For values loaded at runtime, `rule.validate` returns an optional `Checked rule`. A `Ref scope` proves membership only. Use `SlotRef` when duplicate identifiers must fail. An `Inventory Item n` counts list entries, including duplicates.
 
-# Bind asset IDs from a loadout
-%%%
-tag := "modeling-bind-runtime-slots"
-%%%
-
-A saved loadout names the model and sound for an item. Bind each ID to the
-requested channel before building the item. The same ID can fill two slots
-if one catalog row declares both channels.
-
-Import `Gamelib.Presentation.SlotBatch`.
-
-```lean
-namespace ModelingExamples.LoadoutSlots
-open Gamelib
-
-def assets : Catalog String String :=
-  ⟨[("saber", ["model","icon"]), ("swing", ["sound"]),
-    ("old", ["icon"]), ("old", ["model"])]⟩
-
-def model (id : String) :
-    Except BindingIssue (SlotRef assets "model") :=
-  assets.bindSlot id "model"
-
-#guard ((model "saber").toOption.map (·.id)) == some "saber"
-#guard (model "old").toOption.isNone
-
-def loadout := [("saber","model"), ("swing","sound"),
-  ("saber","icon")]
-
-#guard (assets.bindSlots loadout).toOption.map
-  (List.map Catalog.BoundSlot.request) == some loadout
-
-def problem := match assets.bindSlots
-    [("saber","model"), ("saber","sound"),
-     ("retired","icon")] with
-  | .error e => some e
-  | .ok _ => none
-
-#guard problem == some ⟨1,"saber","sound",.wrongChannel⟩
-end ModelingExamples.LoadoutSlots
-```
-
-The second request fails before the missing `retired` icon. The zero-based
-index counts repeated requests separately. Two declarations for `old`
-make the ID ambiguous even though only one lists the model channel.
-
-Use {name Gamelib.Catalog.bindSlot}`Catalog.bindSlot` for one ID. For a nonempty batch,
-{name Gamelib.Catalog.bindSlots}`Catalog.bindSlots` builds one catalog index
-using the ID order. A successful result retains the request order and
-multiplicity, as {name Gamelib.Catalog.bindSlots_ok_iff}`bindSlots_ok_iff` proves.
-A failure returns no partial loadout. {name Gamelib.Catalog.bindSlots_error_at}`bindSlots_error_at`
-identifies the rejected request and proves that all earlier requests passed.
-
-# Audit every loadout binding
-%%%
-tag := "modeling-audit-loadout"
-%%%
-
-An editor can show the artist all invalid bindings from one import. Keep
-duplicate requests so each message points to its own row in the loadout.
-
-Import `Gamelib.Presentation.SlotBatch`.
-
-```lean
-namespace ModelingExamples.AuditLoadout
-open Gamelib
-
-def assets : Catalog String String :=
-  ⟨[("saber", ["model"]), ("bell", ["sound"]),
-    ("old", ["model"]), ("old", ["icon"])]⟩
-
-def rows := [("saber","model"), ("saber","sound"),
-  ("old","icon"), ("lost","model"), ("saber","sound")]
-
-#guard assets.slotErrors rows ==
-  [⟨1,"saber","sound",.wrongChannel⟩,
-   ⟨2,"old","icon",.ambiguous⟩,
-   ⟨3,"lost","model",.missing⟩,
-   ⟨4,"saber","sound",.wrongChannel⟩]
-
-def index := assets.prepare
-#guard index.slotErrors rows == assets.slotErrors rows
-#guard index.slotErrors [("bell","sound")] == []
-end ModelingExamples.AuditLoadout
-```
-
-{name Gamelib.Catalog.slotErrors}`Catalog.slotErrors` reports problems in request order.
-The first error agrees with {name Gamelib.Catalog.bindSlots}`bindSlots`, which
-returns typed references when the report is empty. For several loadouts
-using the same catalog, prepare the index once and reuse
-{name Gamelib.Catalog.Prepared.slotErrors}`Prepared.slotErrors`. Build a new index
-when catalog entries change.
-
 # Limit a blade tint to approved swatches
 %%%
 tag := "modeling-swatch-budget"
@@ -234,46 +140,6 @@ end ModelingExamples.BladeTint
 
 {name Gamelib.RGB.nearestWithin?}`RGB.nearestWithin?` accepts the limit itself and breaks ties
 in list order. Set the limit to zero to require an exact match.
-
-# Find incompatible blade palettes
-%%%
-tag := "modeling-color-conflict"
-%%%
-
-The blade must match its faction, weapon class and rarity. Each pair of palettes shares a
-color, but no tint satisfies all three.
-
-Import `Gamelib.Presentation.Representation.ColorConflict`.
-
-```lean
-namespace ModelingExamples.BladePalettes
-open Gamelib
-
-abbrev Rule := VisualRule String String String RGB
-def blue : RGB := ⟨0,100,220⟩
-def ice : RGB := ⟨180,220,255⟩
-def amber : RGB := ⟨230,160,50⟩
-def blade : Asset String (Visual String String RGB) :=
-  ⟨"blade","Falcon",⟨"sword","steel",blue⟩⟩
-def faction : Rule := .palette [blue,ice]
-def weapon : Rule := .palette [ice,amber]
-def rarity : Rule := .palette [blue,amber]
-def rules : List Rule := [.material "steel",faction,weapon,rarity]
-
-#guard VisualRule.colorConflict? rules blade == some [1,2,3]
-#guard VisualRule.singleColorRepairs? rules blade == some [1,2,3]
-#guard VisualRule.repairColor? (rules.eraseIdx 3) blade == some ice
-
-def bronzeOnly := rules ++ [.material "bronze"]
-#guard VisualRule.colorConflict? bronzeOnly blade == some [1,2,3]
-#guard VisualRule.singleColorRepairs? bronzeOnly blade == some []
-end ModelingExamples.BladePalettes
-```
-
-{name Gamelib.VisualRule.colorConflict?}`VisualRule.colorConflict?` reports zero-based indices
-from the first failing prefix. Removing any one of those three rules resolves that conflict.
-{name Gamelib.VisualRule.singleColorRepairs?}`VisualRule.singleColorRepairs?` checks the full list.
-Once the bronze requirement appears, no single deletion suffices. Recoloring leaves the blade's steel material intact.
 
 # Record a reward once
 %%%
