@@ -272,6 +272,48 @@ def obey (s : State) (side : Nat) (m : Move) : State :=
 def store? (own : Array Body) (at_ : Spot) : Option Body :=
   own.foldl (fun best b => if g.table.store.getD b.kind false && best.all (fun (o : Body) => at_.far b.at_ < at_.far o.at_) then some b else best) none
 
+/-- What the workers of one side change in a tick. -/
+private structure Yard where
+  world : World
+  stocks : Array Nat
+  /-- The number of workers who dig at each deposit. -/
+  busy : Array Nat
+  purse : Array Nat
+  gained : Nat
+
+private def send (y : Yard) (id : Nat) (to : Spot) : Yard := {y with world := y.world.modify id fun b => {b with order := .go to,via := none}}
+private def heads (b : Body) (to : Spot) : Bool := match b.order with | .go p => p.1 = to.1 && p.2 = to.2 | _ => false
+
+/-- The workers with a deposit, one after the other. `halls` are the own stores, and `out` holds the workers so far, the last one first. A worker who changes nothing makes no new object. -/
+private def digging (w : World) (halls : Array Body) : List Dig → List Dig → Yard → List Dig × Yard
+  | [],out,y => (out.reverse,y)
+  | d :: l,out,y =>
+    match w.body? d.id,g.realm.deposits[d.deposit]? with
+    | some b,some place => match g.table.digger.getD b.kind none with
+      | none => digging w halls l out y
+      | some digger =>
+        if 0 < d.load then match g.store? halls b.at_ with
+          | none => digging w halls l (d :: out) y
+          | some h =>
+            if b.at_.within h.at_ ((g.war.kind h.kind).radius+(g.war.kind b.kind).radius+30) then
+              digging w halls l ({d with load := 0} :: out) (send {y with purse := y.purse.modify d.item (·+d.load),gained := y.gained+d.load} b.id place.at_)
+            else digging w halls l (d :: out) (if heads b h.at_ then y else send y b.id h.at_)
+        else match d.ends with
+          | some e =>
+            if e ≤ w.time then
+              let n := min digger.load (y.stocks.getD d.deposit 0)
+              digging w halls l ({d with load := n,item := g.economy.items.idxOf place.item,ends := none} :: out)
+                {y with stocks := y.stocks.modify d.deposit (·-n),busy := y.busy.modify d.deposit (·-1)}
+            else digging w halls l (d :: out) y
+          | none =>
+            if y.stocks.getD d.deposit 0 = 0 then digging w halls l out y else
+            if b.at_.within place.at_ 60 then
+              if y.busy.getD d.deposit 0 < place.seats then
+                digging w halls l ({d with ends := some (w.time+digger.dig)} :: out) {y with busy := y.busy.modify d.deposit (·+1)}
+              else digging w halls l (d :: out) y
+            else digging w halls l (d :: out) (if heads b place.at_ then y else send y b.id place.at_)
+    | _,_ => digging w halls l out y
+
 /-- The work of all sides in one tick, after the battle. -/
 private def work (s : State) : State := Id.run do
   let t := s.world.time
@@ -282,43 +324,20 @@ private def work (s : State) : State := Id.run do
   for c in s.camps do for d in c.digs do if d.ends.isSome then busy := busy.modify d.deposit (·+1)
   for side in [0:s.camps.size] do
     let some c0 := s.camps[side]? | continue
-    let own := ofSide s.world side
     let mut c := c0
     -- Goods without a worker.
     for (k,i,n,every) in g.table.income do
       if t%every = 0 then
-        let m := own.countP (·.kind = k)*n
+        let m := s.world.bodies.countP (fun b => b.side = side && b.kind = k)*n
         c := {c with purse := c.purse.modify i (·+m),gained := c.gained+m}
     -- Workers.
-    let mut digs := []
-    for d in c.digs do
-      let some b := s.world.body? d.id | continue
-      let some place := g.realm.deposits[d.deposit]? | continue
-      let some digger := g.table.digger.getD b.kind none | continue
-      let mut d := d
-      if 0 < d.load then
-        if let some h := g.store? own b.at_ then
-          if b.at_.within h.at_ ((g.war.kind h.kind).radius+(g.war.kind b.kind).radius+30) then
-            c := {c with purse := c.purse.modify d.item (·+d.load),gained := c.gained+d.load}
-            d := {d with load := 0}
-            world := world.modify b.id fun b => {b with order := .go place.at_,via := none}
-          else if b.order != .go h.at_ then world := world.modify b.id fun b => {b with order := .go h.at_,via := none}
-      else match d.ends with
-        | some e =>
-          if e ≤ t then
-            let n := min digger.load (stocks.getD d.deposit 0)
-            stocks := stocks.modify d.deposit (·-n)
-            busy := busy.modify d.deposit (·-1)
-            d := {d with load := n,item := g.economy.items.idxOf place.item,ends := none}
-        | none =>
-          if stocks.getD d.deposit 0 = 0 then continue
-          if b.at_.within place.at_ 60 then
-            if busy.getD d.deposit 0 < place.seats then
-              busy := busy.modify d.deposit (·+1)
-              d := {d with ends := some (t+digger.dig)}
-          else if b.order != .go place.at_ then world := world.modify b.id fun b => {b with order := .go place.at_,via := none}
-      digs := d :: digs
-    c := {c with digs := digs.reverse}
+    if !c.digs.isEmpty then
+      let halls := s.world.bodies.filter fun b => b.side = side && g.table.store.getD b.kind false
+      let (digs,y) := g.digging s.world halls c.digs [] {world,stocks,busy,purse := c.purse,gained := c.gained}
+      world := y.world
+      stocks := y.stocks
+      busy := y.busy
+      c := {c with digs,purse := y.purse,gained := y.gained}
     -- Buildings.
     let mut works := []
     for x in c.works do
@@ -358,6 +377,17 @@ def tick (s : State) : State := g.work {s with world := g.war.tick s.world}
 def run : Nat → State → State
   | 0,s => s
   | n+1,s => run n (g.tick s)
+
+/-- The end of a walk, for a game in which nobody stands idle after `Order.go`.
+A body `near` centimeters from its goal or nearer guards this place, as after `Order.push`. A ghost, such as a worker, gets `Order.hold`. Bodies that dig or build keep their order. Call it after each step. -/
+def arrive (s : State) (near : Nat := 60) : State :=
+  let there (b : Body) : Bool := match b.order with
+    | .go to => b.at_.within to near && !s.camps.any fun c => c.digs.any (·.id = b.id) || c.works.any (·.id = b.id)
+    | _ => false
+  if !s.world.bodies.any there then s else
+  {s with world := {s.world with bodies := s.world.bodies.map fun b => if there b then (match b.order with
+    | .go to => {b with order := if (g.war.kind b.kind).ghost then .hold else .push to}
+    | _ => b) else b}}
 
 /-- Each side remembers the foes that it sees now, and forgets a remembered foe when it sees the place without it. -/
 def remember (s : State) : State := {s with camps := s.camps.mapIdx fun side c =>

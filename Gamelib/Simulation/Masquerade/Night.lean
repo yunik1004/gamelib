@@ -57,7 +57,8 @@ def some_ (l : List Nat) (n : Nat) (dice : Dice) : List Nat × Dice :=
     match l[k]? with | some i => (l.eraseIdx k,out ++ [i],dice) | none => (l,out,dice)
   (out,dice)
 
-/-- The usual choice for a night action. Liars strike the seat that looks strong and spare their partners. Guards choose the seat that looks strong to all. Investigators choose the seat with the
+/-- The usual choice for a night action. Liars strike the seat that looks strong and spare their partners. `Skill.mixes` tells how often
+they strike by chance instead. Guards choose the seat that looks strong to all. Investigators choose the seat with the
 greatest doubt. An action with `may` waits until the player is almost sure. -/
 def prowl (b : Book) (a : Act) (v : View) (options : List Nat) (dice : Dice) : List Nat × Dice :=
   let (bad,dice) := slip v.mind.skill dice
@@ -74,7 +75,7 @@ def prowl (b : Book) (a : Act) (v : View) (options : List Nat) (dice : Dice) : L
     | .harm | .hinder =>
       if liar then
         -- A guard expects a strike against the strongest seat, so a careful striker mixes its targets.
-        let (mix,dice) := dice.chance (if v.mind.skill.hides then 50 else 0)
+        let (mix,dice) := dice.chance (if v.mind.skill.hides then v.mind.skill.mixes else 0)
         if mix then some_ free 1 dice else
         let w := v.worth b; let s := v.shade b; take free fun i => 1+w.getD i 0*2+(1000-s.getD i 0)
       else take options (fun i => fears.getD i 0) (if a.may then 700 else 0)

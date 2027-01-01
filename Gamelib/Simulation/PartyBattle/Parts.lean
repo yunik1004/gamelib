@@ -658,7 +658,7 @@ instance : Inhabited Skill := ⟨{name := "", effects := []}⟩
 
 /-! ## Kinds of units -/
 
-/-- How a script chooses among the legal targets. -/
+/-- How a script chooses among the legal targets. `weakest` and `strongest` compare the health points and not the percents. -/
 inductive Pick where | chance | weakest | strongest | best
   deriving Repr, DecidableEq, Inhabited
 
@@ -892,7 +892,7 @@ structure Rules where
   windup : Battle → Nat → Skill → Nat := Usual.windup
   /-- The phase of an order in `Tempo.together`. A lower phase acts first. All chosen orders are known here. -/
   phase : Battle → Nat → Order → Option Nat := Usual.phase
-  /-- A skill whose target is gone takes the next one. -/
+  /-- A skill whose target is gone takes another one. The dice choose between several. -/
   retargets : Bool := true
   /-- Units can change places with the bench. -/
   swaps : Bool := false

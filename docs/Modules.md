@@ -141,7 +141,7 @@ Run `(cd manual && lake test)` to check the documentation without rendering HTML
 - [Chapters and tasks](../manual/CheckGuide.lean) must link to checked examples. The [example runner](../manual/CheckExamples.lean) compiles each example in a fresh Lean process using its listed imports. A continuation includes the preceding code. The runner also checks Lean snippets in this guide and the README.
 - [Local Markdown links](../manual/CheckLinks.lean) must resolve to a file or heading. This check skips external URLs.
 - [Package checks](../manual/CheckPackage.lean) compare installation snippets, Lake targets, toolchains and the mathlib release. They do not install the Git dependency.
-- [Module checks](../manual/CheckModules.lean) compare source files, the public import and both indexes. They also reject a complete brief in a folder of `GamelibTest` that has no `guardBriefAims`. [Import checks](../manual/CheckImports.lean) catch duplicate imports. Run [the library tests](../GamelibTest/README.md) separately.
+- [Module checks](../manual/CheckModules.lean) compare source files, the public import and both indexes. They also reject a complete brief in a folder of `GamelibTest` that has no `guardBriefAims`, and a design without `guardBriefWhole`, `guardBriefUnits` or `guardBriefBorrowed`. [Import checks](../manual/CheckImports.lean) catch duplicate imports. Run [the library tests](../GamelibTest/README.md) separately.
 
 The example runner uses six workers by default. On a machine with limited memory, try `(cd manual && GAMELIB_EXAMPLE_JOBS=2 lake test)`. Use a positive integer.
 
@@ -234,7 +234,17 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | skill of the player against a lead by equipment, level or luck | `Lab.Ladder`, `Lab.Ladder.split` | [Verification.Balance.Edge](../Gamelib/Verification/Balance/Edge.lean) |
 | ranked play: how many matches until a rating fits the strength | `Rating.Rule.track`, `Rating.settled`, `Rating.ordered` | [Simulation.Rating](../Gamelib/Simulation/Rating.lean) |
 | a simulation agrees with a chance that you can calculate | `Lab.Forecast`, `Lab.Forecast.gap`, `Lab.Forecast.fits` | [Verification.Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) |
+| a yes or no about many slow games, without the games that cannot change it any more | `Lab.Claim.about`, `Lab.verdicts`, `Lab.verdicts_eq` | [Verification.Balance.Claim](../Gamelib/Verification/Balance/Claim.lean) |
 | many games with a large table: one copy for each worker | `Lab.playsWith`, `Lab.sweepWith` | [Verification.Balance.Sample](../Gamelib/Verification/Balance/Sample.lean) |
+| a strong player for any game, with chance, many seats and hidden cards | `Lab.Thinker.player`, `Lab.Thinker.misfits` | [Verification.Balance.Strong.Search](../Gamelib/Verification/Balance/Strong/Search.lean) |
+| a small game with bluffs or with moves at the same time | `Lab.Thinker.lessons`, `Lab.Thinker.scholar` | [Verification.Balance.Strong.Study](../Gamelib/Verification/Balance/Strong/Study.lean) |
+| whether a win rate still changes when the players get better | `Lab.climb`, `Lab.verdict`, `Lab.skillTo` | [Verification.Balance.Strong.Score](../Gamelib/Verification/Balance/Strong/Score.lean) |
+| how much an opponent wins who was tuned against one player | `Lab.exploit`, `Lab.league` | [Verification.Balance.Strong.Learn](../Gamelib/Verification/Balance/Strong/Learn.lean) |
+| the best answer to every role of a game with several sides, and a table of all pairs | `Lab.Roles.alone`, `Lab.Roles.league`, `Lab.Roles.table` | [Verification.Balance.Strong.Roles](../Gamelib/Verification/Balance/Strong/Roles.lean) |
+| an option that is always or never the best one, also in offers of some of many upgrades | `Lab.obvious?`, `Lab.unused`, `Lab.dullOffers` | [Verification.Balance.Choice](../Gamelib/Verification/Balance/Choice.lean) |
+| a prize that the player takes now or risks for more | `Lab.Pot.best?`, `Lab.Pot.issues` | [Verification.Balance.Choice](../Gamelib/Verification/Balance/Choice.lean) |
+| a failure on purpose that pays, a result that is certain too early, or an end without a wish | `Lab.feigned`, `Lab.undecided`, `Lab.wishless` | [Verification.Balance.Choice](../Gamelib/Verification/Balance/Choice.lean) |
+| how near to the goal players lose, and how long the way back is | `Lab.Defeat.close`, `Lab.Defeat.slowest` | [Verification.Balance.Choice](../Gamelib/Verification/Balance/Choice.lean) |
 
 #### Choices, items and upgrades
 
@@ -247,6 +257,8 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | the worth of each upgrade for its price | `Lab.stepWorth`, `Lab.deadEnds` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
 | jumps in power, and upgrades that change nothing | `Lab.leaps`, `Lab.flats` | [Verification.Balance.Audit](../Gamelib/Verification/Balance/Audit.lean) |
 | the best amount of something: how many copies, how long to wait, or an amount that is always right and no real choice | `Lab.Dial`, `Lab.Dial.verdict`, `Lab.Dial.shift` | [Verification.Balance.Dial](../Gamelib/Verification/Balance/Dial.lean) |
+| a claim about wins or numbers that luck cannot make true, and the games that are missing | `Lab.Wins`, `Lab.Gap`, `Lab.Mean`, `Lab.Wins.issue?` | [Verification.Balance.Stored](../Gamelib/Verification/Balance/Stored.lean) |
+| a trial that is too long for the build | `Lab.StoredTrials`, `Lab.StoredMeans`, `Lab.StoredTrials.issues` | [Verification.Balance.Stored](../Gamelib/Verification/Balance/Stored.lean) |
 | which number of the rules changes the win rate most, and a better value for it | `Lab.sway`, `Lab.brittle`, `Lab.tune` | [Verification.Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) |
 | a build order or a list of moves that wins, or a simple trick that breaks the game | `Lab.beam`, `Lab.PlanSpace.seek`, `Lab.absence` | [Verification.Balance.Plans](../Gamelib/Verification/Balance/Plans.lean) |
 | offers of upgrades during one run: slots, conditions, and upgrades that no order of offers reaches | `Perk.offer`, `Perk.issues` | [Simulation.Perk](../Gamelib/Simulation/Perk.lean) |
@@ -331,6 +343,8 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | lanes with waves, towers and heroes who gain levels, gold and items | `Warfront.Lanes.Game.contest`, `Warfront.Lanes.Captain`, `Warfront.Lanes.Game.issues` | [Simulation.Warfront.Heroes](../Gamelib/Simulation/Warfront/Heroes.lean) |
 | equal halves, narrow gaps and walking times on a field for armies | `Warfront.Ground.even`, `Warfront.Ground.walk`, `Warfront.Ground.seconds` | [Simulation.Warfront.Site](../Gamelib/Simulation/Warfront/Site.lean) |
 | a guard that sees a player in a cone, with walls between them | `Sight.inCone`, `Sight.sees` | [AI.Perception](../Gamelib/AI/Perception.lean) |
+| whether a battle of a group needs each role and each class | `OnlineWorld.Raid.lacking`, `OnlineWorld.Raid.worth` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
+| whether gear or one person decides a battle of a group | `OnlineWorld.Raid.odds`, `OnlineWorld.Raid.swaps` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
 
 #### Cards and chance
 
@@ -340,6 +354,8 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a whole run with a deck through a branching map with fights, rewards and shops | `DeckRun` | [Simulation.DeckRun](../Gamelib/Simulation/DeckRun.lean) |
 | the cards of a duel between built decks: texts that can never act, turns without an end, and faulty states in duels by chance | `CardDuel.Rules.issues`, `CardDuel.wander`, `CardDuel.Rules.loops`, `CardDuel.Rules.turnLimit?` | [Simulation.CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) |
 | the decks of a card duel against each other: win rates, the worth of a card and the length of a duel | `CardDuel.table`, `CardDuel.cardWorth`, `CardDuel.Report.turns` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
+| a deck whose result depends on the order in which its list is written | `CardDuel.Design.orderless` | [Simulation.CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) |
+| thousands of duels for a clear claim about a card game, without a long build | `CardDuel.Goal`, `CardDuel.Duels.play`, `CardDuel.StoredWorth` | [Simulation.CardDuel.Asks](../Gamelib/Simulation/CardDuel/Asks.lean) |
 | card duels of three or more players and of teams: win rates of decks and seats, and the time that a loser waits | `CardDuel.seatings`, `CardDuel.entryRate`, `CardDuel.seatRate`, `CardDuel.Seating.wait` | [Simulation.CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) |
 | a unit that comes with other cards: fusions, levels that add up, units below it, arrows and rites | `CardDuel.Recipe.sets` | [Simulation.CardDuel.Recipes](../Gamelib/Simulation/CardDuel/Recipes.lean) |
 | two decks in a match of several duels with side decks | `CardDuel.versusSeries`, `CardDuel.Kit.plan`, `CardDuel.Kit.issues` | [Simulation.CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) |
@@ -395,6 +411,11 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | the days of a farm or a village life: energy, time, crops, animals and tools that pay back | `DayLife`, `DayLife.step` | [Simulation.DayLife](../Gamelib/Simulation/DayLife.lean) |
 | the profit of a crop and the last day to plant it | `Grower.harvests` | [Simulation.Grower](../Gamelib/Simulation/Grower.lean) |
 | the reserve that a bad season needs | `Budget.required` | [Core.Budget](../Gamelib/Core/Budget.lean) |
+| whether the money of an online world keeps its worth over months | `OnlineWorld.play`, `OnlineWorld.State.balanced`, `OnlineWorld.State.index`, `OnlineWorld.State.purse` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
+| a good or a way to earn in an online world that is useless or beats all others | `OnlineWorld.State.collapsed`, `OnlineWorld.State.wages` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
+| what programs, late starters or weekly limits do to an online world | `OnlineWorld.plays`, `OnlineWorld.State.payOf`, `OnlineWorld.State.gearOf`, `OnlineWorld.State.finish` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
+| how long each role waits for a group, and when a new player first plays in one | `OnlineWorld.State.queue`, `OnlineWorld.State.first` | [Simulation.OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) |
+| after how many blocks a tool pays | `BlockWorld.Game.payback` | [Simulation.BlockWorld](../Gamelib/Simulation/BlockWorld.lean) |
 
 #### Story and time
 
@@ -426,6 +447,11 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a co-op room that really needs all players, for every way to play and not only for a search | `Blockout.Crew.bound`, `Blockout.Crew.verdict` | [Space.Blockout.Crew.Bound](../Gamelib/Space/Blockout/Crew/Bound.lean) |
 | a soft body with two hands that climbs, carries, pulls and drops things | `Blockout.Rig`, `Blockout.Rig.explore` | [Space.Blockout.Rig](../Gamelib/Space/Blockout/Rig.lean) |
 | a timed way past things that repeat, such as traps or moving floors | `PhasePlan.route` | [Space.PhasePlan](../Gamelib/Space/PhasePlan.lean) |
+| places out of reach or without a way back in a very large open world | `Continent.World.rounds`, `Continent.World.lost`, `Continent.World.traps` | [Space.Continent.Audit](../Gamelib/Space/Continent/Audit.lean) |
+| empty walks, crowds of places and long detours in a very large open world | `Continent.World.quiet`, `Continent.World.empties`, `Continent.World.crowd`, `Continent.World.detours` | [Space.Continent.Audit](../Gamelib/Space/Continent/Audit.lean) |
+| whether a traveller sees a landmark or the next goal | `Continent.World.landmarks`, `Continent.World.sights` | [Space.Continent.Sight](../Gamelib/Space/Continent/Sight.lean) |
+| whether a very large world loads in time and fits into the memory | `Continent.World.stream`, `Continent.World.heap`, `Continent.World.loading` | [Space.Continent.Sight](../Gamelib/Space/Continent/Sight.lean) |
+| in what time different players finish a very large world | `Continent.World.travel`, `Continent.World.worstGap` | [Space.Continent.Walk](../Gamelib/Space/Continent/Walk.lean) |
 
 #### Boards, cells and buildings
 
@@ -441,6 +467,13 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | the cells of a street or a wall that the player drags with the mouse | `Placement.trail` | [Space.Placement](../Gamelib/Space/Placement.lean) |
 | random resource patches with a fair start: enough of each kind near the home | `Deposit.Land.make?`, `Deposit.Land.issues`, `Deposit.Land.failing` | [Space.Deposits](../Gamelib/Space/Deposits.lean) |
 | more people or goods than a street or a door can hold, for routes that you give | `Network.failedEdges` | [Space.Route](../Gamelib/Space/Route.lean) |
+| names, technologies out of reach and useless kinds of a game about empires | `Dominion.issues` | [Simulation.Dominion](../Gamelib/Simulation/Dominion.lean) |
+| whether a plan, a seat or a goal wins too often in a game about empires | `Dominion.tales`, `Dominion.Tale.wins`, `Dominion.Tale.seatWins`, `Dominion.Tale.ends` | [Simulation.Dominion](../Gamelib/Simulation/Dominion.lean) |
+| whether an early leader always wins, or treaties make war pointless | `Dominion.Tale.runaway`, `Dominion.Tale.fruitful` | [Simulation.Dominion](../Gamelib/Simulation/Dominion.lean) |
+| how long a beaten power waits, and how many decisions a turn needs | `Dominion.Tale.waits`, `Dominion.Tale.busy` | [Simulation.Dominion](../Gamelib/Simulation/Dominion.lean) |
+| a world of blocks with useless goods, closed ore or goods for nothing | `BlockWorld.issues`, `BlockWorld.World.faults` | [Simulation.BlockWorld](../Gamelib/Simulation/BlockWorld.lean) |
+| which seeds of a world of blocks nobody can win, and the next good one | `BlockWorld.Game.poor`, `BlockWorld.Game.fair?` | [Simulation.BlockWorld](../Gamelib/Simulation/BlockWorld.lean) |
+| whether players reach the last goal of a world of blocks, and what stops them | `BlockWorld.Game.games`, `BlockWorld.Report` | [Simulation.BlockWorld](../Gamelib/Simulation/BlockWorld.lean) |
 
 #### Roads and vehicles
 
@@ -450,6 +483,20 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | a vehicle: time to top speed, stopping distance, drift boosts, and zigzag that is faster than the straight way | `Vehicle.timeTo`, `Vehicle.stopping`, `Vehicle.snake` | [Simulation.Racing.Vehicle](../Gamelib/Simulation/Racing/Vehicle.lean) |
 | lap times, and the gain of the racing line over the middle of the road | `Vehicle.lapTime`, `Road.Lane.racing` | [Simulation.Racing.Driver](../Gamelib/Simulation/Racing/Driver.lean) |
 | a shortcut and the way around it | `Racing.Course.detour`, `Racing.Swap` | [Simulation.Racing.Course](../Gamelib/Simulation/Racing/Course.lean) |
+| braking distance, corner speed, top speed or understeer of a real car | `Chassis.Car.stopping`, `Chassis.Car.cornering`, `Chassis.Car.top`, `Chassis.Car.understeer` | [Physics.Chassis.Car](../Gamelib/Physics/Chassis/Car.lean) |
+| how a car moves on four slipping tires | `Chassis.Rig.step` | [Physics.Chassis.Motion](../Gamelib/Physics/Chassis/Motion.lean) |
+| round times of a car, a setup and a driver | `Chassis.Track.pace`, `Chassis.Track.laps` | [Physics.Chassis](../Gamelib/Physics/Chassis.lean) |
+| passes, stops, rain, flags and penalties in a race of real cars | `Chassis.race` | [Physics.Chassis.Race](../Gamelib/Physics/Chassis/Race.lean) |
+| whether one plan for tires always wins | `Chassis.Book.ranking`, `Chassis.quick` | [Physics.Chassis.Strategy](../Gamelib/Physics/Chassis/Strategy.lean) |
+| how an aircraft flies, stalls and spins | `Airframe.Flight.step`, `Airframe.Flight.steady`, `Airframe.Flight.stallTest` | [Physics.Airframe](../Gamelib/Physics/Airframe.lean) |
+| stall speed, glide, climb, range and the length of a strip | `Airframe.stallSpeed`, `Airframe.bestGlide`, `Airframe.climb`, `Airframe.range`, `Airframe.startRoll` | [Physics.Airframe.Numbers](../Gamelib/Physics/Airframe/Numbers.lean) |
+| whether pilots of different skill finish a flight | `Airframe.Pilot.fly`, `Airframe.Log` | [Physics.Airframe.Pilot](../Gamelib/Physics/Airframe/Pilot.lean) |
+| orders that no aircraft can fly, and aircraft without work | `Airframe.refuses`, `Airframe.orphans`, `Airframe.grounded` | [Physics.Airframe.Check](../Gamelib/Physics/Airframe/Check.lean) |
+| whether a machine that the player builds from parts works, breaks or flies | `Contraption.Mission.run`, `Contraption.Report` | [Simulation.Contraption](../Gamelib/Simulation/Contraption.lean) |
+| whether a built machine may start, or an engine gives energy from nothing | `Contraption.Mission.faults`, `Contraption.Shop.issues`, `Contraption.Report.gain` | [Simulation.Contraption](../Gamelib/Simulation/Contraption.lean) |
+| whether builders of different skill solve a building mission | `Contraption.Bench.search`, `Contraption.Bench.many`, `Contraption.Builder` | [Simulation.Contraption](../Gamelib/Simulation/Contraption.lean) |
+| parts that no machine needs, and one machine that wins everywhere | `Contraption.worthless`, `Contraption.Bench.needs`, `Contraption.everywhere` | [Simulation.Contraption](../Gamelib/Simulation/Contraption.lean) |
+| whether the result of a machine depends on the tick or on a small change | `Contraption.Bench.steady`, `Contraption.Bench.touchy` | [Simulation.Contraption](../Gamelib/Simulation/Contraption.lean) |
 
 #### Camera
 
@@ -474,6 +521,11 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | drag and drop of items or tiles | `DragDrop.resolve`, `DragDrop.hit` | [Interaction.DragDrop](../Gamelib/Interaction/DragDrop.lean) |
 | the notes of a rhythm game: fingers, timing windows and difficulty | `LaneChart.plan?`, `LaneChart.grade`, `LaneChart.Chart.rate` | [Interaction.LaneChart](../Gamelib/Interaction/LaneChart.lean) |
 | a minigame in which the player keeps a moving target in a ring, such as fishing | `Tracking` | [Interaction.Tracking](../Gamelib/Interaction/Tracking.lean) |
+| a call in a headset game that a short, seated or one-handed player cannot reach | `BodyPlay.issues`, `BodyPlay.Chart.suited` | [Interaction.BodyPlay.Audit](../Gamelib/Interaction/BodyPlay/Audit.lean) |
+| how often bodies of several sizes finish strikes, throws and ducks in a headset, and how tired the arms get | `BodyPlay.play`, `BodyPlay.Run` | [Interaction.BodyPlay.Play](../Gamelib/Interaction/BodyPlay/Play.lean) |
+| a hand that meets a wall or a guest | `BodyPlay.Room`, `BodyPlay.Run.bumps` | [Interaction.BodyPlay](../Gamelib/Interaction/BodyPlay.lean) |
+| an estimate of the discomfort of jumps, glides and turns in a headset | `BodyPlay.journey`, `BodyPlay.Unease` | [Interaction.BodyPlay.Travel](../Gamelib/Interaction/BodyPlay/Travel.lean) |
+| a text or a thing too near, too small or too high for the eyes in a headset | `BodyPlay.Optics.issues` | [Interaction.BodyPlay.Travel](../Gamelib/Interaction/BodyPlay/Travel.lean) |
 
 #### Menus and screens
 
@@ -506,6 +558,10 @@ Go to the topic of your game, then find the nearest question. Put `Gamelib.` bef
 | I want to check … | Use | Module |
 |---|---|---|
 | a design brief has all topics, links and samples, and each sample can fail | `DesignDoc.guardBrief`, `DesignDoc.guardBriefTopics`, `DesignDoc.guardBriefSamples` | [Tactic.Brief](../Gamelib/Tactic/Brief.lean) |
+| a programmer or an artist must guess something: camera, look, start and end, pauses, network, printed parts | `DesignDoc.guardBriefWhole` | [Tactic.Brief.Whole](../Gamelib/Tactic/Brief/Whole.lean) |
+| a key without a rule, a value that no screen shows, or an event without a sound | `DesignDoc.guardBriefWires` | [Tactic.Brief.Whole](../Gamelib/Tactic/Brief/Whole.lean) |
+| a number without a unit, and rules that only the library knows | `DesignDoc.guardBriefUnits`, `DesignDoc.guardBriefBorrowed` | [Tactic.Brief.Whole](../Gamelib/Tactic/Brief/Whole.lean) |
+| only the rows of a brief that you just changed, with the values of a failed sample | `DesignDoc.Brief.draft` | [Tactic.Brief.Draft](../Gamelib/Tactic/Brief/Draft.lean) |
 | every state that play can reach follows a rule, or the shortest way to break it | `System.findStateIssue`, `System.findRoute` | [Verification.Reachability](../Gamelib/Verification/Reachability.lean) |
 | the behavior of an enemy, and a plan that reaches its goal | `Behavior.selector`, `Behavior.shadowed`, `System.plan` | [AI.Planning](../Gamelib/AI/Planning.lean) |
 | an order by several keys, such as the turn order or the places with ties | `preferBy` | [Logic.Ranking](../Gamelib/Logic/Ranking.lean) |
@@ -897,6 +953,11 @@ Append the linked name to the section name. For example, under **Time modules**,
 | [TimedRun](../Gamelib/Interaction/TimedRun.lean) | Prove replay acceptance from a clock bound and chronological input |
 | [Timing](../Gamelib/Interaction/Timing.lean) | Minimum hold duration, recovery and press spacing in ticks |
 | [TimingAudit](../Gamelib/Interaction/TimingAudit.lean) | Per-key hold, release and press spacing checks for recordings |
+| [BodyPlay](../Gamelib/Interaction/BodyPlay.lean) | Games in which the player moves the head, the hands and the body in a headset. `Body` holds the measures of a player: height, seat, hands, reach and ranges |
+| [BodyPlay.Audit](../Gamelib/Interaction/BodyPlay/Audit.lean) | Find calls that a body cannot do, before anybody plays. The checks use no dice. They compare each call with the reach, the speed and the ranges of one body, and each pair of calls with the time between them |
+| [BodyPlay.Basic](../Gamelib/Interaction/BodyPlay/Basic.lean) | The body of a player with a headset: where the shoulders, the eyes and the hands are, how far and how fast they move, and how an aimed movement errs |
+| [BodyPlay.Play](../Gamelib/Interaction/BodyPlay/Play.lean) | Charts of movements for a body, and a simulated player who plays them tick by tick. A chart says when a hand must be where |
+| [BodyPlay.Travel](../Gamelib/Interaction/BodyPlay/Travel.lean) | Ways to move through a world with a headset, an estimate of the discomfort, and the distance and the size of things for the eyes |
 
 #### Interaction imports
 
@@ -1093,6 +1154,22 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Sweep.Basic](../Gamelib/Physics/Sweep/Basic.lean) | Continuous box overlap, entry axes and elastic reflection |
 | [TickMotion](../Gamelib/Physics/TickMotion.lean) | Bounded collision sequences, exact remaining time and resumable motion |
 | [Trajectory](../Gamelib/Physics/Trajectory.lean) | First overlap between moving boxes, including ties and changes of direction |
+| [Airframe](../Gamelib/Physics/Airframe.lean) | An aircraft that flies as a rigid body in air, over a land, in weather. * `Airframe` holds the surfaces, engines, wheels and weights of one aircraft. `Layout.build` makes a usual one from its span, area and mass |
+| [Airframe.Air](../Gamelib/Physics/Airframe/Air.lean) | The air and the land of a flight: density with height, layers of wind, turbulence from a seed, clouds, ice, hills and airfields. Limits: the weather of one flight does not change with time, apart from the gusts |
+| [Airframe.Basic](../Gamelib/Physics/Airframe/Basic.lean) | The parts of a rigid aircraft: lifting surfaces, devices that move them, engines with propellers, wheels, fuel and loads. Lengths are meters, masses are kilograms, times are seconds and the angles of the data are degrees |
+| [Airframe.Check](../Gamelib/Physics/Airframe/Check.lean) | Checks of a hangar and of flights: a flight test that compares the steps with the formulas, orders that no aircraft can fly, fuel that is too short, a crash without a sign and an assistance that flies alone |
+| [Airframe.Numbers](../Gamelib/Physics/Airframe/Numbers.lean) | Closed formulas for an aircraft: stall speed, best glide, turns, climb, ceiling, range and the length of a start and a landing |
+| [Airframe.Panel](../Gamelib/Physics/Airframe/Panel.lean) | What a pilot reads and what the game does for a pilot. `Gauges.read` turns the state of a flight into the needles of a panel with their errors. `Assist.apply` changes the stick before a step |
+| [Airframe.Pilot](../Gamelib/Physics/Airframe/Pilot.lean) | Computer pilots that fly whole flights: start, climb, a route, approach, landing, a second try and a way to another field. A pilot looks at the panel once per `beat` and then holds the stick still |
+| [Airframe.Tick](../Gamelib/Physics/Airframe/Tick.lean) | One step of a flight: forces and moments of all surfaces, engines and wheels, and the motion of a rigid body. `Flight.step` moves the flight by one tick |
+| [Chassis](../Gamelib/Physics/Chassis.lean) | Realistic driving and racing: cars on four tires that slip, heat and wear. * `Compound` is a tire, `Car` a car and `Setup` the sheet of the player |
+| [Chassis.Car](../Gamelib/Physics/Chassis/Car.lean) | The numbers of a car, the setup sheet of the player and closed formulas for both |
+| [Chassis.Driver](../Gamelib/Physics/Chassis/Driver.lean) | Drivers for the cars of `Gamelib.Physics.Chassis.Motion`. A driver sees the line and the greatest speeds of a course and gives pedals and steering |
+| [Chassis.Motion](../Gamelib/Physics/Chassis/Motion.lean) | The motion of a car on four tires in small steps. `Car.rig` prepares the numbers of a car and its tires once |
+| [Chassis.Race](../Gamelib/Physics/Chassis/Race.lean) | A race of cars on real tires: grid, slipstream, passes, contacts, pit stops, rain, flags and penalties. All cars drive each meter with `Rig.step`. A race runs in ticks |
+| [Chassis.Strategy](../Gamelib/Physics/Chassis/Strategy.lean) | Plans for tires and fuel, and a fast race from round times. `Book.of` drives long runs with `Track.laps` and writes down what each round costs on tires of each age |
+| [Chassis.Tire](../Gamelib/Physics/Chassis/Tire.lean) | The tire of a car: a slip curve with a shared limit for all directions, load, temperature, wear and water |
+| [Chassis.Track](../Gamelib/Physics/Chassis/Track.lean) | A race course from `Gamelib.Simulation.Racing.Course` with real ground: curbs, grass, bumps, slopes, banks and water that dries on the line. `Track.of` reads the road once for each meter |
 
 #### Physics imports
 
@@ -1498,11 +1575,19 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [Warfront.Basic](../Gamelib/Simulation/Warfront/Basic.lean) | Describe kinds of units and buildings, attacks, moods, powers, boosts, orders and the ground of a real-time battle in whole numbers |
 | [Warfront.Tick](../Gamelib/Simulation/Warfront/Tick.lean) | Play one tick of a battle: targets, strikes, shots, splashes, powers, ways around rocks and bodies that push each other. All damage of a tick arrives together |
 | [Warfront.Battle](../Gamelib/Simulation/Warfront/Battle.lean) | Games for any number of sides, reports that explain a result, clashes for the same price, a counter table and mistakes in the data |
-| [Warfront.Economy](../Gamelib/Simulation/Warfront/Economy.lean) | Workers, deposits, buildings, production, studies, room, fog with memory, and players with a build order for a real-time strategy game |
+| [Warfront.Economy](../Gamelib/Simulation/Warfront/Economy.lean) | Workers, deposits, buildings, production, studies, room, fog with memory, and players with a build order for a real-time strategy game. With `Realm.Game.arrive`, a body at the end of a walk guards its place |
 | [Warfront.Shop](../Gamelib/Simulation/Warfront/Shop.lean) | Rounds of an auto-battler for any number of players: a shop with a shared stock, a bench, pieces that join, traits, interest, streaks and places |
 | [Warfront.Cards](../Gamelib/Simulation/Warfront/Cards.lean) | Lane battles with a deck, a hand, points that come back, spells, towers, a time limit and extra time |
 | [Warfront.Heroes](../Gamelib/Simulation/Warfront/Heroes.lean) | Lanes with waves, towers and heroes with levels, powers, gold, items and a return after a fall |
 | [Warfront.Site](../Gamelib/Simulation/Warfront/Site.lean) | A field for armies with real sizes: solids, equal halves, ways for the widest unit and walking times |
+| [OnlineWorld](../Gamelib/Simulation/OnlineWorld.lean) | Import all `OnlineWorld` modules: battles for groups of 5 to 40 players, and a world with thousands of players over months |
+| [OnlineWorld.Raid](../Gamelib/Simulation/OnlineWorld/Raid.lean) | Describe classes, skills, enemies and moves with a warning, and the state of a group battle |
+| [OnlineWorld.Tick](../Gamelib/Simulation/OnlineWorld/Tick.lean) | Play one tick of a group battle |
+| [OnlineWorld.Pilot](../Gamelib/Simulation/OnlineWorld/Pilot.lean) | Play whole battles with players who react late, miss warnings or rest, and fill the table of chances for the world |
+| [OnlineWorld.Book](../Gamelib/Simulation/OnlineWorld/Book.lean) | An order book for one good: offers, bids, trades at the price of the older order, and orders that end |
+| [OnlineWorld.World](../Gamelib/Simulation/OnlineWorld/World.lean) | Describe goods, works, battles, trades, kinds of players, fees, dues and the finder, and the state of a world |
+| [OnlineWorld.Day](../Gamelib/Simulation/OnlineWorld/Day.lean) | Play one day: visits, works, trades, sign-ups, groups and the results of battles |
+| [OnlineWorld.Check](../Gamelib/Simulation/OnlineWorld/Check.lean) | Find mistakes in the data, and read prices, pay, coins, waiting times, first groups and the end of the content |
 | [Pitch](../Gamelib/Simulation/Pitch.lean) | Import all `Pitch` modules. Play matches of two sides with one ball on a field, one tick at a time |
 | [Pitch.Basic](../Gamelib/Simulation/Pitch/Basic.lean) | Describe a sport as data: field, walls, goals, net, players, ball, clocks, races of points, stops and starts of play, energy, contact of bodies, blocks above a net, powers and tactics. Hold the state of a match and what a player sees |
 | [Pitch.Motion](../Gamelib/Simulation/Pitch/Motion.lean) | Apply `Momentum` to the ball and the players of a sport: open goals in the walls, pushes that keep players on their side of a net, and the place where a player meets the ball |
@@ -1580,11 +1665,12 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [CardDuel.Legal](../Gamelib/Simulation/CardDuel/Legal.lean) | List the legal targets and moves of the player who must decide |
 | [CardDuel.Chain](../Gamelib/Simulation/CardDuel/Chain.lean) | Go on until a player must decide: waiting effects, a chain of answers, the parts of a fight and the ends of units |
 | [CardDuel.Play](../Gamelib/Simulation/CardDuel/Play.lean) | Start a duel, and play its turns by legal moves with limits for each turn |
-| [CardDuel.Pilot](../Gamelib/Simulation/CardDuel/Pilot.lean) | Computer players that search their turn and see no hidden card |
-| [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players, also at tables of three or more. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card |
+| [CardDuel.Pilot](../Gamelib/Simulation/CardDuel/Pilot.lean) | Computer players that search their turn and see no hidden card. Test whether the order of a list changes one of their moves |
+| [CardDuel.Field](../Gamelib/Simulation/CardDuel/Field.lean) | Compare decks and first players, also at tables of three or more. Measure length, comebacks and the worth of cards. Search for decks, for wins in one turn and for a place for a new card. Compare several orders of one deck list, and play single duels of a long trial |
 | [CardDuel.Series](../Gamelib/Simulation/CardDuel/Series.lean) | Play matches of several duels. Change cards from a side deck between them, check these changes and search for a good one |
 | [CardDuel.Design](../Gamelib/Simulation/CardDuel/Design.lean) | Hold a whole game with its decks, starting decks, new cards and seeds in one value, so that a faulty version runs through the same checks. Compare skill with cards |
-| [CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) | Answer the usual questions of a card duel with your limits: legal lists, fair pairs, a fair start, long turns, cards against skill and moved results. Run the same checks on faulty versions |
+| [CardDuel.Asks](../Gamelib/Simulation/CardDuel/Asks.lean) | Write questions about one duel as data, name goals for the share of duels that say yes, and keep thousands of duels and the worth of cards outside of the build |
+| [CardDuel.Review](../Gamelib/Simulation/CardDuel/Review.lean) | Answer the usual questions of a card duel with your limits: legal lists, lists without an order, fair pairs, a fair start, long turns, cards against skill and moved results. Run the same checks on faulty versions |
 | [CardDuel.Text](../Gamelib/Simulation/CardDuel/Text.lean) | Write the text of a card from its data. Count words and lines, find equal words with different effects and count new ideas in each lesson |
 | [CardDuel.Audit](../Gamelib/Simulation/CardDuel/Audit.lean) | Find broken card tables, a limit for the moves of a turn, cards that can feed each other, and faulty states in duels by chance |
 | [DeckRun](../Gamelib/Simulation/DeckRun.lean) | Play a run over a branching map with card fights, rewards, shops, rests and events. Compare players with different routes and card ratings |
@@ -1647,6 +1733,29 @@ Each occurrence contributes its own weight. A zero weight contributes nothing. A
 | [TileMatch.Play](../Gamelib/Simulation/TileMatch/Play.lean) | Play levels with simple players. Find mistakes in a level, goals out of reach, the worth of powers and boosters, and a list of moves that wins |
 | [Undo](../Gamelib/Simulation/Undo.lean) | Limit saved edits, undo and redo changes, and discard a branch after a new edit |
 | [Workflow](../Gamelib/Simulation/Workflow.lean) | Route selection, retry limits, atomic batches and effects on part of the state |
+| [BlockWorld](../Gamelib/Simulation/BlockWorld.lean) | BlockWorld: a world of blocks to dig, build and survive in Use this module for a game in which the player digs blocks, makes tools from them, builds, and lives through nights with creatures |
+| [BlockWorld.Basic](../Gamelib/Simulation/BlockWorld/Basic.lean) | The data of a game in which the player digs, places and survives: blocks, items, recipes, creatures, the land and the rules. A designer writes lists with names. `BlockWorld.game` turns the names into numbers |
+| [BlockWorld.Check](../Gamelib/Simulation/BlockWorld/Check.lean) | Checks of a world of blocks without a game: names that do not exist, things without a use or a source, ores behind a layer that no tool passes, tools that never pay, goods for nothing, and seeds that cannot be won |
+| [BlockWorld.Grid](../Gamelib/Simulation/BlockWorld/Grid.lean) | The ground of a world of blocks: a box of cells with one kind of block in each one, the strength of fluids, and light from the sky and from lamps. A cell is a number: `x + wide*(y + deep*z)`, with `z` upward |
+| [BlockWorld.Pilot](../Gamelib/Simulation/BlockWorld/Pilot.lean) | Computer players for a world of blocks. A player has a list of goals and finds the steps by itself: which recipe makes a thing, which tool a block needs, where a station stands and where to look for ore |
+| [BlockWorld.Route](../Gamelib/Simulation/BlockWorld/Route.lean) | The cheapest way of the player through a world of blocks, with walking, steps, jumps, falls, digging and stairs of own blocks. Costs are ticks |
+| [BlockWorld.Run](../Gamelib/Simulation/BlockWorld/Run.lean) | Whole games of computer players in worlds of blocks, and what they show: how often and when a player wins, what hurt, what the player dug and made, and whether the books agree. `World.faults` compares each state with the first one |
+| [BlockWorld.Terrain](../Gamelib/Simulation/BlockWorld/Terrain.lean) | Make a world of blocks from a seed: hills, layers, tunnels, hollows with fluid, lumps of ore, and plants on the ground and in caves. The same seed always gives the same world |
+| [BlockWorld.Tick](../Gamelib/Simulation/BlockWorld/Tick.lean) | One tick of a world of blocks: the order of the player, falling bodies and blocks, fluids, creatures, plants that grow, hunger and the look around. An order that the rules do not allow changes nothing and counts in `Book.refused` |
+| [Contraption](../Gamelib/Simulation/Contraption.lean) | Games in which the player builds a machine from parts and starts it: carts, gliders, rockets, throwing arms. The machine works, breaks or flies away |
+| [Contraption.Basic](../Gamelib/Simulation/Contraption/Basic.lean) | The data of a game in which the player builds a machine: kinds of parts, a build on a grid of square cells, a plan of commands, a world and a mission. All lengths are meters, masses kilograms, times seconds and forces newtons |
+| [Contraption.Body](../Gamelib/Simulation/Contraption/Body.lean) | Turn a build into rigid bodies. All parts that hang together by fixed joints are one body, so a stiff machine costs one body and not one for each part. The forces inside of a body come from a table |
+| [Contraption.Check](../Gamelib/Simulation/Contraption/Check.lean) | Find mistakes in the parts, in a mission and in a build before any machine starts |
+| [Contraption.Players](../Gamelib/Simulation/Contraption/Players.lean) | Computer builders and questions about the missions of a game. A builder starts from a draft, changes it, starts the machine and keeps what comes nearer to the goal, as a person does |
+| [Contraption.Run](../Gamelib/Simulation/Contraption/Run.lean) | Start a machine, give it the orders of its plan and judge the mission |
+| [Contraption.Tick](../Gamelib/Simulation/Contraption/Tick.lean) | One tick of a machine: forces of the air, engines and motors, then the contacts and the moving joints together, then the load in each fixed joint |
+| [Dominion](../Gamelib/Simulation/Dominion.lean) | Dominion: turn-based strategy with towns, research, treaties, wars and ruling houses Use this module for a game in which some powers share a map of hexagons, found towns, study technologies, make treaties, fight and hand the rule from parent to child |
+| [Dominion.Audit](../Gamelib/Simulation/Dominion/Audit.lean) | Checks of a `Dominion`: mistakes in the data, samples of many games, and the usual faults of the genre |
+| [Dominion.Basic](../Gamelib/Simulation/Dominion/Basic.lean) | The data and the state of a turn-based strategy game with towns, armies, research, treaties and ruling houses. `Dominion.lean` has the introduction and the limits |
+| [Dominion.Land](../Gamelib/Simulation/Dominion/Land.lean) | Random maps for `Dominion`: land and water from two smooth fields of chance, rivers from the hills to the sea, starts far from each other, and finds. A map with unequal starts is never returned |
+| [Dominion.Minds](../Gamelib/Simulation/Dominion/Minds.lean) | Computer players for `Dominion`. A `Plan` tells what a power wants: gains, towns, an army, wars, treaties and an order of technologies. A `Skill` tells how well it plays |
+| [Dominion.Play](../Gamelib/Simulation/Dominion/Play.lean) | Orders, turns, the end of a game and what a player sees in `Dominion` |
+| [Dominion.Rules](../Gamelib/Simulation/Dominion/Rules.lean) | The parts of a turn of `Dominion`: sight, ways and supply, fights, towns, wars and treaties, and the ruling house |
 
 #### Simulation imports
 
@@ -1734,7 +1843,7 @@ Compiled `Exchange.runChecked` performs one lookup and at most one insertion per
 | [Itinerary](../Gamelib/Space/Itinerary.lean) | Verify every combination of listed routes by checking each branch to its shared exit |
 | [Road](../Gamelib/Space/Road.lean) | Lay roads, rails and walking ways from straight pieces and arcs with height, bank and width. Ask for places, near points, travel times, crossings and solids |
 | [Sectors](../Gamelib/Space/Sectors.lean) | Build a level from rooms with any outline, floor and ceiling, seen from above. Add doors, lifts, windows, water, ropes, decks for upper floors and thin panels. Find gaps, overlaps, narrow openings and things in walls. Ask what an eye sees, who hears a shot and how long a way is |
-| [Sectors.Site](../Gamelib/Space/Sectors/Site.lean) | Prepare a level of `Sectors` for many steps: walls as floats, standing places, the steps, jumps and ropes between them, also on decks and in water, views, noise and the cheapest ways. `route` finds the way to one goal on a large level. `Table` holds the costs and takes memory only for the parts that a search reaches |
+| [Sectors.Site](../Gamelib/Space/Sectors/Site.lean) | Prepare a level of `Sectors` for many steps: walls as floats, standing places, the steps, jumps and ropes between them, also on decks and in water, views, noise and the cheapest ways. `route` finds the way to one goal on a large level. `spread` gives the costs of all ways and can end at the nearest one of several places, see `aims`. `Table` holds the costs and takes memory only for the parts that a search reaches |
 | [Sectors.Fight](../Gamelib/Space/Sectors/Fight.lean) | Let a computer player fight through a level of `Sectors` tick by tick with your guns, powers, effects, enemies, items and doors. Read the result, the damage from each enemy and in each room, the shots and hits, the supplies and the place. `playSaved` repeats from saved moments. `playCrew` plays with several heroes, together, against each other or in teams |
 | [Sectors.Fight.Parts](../Gamelib/Space/Sectors/Fight/Parts.lean) | Describe the parts of such a fight: effects, layers such as an armor or a shield, attacks, guns with or without a magazine, powers with a cooldown, items, enemies, triggers, the skill of a computer player, the rules for several heroes, teams and squads, their goals and the reports |
 | [Sectors.Fight.Bodies](../Gamelib/Space/Sectors/Fight/Bodies.lean) | Hold the state of a fight. Give damage, effects, blasts and balls to enemies and heroes, and let the enemies choose, chase and attack a hero |
@@ -1742,10 +1851,10 @@ Compiled `Exchange.runChecked` performs one lookup and at most one insertion per
 | [Sectors.Fight.Check](../Gamelib/Space/Sectors/Fight/Check.lean) | Find mistakes in the rules of a match: lists with the wrong length, heroes without a gun, starts and goals in walls, teams without a start or a way, items that nobody can carry, a boat on land, a turret without a gun, heroes that swim slower in a current than the site assumes, a crate that cannot carry, and jumps, cars or planes on a stage that is not prepared for them |
 | [Sectors.Fight.Arms](../Gamelib/Space/Sectors/Fight/Arms.lean) | Let a computer player look, choose a target and a gun, avoid shots, keep out of the line of friends and shoot |
 | [Sectors.Fight.Routes](../Gamelib/Space/Sectors/Fight/Routes.lean) | Plan the way of a computer player to items, goals, things to ride and the places of rivals |
-| [Sectors.Fight.Powers](../Gamelib/Space/Sectors/Fight/Powers.lean) | Use powers and items in their moments, reload, and bend down behind low walls |
+| [Sectors.Fight.Powers](../Gamelib/Space/Sectors/Fight/Powers.lean) | Use powers and items in their moments, reload, and bend down behind low walls. `fits` allows a power if all of its acts are possible and at least one of them helps now, for example a heal at a wound |
 | [Sectors.Fight.Motion](../Gamelib/Space/Sectors/Fight/Motion.lean) | Walk, jump, fly and swim, and drift in a current |
 | [Sectors.Fight.Rides](../Gamelib/Space/Sectors/Fight/Rides.lean) | Drive a thing on roads or water, shoot from it and leave it |
-| [Sectors.Fight.Heroes](../Gamelib/Space/Sectors/Fight/Heroes.lean) | Lead a hero through one tick with all of these parts, and wait for friends, climb and dive |
+| [Sectors.Fight.Heroes](../Gamelib/Space/Sectors/Fight/Heroes.lean) | Lead a hero through one tick with all of these parts, and wait for friends, climb and dive. `passesBy` lets a hero with a far goal go on past a far rival |
 | [Tiles](../Gamelib/Space/Tiles.lean) | Build a world from maps with square steps, gates, ledges, ice, belts and doors. Search what a hero reaches, places without a way back, sight lines, persons in motion and boulders |
 | [Blockout.Basic](../Gamelib/Space/Blockout/Basic.lean) | Build a level from solids that turn, swing, follow a path, tilt under players or roll by their weight. Add items, doors with keys, doors with plates, clouds, vines, water, breaking solids, conveyors, warps, portals, flight and animals to ride. Move a player with a real size |
 | [Blockout.Bodies](../Gamelib/Space/Blockout/Bodies.lean) | Move free, hinged and pressed solids by one tick |
@@ -1774,7 +1883,7 @@ Compiled `Exchange.runChecked` performs one lookup and at most one insertion per
 | [Blockout.Rig.Power](../Gamelib/Space/Blockout/Rig/Power.lean) | Measure the highest ledge, the widest gap and the heaviest thing to push, lift or tip |
 | [Blockout.Rig.Solver](../Gamelib/Space/Blockout/Rig/Solver.lean) | Build the rows of the solver for contacts, joints and muscles |
 | [Blockout.Rumble](../Gamelib/Space/Blockout/Rumble.lean) | Let everybody fight everybody, or teams, on moving solids. Hit, knock out, grab, carry and throw bodies with mass. Use weapons, storms, wind and items |
-| [Blockout.Rumble.Contest](../Gamelib/Space/Blockout/Rumble/Contest.lean) | Play matches of several brawls with random arenas and starts. Players can look for the leader |
+| [Blockout.Rumble.Contest](../Gamelib/Space/Blockout/Rumble/Contest.lean) | Play matches of several brawls with random arenas and starts. Give the order of the places, and test whether a player who hides wins too often |
 | [Blockout.Rumble.Review](../Gamelib/Space/Blockout/Rumble/Review.lean) | Read places, waits, chains of knockouts, ways to leave and the worth of weapons. Find rounds without an end before the first run |
 | [Blockout.Rumble.Rules](../Gamelib/Space/Blockout/Rumble/Rules.lean) | Describe fighters, blows, weapons, storms, wind and goals, and compute pushes and sleep without a round |
 | [Blockout.Scout](../Gamelib/Space/Blockout/Scout.lean) | Walk through the rooms of a plan: walk times, views from room to room, and things that a player cannot see or sees too small |
@@ -1840,6 +1949,13 @@ Compiled `Exchange.runChecked` performs one lookup and at most one insertion per
 | [Transitions.Priority](../Gamelib/Space/Transitions/Priority.lean) | Merge preferred and fallback transitions by source and action |
 | [Zoom](../Gamelib/Space/Zoom.lean) | Rational scales, HUD clearance and minimum camera movement across zoom changes |
 | [Zoom.Projection](../Gamelib/Space/Zoom/Projection.lean) | Project world points and rectangles and validate a fixed shot at a rational zoom |
+| [Continent](../Gamelib/Space/Continent.lean) | A large open world in meters: land from ridges, rivers and roads, travel with gear, places and quests, views, loading and simulated players. `Continent.Land` builds a grid of heights from data |
+| [Continent.Audit](../Gamelib/Space/Continent/Audit.lean) | Questions about a large open world that need no player: which places open with which gear, places without a way back, crowded and empty land, long detours, and what a traveller meets on a way |
+| [Continent.Land](../Gamelib/Space/Continent/Land.lean) | The land of a large open world as data: coasts, ridges, plateaus, rivers, passes, roads, ground kinds and closed zones. `Land.build` makes a grid of heights from them. The first axis points east and the second one north |
+| [Continent.Sight](../Gamelib/Space/Continent/Sight.lean) | What a traveller sees in a large open world, how a game loads the land around the traveller, and the detailed map of a place. A line of sight looks at one point for each cell. Trees and houses hide what lies behind them |
+| [Continent.Travel](../Gamelib/Space/Continent/Travel.lean) | Travel over the land: on foot, in a climb, swimming, on a mount, in a glider and in a boat, with times in tenths of a second. `Ground.flood` finds the quickest ways from some cells to all others |
+| [Continent.Walk](../Gamelib/Space/Continent/Walk.lean) | Simulated travellers in a large open world. A traveller looks at all open places and quest steps, takes the one with the greatest worth for its time, goes there and does it |
+| [Continent.World](../Gamelib/Space/Continent/World.lean) | The content of a large open world: regions, places and quests on the land of `Continent.Land`. `Continent.build` puts each place on a cell where a traveller can stand |
 
 #### Space imports
 
@@ -1920,6 +2036,9 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Brief.Flow](../Gamelib/Tactic/Brief/Flow.lean) | Write the beats of play as data. Find skills without a lesson, sudden strain, long stretches without a reward or a rest, and missing story or art |
 | [Brief.Interfaces](../Gamelib/Tactic/Brief/Interfaces.lean) | Topics for the brief of a game interface with a style of its own |
 | [Brief.Maps](../Gamelib/Tactic/Brief/Maps.lean) | Topic lists for games with a map, by kind of game |
+| [Brief.Whole](../Gamelib/Tactic/Brief/Whole.lean) | Ask for the answers that a programmer or an artist needs. Compare controls, screens and sounds with the rules, and ask for units and for the rules that come from gamelib |
+| [Brief.Draft](../Gamelib/Tactic/Brief/Draft.lean) | Run only some rows of a brief, with times and the values of failed samples |
+| [Brief.Tables](../Gamelib/Tactic/Brief/Tables.lean) | Topics for a game with cards, dice or pieces on a table, and a flow measured in turns |
 | [Brief.Topic](../Gamelib/Tactic/Brief/Topic.lean) | Require topics in a brief with `guardBriefTopics`. Reject a brief that links no solids, links or travel rules |
 | [Brief.Mysteries](../Gamelib/Tactic/Brief/Mysteries.lean) | Topics for the brief of a detective story, a story with branches or a visual novel |
 | [Brief.Puppets](../Gamelib/Tactic/Brief/Puppets.lean) | Topics for the brief of a portrait with parameters or of a figure with bones |
@@ -1947,6 +2066,15 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Space](../Gamelib/Tactic/Space.lean) | Coordinate round trips and rectangle placement |
 | [Time](../Gamelib/Tactic/Time.lean) | Clock resumption and capacity overloads |
 | [Verification](../Gamelib/Tactic/Verification.lean) | Model checking, fairness, balance, invariant laws and covers |
+| [Brief.BlockWorlds](../Gamelib/Tactic/Brief/BlockWorlds.lean) | Topics for the brief of a game in a world of blocks. `guardBriefTopics` reads them. Use `worlds` for all such games. Add `dangers` if creatures and hunger threaten the player, and `flows` for a game with fluids or falling ground |
+| [Brief.BodyGames](../Gamelib/Tactic/Brief/BodyGames.lean) | Topics for the brief of a game that the player plays with the head, the hands and the body in a headset. `guardBriefTopics` reads them. Use `bodies` for all such games |
+| [Brief.Circuits](../Gamelib/Tactic/Brief/Circuits.lean) | Topics for the brief of a realistic racing game on real tires. `guardBriefTopics` reads them. Use `RacingTopic` for arcade races with slides, boosts and items. Use `driving` for each such game |
+| [Brief.Continents](../Gamelib/Tactic/Brief/Continents.lean) | Topics for the brief of a game in a large open world. `guardBriefTopics` reads them. Use `worlds` for all such games |
+| [Brief.Empires](../Gamelib/Tactic/Brief/Empires.lean) | Topics for the brief of a turn-based strategy game with exploring, settling, research, diplomacy and war. `guardBriefTopics` reads them. Use `empires` for all such games |
+| [Brief.Flights](../Gamelib/Tactic/Brief/Flights.lean) | Topics for the brief of a game in which the player flies an aircraft. `guardBriefTopics` reads them. `Airframe` flies the aircraft. Use `flights` for all such games |
+| [Brief.Hooks](../Gamelib/Tactic/Brief/Hooks.lean) | Optional: look for common design mistakes behind the reasons to go on playing. You choose the reasons and the limits. The check does not measure fun. A hook is one reason to go on playing, such as a risk that pays or a defeat close to the goal |
+| [Brief.Machines](../Gamelib/Tactic/Brief/Machines.lean) | Topics for the brief of a game in which the player builds a machine from parts and starts it. `guardBriefTopics` reads them. Use `machines` for all such games |
+| [Brief.OnlineWorlds](../Gamelib/Tactic/Brief/OnlineWorlds.lean) | Topics for the brief of a persistent online world. `guardBriefTopics` reads them. Use `populations` for each world with a market and thousands of players |
 
 ### Time modules
 
@@ -2289,6 +2417,8 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Balance.Growth](../Gamelib/Verification/Balance/Growth.lean) | First step of a list of rewards at which the reward falls, or rises above a limit |
 | [Balance.Roster](../Gamelib/Verification/Balance/Roster.lean) | A campaign with a squad, a crew or a team that stays: permanent loss (permadeath), recruits, growth, rest, pay and upgrades. Measure what a bad loss costs. Prove that no coin and no person gets lost in the books |
 | [Balance.Lab](../Gamelib/Verification/Balance/Lab.lean) | Play a game with repeatable seeds. Compare win rates with a target, find useless choices, offers without worth, strong combinations and sensitive parameters, search for better values and compare versions |
+| [Balance.Claim](../Gamelib/Verification/Balance/Claim.lean) | Decide a claim about the points of many games in blocks, and stop as soon as no other game can change the answer. A proof shows that the answer is the one of the complete run |
+| [Balance.Stored](../Gamelib/Verification/Balance/Stored.lean) | Judge shares of won games, means and differences with 2.5 standard deviations to spare, and count the missing games. Keep the results of long trials with a mark of the design, and play their first games again in the build |
 | [Balance.Levels](../Gamelib/Verification/Balance/Levels.lean) | Review a list of levels: new things, threats before their answer, win rates against targets, missing rests, skill, luck, near losses and every limit of moves from one set of games |
 | [Balance.Luck](../Gamelib/Verification/Balance/Luck.lean) | Turn the rate of one game into the rate of a series, split it into luck and skill, find early decisions and comebacks, and compare a simulation with exact chances (`Lab.Forecast`) |
 | [Balance.Metagame](../Gamelib/Verification/Balance/Metagame.lean) | Find cycles, shares of an equilibrium and choices that rule a field from a table of win rates |
@@ -2532,6 +2662,13 @@ Import one or more groups to choose the rules available to `simp only [game_simp
 | [Tradeoffs.Spec](../Gamelib/Verification/Tradeoffs/Spec.lean) | Prove which cost pairs belong on a frontier and which paths minimize price under a budget |
 | [Witness.Search](../Gamelib/Verification/Witness/Search.lean) | Find an infinite path that avoids a goal, including cycles with an available exit |
 | [Witness](../Gamelib/Verification/Witness.lean) | Infinite goal avoidance. Re-exports Model and Model.Softlock |
+| [Balance.Choice](../Gamelib/Verification/Balance/Choice.lean) | Check whether a choice of the player is a real choice, and whether a loop of tries keeps its pull |
+| [Balance.Strong](../Gamelib/Verification/Balance/Strong.lean) | Strong computer players, and the question whether a balance result still changes with skill. * `Lab.Thinker.player` searches with tries: chance, any number of seats, moves at the same time and hidden information |
+| [Balance.Strong.Learn](../Gamelib/Verification/Balance/Strong/Learn.lean) | Players that improve. Give the numbers of a player as `Knob`s, for example the weights of its features, and a function that plays one game with these numbers |
+| [Balance.Strong.Roles](../Gamelib/Verification/Balance/Strong/Roles.lean) | A search for weak spots in a game with roles. A role is a side, a character, a team or an opening. Give a `Roles` with the names, the usual player of each role, its `Knob`s and one game with a seed. Then ask three questions |
+| [Balance.Strong.Score](../Gamelib/Verification/Balance/Strong/Score.lean) | Results of many games in points, and a ladder of players with a growing budget. A won game counts 1000 points, a lost game 1000 below zero, and a draw zero. A game for money can count its stake in the same way |
+| [Balance.Strong.Search](../Gamelib/Verification/Balance/Strong/Search.lean) | A strong player for any game of `Lab.Party`: turns or moves at the same time, chance, any number of seats and hidden cards. The player imagines a whole state that fits its view, tries a line of moves in it, and repeats this |
+| [Balance.Strong.Study](../Gamelib/Verification/Balance/Strong/Study.lean) | Learn a whole small game by play against itself, before the first real game. Each view gets a mix of moves. A move that would have been better than the mix gets more weight |
 
 #### Verification imports
 
@@ -3008,7 +3145,14 @@ The command checks declaration names and Boolean samples. One error lists all pr
 | Check revisions | `guardBriefRevision` | Save `rows.map Brief.baseline` after review. The check needs the same titles, the same order of the saved rows and all saved sample labels. |
 | Add rows to a brief | `guardBriefRevision` with `keys` | Give the full new list of keys. The new rows can stand anywhere between the saved ones. |
 | Correct a sample label | `guardBriefRevision` with `changes` | Give the row key, old label, new label and reason. Each change replaces one label in the same row. Other saved labels must stay. The check cannot verify the reason or compare expressions. |
-| Reject samples that test nothing | `guardBriefSamples` | Write the samples in the named brief. Name definitions with test settings in `tools`. For a sample that needs a special change, give the statement about a broken version in `broken`, with `Brief.fails` for each entry, or a reason in `fixed`. The check reads the current file and the modules of the same folder that it imports, so a large design can have several files. Rules in an imported file run as compiled code with `precompileModules = true`. A file without a folder stands alone. Use `lake lean` or `lake build`, because `lake env lean` does not know the name of the module. It reports a sample as not decided if the sample also reads a recursive definition or a part that it cannot rebuild. Use each label once. It tries a limited number of changes. A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a constant such as `Color.red`. A sample that fails once can still be weak. If a changed list is too short for a read such as `a[i]!`, the check keeps the message quiet. A sample that fails only in this way is not decided. The check waits `patience` seconds, or three times the time of the unchanged sample if that is longer. It counts time on a processor, so a busy computer does not change the result. It stops when the changes need more than `room` gigabytes on Linux, or when eight changes still run. Then it reports the sample as not decided, never as empty. A sample that takes longer than `loud` seconds appears on the error stream at once. |
+| Reject samples that test nothing | `guardBriefSamples` | Write the samples in the named brief. Name definitions with test settings in `tools`. For a sample that needs a special change, give the statement about a broken version in `broken`, with `Brief.fails` for each entry, or a reason in `fixed`. The check reads the current file and the modules of the same folder that it imports, so a large design can have several files. Rules in an imported file run as compiled code with `precompileModules = true`. A file without a folder stands alone. Use `lake lean` or `lake build`, because `lake env lean` does not know the name of the module. It reports a sample as not decided if the sample also reads a recursive definition or a part that it cannot rebuild. Use each label once. It tries a limited number of changes. A change makes a number larger or zero, removes a list entry, turns a truth value around, repeats a text or a constant such as `Color.red`, or replaces a list entry by a copy of the entry before it. A sample that fails once can still be weak. If a changed list is too short for a read such as `a[i]!`, the check keeps the message quiet. A sample that fails only in this way is not decided. The check waits `patience` seconds, or three times the time of the unchanged sample if that is longer. It counts time on a processor, so a busy computer does not change the result. It stops when the changes need more than `room` gigabytes on Linux, or when eight changes still run. Then it reports the sample as not decided, never as empty. A sample that takes longer than `loud` seconds appears on the error stream at once. |
+| Test a slow sample with a faulty design | `guardBriefSamples` with `swaps` | Give the label, the definition and a faulty definition of the same type. The check runs the same sample again, so nobody retypes it. It interprets the changed copies, which is about ten times slower than compiled code. |
+| Show the problems of all checks at once | `Brief.together` | Give the checks as a list. Without it, the first failed check hides the others. |
+| Run a part of a brief | `Brief.draft` | Give the name of the brief and the keys as texts. It always ends with a warning. It does not look for weak samples. |
+| Ask what a builder must guess | `guardBriefWhole` | Give the rows, a list of questions and one answer to each. The check cannot read whether a row answers its question. |
+| Compare inputs, screens or sounds with the rules | `guardBriefWires` | Give a list of labels and a structure or an inductive type. Each label needs a field or a constructor, and the other way round, or a reason. |
+| Explain numbers | `guardBriefUnits` | Name the structures. Each field with a number needs a unit and a meaning. Fields that hold other structures need their own entry in the list of types. |
+| Explain rules of the library | `guardBriefBorrowed` | Name the main functions. The check follows the definitions of the design and lists the modules of `Simulation`, `Space`, `Physics` and `Interaction` that they use. Players and trials in `Verification` do not count. |
 | State aims and record play tests | `guardBriefAims` | Supply one `Brief.Aim` per row. Each sample needs a limit with a `Brief.Basis`, and each review needs a play entry. List the unconfirmed rows in `admitted`. The check rejects a list that hides a row or keeps a confirmed one, and it rejects a failed play test. It cannot read an aim or judge a reason. |
 | List what is not confirmed | `Brief.unconfirmed` | Each row gives its assumed, advised and fitted limits. It also gives missing or outdated play tests and known gaps. |
 | Separate the kinds of evidence | `Brief.standing` | Each row lists linked theorems, passed samples, play tests, AI opinions, outdated opinions and items without support. An AI opinion never removes an item from the last list. |
@@ -3503,7 +3647,7 @@ The brief defines all effects, resources and powers of a fight. An `Effect` chan
 
 `Fight.playCrew` plays with one hero for each entry of `players`. `Rules` says whether they are friends or rivals, where and when a dead hero comes back, which items return or stay, and how much a shot of a friend hurts. A fact that a door, a switch or the way asks for counts for all heroes. The heroes act in the order of their numbers, so give equal players all numbers in turn. The computer players do not plan together or share supplies on purpose. In a fight between heroes they know the map and the places of the items, and they find each other only by sight and noise. With `back`, a crew cannot lose, so read the deaths and the time. `late` is the usual end of a match with a limit of time.
 
-`Rules.teams` makes teams of heroes, and `Rules.kits` gives each hero its own guns and powers. A `Goal` is a set of zones to hold, a row of zones to attack, a cart to push or flags to carry home. `Match.victor` is the team that won. For the last squad on an island, give `rings` that get smaller, `lands` for random starts of whole squads, `down` for the help on the floor and `calls` for places that bring dead friends back. `Drop.keep` puts an item into the bag for later use. A gun with `mends` heals friends, `Strike.fades` takes damage away with the distance, and `Kick` opens the aim of a long burst. A `Power` with a `charge` gets its points from damage and healing. An `Effect` can hide a hero.
+`Rules.teams` makes teams of heroes, and `Rules.kits` gives each hero its own guns and powers. A `Goal` is a set of zones to hold, a row of zones to attack, a cart to push or flags to carry home. `Match.victor` is the team that won. For a row of zones, `Match.steps` gives the tick of each taken zone and `Match.near` the greatest part of the next one, so two attacks with the same number of zones can still be compared. For the last squad on an island, give `rings` that get smaller, `lands` for random starts of whole squads, `down` for the help on the floor and `calls` for places that bring dead friends back. `Drop.keep` puts an item into the bag for later use. A gun with `mends` heals friends, `Strike.fades` takes damage away with the distance, and `Kick` opens the aim of a long burst. A `Power` with a `charge` gets its points from damage and healing. An `Effect` can hide a hero.
 
 
 `Deck` hangs a bridge, a balcony or a crate in the rooms of a level, and `Panel` a rail or a wall of an upper floor. Set `Stage.air` for jumps, falls, pushes and shots with a height, and give `Sectors.site` the height of the best jump, or computer players do not find the ways over ledges. Without `air` all fights stay in the plane. `Pack.jumps` allows jumps in the air, `Act.leap` is a great jump, `Effect.soars` a jetpack, `Strike.push` throws bodies, and `Strike.arc` bends the way of a ball. A thing with `Foe.ride` needs `Stage.roads`, the same level prepared for its body. `Rules.flight` needs `lands`. A hero stands on a thing with `Foe.carries`, such as a crate that it builds. Let `Act.build` put the crate at the distance zero with `Moment.ledge`. Then a computer player builds it before a ledge that is too high for its jumps, if no other way is about as short. Give `Sectors.site` the height of the jump plus the crate. The thing cannot move while it carries.
@@ -3587,7 +3731,7 @@ Repeated runs also move a crate above the limit. One player moved a crate of 450
 
 `Trail.run?` keeps only some runs, so `stuck` does not prove that a level is impossible, and a result is not the fastest run. `Trail.confirms` replays a result with the same physics.
 
-The bots of `Trail.race` look ahead but do not foresee other players. Compare the places in `falls`, `hits` and `places` before you compare times. `Trail.play` runs a race, a survival round or a team round. A grab slows two players for half a second. In a team round it takes the item.
+The bots of `Trail.race` look ahead but do not foresee other players. List in `Trail.returns` the solids that a fall brings back, for example a feather or a broken plank. Otherwise a bot that needs them again cannot finish, and the place looks harder than it is. Compare the places in `falls`, `hits` and `places` before you compare times. `Race.finished` and `Race.out` hold the moment between two steps at which a body enters the finish or leaves the level. For equal times `arrivals` uses a lot from the seed. The seed also gives the step of the first decision of each bot, and each step has a new random order for turns, grabs and pushes. So no number of a player or a team gives an advantage over many seeds. One seed can favor a player, so compare several. `Trail.play` runs a race, a survival round or a team round. A grab slows two players for half a second. In a team round it takes the item.
 
 Rigid bodies in an engine can take other paths after a contact. The tests compare rolling, jumps and turns with their formulas.
 
@@ -3685,11 +3829,13 @@ The bodies are upright and have no limbs. Nobody holds a ledge or climbs back. B
 
 `Rumble.issues` reports `endless` if no storm closes to zero, no floor disappears and no liquid rises. This is a check of the data. A wind or a train can end a round too, so play a round of peaceful fighters to confirm the result. `Rumble.play` starts each seed with its own dice, so the number of tasks does not change a result.
 
+`Rumble.contests` takes the places from `Round.places`, and only the time in the arena counts there. `rank` sets another order, such as the number of opponents that a player threw out. `Rumble.hidden` gives the part of the matches that player 0 wins, first with its own pilot and then with a pilot who only runs about (`Pilot.hides`). If the second part is not clearly smaller, the points reward a player who avoids each fight. Compare the difference with `Lab.noise`.
+
 The computer players go to the nearest opponent and throw at the nearest edge. They know no routes and do not dodge, bluff or make pacts. Use the rates to compare versions. They do not predict real players, and they do not show whether a wobbly body is fun. Repeat each check with other seeds, starts one meter away and half of the `tick`.
 
 #### Two teams with guns
 
-`Skirmish.play` compares plans and maps. It is not a model of skilled players. Everybody looks in all directions, shoots at the nearest visible enemy and follows a fixed list of stops. `scatter` moves each stop at random, so that a rate does not depend on one meter. There is no recoil, no grenade damage and no sound. All soldiers use the walking speed of the level.
+`Skirmish.play` compares plans and maps. It is not a model of skilled players. Everybody looks in all directions, shoots at the nearest visible enemy and follows a fixed list of stops. If defenders see a crowd near several sites, the alarm names the nearest one. `scatter` moves each stop at random, so that a rate does not depend on one meter. There is no recoil, no grenade damage and no sound. All soldiers use the walking speed of the level.
 
 The map holds only places that the first attacker can reach by steps of one meter, so ladders, jumps and moving solids do not count.
 
@@ -3721,7 +3867,11 @@ Without a game, `Lab.rate` is one half, but `Lab.share`, `Lab.mean`, `Trial.rate
 
 `Pairs.of` gives each pair its own seeds. If one player of a pair changes and the seeds stay the same, the comparison is more exact, but two such rates are not independent.
 
-`Lab.sweep` runs many seeds in parallel tasks. The interpreter can evaluate a large value again in each task. Give such a value to a function as an argument and call `sweep` inside that function. If all tasks read one large table often, use `Lab.sweepWith` from `Gamelib.Verification.Balance.Sample` and give each task its own copy.
+`Lab.sweep` runs many seeds in parallel tasks. The interpreter builds a definition without arguments of the same file again in each worker that reads it. A compiled function that receives your game function builds it again at each game, unless that function is inline, as `Lab.sweep` is. Give such a value to a function as an argument and call `sweep` inside that function. If all tasks read one large table often, use `Lab.sweepWith` from `Gamelib.Verification.Balance.Sample` and give each task its own copy.
+
+`Lab.verdicts` decides claims such as “side A wins 62 of 100 games or more”. Each claim plays its games in blocks and ends as soon as the answer is certain. `verdicts_eq` proves that the answer is the one of the complete run, if no game gives more than `most` points. The result has no rate, so use `Lab.sweep` for a number that you want to read. A claim with a result near its limit plays almost all games.
+
+`Balance.Stored` needs independent games. With fewer than a hundred games the normal bound is rough, and `Mean` gives no clear verdict for fewer than 30 or without a `range`, the greatest possible distance of two numbers. Choose the number of games before the trial. `Gap.apart` is for two samples with different seeds, and `Gap.paired` for the same seeds. A mark sees changed data and not a changed function. The replay sees a changed function only if one of the first answers changes. `Lab.answers` keeps their sequence as one number. A `head` with only a count is an old form and misses more changes; `StoredTrials.counted` prints the new number. Give large tables to `play` as part of the setup, because the interpreter builds a constant again in each task.
 
 #### Choices, numbers and luck
 
@@ -3788,7 +3938,7 @@ Import `Gamelib.Simulation.Perk` for the upgrades of one run. `Perk.offer_open` 
 
 `CardFight` knows the effects in `Effect` and the marks in `Aura`. Another effect needs a new constructor. The draw pile has no order, and a played card is in the discard pile before its draw. The computer player searches one turn at a time and does not know the next cards. Its `worth` is a guess, so tune `price` for your game first. A weak computer player makes good cards look bad.
 
-A fight without a winner ends after `turns`, and `DeckRun` counts it as `stalled` and as a loss. `DeckRun` joins one act with fixed kinds of rooms. It has no potions, no upgrade in a shop and no change of the route during a floor. A relic can appear only once.
+A fight without a winner ends after `turns`, and `DeckRun` counts it as `stalled` and as a loss. A simulated player values an improvement by the difference of the two card ratings in `Player.cards`, scaled by how often this deck draws the card. Without a rating for the improved card, the player sees no gain. `DeckRun` joins one act with fixed kinds of rooms. It has no potions, no upgrade in a shop and no change of the route during a floor. A relic can appear only once.
 
 `TurnPlay.most_sound` holds for the model of energy and cards in the hand. `Card.turnPlay` reads the energy and the draws of a card and of relics with `every`. It does not see a card that another card adds during the fight. `TurnPlay.bound?` searches small weights only, so `none` does not prove a loop. `TurnPlay.loops` lists suspects. Play a deck with these cards to confirm a turn without an end.
 
@@ -3924,6 +4074,11 @@ Import `Gamelib.Simulation.CardDuel.Series` for a match of several duels. A `Kit
 
 The computer players of `CardDuel.Pilot` see no hidden card, but they follow simple rules. `Style.prize` gives points for a unit that is worth more than its numbers, `Style.below` for cards below a unit, and `Style.fog` for the defense of a unit that lies face down. Their win rates compare versions of a design. They do not predict a field of real players. `improve` and `slotIn` search near the list that you give them and miss small gains. Real players find decks that these searches do not. `knockouts` keeps a limited number of plans, so an empty answer does not prove that no such hand exists. `drawnWorth` needs no extra duels, but cards of long duels appear more often. Confirm a surprise with `cardWorth`.
 
+The order of a list never decides a duel. Before a search chooses between equal options, the computer player compares what the new cards bring now and in the next own turn. Lots decide real ties. `CardDuel.lot` makes them from the dice of the duel and from the thing itself, so one seed always gives one duel. In a plan, `CardDuel.expect?` chooses without the dice, because a plan must not know the next roll. Use `lot`, `pickOne?` and `sortBy` in your own effects too. The library cannot see that a function in `Rules.customs` reads the first card of a list.
+
+Run `Design.orderless` before each claim about balance. `torn` asks the player at each state of a duel two times, once with the decks, hands and vaults turned around. Each different answer is a fault. This test is exact for the duels that it plays, but it does not cover the random picks of `Style.guess` and of mistakes. `orderRates` and `orderFaults` compare the wins of several orders of one list. They also see faults in the rules and in your own effects. The limit is 3.5 standard deviations, and a small difference stays hidden in a small sample. `Design.listReader` is a faulty version for a test of the check.
+
+
 Before you trust an empty answer, give the same check a broken version of your cards. Write the check as a function of a `CardDuel.Design`, change the design with `Design.change`, and use `Design.again` for other seeds. Then count on how many seed sets the check finds the mistake.
 
 `Design.skilled` and `Design.ladders` compare careful players who have starting decks with careless players who have full decks. A careless player is a player with random moves, and a real beginner makes other mistakes.
@@ -3959,7 +4114,7 @@ The frame data of `Bout.Rules.frame` belongs to one scene, so ask for each dista
 
 #### Squads and boards
 
-Import `Gamelib.Simulation.BoardBattle.Classes` for squad tactics with the usual rules, and only `Gamelib.Simulation.BoardBattle` if the attack, the turn order and the skills are your own. `Rules.obey?` refuses each order against the rules, and `refused` counts refused orders. The first side has the number zero, and `Task.judge` reads the goals from its side.
+Import `Gamelib.Simulation.BoardBattle.Classes` for squad tactics with the usual rules, and only `Gamelib.Simulation.BoardBattle` if the attack, the turn order and the skills are your own. `Rules.obey?` refuses each order against the rules, and `refused` counts refused orders. A sleeping group that notices a unit wakes and stops its walk on that cell. The act of the order follows if it is possible from there. Otherwise the unit stands ready, if it can. A `captain` does not foresee such a stop. The first side has the number zero, and `Task.judge` reads the goals from its side.
 
 A computer player sees the whole battle. `Rules.dangers` holds each cell on which an enemy hits the unit next turn, unless another unit of its side falls first. It can hold a few more cells, because enemies can block each other.
 
@@ -3971,7 +4126,7 @@ The captains look at one unit at a time, and a captain with several plans tries 
 
 #### Tower defense
 
-Import `Gamelib.Simulation.Siege.Site` for a tower defense. Enemies, towers, skills, waves and maps are data, so `Lab.Knob` can change them. `Siege.Rules` holds the parts that need a function: the way of an enemy, the damage that passes, how two slows join and which enemy a tower takes. `lanes`, `Maze.rules` and `hunt` give rules for fixed roads, for walls and for enemies without a road. An order that closes the last way is refused.
+Import `Gamelib.Simulation.Siege.Site` for a tower defense. Enemies, towers, skills, waves and maps are data, so `Lab.Knob` can change them. With `Field.waits` the first wave waits for the first tower. `Siege.Rules` holds the parts that need a function: the way of an enemy, the damage that passes, how two slows join and which enemy a tower takes. `lanes`, `Maze.rules` and `hunt` give rules for fixed roads, for walls and for enemies without a road. An order that closes the last way is refused.
 
 `run_append` and `run_frames` prove that the number of ticks in a picture does not matter if the player gives the same commands in the same ticks. `account` proves that prices, sales and rewards explain the gold. `pace_pos` proves that no slow stops an enemy.
 
@@ -4044,6 +4199,8 @@ A trait is a state that belongs to its unit (`Active.innate`), and a thing that 
 
 A state with `State.remains` belongs to the place. When its unit leaves or falls, the next unit that comes to this side gets it, and it counts down while the place is free. If two places of a side are free, the first unit that comes gets the states of the first one that left. With `Hook.giver`, the effects at the end of the state come from the unit that gave it, and `Hook.like` names the skill whose element and values they have. Together they describe a blow that comes two rounds later.
 
+In `Brain.fair` and `Brain.sharp`, dice decide between equal choices, so the place of a creature in its team gives no advantage. `Brain.sharp` looks only a few turns ahead. Set `lead` to the gain that it must expect before it leaves the usual order; otherwise it can play worse than `Brain.fair` in a long battle.
+
 `Act.retype`, `Act.imbue`, `Act.barter` and `Act.hush` hold until the unit leaves the field. `Act.barter` with `lasts` holds for good. `Act.regain` gives back a thing that `Hook.spends` used up. `Act.redo` and `Act.mimic` work a last skill again, the second one without costs. A skill that came in this way cannot start another one, so two units cannot repeat each other for ever. A hook at `watches` runs after a skill of another unit, but not after a skill by `Act.mimic`, so two dancers do not go on for ever. `Act.hurry` moves a waiting turn to the front or to the end. `Rules.turns` changes how long given states last, and `Rules.slips` lets units leave although a state holds them. `State.mimics` shows the unit to the other side as the last one of its bench. [PartyBattleCatalog](../GamelibTest/PartyBattleCatalog.lean) shows each of these with a case that works and a case that does not.
 
 `Rules.recast` gives a unit its own form of a skill, for a trait that changes the element, the tags, the rank, the number of blows or the effects. Orders, turns and computer players read this form, and items do not have one. It must keep the name and `Skill.uses`. `Rules.drain` says how many uses an order costs, for example two against a trait that tires its enemies.
@@ -4072,6 +4229,12 @@ Rocks stop walks and no shot or view. Buildings push walkers aside and do not ch
 
 `Plan`, `Style`, `Dealer` and `Captain` are rules and no people. They do not dodge, pull back single units or feint. `Plan` makes units before its steps while fighters of a foe stand at its buildings. It attacks from the worth `attack` on or when it has no more room for units, and new units wait for a group. `Plan.spare` names buildings for goods that are left over. A weak plan can hide a strong opening, so read `Report.uses` and the goods that are left before you change a price. `Rules.counters` tests armies of one kind each without commands. A unit that only helps others looks weak there, and a unit that wins there can still be weak in a match, because units come one by one. Test each unit with matches without it. For `matches_`, write a definition that builds its rules and plays one game, so that the workers share nothing. Look at `Report.stopped`, because `Lab.rate` counts a stopped game as a draw.
 
+#### Online worlds
+
+Import `Gamelib.Simulation.OnlineWorld` for a world with a market and group battles. Call `Raid.issues` and `OnlineWorld.issues` first, because a wrong name does nothing in the world. The world reads the chance of a group from a table of `Odds`, so fill this table with `Raid.odds` again after each change of a battle.
+
+A player of the world is a rule with noise. Nobody has friends or a second person on the account, and nobody hides coins. `dues` counts the purse, and with `duesOnBids` also the coins in the own bids. With `lend`, the finder asks waiting players of an early battle to take a missing role. The share who say yes is a guess of the designer, and the trial gives the group the same chance to win. So play several shares, and test the battle itself with players who do not know their role. The module introduction lists all limits.
+
 #### Team sports
 
 Import `Gamelib.Simulation.Pitch`. `Rules` holds the field, the goals, the clocks, the starts after each `Stop` and functions for the chances. A length is a millimeter, a chance is a share of 1000, and you choose the length of a tick. `Rules.strike` is for games in which nobody holds the ball, and `Field.net` is for games with a net. `Rules.races` lists races of points, for example points, games and sets. `Lab` has a class with the name `Match`, so write `Pitch.Match` if both names are open. `issues` reads the data. `faults` reads a trial and finds matches without an end, silent powers, a ball that nobody touches and one kind of stop that takes more than half of all stops. An empty answer does not say that a sport is fair or fun.
@@ -4097,7 +4260,7 @@ In `Game.repair` the second player looks at the world in the tick in which the p
 
 #### Games with secret roles
 
-Import `Gamelib.Simulation.Masquerade` for a game with secret roles. Teams, roles and cards are data with names. A phase, a goal and the effect of a night are functions. Check `Masquerade.issues` first, because a wrong name does nothing in the game. A computer player gets a `View` with the public events, its own card and its own belief, and never the `State`. A belief is a list of possible deals with whole weights. It holds all deals if they fit into `Skill.worlds`, and a sample of them if not. A sample can miss the true deal. If no world explains a piece of evidence, the belief stays and `Memory.lost` counts the event.
+Import `Gamelib.Simulation.Masquerade` for a game with secret roles. Teams, roles and cards are data with names. A phase, a goal and the effect of a night are functions. Check `Masquerade.issues` first, because a wrong name does nothing in the game. A computer player gets a `View` with the public events, its own card and its own belief, and never the `State`. A belief is a list of possible deals with whole weights. It holds all deals if they fit into `Skill.worlds`, and a sample of them if not. A sample can miss the true deal. If no world explains a piece of evidence, the belief stays and `Memory.lost` counts the event. `Skill.mixes` is the percent of nights in which a hiding liar chooses its target by chance. A fixed choice is easy to guard, so try other values before you trust the win rates.
 
 Talk is a list of structured claims. The engine cannot judge a real conversation, tone, a face, trust between friends or fun. Listeners expect a fixed honesty from each kind of role (`Reading`), and they do not learn the habits of one person. The win shares compare versions of a design for computer players with the same rules of thought. They do not predict people. `CrewRule` models who saw whom. It has no walls, light, speed or controls.
 

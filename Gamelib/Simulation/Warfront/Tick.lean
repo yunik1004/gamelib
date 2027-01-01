@@ -78,6 +78,9 @@ def fit (time : Nat) (b : Body) (power : Nat) : Bool := match (g.kind b.kind).po
 
 /-- Moods, shields, fuel and lives go on. -/
 private def wear (w : World) : World := Id.run do
+  -- Most bodies have nothing that goes on.
+  let quiet (b : Body) : Bool := b.moods.isEmpty && (let k := g.kind b.kind; k.tank.every = 0 && k.life = 0 && k.shield.isNone && k.heals.isNone)
+  if w.bodies.all quiet then return if w.doomed.isEmpty then w else {w with doomed := []}
   let t := w.time
   let mut bodies := w.bodies
   let mut healed := w.healed
@@ -87,6 +90,7 @@ private def wear (w : World) : World := Id.run do
   for i in [0:bodies.size] do
     let some b := bodies[i]? | continue
     let k := g.kind b.kind
+    if quiet b then continue
     let mut b := b
     if !b.moods.isEmpty then
       for (by_,n) in Condition.pulses b.moods do
@@ -115,28 +119,33 @@ private def wear (w : World) : World := Id.run do
 
 /-- Any liked target comes before any other one. The number has a name, because compiled code reads a number of this size from a text at each use. -/
 private def aside : Nat := 10^17
+/-- The best target among the bodies from the number `i` on. This loop runs for all pairs, so it makes no object.
+`far_` is the reach of the look and `blind` the least distance, both with the own radius. -/
+private def search (l : @& Array Body) (side : Nat) (teams : @& Array Nat) (b : @& Body) (k : @& Kind)
+    (able liked : @& Array Bool) (far_ blind : @& Nat) (wide : Bool) : Nat → Nat → Option Body → Nat → Option Body
+  | 0,_,best,_ => best
+  | n+1,i,best,value => match l[i]? with
+    | none => best
+    | some o =>
+      if teams.getD o.side o.side = side || o.health = 0 || !able.getD o.kind false then search l side teams b k able liked far_ blind wide n (i+1) best value else
+      let kind := g.kind o.kind
+      let r := far_+kind.radius
+      let dx := (o.at_.1-b.at_.1).natAbs
+      if r < dx then search l side teams b k able liked far_ blind wide n (i+1) best value else
+      let dy := (o.at_.2-b.at_.2).natAbs
+      let d := dx*dx+dy*dy
+      if r < dy || r*r < d || ((wide || kind.veil != 0) && !g.sees b o.kind o.at_) then search l side teams b k able liked far_ blind wide n (i+1) best value else
+      let far := FlatGround.root d
+      if far < blind+kind.radius then search l side teams b k able liked far_ blind wide n (i+1) best value else
+      let v := (if liked.getD o.kind false then 0 else aside) + match k.aim with | .near => far | .weak => o.health*100000+far | .strong => (10^9-o.health)*100000+far
+      if best.isNone || v < value then search l side teams b k able liked far_ blind wide n (i+1) (some o) v
+      else search l side teams b k able liked far_ blind wide n (i+1) best value
 /-- The best target of a body, or `none`. A preferred tag comes first. Then the aim decides, and the distance breaks a tie. -/
-def look (w : World) (b : Body) (within_ : Option Nat := none) : Option Body := Id.run do
+def look (w : World) (b : Body) (within_ : Option Nat := none) : Option Body :=
   let k := g.kind b.kind
-  let able := g.able.getD b.kind #[]
-  let liked := g.liked.getD b.kind #[]
-  let blind := k.attacks.foldl (fun n a => min n a.least) (10^9)
-  let mut best : Option Body := none
-  let mut value := 0
-  for o in w.bodies do
-    if !w.foes o.side b.side || o.health = 0 || !able.getD o.kind false then continue
-    let reach := within_.getD k.sight
-    let (dx,dy) := ((o.at_.1-b.at_.1).natAbs,(o.at_.2-b.at_.2).natAbs)
-    let r := reach+k.radius+(g.kind o.kind).radius
-    if r < dx || r < dy || r*r < dx*dx+dy*dy then continue
-    if !g.sees b o.kind o.at_ then continue
-    let far := FlatGround.root (dx*dx+dy*dy)
-    if far < blind+k.radius+(g.kind o.kind).radius then continue
-    let v := (if liked.getD o.kind false then 0 else aside) + match k.aim with | .near => far | .weak => o.health*100000+far | .strong => (10^9-o.health)*100000+far
-    if best.isNone || v < value then
-      best := some o
-      value := v
-  return best
+  let reach := within_.getD k.sight
+  let blind := if k.attacks.any (·.least = 0) then 0 else k.attacks.foldl (fun n a => min n a.least) 1000000000
+  g.search w.bodies (w.teams.getD b.side b.side) w.teams b k (g.able.getD b.kind #[]) (g.liked.getD b.kind #[]) (reach+k.radius) (blind+k.radius) (k.sight < reach) w.bodies.size 0 none 0
 
 /-- The first attack of `b` that hits a body of kind `o`. -/
 def weapon? (b : Body) (kind : Nat) : Option (Nat × Weapon) := Id.run do
@@ -180,18 +189,24 @@ private def loose (w : World) (hits : Array Hit) (shots : Array Shot) (dice : Di
     else shots := shots.push {lands := w.time+max 1 (b.at_.far o.at_/a.flies),by_ := b.source,attack := i,damage,to := o.id,at_ := o.at_}
   return (hits,shots,dice)
 
-/-- The place to which an order leads now, the order after a change and the next corner. `none` stays. -/
-private def goal (w : World) (b : Body) : Option Spot × Order × Nat := match b.order with
-  | .hold => (none,b.order,b.leg)
-  | .go to | .push to => (if b.at_.within to 10 then none else some to,b.order,b.leg)
+/-- The place to which an order leads now. `none` stays. `leg` is the next corner of a lane. -/
+@[inline] private def goal (w : World) (b : Body) (leg : Nat) : Option Spot := match b.order with
+  | .hold => none
+  | .go to | .push to => if b.at_.within to 10 then none else some to
+  | .lane l back => (g.ground.way l back)[leg]?
+  | .hunt id => (w.body? id).map (·.at_)
+  | .follow id gap => match w.body? id with
+    | some t => if b.at_.within t.at_ gap then none else some t.at_
+    | none => none
+/-- The body with the order after a change and with the next corner of its lane. An order to a body that is gone becomes `push`. Most bodies stay the same object. -/
+@[inline] private def ordered (w : World) (b : Body) : Body := match b.order with
   | .lane l back =>
     let way := g.ground.way l back
-    let leg := match way[b.leg]? with | some p => if b.at_.within p 150 && b.leg+1 < way.size then b.leg+1 else b.leg | none => b.leg
-    (way[leg]?,b.order,leg)
-  | .hunt id => match w.body? id with | some t => (some t.at_,b.order,b.leg) | none => (none,.push b.at_,b.leg)
-  | .follow id gap => match w.body? id with
-    | some t => (if b.at_.within t.at_ gap then none else some t.at_,b.order,b.leg)
-    | none => (none,.push b.at_,b.leg)
+    match way[b.leg]? with
+    | some p => if b.at_.within p 150 && b.leg+1 < way.size then {b with leg := b.leg+1} else b
+    | none => b
+  | .hunt id | .follow id _ => if (w.body? id).isSome then b else {b with order := .push b.at_}
+  | _ => b
 
 /-- The power that the body wants to use by itself, with its focus. -/
 private def wish (w : World) (b : Body) (target : Option Body) : Option (Nat × Option Nat × Spot) := Id.run do
@@ -212,104 +227,128 @@ private def wish (w : World) (b : Body) (target : Option Body) : Option (Nat × 
     | _ => continue
   return none
 
-/-- Each body decides from the same world: a target, a power, a strike or a step. The new places take effect together. -/
-private def think (w : World) : World := Id.run do
+/-- What the bodies of one tick do beside their own change. -/
+private structure Deeds where
+  hits : Array Hit
+  shots : Array Shot
+  dice : Dice
+  maps : Array (Option (Array Nat))
+  casts : Array (Nat × Nat × Option Nat × Spot) := #[]
+
+/-- The shots or the damage of a strike, and the powers that come with it. -/
+private def fires (w : World) (d : Deeds) (b : Body) (i : Nat) (a : Weapon) (o : Body) : Deeds := Id.run do
+  let k := g.kind b.kind
+  let (hits,shots,dice) := g.loose w d.hits d.shots d.dice b i a o
+  let mut casts := d.casts
+  for p in [0:k.powers.size] do
+    if let some x := k.powers[p]? then if let .strike n := x.moment then
+      if b.strikes%(max 1 n) = 0 && g.fit w.time b p then casts := casts.push (b.id,p,some o.id,o.at_)
+  return {d with hits,shots,dice,casts}
+
+/-- One step toward a place. -/
+private def step (turn : Bool) (d : Deeds) (b : Body) (k : Kind) (p : Spot) : Body × Deeds :=
+  let step := k.speed*b.boost.speed/100*mood b (·.speed)/100
+  if !g.rocky || g.flies.getD b.kind false then ({b with at_ := g.ground.clamp (b.at_.toward p step)},d) else
+  let go (b : Body) (d : Deeds) : Body × Deeds :=
+    let next := b.at_.toward (b.via.getD p) step
+    if g.open_ next then ({b with at_ := next},d) else
+    -- Slide along the rock.
+    let x : Spot := (next.1,b.at_.2)
+    if g.open_ x then ({b with at_ := x},d) else
+    let y : Spot := (b.at_.1,next.2)
+    if g.open_ y then ({b with at_ := y},d) else if g.open_ b.at_ then (b,d) else ({b with at_ := next},d)
+  if turn || b.via.isNone || b.via.any (b.at_.within · step) then
+    let (hits,shots,dice,maps,casts) := (d.hits,d.shots,d.dice,d.maps,d.casts)
+    let (via,maps) := g.steer maps b.at_ p
+    go {b with via} {hits,shots,dice,maps,casts}
+  else go b d
+
+/-- The target of a body. A target in range stays. The body looks for a new one at each beat, after a loss and in its first tick. -/
+@[inline] private def aimed (w : World) (turn : Bool) (b : Body) (k : Kind) : Option Body :=
+  if (b.order matches .go _) || k.attacks.isEmpty then none else
+  let forced : Option Body := b.bait.bind fun (id,until_) => if w.time < until_ then w.body? id else none
+  if forced.isSome then forced else
+  let hunted : Option Body := match b.order with | .hunt id => w.body? id | _ => none
+  if hunted.isSome then hunted else
+  let old : Option Body := match b.target with | none => none | some id => (w.body? id).filter fun o => 0 < o.health && g.sees b o.kind o.at_
+  let struck := old.any fun o => (g.weapon? b o.kind).any fun (_,a) => g.near b o a
+  if struck then old else if turn || (b.target.isSome && old.isNone) || b.born+1 = w.time then
+    g.look w b (if (b.order matches .hold) || k.speed = 0 then some (k.attacks.foldl (fun n a => max n (a.range+b.boost.range)) 0) else none)
+  else old
+
+/-- The walk of a body that does not strike. -/
+@[inline] private def walks (turn : Bool) (d : Deeds) (b : Body) (k : Kind) (walk : Option Spot) : Body × Deeds :=
+  if k.speed = 0 then (b,d) else
+  match walk with
+  | some p => g.step turn d b k p
+  | none => if b.via.isSome then ({b with via := none},d) else (b,d)
+
+/-- A body that is free to act: a power, a strike or a step. A body without a change stays the same object, and that saves most of the time. -/
+private def acts (w : World) (turn : Bool) (d : Deeds) (b : Body) (k : Kind) : Body × Deeds :=
   let t := w.time
-  let mut out := #[]
-  let mut hits := w.hits
-  let mut shots := w.shots
-  let mut dice := w.dice
-  let mut maps := w.maps
-  let mut casts : Array (Nat × Nat × Option Nat × Spot) := #[]
-  let turn := t%(max 1 g.rules.beat) = 0
-  for b in w.bodies do
-    let k := g.kind b.kind
-    if b.health = 0 then
-      out := out.push b
-      continue
-    if Condition.held b.moods then
-      out := out.push {b with swing := none}
-      continue
-    let mut b := b
-    -- The wind of a strike ends.
-    if let some (at_,i,to) := b.swing then
-      if at_ ≤ t then
-        b := {b with swing := none}
-        if let (some a,some o) := ((g.weapons.getD b.kind #[])[i]?,w.body? to) then
-          let (h,s,d) := g.loose w hits shots dice b i a o
-          hits := h
-          shots := s
-          dice := d
-          for p in [0:k.powers.size] do
-            if let some x := k.powers[p]? then if let .strike n := x.moment then
-              if b.strikes%(max 1 n) = 0 && g.fit t b p then casts := casts.push (b.id,p,some o.id,o.at_)
-    let (to,order,leg) := g.goal w b
-    let mut bait := b.bait
-    -- The target.
-    let peace := order matches .go _
-    let mut target : Option Body := none
-    if !peace && !k.attacks.isEmpty then
-      if let some (id,until_) := b.bait then
-        if t < until_ then target := w.body? id
-        if target.isNone then bait := none
-      if target.isNone then
-        if let .hunt id := order then target := w.body? id
-      if target.isNone then
-        let old := (b.target.bind w.body?).filter fun o => 0 < o.health && g.sees b o.kind o.at_
-        let struck := old.any fun o => (g.weapon? b o.kind).any fun (_,a) => g.near b o a
-        target := if struck then old else if turn || (b.target.isSome && old.isNone) || b.born+1 = t then
-            g.look w b (if order matches .hold || k.speed = 0 then some (k.attacks.foldl (fun n a => max n (a.range+b.boost.range)) 0) else none)
-          else old
-    b := {b with order,leg,bait,target := target.map (·.id)}
-    if b.busy ≤ t then
-      if let some (p,f,at_) := g.wish w b target then
-        casts := casts.push (b.id,p,f,at_)
-        out := out.push b
-        continue
-    if t < b.busy || b.swing.isSome then
-      out := out.push b
-      continue
-    -- A strike.
-    let mut walk := to
-    if let some o := target then
-      if let some (i,a) := g.weapon? b o.kind then
+  -- Two short ways for most bodies: a building that does nothing, and a worker on its way.
+  let plain := k.powers.isEmpty && b.swing.isNone && b.target.isNone
+  if plain && k.speed = 0 && k.attacks.isEmpty && (b.order matches .push _) then (b,d) else
+  let way := if plain && 0 < k.speed && b.busy ≤ t then match b.order with | .go to => some to | _ => none else none
+  if let some to := way then
+    if b.at_.within to 10 then (if b.via.isSome then ({b with via := none},d) else (b,d)) else g.step turn d b k to
+  else
+  let b := g.ordered w b
+  let target := g.aimed w turn b k
+  let lost := b.bait.isSome && !(b.order matches .go _) && !k.attacks.isEmpty && !b.bait.any fun (id,until_) => t < until_ && (w.body? id).isSome
+  let b := if lost then {b with bait := none} else b
+  let b := match b.target,target with
+    | none,none => b
+    | some i,some o => if i = o.id then b else {b with target := some o.id}
+    | _,_ => {b with target := target.map (·.id)}
+  let wish := if k.powers.isEmpty || t < b.busy then none else g.wish w b target
+  match wish with
+  | some (p,f,at_) => (b,{d with casts := d.casts.push (b.id,p,f,at_)})
+  | none =>
+    if t < b.busy || b.swing.isSome then (b,d) else
+    match target with
+    | none => g.walks turn d b k (g.goal w b b.leg)
+    | some o => match g.weapon? b o.kind with
+      | none => g.walks turn d b k (g.goal w b b.leg)
+      | some (i,a) =>
         if g.near b o a then
-          walk := none
-          if b.ready ≤ t then
-            let pace := max 1 (b.boost.pace*mood b (·.pace)/100)
-            b := {b with ready := t+max 1 (a.every*100/pace),strikes := b.strikes+1,fuel := min k.tank.most (b.fuel+k.tank.strike)}
-            if a.wind = 0 then
-              let (h,s,d) := g.loose w hits shots dice b i a o
-              hits := h
-              shots := s
-              dice := d
-              for p in [0:k.powers.size] do
-                if let some x := k.powers[p]? then if let .strike n := x.moment then
-                  if b.strikes%(max 1 n) = 0 && g.fit t b p then casts := casts.push (b.id,p,some o.id,o.at_)
-            else b := {b with swing := some (t+max 1 (a.wind*100/pace),i,o.id)}
-        else if order matches .hold then walk := none
-        else walk := some o.at_
-    -- A step.
-    if 0 < k.speed then
-      if let some p := walk then
-        let step := k.speed*b.boost.speed/100*mood b (·.speed)/100
-        if !g.rocky || g.flies.getD b.kind false then b := {b with at_ := g.ground.clamp (b.at_.toward p step)}
-        else
-          if turn || b.via.isNone || b.via.any (b.at_.within · step) then
-            let (via,m) := g.steer maps b.at_ p
-            maps := m
-            b := {b with via}
-          let next := b.at_.toward (b.via.getD p) step
-          if g.open_ next then b := {b with at_ := next}
-          else
-            -- Slide along the rock.
-            let (x,y) : Spot × Spot := ((next.1,b.at_.2),(b.at_.1,next.2))
-            if g.open_ x then b := {b with at_ := x} else if g.open_ y then b := {b with at_ := y}
-            else if !g.open_ b.at_ then b := {b with at_ := next}
-      else if b.via.isSome then b := {b with via := none}
-    out := out.push b
-  let w := {w with bodies := out,hits,shots,dice,maps}
-  return casts.foldl (fun w (id,p,f,at_) => g.spend w id p f at_) w
+          if t < b.ready then g.walks turn d b k none else
+          let pace := max 1 (b.boost.pace*mood b (·.pace)/100)
+          let b := {b with ready := t+max 1 (a.every*100/pace),strikes := b.strikes+1,fuel := min k.tank.most (b.fuel+k.tank.strike)}
+          if a.wind = 0 then let d := g.fires w d b i a o; g.walks turn d b k none
+          else g.walks turn d {b with swing := some (t+max 1 (a.wind*100/pace),i,o.id)} k none
+        else g.walks turn d b k (if b.order matches .hold then none else some o.at_)
+
+/-- One body decides. -/
+private def chooses (w : World) (turn : Bool) (d : Deeds) (b : Body) : Body × Deeds :=
+  if b.health = 0 then (b,d) else
+  if !b.moods.isEmpty && Condition.held b.moods then ({b with swing := none},d) else
+  let k := g.kind b.kind
+  -- The wind of a strike ends.
+  match b.swing with
+  | none => g.acts w turn d b k
+  | some (at_,i,to) =>
+    if w.time < at_ then g.acts w turn d b k else
+    let b := {b with swing := none}
+    match (g.weapons.getD b.kind #[])[i]?,w.body? to with
+    | some a,some o => let d := g.fires w d b i a o; g.acts w turn d b k
+    | _,_ => g.acts w turn d b k
+
+/-- The choices of the bodies from the number `i` on. -/
+private def choices (w : World) (turn : Bool) : Nat → Nat → Array Body → Deeds → Array Body × Deeds
+  | 0,_,out,d => (out,d)
+  | n+1,i,out,d => match w.bodies[i]? with
+    | none => (out,d)
+    | some b => let (b,d) := g.chooses w turn d b; choices w turn n (i+1) (out.push b) d
+
+/-- Each body decides from the same world: a target, a power, a strike or a step. The new places take effect together. -/
+private def think (w : World) : World :=
+  let turn := w.time%(max 1 g.rules.beat) = 0
+  let (hits,shots,maps) := (w.hits,w.shots,w.maps)
+  let w := {w with hits := #[],shots := #[],maps := #[]}
+  let (bodies,d) := g.choices w turn w.bodies.size 0 (.emptyWithCapacity w.bodies.size) {hits,shots,dice := w.dice,maps}
+  let w := {w with bodies,hits := d.hits,shots := d.shots,dice := d.dice,maps := d.maps}
+  d.casts.foldl (fun w (id,p,f,at_) => g.spend w id p f at_) w
 
 /-- Shots that arrive in this tick. -/
 private def land (w : World) : World := Id.run do
@@ -326,6 +365,7 @@ private def land (w : World) : World := Id.run do
 
 /-- All damage of the tick arrives. Then the bodies without health fall, and their last powers work. -/
 private def settle (w : World) : World := Id.run do
+  if w.hits.isEmpty && !w.bodies.any (·.health = 0) then return w
   let n := g.size
   let mut bodies := w.bodies
   let mut dealt := w.dealt
@@ -352,8 +392,8 @@ private def settle (w : World) : World := Id.run do
           bodies := bodies.set! j {s with health := s.health+gain}
           healed := healed.modify (h.by_.side*n+h.by_.kind) (·+gain)
   let w := {w with bodies,dealt,healed,first,hits := #[]}
+  if !w.bodies.any (·.health = 0) then return w
   let dead := w.bodies.filter (·.health = 0)
-  if dead.isEmpty then return w
   let mut w := w
   for b in dead do
     let k := g.kind b.kind
@@ -366,11 +406,10 @@ private def settle (w : World) : World := Id.run do
 /-- Bodies of one layer that overlap move apart, each one by half, and a little to the side. A body that cannot move leaves the whole way to the other one. -/
 private def part (w : World) : World := Id.run do
   let l := w.bodies
-  let kinds := l.map fun b => g.kind b.kind
-  let kind (i : Nat) : Kind := kinds.getD i default
-  let id_ (i : Nat) : Nat := (l.getD i default).id
-  let shift := FlatGround.jostle l.size (fun i => (l.getD i default).at_) (fun i => (kind i).radius) (fun i => (kind i).firm || (kind i).speed = 0)
-    (fun i j => !(kind i).ghost && !(kind j).ghost && (kind i).layer == (kind j).layer) (fun i j => (id_ i+id_ j)%2 = 0) (fun i => (kind i).ghost)
+  let body (i : Nat) : Body := l[i]!
+  let kind (i : Nat) : Kind := g.kind (body i).kind
+  let shift := FlatGround.jostle l.size (fun i => (body i).at_) (fun i => (kind i).radius) (fun i => let k := kind i; k.firm || k.speed = 0)
+    (fun i j => (kind i).layer == (kind j).layer) (fun i j => ((body i).id+(body j).id)%2 = 0) (fun i => (kind i).ghost)
   if shift.isEmpty then return w
   let mut out := #[]
   for i in [0:l.size] do

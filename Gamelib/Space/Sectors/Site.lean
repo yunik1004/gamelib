@@ -14,14 +14,14 @@ structure Spot where
   deriving Repr, Inhabited
 
 namespace Spot
-def sub (a b : Spot) : Spot := ⟨a.x-b.x,a.y-b.y⟩
-def add (a b : Spot) : Spot := ⟨a.x+b.x,a.y+b.y⟩
-def scale (k : Float) (a : Spot) : Spot := ⟨k*a.x,k*a.y⟩
-def dot (a b : Spot) : Float := a.x*b.x+a.y*b.y
-def cross (a b : Spot) : Float := a.x*b.y-a.y*b.x
-def size (a : Spot) : Float := (a.dot a).sqrt
-def far (a b : Spot) : Float := (a.sub b).size
-def unit (a : Spot) : Spot := let n := a.size; if n < 1e-9 then ⟨0,0⟩ else a.scale (1/n)
+@[inline] def sub (a b : Spot) : Spot := ⟨a.x-b.x,a.y-b.y⟩
+@[inline] def add (a b : Spot) : Spot := ⟨a.x+b.x,a.y+b.y⟩
+@[inline] def scale (k : Float) (a : Spot) : Spot := ⟨k*a.x,k*a.y⟩
+@[inline] def dot (a b : Spot) : Float := a.x*b.x+a.y*b.y
+@[inline] def cross (a b : Spot) : Float := a.x*b.y-a.y*b.x
+@[inline] def size (a : Spot) : Float := (a.dot a).sqrt
+@[inline] def far (a b : Spot) : Float := (a.sub b).size
+@[inline] def unit (a : Spot) : Spot := let n := a.size; if n < 1e-9 then ⟨0,0⟩ else a.scale (1/n)
 end Spot
 
 def toFloat (r : Rat) : Float := r.num.real/r.den.real
@@ -163,12 +163,18 @@ structure Site where
   decks : Array Site.Deck := #[]
   panels : Array Site.Panel := #[]
   ropes : Array Site.Rope := #[]
-  /-- No step costs as much as this number. -/
-  span : Nat := 16
-  /-- The cost of the fastest rope in 256 parts of the cost of a straight way on open ground. -/
-  haste : Nat := 256
+  /-- For each two directions of ropes, the least cost of a way over open ground that begins with the first one and ends with the second one. `route` needs these numbers. -/
+  links : Array Nat := #[]
+  /-- No step costs as much as this number. The longest jump costs 24. -/
+  span : Nat := 25
   /-- Some room has water in which bodies swim. -/
   pools : Bool := false
+  /-- The edges with a door on one side and a room on the other one. -/
+  gates : Array Nat := #[]
+  /-- The places on the grid of the rooms that lie in such water. -/
+  waters : Array Nat := #[]
+  /-- Some room needs a key or has a lift. -/
+  gated : Bool := true
   /-- The way of a walking body on each tick. -/
   pace : Float := 6
   /-- The decks and the panels near each coarse cell. -/
@@ -189,6 +195,15 @@ def reach : Float := 48
 
 /-- The error that a side of a room and a near edge permit. It has a name of its own, so a loop does not read the decimal number again. -/
 @[noinline] private def slack : Float := 1e-6
+/-- A line this near to the end of an edge counts as a line through the edge. -/
+@[noinline] private def hair : Float := 1e-3
+/-- The error that a height permits. -/
+@[noinline] private def grain : Float := 0.01
+
+/-- No height and no distance of a level is as great as this number. -/
+@[noinline] private def huge : Float := 1e300
+/-- The highest floor before the first one. -/
+@[noinline] private def deepest : Float := -1e18
 
 /-- The point lies on the inner side of the last `n` sides of a piece. `b` is the end of the side before them. This loop runs for each step of each body, so it makes no object. -/
 private def within (c : @& Array Spot) (x y slack : Float) : Nat → Spot → Bool
@@ -196,44 +211,77 @@ private def within (c : @& Array Spot) (x y slack : Float) : Nat → Spot → Bo
   | n+1,b =>
     let a := c[n]!
     if (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x) < -slack then false else within c x y slack n a
-def Room.holds (r : Room) (p : Spot) : Bool := r.pieces.any fun c => within c p.x p.y slack c.size c[0]!
+private def inSome (l : @& Array (Array Spot)) (p : Spot) : Nat → Nat → Bool
+  | 0,_ => false
+  | k+1,i => let c := l[i]!; within c p.x p.y slack c.size c[0]! || inSome l p k (i+1)
+def Room.holds (r : Room) (p : Spot) : Bool := inSome r.pieces p r.pieces.size 0
 
 /-- The distance of a point from an edge. -/
 def Edge.far (e : Edge) (p : Spot) : Float :=
   let v := e.b.sub e.a
   let t := max 0 (min 1 ((p.sub e.a).dot v/v.dot v))
   p.far (e.a.add (v.scale t))
+/-- Both ends of the edge lie on one side of a point, farther away than `r`. Then the edge does too. -/
+@[inline] private def Edge.off (e : Edge) (p : Spot) (r : Float) : Bool :=
+  let d := r+1
+  (e.a.x+d < p.x && e.b.x+d < p.x) || (p.x+d < e.a.x && p.x+d < e.b.x) || (e.a.y+d < p.y && e.b.y+d < p.y) || (p.y+d < e.a.y && p.y+d < e.b.y)
+/-- The edge comes this near to a point. Most edges of a large level are far away, and two comparisons rule them out. -/
+def Edge.near (e : Edge) (p : Spot) (r : Float) : Bool := !e.off p r && e.far p ≤ r
 
 variable (s : Site)
 
-private def bin (p : Spot) : Option Nat :=
+@[inline] private def bin (p : Spot) : Option Nat :=
   let x := ((p.x-s.left)/coarse).floor
   let y := ((p.y-s.low)/coarse).floor
   if x < 0 || y < 0 || s.wide.real ≤ x || s.high.real ≤ y then none else some (y.toUInt64.toNat*s.wide + x.toUInt64.toNat)
 
+/-- The first room of `list` from number `i` on that holds a point. -/
+private def holder (p : Spot) (list : @& Array Nat) : Nat → Nat → Option Nat
+  | 0,_ => none
+  | k+1,i => let r := list[i]!; if s.rooms[r]!.holds p then some r else holder p list k (i+1)
 /-- The number of the room at a point. -/
-def roomAt (p : Spot) : Option Nat := do (s.inside[← s.bin p]?.getD #[]).find? fun i => s.rooms[i]!.holds p
+def roomAt (p : Spot) : Option Nat := match s.bin p with
+  | none => none
+  | some k => match s.inside[k]? with
+    | none => none
+    | some l => s.holder p l l.size 0
 
+/-- What a body touches: the highest floor, the lowest ceiling and the lowest floor. One object holds all three numbers, because the simulation asks for them at each step of each body. -/
+structure Gap where
+  top : Float
+  roof : Float
+  low : Float
+  deriving Inhabited
+
+/-- The rooms behind the edges of `list` that a circle touches, from number `i` on. This loop runs for each step of each body, so the three heights stay out of the heap. -/
+private def around (p : Spot) (near : Float) (shut : Nat → Bool) (list : @& Array Nat) : Nat → Nat → Float → Float → Float → Option Gap
+  | 0,_,top,roof,low => some ⟨top,roof,low⟩
+  | k+1,i,top,roof,low =>
+    let e := s.edges[list[i]!]!
+    if !e.off p near && e.far p < near then
+      if s.rooms.size ≤ e.beside then none else
+      let q := s.rooms[e.beside]!
+      if q.door && shut e.beside then none else
+      around p near shut list k (i+1) (match q.lift with | some _ => top | none => max top q.floor) (min roof q.ceiling) (min low (q.lift.getD q.floor))
+    else around p near shut list k (i+1) top roof low
+
+/-- `feel` with one object for the three numbers. -/
+def touch (p : Spot) (radius : Float) (shut : Nat → Bool) : Option Gap := match s.bin p with
+  | none => none
+  | some k => match s.inside[k]? with
+    | none => none
+    | some l => match s.holder p l l.size 0 with
+      | none => none
+      | some i =>
+        let r := s.rooms[i]!
+        if r.door && shut i then none else
+        if radius ≤ reach then match s.near[k]? with
+          | some list => s.around p (radius-slack) shut list list.size 0 r.floor r.ceiling (r.lift.getD r.floor)
+          | none => some ⟨r.floor,r.ceiling,r.lift.getD r.floor⟩
+        else let list := Array.range s.edges.size; s.around p (radius-slack) shut list list.size 0 r.floor r.ceiling (r.lift.getD r.floor)
 /-- What a circle touches: the highest floor, the lowest ceiling and the lowest floor. `none` means a wall. `shut` tells whether a door is closed. A lift counts as a floor
 at any height between its ends. -/
-def feel (p : Spot) (radius : Float) (shut : Nat → Bool) : Option (Float × Float × Float) := Id.run do
-  let some i := s.roomAt p | return none
-  let r := s.rooms[i]!
-  if r.door && shut i then return none
-  let mut top := r.floor
-  let mut roof := r.ceiling
-  let mut low := r.lift.getD r.floor
-  let list := if radius ≤ reach then (s.bin p).bind (s.near[·]?) |>.getD #[] else Array.range s.edges.size
-  for k in list do
-    let e := s.edges[k]!
-    if e.far p < radius - slack then
-      if s.rooms.size ≤ e.beside then return none
-      let q := s.rooms[e.beside]!
-      if q.door && shut e.beside then return none
-      top := match q.lift with | some _ => top | none => max top q.floor
-      roof := min roof q.ceiling
-      low := min low (q.lift.getD q.floor)
-  return some (top,roof,low)
+def feel (p : Spot) (radius : Float) (shut : Nat → Bool) : Option (Float × Float × Float) := (s.touch p radius shut).map fun x => (x.top,x.roof,x.low)
 
 /-- The level has decks or panels. -/
 @[inline] def layered : Bool := !(s.decks.isEmpty && s.panels.isEmpty)
@@ -249,26 +297,34 @@ def Deck.touches (d : Deck) (p : Spot) (radius : Float) : Bool :=
         if p.far (a.add (v.scale t)) < radius-slack then return true
       return false)
 
-/-- Like `feel` for a body whose feet are at the height `z`. A deck that the body can step on is a floor, and one above it is a ceiling. A panel beside the body is a wall. -/
-def feelAt (p : Spot) (radius z height : Float) (shut : Nat → Bool) : Option (Float × Float × Float) := do
-  let (top,roof,low) ← s.feel p radius shut
-  if !s.layered then return (top,roof,low)
-  let k := (s.bin p).getD s.near.size
-  let all := radius ≤ reach
-  let mut top := top
-  let mut roof := roof
-  let mut wall := false
-  for i in (if all then s.over[k]?.getD #[] else Array.range s.decks.size) do
-    let d := s.decks[i]!
-    if d.touches p radius then
-      if d.floor ≤ z + s.step + 0.01 then top := max top d.floor else roof := min roof d.under
-  for i in (if all then s.fences[k]?.getD #[] else Array.range s.panels.size) do
-    let f := s.panels[i]!
-    if z + s.step + 0.01 < f.high && f.low < z + height then
-      let v := f.b.sub f.a
+/-- The decks of `list` that a circle touches, from number `i` on. `high` is the greatest height on which the body can step. -/
+private def layers (p : Spot) (radius high low : Float) (list : @& Array Nat) : Nat → Nat → Float → Float → Gap
+  | 0,_,top,roof => ⟨top,roof,low⟩
+  | k+1,i,top,roof =>
+    let d := s.decks[list[i]!]!
+    if d.touches p radius then (if d.floor ≤ high then layers p radius high low list k (i+1) (max top d.floor) roof else layers p radius high low list k (i+1) top (min roof d.under))
+    else layers p radius high low list k (i+1) top roof
+/-- A panel of `list` from number `i` on stands beside a body between two heights. -/
+private def fenced (p : Spot) (radius high z : Float) (list : @& Array Nat) : Nat → Nat → Bool
+  | 0,_ => false
+  | k+1,i =>
+    let f := s.panels[list[i]!]!
+    (high < f.high && f.low < z && (let v := f.b.sub f.a
       let t := max 0 (min 1 ((p.sub f.a).dot v/v.dot v))
-      if p.far (f.a.add (v.scale t)) < radius-slack then wall := true
-  if wall then none else return (top,roof,low)
+      p.far (f.a.add (v.scale t)) < radius-slack)) || fenced p radius high z list k (i+1)
+/-- `feelAt` with one object for the three numbers. -/
+def touchAt (p : Spot) (radius z height : Float) (shut : Nat → Bool) : Option Gap := match s.touch p radius shut with
+  | none => none
+  | some x =>
+    if !s.layered then some x else
+    let k := (s.bin p).getD s.near.size
+    let all := radius ≤ reach
+    let fences := if all then s.fences[k]?.getD #[] else Array.range s.panels.size
+    if s.fenced p radius (z + s.step + grain) (z + height) fences fences.size 0 then none else
+    let over := if all then s.over[k]?.getD #[] else Array.range s.decks.size
+    if over.isEmpty then some x else some (s.layers p radius (z + s.step + grain) x.low over over.size 0 x.top x.roof)
+/-- Like `feel` for a body whose feet are at the height `z`. A deck that the body can step on is a floor, and one above it is a ceiling. A panel beside the body is a wall. -/
+def feelAt (p : Spot) (radius z height : Float) (shut : Nat → Bool) : Option (Float × Float × Float) := (s.touchAt p radius z height shut).map fun x => (x.top,x.roof,x.low)
 
 /-- The straight line from one point to another one, with their heights, meets no deck and no panel. `glass` tells whether a clear panel stops it too. -/
 def free (a : Spot) (za : Float) (b : Spot) (zb : Float) (glass : Bool := false) : Bool := Id.run do
@@ -324,9 +380,13 @@ private def some_ (a : Spot) (eye : Float) (b : Spot) (l h : Float) : Bool :=
 
 /-- Both ends of an edge lie clearly on the same side of the line through a point along `v`, so `through` changes nothing. Most edges end here. -/
 @[inline] private def beside (vx vy c : Float) (i : Nat) : Bool :=
-  let p := vx*s.lines.get! (4*i+1) - vy*s.lines.get! (4*i) - c
-  let q := vx*s.lines.get! (4*i+3) - vy*s.lines.get! (4*i+2) - c
-  (1e-3 < p && 1e-3 < q) || (p < -1e-3 && q < -1e-3)
+  let j := 4*i
+  if h : j+3 < s.lines.size then
+    let p := vx*s.lines[j+1] - vy*s.lines[j] - c
+    let q := vx*s.lines[j+3] - vy*s.lines[j+2] - c
+    let e := hair
+    (e < p && e < q) || (p < -e && q < -e)
+  else false
 /-- The slopes behind all edges from number `i` on. The numbers stay out of the heap, because a fight asks this question most often. -/
 private def scan (a v : Spot) (eye : Float) (shut : Nat → Bool) (vx vy c : Float) : Nat → Nat → Float → Float → Option (Float × Float)
   | 0,_,l,h => some (l,h)
@@ -342,29 +402,37 @@ def seesAll (a : Spot) (eye : Float) (b : Spot) (low high : Float) (shut : Nat �
   | none => false
   | some (l,h) => l < h && s.some_ a eye b l h
 
+/-- The lowest and the highest slope of a free view. Nothing is in view if the first number is not less than the second one. -/
+private structure View where
+  l : Float
+  h : Float
+/-- The view past the edges of `list` from number `i` on. The numbers stay out of the heap, because a fight asks this question most often. -/
+private def past (a v : Spot) (eye : Float) (shut : Nat → Bool) (c : Float) (list : @& Array Nat) : Nat → Nat → Float → Float → View
+  | 0,_,l,h => ⟨l,h⟩
+  | k+1,i,l,h =>
+    let e := list[i]!
+    if s.beside v.x v.y c e then past a v eye shut c list k (i+1) l h else
+    match s.through a v eye shut s.edges[e]! l h with
+    | none => ⟨1,0⟩
+    | some (x,y) => past a v eye shut c list k (i+1) x y
+/-- The search of `sees` at the last points of the line, which has `n+1` of them. The edges of the cell with the number `last` are done. -/
+private def follow (a : Spot) (eye : Float) (b v : Spot) (low high : Float) (shut : Nat → Bool) (c steps : Float) (n : Nat) : Nat → Nat → Float → Float → Bool
+  | 0,_,l,h => l < h && s.some_ a eye b l h
+  | m+1,last,l,h => match s.bin (a.add (v.scale ((n-m).real/steps))) with
+    | none => s.seesAll a eye b low high shut
+    | some q => if q = last then follow a eye b v low high shut c steps n m last l h else
+      let list := s.near[q]!
+      if list.isEmpty then follow a eye b v low high shut c steps n m q l h else
+      let x := s.past a v eye shut c list list.size 0 l h
+      if x.l < x.h then follow a eye b v low high shut c steps n m q x.l x.h else false
+
 /-- An eye at height `eye` sees a part of a body between `low` and `high`. On a large level only the edges near the line count. An edge that two parts of the line find changes nothing the second time. -/
-def sees (a : Spot) (eye : Float) (b : Spot) (low high : Float) (shut : Nat → Bool) : Bool := Id.run do
+def sees (a : Spot) (eye : Float) (b : Spot) (low high : Float) (shut : Nat → Bool) : Bool :=
   let v := b.sub a
   -- A point each 64 units is less than 123 units away from the middle of a cell that lists each edge on its part of the line, and a cell lists all edges up to 138 units away.
   let n := (v.size/64).ceil.toUInt64.toNat + 1
-  if s.edges.size < 48*n || 4096 < n then return s.seesAll a eye b low high shut
-  let mut l := low - eye
-  let mut h := high - eye
-  let mut last := s.near.size
-  for i in [0:n+1] do
-    match s.bin (a.add (v.scale (i.real/n.real))) with
-    | none => return s.seesAll a eye b low high shut
-    | some k =>
-      if k != last then
-        last := k
-        for i in s.near[k]?.getD #[] do
-          if !s.beside v.x v.y (v.x*a.y - v.y*a.x) i then
-            match s.through a v eye shut s.edges[i]! l h with
-            | none => return false
-            | some (x,y) =>
-              l := x
-              h := y
-  return l < h && s.some_ a eye b l h
+  if s.edges.size < 4*n || 4096 < n then s.seesAll a eye b low high shut else
+  s.follow a eye b v low high shut (v.x*a.y - v.y*a.x) n.real n (n+1) s.near.size (low - eye) (high - eye)
 
 /-- The rooms that hear a shot. -/
 def hears (from_ : Nat) (shut : Nat → Bool) : Array Bool := Id.run do
@@ -388,22 +456,44 @@ def cellAt (p : Spot) : Option Nat :=
 /-- The places on one level of the grid. The places on decks come after those on the floors of the rooms. -/
 @[inline] def flat : Nat := s.cols*s.rows
 def spotOf (c : Nat) : Spot := let c := if c < s.flat then c else c%s.flat; ⟨s.left+fine*(c%s.cols).real,s.low+fine*(c/s.cols).real⟩
+/-- The place with the number `n` of the 25 places around a point on each level of the grid, or the number of all places. `x` and `y` are the column and the row of the point. -/
+@[inline] private def beside_ (x y n : Nat) : Nat :=
+  let (x,y) := (x+n%5,y+n/5%5)
+  if x < 2 || y < 2 || s.cols + 2 ≤ x || s.rows + 2 ≤ y then s.cells.size else (y-2)*s.cols+x-2+n/25*s.flat
+/-- What the places around a point from number `i` on offer: any place, one at the height of the body, one on the lowest level, one under the body, and the highest floor of the places under it. -/
+private def offers (x y : Nat) (z : Float) (some_ : Bool) : Nat → Nat → Bool → Bool → Bool → Bool → Float → Bool × Bool × Bool × Bool × Float
+  | 0,_,good,same,flat,under,top => (good,same,flat,under,top)
+  | k+1,i,good,same,flat,under,top =>
+    let c := s.beside_ x y i
+    if c < s.cells.size && s.cells.rooms[c]! < s.rooms.size then
+      let f := s.cells.floors.get! c
+      let below := some_ && f ≤ z + s.step
+      offers x y z some_ k (i+1) true (same || (some_ && (f-z).abs ≤ s.step)) (flat || c < s.flat) (under || below) (if below then max top f else top)
+    else offers x y z some_ k (i+1) good same flat under top
+/-- The nearest of the places around `p` whose floor is not lower than `least`, not higher than `most` and whose number is less than `limit`. The first one of equal ones counts. -/
+private def nearest (p : Spot) (x y limit : Nat) (least most : Float) (close : Bool) (z : Float) : Nat → Nat → Nat → Float → Option Nat
+  | 0,_,best,_ => if best < s.cells.size then some best else none
+  | k+1,i,best,far =>
+    let c := s.beside_ x y i
+    if c < limit && s.cells.rooms[c]! < s.rooms.size && (let f := s.cells.floors.get! c; if close then (f-z).abs ≤ s.step else least ≤ f && f ≤ most) then
+      let d := (s.spotOf c).far p
+      if s.cells.size ≤ best || d < far then nearest p x y limit least most close z k (i+1) c d else nearest p x y limit least most close z k (i+1) best far
+    else nearest p x y limit least most close z k (i+1) best far
 /-- The nearest standing place around a point. A body near an edge names its height `z`, so the places on its own floor win. A body in the air gets the highest place under it. -/
-def stand (p : Spot) (z : Option Float := none) : Option Nat := do
-  let c ← s.cellAt p
-  let around := (List.range 5).flatMap fun j => (List.range 5).filterMap fun i =>
-    let (x,y) := (c%s.cols+i,c/s.cols+j)
-    if x < 2 || y < 2 || s.cols + 2 ≤ x || s.rows + 2 ≤ y then none else some ((y-2)*s.cols+x-2)
-  let around := if s.cells.size ≤ s.flat then around else (List.range (s.cells.size/s.flat)).flatMap fun k => around.map (k*s.flat + ·)
-  let good := around.filter fun k => s.cells[k]!.room < s.rooms.size
-  let same := good.filter fun k => z.any fun z => (s.cells[k]!.floor - z).abs ≤ s.step
-  let good := if !same.isEmpty then same else if s.climb == 0 && !s.layered then good else match z with
-    | none => let l := good.filter (· < s.flat); if l.isEmpty then good else l
-    | some z =>
-      let under := good.filter fun k => s.cells[k]!.floor ≤ z + s.step
-      let top := under.foldl (fun n k => max n s.cells[k]!.floor) (-1e18)
-      if under.isEmpty then good else under.filter fun k => top - s.step ≤ s.cells[k]!.floor
-  good.foldl (fun b k => match b with | none => some k | some b => if (s.spotOf k).far p < (s.spotOf b).far p then some k else some b) none
+def stand (p : Spot) (z : Option Float := none) : Option Nat := match s.cellAt p with
+  | none => none
+  | some c =>
+    let (x,y) := (c%s.cols,c/s.cols)
+    let size := s.cells.size
+    let n := if size ≤ s.flat then 25 else 25*(size/s.flat)
+    let h := z.getD 0
+    let (good,same,flat,under,top) := s.offers x y h z.isSome n 0 false false false false deepest
+    if !good then none else
+    let all := fun limit => s.nearest p x y limit (-huge) huge false h n 0 size 0
+    if same then s.nearest p x y size 0 0 true h n 0 size 0 else
+    if s.climb == 0 && !s.layered then all size else match z with
+    | none => all (if flat then min size s.flat else size)
+    | some z => if under then s.nearest p x y size (top - s.step) (z + s.step) false h n 0 size 0 else all size
 
 /-- The body fits through the step from one standing place to the next one. Keys are another question. -/
 def fits (a b : Cell) : Bool :=
@@ -442,7 +532,7 @@ def leapsOf (c : Nat) : Array Nat := Id.run do
                   let clear := (List.range (k-1)).all fun i =>
                     let q := s.spotOf ((((y : Int)+dy*(i+1)).toNat)*s.cols+((x : Int)+dx*(i+1)).toNat)
                     (s.feelAt q s.radius z s.size fun _ => false).any fun (top,roof,_) => top ≤ z + s.step && s.size + 8 ≤ roof - z
-                  if clear then out := out.push (e*unit + min 15 (cost*k + (if s.step < b.floor-a.floor then 3 else 1)) )
+                  if clear then out := out.push (e*unit + cost*k + (if s.step < b.floor-a.floor then 3 else 1))
           -- A place that the body can walk to needs no jump past it.
           if walks then open_ := false
           else if (s.feelAt (s.spotOf d) s.radius (a.floor+s.climb) s.size fun _ => false).isNone then open_ := false
@@ -486,20 +576,25 @@ def stepsOf (c : Nat) : Array Nat :=
     else fan pass l c now k (i+1) cost back wheel
 
 /-- The rope that leads from one place to another one, and whether it goes from `a` to `b`. -/
-def ropeOf (c d : Nat) : Option (Nat × Bool) := if s.ropes.isEmpty then none else (List.range s.ropes.size).findSome? fun i =>
-  let r := s.ropes[i]!
-  if r.from_ = c && r.to = d then some (i,true) else if r.back && r.to = c && r.from_ = d then some (i,false) else none
+def ropeOf (c d : Nat) : Option (Nat × Bool) := if s.ropes.isEmpty then none else roped c d s.ropes.size 0
+where
+  roped (c d : Nat) : Nat → Nat → Option (Nat × Bool)
+    | 0,_ => none
+    | k+1,i =>
+      let r := s.ropes[i]!
+      if r.from_ = c && r.to = d then some (i,true) else if r.back && r.to = c && r.from_ = d then some (i,false) else roped c d k (i+1)
 
 /-- A body that jumps `climb` high gets from one place to the next one. -/
 @[inline] private def rises (climb : Float) (c d : Nat) : Bool := s.climb == 0 || 1e8 < climb ||
-  s.cells[d]!.floor - s.cells[c]!.floor ≤ max climb s.step || s.rooms[s.cells[d]!.room]!.lift.isSome || (s.ropeOf c d).isSome
+  s.cells.floors.get! d - s.cells.floors.get! c ≤ max climb s.step || s.rooms[s.cells.rooms[d]!]!.lift.isSome || (s.ropeOf c d).isSome
 
 /-- The costs of the ways from one place to all others, and the place before each one. The hero does not enter the places in `closed` and the rooms whose keys are missing.
-With `enough` the search ends as soon as it has all costs up to this number. Greater costs are then not reliable. `climb` is the height that the body gains with its jumps, and nothing greater than the best jump of the level counts. -/
-def spread (from_ : Nat) (held : List String) (closed : Nat → Bool := fun _ => false) (enough : Option Nat := none) (climb : Float := 1e9) : Table × Table := Id.run do
+With `enough` the search ends as soon as it has all costs up to this number. Greater costs are then not reliable. With `aims` it also ends at the first place whose cost is less than the
+number of this place in the table. Then all costs up to this one are reliable. `climb` is the height that the body gains with its jumps, and nothing greater than the best jump of the level counts. -/
+def spread (from_ : Nat) (held : List String) (closed : Nat → Bool := fun _ => false) (enough : Option Nat := none) (climb : Float := 1e9) (aims : Option Table := none) : Table × Table := Id.run do
   let far := 1000000000
   let locked := s.rooms.map fun q => !q.needs.all held.contains
-  let pass (c d : Nat) : Bool := !locked[s.cells[d]!.room]! && !closed d && s.rises climb c d
+  let pass (c d : Nat) : Bool := !locked[s.cells.rooms[d]!]! && !closed d && s.rises climb c d
   let mut cost := (Table.filled s.cells.size far).set from_ 0
   let mut back := Table.filled s.cells.size from_
   let mut wheel : Array (Array Nat) := (Array.replicate s.span #[]).set! 0 #[from_]
@@ -512,6 +607,7 @@ def spread (from_ : Nat) (held : List String) (closed : Nat → Bool := fun _ =>
       wheel := wheel.set! (now%s.span) #[]
       for c in l do
         if cost[c]! = now then
+          if let some t := aims then if now < t[c]! then return (cost,back)
           let (i,j) := (s.first[c]!,s.first[c+1]!)
           let (x,y,z) := fan pass s.steps c now (j-i) i cost back wheel
           cost := x
@@ -528,30 +624,89 @@ def bound (a b : Nat) : Nat :=
   let (x,y) := (gap (a%s.cols) (b%s.cols),gap (a/s.cols) (b/s.cols))
   2*max x y + min x y
 
-/-- The least cost with all ropes taken into account. -/
-@[inline] private def least (a b : Nat) : Nat := if s.haste = 256 then s.bound a b else s.bound a b*s.haste/256
+/-- No way between two places costs less than this number. A way on open ground can end at the first rope. -/
+def atLeast (a b : Nat) : Nat := s.ropes.foldl (fun n r => min n (min (s.bound a r.from_) (s.bound a r.to))) (s.bound a b)
+
+/-- An entry of the lists of `route`: a place and its cost in one number. A pair would need an object for each step. -/
+@[inline] private def entry (c n : Nat) : Nat := c*1073741824+n
+
+/-- Take all steps from the place `c`, whose cost is `now`, toward one goal. `rest` gives the least cost from a place to the goal, and `turn` is the number of the lists. The entries for the list `slot` go to `l`. -/
+@[specialize] private def reaches (pass : Nat → Nat → Bool) (rest : Nat → Nat) (steps : @& Array Nat) (c now turn slot : @& Nat) :
+    Nat → Nat → Array Nat → Table → Table → Array (Array Nat) → Array Nat × Table × Table × Array (Array Nat)
+  | 0,_,l,cost,back,wheel => (l,cost,back,wheel)
+  | k+1,i,l,cost,back,wheel =>
+    let e := steps[i]!
+    let d := e/unit
+    let m := now+e%unit
+    if m < cost[d]! && pass c d then
+      let q := (m+rest d)%turn
+      if q = slot then reaches pass rest steps c now turn slot k (i+1) (l.push (entry d m)) (cost.set d m) (back.set d c) wheel
+      else reaches pass rest steps c now turn slot k (i+1) l (cost.set d m) (back.set d c) (wheel.modify q (·.push (entry d m)))
+    else reaches pass rest steps c now turn slot k (i+1) l cost back wheel
+
+/-- Each direction of each rope: the place at which it begins, the place at which it ends, and its cost. -/
+private def ends : Array (Nat × Nat × Nat) := s.ropes.flatMap fun r => #[(r.from_,r.to,r.cost)] ++ if r.back then #[(r.to,r.from_,r.cost)] else #[]
+/-- The numbers of `Site.links`. A way can use several ropes, so each round takes one more of them into account. -/
+private def linked : Array Nat :=
+  let l := s.ends
+  let n := l.size
+  let far := 1000000000000
+  let cost (i : Nat) : Nat := (l[i]!).2.2
+  let first := (Array.range (n*n)).map fun k => if k/n = k%n then cost (k/n) else far
+  let gaps := (Array.range (n*n)).map fun k => s.bound (l[k/n]!).2.1 (l[k%n]!).1
+  (List.range n).foldl (fun (t : Array Nat) _ => (Array.range (n*n)).map fun k =>
+    let (i,j) := (k/n,k%n)
+    (List.range n).foldl (fun m e => min m (cost i+gaps[i*n+e]!+t[e*n+j]!)) t[k]!) first
+/-- The ropes that can shorten a way to the goal on open ground: the column and the row of the place at which each one begins, and the least cost from there over the rope to the goal. -/
+private def hangs (goal : Nat) : Array (Nat × Nat × Nat) := Id.run do
+  let l := s.ends
+  let n := l.size
+  let links := if s.links.size = n*n then s.links else s.linked
+  let rest := l.map fun (_,b,_) => s.bound b goal
+  let mut out := #[]
+  for i in [0:n] do
+    let a := (l[i]!).1
+    let mut best := s.bound a goal
+    let old := best
+    for j in [0:n] do best := min best (links[i*n+j]!+rest[j]!)
+    if best < old then out := out.push ((a%s.flat)%s.cols,(a%s.flat)/s.cols,best)
+  return out
 
 /-- The cheapest way to one goal. The search looks in the direction of the goal first, so it reads much fewer places than `spread` on a large level. The cost is the same. Without a way
 it reads the whole level, unless `most` limits the cost. Without `ropes` the way uses no rope. -/
-def route (from_ goal : Nat) (held : List String) (closed : Nat → Bool := fun _ => false) (climb : Float := 1e9) (most : Nat := 1000000000) (ropes : Bool := true) : Option (Nat × Array Nat) := Id.run do
+@[specialize] def route (from_ goal : Nat) (held : List String) (closed : Nat → Bool := fun _ => false) (climb : Float := 1e9) (most : Nat := 1000000000) (ropes : Bool := true) : Option (Nat × Array Nat) := Id.run do
   let far := 1000000000
   if from_ = goal then return some (0,#[])
   let locked := s.rooms.map fun q => !q.needs.all held.contains
+  let (flat,cols) := (s.flat,s.cols)
+  let hangs := if ropes && !s.ropes.isEmpty then s.hangs goal else #[]
+  let (gx,gy) := ((goal%flat)%cols,(goal%flat)/cols)
+  let rest (d : Nat) : Nat :=
+    let d := if d < flat then d else d%flat
+    let (x,y) := (d%cols,d/cols)
+    let steps (x y gx gy : Nat) : Nat :=
+      let (x,y) := (if x < gx then gx-x else x-gx,if y < gy then gy-y else y-gy)
+      if x < y then 2*y+x else 2*x+y
+    let n := steps x y gx gy
+    if hangs.isEmpty then n else hangs.foldl (fun n (a,b,k) => min n (steps x y a b+k)) n
+  let pass (c d : Nat) : Bool := !locked[s.cells.rooms[d]!]! && !closed d && s.rises climb c d && (ropes || (s.ropeOf c d).isNone)
   let mut cost := (Table.filled s.cells.size far).set from_ 0
   let mut back := Table.filled s.cells.size from_
-  -- An entry holds a place and its cost. The number of its list is the cost with the bound, modulo twice the span, because one step changes it by less than that.
-  let turn := 2*s.span
-  let mut wheel : Array (Array (Nat × Nat)) := (Array.replicate turn #[]).set! (s.least from_ goal%turn) #[(from_,0)]
-  let mut now := s.least from_ goal
+  -- The number of the list of an entry is its cost with the least rest, modulo twice the span, because one step changes it by less than that. A rope can also lead away from the goal.
+  let turn := 2*s.span + if hangs.isEmpty then 0 else s.ropes.foldl (fun n r => max n (s.bound r.from_ r.to)) 0
+  let mut wheel : Array (Array Nat) := (Array.replicate turn #[]).set! (rest from_%turn) #[entry from_ 0]
+  let mut now := rest from_
   let mut idle := 0
   while idle < turn && now ≤ most do
-    let mut l := wheel[now%turn]!
+    let slot := now%turn
+    let mut l := wheel[slot]!
     if l.isEmpty then idle := idle+1 else
       idle := 0
+      wheel := wheel.set! slot #[]
       while h : 0 < l.size do
-        let (c,n) := l[l.size-1]
+        let e := l[l.size-1]
+        let (c,n) := (e/1073741824,e%1073741824)
         l := l.pop
-        wheel := wheel.set! (now%turn) #[]
         if cost[c]! = n then
           if c = goal then return some (n,Id.run do
             let mut out := #[]
@@ -560,15 +715,12 @@ def route (from_ goal : Nat) (held : List String) (closed : Nat → Bool := fun 
               out := out.push c
               c := back[c]!
             return out.reverse)
-          for i in [s.first[c]!:s.first[c+1]!] do
-            let e := s.steps[i]!
-            let d := e/unit
-            let m := n+e%unit
-            if m < cost[d]! && !locked[s.cells[d]!.room]! && !closed d && s.rises climb c d && (ropes || (s.ropeOf c d).isNone) then
-              cost := cost.set d m
-              back := back.set d c
-              let k := m+s.least d goal
-              if k%turn = now%turn then l := l.push (d,m) else wheel := wheel.modify (k%turn) (·.push (d,m))
+          let (i,j) := (s.first[c]!,s.first[c+1]!)
+          let (l',x,y,z) := reaches pass rest s.steps c n turn slot (j-i) i l cost back wheel
+          l := l'
+          cost := x
+          back := y
+          wheel := z
     now := now+1
   return none
 
@@ -659,10 +811,10 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb :
   let middle (k : Nat) : Spot := ⟨left+Site.coarse*(k%wide).real+half,low+Site.coarse*(k/wide).real+half⟩
   -- A cell lies in a circle of this radius around its middle.
   let ring := half*1.42
-  let near := spread_ (wide*high) fun k => (Array.range edges.size).filter fun i => edges[i]!.far (middle k) ≤ ring + Site.reach
+  let near := spread_ (wide*high) fun k => (Array.range edges.size).filter fun i => edges[i]!.near (middle k) (ring + Site.reach)
   let inside := spread_ (wide*high) fun k =>
     let l := near[k]!
-    let around := l.filterMap fun i => if edges[i]!.far (middle k) ≤ ring then some edges[i]!.room else none
+    let around := l.filterMap fun i => if edges[i]!.near (middle k) ring then some edges[i]!.room else none
     (Array.range n).filter fun i => around.contains i || rooms[i]!.holds (middle k)
   let (cols,rows) := (wide*8,high*8)
   let plain : Site := {body, pace := toFloat pace, size := toFloat body.height, step := toFloat body.step, radius := toFloat body.radius, rooms, edges, lines := edges.foldl (fun l e => (((l.push e.a.x).push e.a.y).push e.b.x).push e.b.y) .empty, left, low, wide, high, near, inside, cols, rows, cells := {}, climb := toFloat climb}
@@ -677,7 +829,9 @@ def site {F : Type} (l : Sectors F) (body : Body) (name : F → String) (climb :
   let cells := spread_ (cols*rows) (groundCell plain body)
   let s := {plain with cells := Site.Grid.of (cells ++ deckCells plain body cells)}
   let ropes := ropesOf l s pace
-  let s := {s with ropes, span := ropes.foldl (fun n (r : Site.Rope) => max n (r.cost+1)) 16, haste := ropes.foldl (fun n (r : Site.Rope) => min n (256*r.cost/max 1 (s.bound r.from_ r.to))) 256, pools := rooms.any (·.swims)}
+  let s := {s with ropes, span := ropes.foldl (fun n (r : Site.Rope) => max n (r.cost+1)) 25, pools := rooms.any (·.swims), gated := rooms.any fun r => !r.needs.isEmpty || r.lift.isSome}
+  let gates := (Array.range edges.size).filter fun i => let e := edges[i]!; e.beside < n && rooms[e.room]!.door
+  let s := {s with links := s.linked, gates, waters := if !s.pools then #[] else (Array.range s.flat).filter fun c => let r := s.cells.rooms[c]!; r < n && rooms[r]!.swims}
   let steps := spread_ s.cells.size fun c => if s.cells[c]!.room < n then
       (if ropes.isEmpty then s.stepsOf c else s.stepsOf c ++ ropes.flatMap fun r => (if r.from_ = c then #[r.to*Site.unit+r.cost] else #[]) ++ if r.back && r.to = c then #[r.from_*Site.unit+r.cost] else #[])
     else #[]

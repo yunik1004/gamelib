@@ -9,7 +9,7 @@ namespace Gamelib.Lab
 
 /-- A game in steps for `seats` players. `S` is the whole state, `M` a move and `V` what one seat sees.
 * `asks s i` tells whether the seat `i` chooses now. A seat that is not asked, or that finds no move, gives `none`.
-* `over` names the winners at the end. An empty list is a draw.
+* `over` names the winners at the end. An empty list is a draw. In a cooperative game, name all seats after a victory. After a defeat give the empty list, so `won == some []` means that the table lost.
 * `worth` is the standing of a seat for the course of the game. -/
 structure Party (S M V : Type) where
   seats : Nat := 2
@@ -36,7 +36,7 @@ variable {S M V : Type} (g : Party S M V)
 /-- The mind of a seat. Its dice depend on the seed of the game and are not the dice of the game. -/
 def mind (seed : Dice) (seat : Nat) : Mind := {dice := ⟨scramble (seed.state+0x51AFD7ED558CCD*(2*seat+1).toUInt64)⟩,first := seat = 0}
 
-/-- Play from a state until the end or for at most `limit` steps. A missing player does nothing. A player with `late` steps sees old views, and it sees the start until then. -/
+/-- Play from a state until the end or for at most `limit` steps. A missing player does nothing. A player with `late` sees views that are so many steps old. The number counts steps of the game and not seconds, also those steps in which the seat is not asked. The player sees the start until then. -/
 def play (players : Array (Player V M)) (s : S) (seed : Dice) (limit : Nat) : Run S := Id.run do
   let mut s := s
   let mut minds : Array Mind := (Array.range g.seats).map (mind seed)

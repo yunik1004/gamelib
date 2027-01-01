@@ -12,6 +12,6 @@ private def first_ : Nat := 1
 private def rows : List (Brief Nat) := [⟨1,"Chart",[``chart],[.sample "The check finds the empty chart" (chart.issues 7 == [.empty])]⟩,⟨2,"Size",[``first_],[.sample "One" (chart.level == 1)]⟩]
 private def first : List Topic := RhythmTopic.lanes.take 1
 run_cmd guardBriefTopics rows first [("Charts",[1])]
-/-- error: topic 'Charts' links no Gamelib.LaneChart.Chart -/
+/-- error: topic 'Charts' links no definition with a value of the type Gamelib.LaneChart.Chart. A link to the type itself is not enough -/
 #guard_msgs in run_cmd guardBriefTopics rows first [("Charts",[2])]
 end GamelibTest.RhythmTopics

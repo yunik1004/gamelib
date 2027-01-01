@@ -14,7 +14,7 @@ def t : DeckRun := {
   rules,map := tower,deck := [0,0,0,0,0,2,2,2],health := 40,gold := 100,fights := [(0,[[0]]),(2,[[0,0]])],elites := [(0,[[0,0]])],bosses := [[1]]
   ranks := [3,1],prices := [40,80],relicPrice := 60,shopRelics := 1,fightGold := (10,10)
   events := [{name := "Well",deals := [{text := "Pay",gold := -50,relics := 1},{text := "Jump",health := -5,improve := 1},{text := "Leave"}]}]}
-def p : Player := {cards := [(3,50),(2,30),(0,-5)],relics := [(0,9),(1,5)]}
+def p : Player := {cards := [(3,50),(2,30),(0,-5),(1,45)],relics := [(0,9),(1,5)]}
 def s : State := {health := 40,most := 40,gold := 100,deck := t.deck}
 #guard t.issues == []
 
@@ -29,6 +29,30 @@ def s : State := {health := 40,most := 40,gold := 100,deck := t.deck}
 #guard p.rate [3,3] 3 == 20 && p.need t (s.deck ++ [3,3]) == 22
 #guard (removeCard p s (.ofSeed 0)).1.deck == [0,0,0,0,2,2,2] && (removeCard p {s with deck := [0]} (.ofSeed 0)).1.deck == [0]
 #guard (improveCard t p s (.ofSeed 0)).1.deck.count 1 == 1 && (improveCard t p {s with deck := [2]} (.ofSeed 0)).1.deck == [2]
+
+/-! The worth of an improvement: the difference of the ratings, by the draws in this deck for each draw in the first one. -/
+#guard t.drawn p false 8 == 25/8 && t.drawn p true 8 == 1 && t.drawn p true 50 == 1/2
+#guard t.gain p s.deck 0 1 == 50 && t.gain p (s.deck ++ s.deck) 0 1 == 25 && t.gains p [0,2,0] 3 == 2*133 && t.gains p [2,3] 2 == 0
+-- A player without a rating for the improved card sees no gain and no loss.
+#guard t.gain {p with cards := [(0,30)]} s.deck 0 1 == 0 && t.gain {p with cards := [(1,30)]} s.deck 0 1 == 30
+-- A card that acts once in a fight loses nothing in a deck of twice the size.
+def early : DeckRun := {t with rules := {rules with cards := rules.cards.map fun c => {c with once := c.name == "Cut"}}}
+#guard early.gain p (s.deck ++ s.deck) 0 1 == 50
+/-- The score before: each improvement had the same fixed worth. -/
+def oldScore (p : Player) (s : State) (d : Deal) : Int := ({d with improve := 0} : Deal).score t p s + 50*(d.improve : Int)
+def jump : Deal := {text := "Jump",health := -5,improve := 1}
+def leave : Deal := {text := "Leave"}
+def smith : Deal := {text := "Smith",gold := -60,improve := 1}
+-- Without a card that can improve, the old score pays health for nothing. In a small deck it misses a great gain.
+#guard let s := {s with deck := [2,2,3]}; oldScore p s leave < oldScore p s jump && jump.score t p s < leave.score t p s
+#guard let s := {s with deck := [0,2,2]}; oldScore p s smith < oldScore p s leave && leave.score t p s < smith.score t p s
+-- Health above the greatest health is worth nothing.
+def bath : Deal := {text := "Bathe",health := 10}
+#guard bath.score t p s == 0 && bath.score t p {s with health := 36} == 16 && bath.score t p {s with health := 20} == 40 && ({bath with most := 3} : Deal).score t p s == 24
+-- The greatest gain counts, not the best card.
+def two : DeckRun := {t with rules := {rules with cards := #[{name := "A",cost := 1,effects := [.hit 9],up := some 1},{name := "A+",cost := 1,effects := [.hit 10]},
+  {name := "B",cost := 1,effects := [.hit 4],up := some 3},{name := "B+",cost := 1,effects := [.hit 8]}]}}
+#guard (improveCard two {cards := [(0,90),(1,95),(2,10),(3,40)]} {s with deck := [0,2]} (.ofSeed 0)).1.deck == [3,0]
 
 /-! A shop: a relic for 60 leaves 40, which is enough for a wall and too little for a removal. Nobody pays more than the own gold. -/
 #guard let g := (t.shop {p with copy := 0} s (.ofSeed 3)).1; g.relics.length == 1 && g.gold == 0 && g.spent == 100 && g.deck.count 2 == 4

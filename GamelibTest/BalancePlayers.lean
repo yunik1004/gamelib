@@ -15,6 +15,8 @@ structure State where
   lead : Int := 0
   deriving Repr, Inhabited
 structure View where
+  /-- The seat of the side that looks. A model needs it to put the hands on the right sides. -/
+  first : Bool
   prize : Nat
   later : Nat
   mine : Array Nat
@@ -27,7 +29,7 @@ def game : Game State Nat View where
   view first s :=
     let (a,b) := if first then s.hands else (s.hands.2,s.hands.1)
     -- The set of the later prizes is public, so the view holds it as bits. The order stays hidden.
-    ⟨s.prizes.headD 0,(s.prizes.drop 1).foldl (· + 2^·) 0,a,b,if first then s.lead else -s.lead⟩
+    ⟨first,s.prizes.headD 0,(s.prizes.drop 1).foldl (· + 2^·) 0,a,b,if first then s.lead else -s.lead⟩
   step s x y dice :=
     let (x,y) := (x.getD 0,y.getD 0)
     ({prizes := s.prizes.drop 1,hands := (s.hands.1.erase x,s.hands.2.erase y),lead := s.lead + (if y < x then 1 else if x < y then -1 else 0)*(s.prizes.headD 0 : Int)},dice)
@@ -38,8 +40,16 @@ def arena : Arena State Nat View := {game,start := fun d => let (l,d) := d.shuff
 def near (n : Nat) (v : View) : Option Nat := best? v.mine fun c => if n ≤ c then -(c : Int) else -100 - c
 def match_ : Player View Nat := .rule "bid the prize" fun v => near v.prize v
 def over_ : Player View Nat := .rule "bid one more" fun v => near (v.prize+1) v
-def model : Model State Nat View := {game,imagine := fun v d => let (l,d) := d.shuffle ((Array.range 7).filter fun n => v.later.testBit n); ({prizes := v.prize :: l.toList,hands := (v.mine,v.theirs),lead := v.lead},d),value := fun first s => if first then s.lead else -s.lead}
-def sensible : Player View Nat := model.ahead (·.mine) match_ match_ 6 4
+def model : Model State Nat View where
+  game
+  imagine v d :=
+    let (l,d) := d.shuffle ((Array.range 7).filter fun n => v.later.testBit n)
+    let (hands,lead) := if v.first then ((v.mine,v.theirs),v.lead) else ((v.theirs,v.mine),-v.lead)
+    ({prizes := v.prize :: l.toList,hands,lead},d)
+  value first s := if first then s.lead else -s.lead
+/-- Look ahead to the end. The player expects an opponent who bids the prize and makes a mistake in half of the rounds. Without the mistakes, somebody who lays the highest card first beats it. -/
+def ahead (m : Model State Nat View) : Player View Nat := m.ahead (·.mine) over_ (match_.slips 50 (·.mine)) 6 8
+def sensible : Player View Nat := ahead model
 def ideas : List (Player View Nat) := [match_,over_,.chance (·.mine),.greedy (·.mine) (fun _ c => c) "highest first",.greedy (·.mine) (fun _ c => -(c : Int)) "lowest first"]
 end Bids
 
@@ -109,6 +119,16 @@ def bidTable : Pairs (Run Unit) := Bids.arena.table Bids.ideas.toArray 300 50000
 -- Another order of the later prizes gives the same view, so no choice can depend on it.
 #guard Bids.game.view true {prizes := [3,1,5]} == Bids.game.view true {prizes := [3,5,1]}
 #guard Bids.game.view true {prizes := [3,1,5]} != Bids.game.view true {prizes := [3,5,2]}
+-- An imagined state gives the same view again, in both seats. An `imagine` that always takes the first seat plays the second one with the wrong hand.
+def imagined (m : Model Bids.State Nat Bids.View) (first : Bool) : Bool := (List.range 20).all fun k =>
+  let v := Bids.game.view first {prizes := [3,1,5],hands := (#[1,2,4],#[3,5,6]),lead := 2}
+  Bids.game.view first (m.imagine v (.ofSeed k)).1 == v
+#guard [true,false].all (imagined Bids.model)
+def oneSided : Model Bids.State Nat Bids.View := {Bids.model with imagine := fun v d => Bids.model.imagine {v with first := true} d}
+#guard imagined oneSided true && !imagined oneSided false
+-- So the player that looks ahead wins as often in the second seat. A one-sided one does not.
+#guard 9/10 ≤ rate (Bids.arena.many Bids.sensible Bids.match_ 300) && rate (Bids.arena.many Bids.match_ Bids.sensible 300) ≤ 1/10
+#guard 1/3 < rate (Bids.arena.many Bids.match_ (Bids.ahead oneSided) 300)
 #guard (bid 300).all fun (_,t) => t.games = 300 && t.stopped = 0 && t.empty = 0 && t.steps = 1800
 -- No simple idea of the list beats the player that looks ahead.
 #guard beaters (bid 300) == []

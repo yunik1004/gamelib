@@ -428,7 +428,7 @@ def next? (r : Rules) (d : CardDuel) (s : Side) : Option (Nat × CardDuel) :=
     match pool,p.bottom with
     | [],c :: rest => some (c,d.edit s fun p => {p with deck := without c,bottom := rest}.light c)
     | _,_ =>
-      let (k,dice) := if d.dream.isSome then (0,d.dice) else d.dice.roll pool.length
+      let (k,dice) := if d.dream.isSome then (pool.idxOf (d.expectCard pool),d.dice) else d.dice.roll pool.length
       let card := if d.dream.isSome then r.cards.size else pool.getD k 0
       some (card,{d with dice}.edit s fun p => {p with deck := if p.bottom.isEmpty then p.deck.eraseIdx k else p.deck.erase (pool.getD k 0)})
 

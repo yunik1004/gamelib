@@ -9,8 +9,8 @@ variable (g : Game)
 /-- Count the ticks in which a hero pushes and does not move from its old place. -/
 def halts (h : Nat) (m : Hero) (dir : Spot) : M Unit := do
   if 1 < g.players.size && 0.5 < dir.size then
-    let d := (← get).heroes[h]!.at_.far m.at_
-    mine h ({· with halted := if d < 1 then m.halted+1 else m.halted-1})
+    let halted := if (← get).heroes[h]!.at_.far m.at_ < 1 then m.halted+1 else m.halted-1
+    if halted != m.halted then mine h ({· with halted})
 /-- The push of a hero along a direction. It goes ahead faster than to its side. -/
 def pushed (m : Hero) (dir : Spot) : Spot :=
   let side : Spot := ⟨-m.face.y,m.face.x⟩
@@ -46,7 +46,7 @@ def soar (h : Nat) (dir : Spot) (a : Air) : M Unit := do
   let m := w.heroes[h]!
   let s := g.site
   if 0 < m.stall then mine h ({· with stall := m.stall-1, v := ⟨0,0⟩}) else
-  let (top,roof) := match feel g w m.at_ s.radius m.z s.size with | some (t,r,_) => (t,r) | none => (m.z,m.z+s.size)
+  let (top,roof) := match touch g w m.at_ s.radius m.z s.size with | some x => (x.top,x.roof) | none => (m.z,m.z+s.size)
   let stands := m.vz ≤ 0 && m.z ≤ top + 0.01
   let left := if stands then m.pack.jumps else m.jumps
   let wet := wet g w h
@@ -67,7 +67,9 @@ def soar (h : Nat) (dir : Spot) (a : Air) : M Unit := do
   let v := if rush then m.rush.2 else m.v.add push
   let limit := max m.v.size (g.push.1*slow/max 1e-6 (1-g.grip))
   let v := if stands || rush || v.size ≤ limit then v else v.scale (limit/v.size)
-  mine h ({· with z, vz := if lands then 0 else vz, jumps := if jumps then left-1 else left, hop := false})
+  let (vz,left) := (if lands then 0 else vz,if jumps then left-1 else left)
+  -- A hero that stands on its floor stays the same object.
+  if m.hop || left != m.jumps || z.toBits != m.z.toBits || vz.toBits != m.vz.toBits then mine h ({· with z, vz, jumps := left, hop := false})
   -- Deep water makes a fall soft.
   if let some (safe,n) := a.hurts then if safe < deep && !Internal.wet g (← get) h then hurtHero g h ((deep-safe)*n).toUInt64.toNat (lead g + h) true
   let w ← get
@@ -76,9 +78,8 @@ def soar (h : Nat) (dir : Spot) (a : Air) : M Unit := do
     if !done && 0.01 < v.size then
       let u := (turned v b).scale (Float.cos b)
       let p := m.at_.add u
-      if let some y := footing g w h z p then
-        let clear := (feel g w p s.radius z s.size).any fun (t,r,_) => s.size ≤ r - max t z
-        if clear && (!stands || m.leap || z - s.step ≤ y) then
+      if let some ⟨y,r,_⟩ := tread g w h z p then
+        if s.size ≤ r - max y z && (!stands || m.leap || z - s.step ≤ y) then
           let up := if s.step < y - z then ((y-z)/4).toUInt64.toNat else 0
           -- A body that leaves an edge falls. One that meets a floor in the air stands on it.
           let z := if stands && z - s.step ≤ y then y else max y z

@@ -23,7 +23,7 @@ private def keep (r : Runner) (near : Array Scene) (past to came : Vec) (part : 
   let still := near.filter fun c => c.solid.drive matches .still
   -- A body in a cloud is not deep in a solid. Otherwise a player in a cloud could go into the wall behind it.
   let deep (p : Vec) := still.foldl (init := (0 : Float)) fun m c =>
-    levels.foldl (fun m h => match c.touch c.next (p + ⟨0,0,h⟩) r.radius with
+    levels.foldl (fun m h => if c.misses c.next p.x p.y (p.z + h) r.radius then m else match c.touch c.next (p + ⟨0,0,h⟩) r.radius with
       | some (depth,n) => if c.solid.kind == .cloud && !r.treads h depth n then m else max m depth
       | none => m) m
   let now := deep to
@@ -87,6 +87,7 @@ private def steer (r : Runner) (p : Player) (want : Vec) (jump : Bool) : Vec × 
 
 /-- Guided solids that are deep in the body when the step begins. -/
 private def engulfed (r : Runner) (p : Player) (near : Array Scene) : List Nat :=
+  if !near.any (·.guided) then [] else
   let mid := p.at_ + ⟨0,0,r.height/2⟩
   near.toList.filterMap fun c => if !c.guided || r.height < (c.now.at_ - mid).length - c.reach then none else
     let long := r.height - 2*r.radius
@@ -175,6 +176,7 @@ private def stop (c : Scene) (n spot under : Vec) (body : Option Body) (m : Moti
 /-- The ball of the body at the height `h` meets the solid `c` at the place `f`. Only the feet of a falling player meet a cloud. -/
 private def meet (c : Scene) (f : Frame) (h : Float) (m : Motion) : Motion := Id.run do
   let r := x.r
+  if c.misses f m.at_.x m.at_.y (m.at_.z + h) r.radius then return m
   let q := m.at_ + ⟨0,0,h⟩
   let some (depth,n) := c.touch f q r.radius | return m
   if c.solid.kind == .cloud && !(r.treads h depth n && (m.v - c.surface x.g x.w.bodies (q - n.scale r.radius)).z ≤ 0.01) then return m
@@ -320,10 +322,9 @@ The way of a solid near the player counts too. The answer also holds all solids 
 private def prepare (r : Runner) (scene : Array Scene) (w : World) (p : Player) (v : Vec) : Stride × Array Scene :=
   let dt := g.tick
   let at_ := p.at_
-  let ways := scene.map fun c => if !c.guided then 0 else
+  let longest := scene.foldl (init := (0 : Float)) fun most c => if !c.guided then max most 0 else
     let way := (c.next.toWorld (c.now.toLocal at_) - at_).length
-    if c.reach + r.height + 0.5 + way + v.length*dt < (c.next.at_ - at_).length then 0 else way
-  let longest := ways.foldl max 0
+    max most (if c.reach + r.height + 0.5 + way + v.length*dt < (c.next.at_ - at_).length then 0 else way)
   let parts := max 1 (parts ((v.length*dt + longest)/r.radius) 1000)
   let part := dt/parts.real
   let close := scene.filter fun c =>
@@ -331,7 +332,7 @@ private def prepare (r : Runner) (scene : Array Scene) (w : World) (p : Player) 
     let d := at_ + v.scale part - c.next.at_
     d.dot d ≤ far*far && !w.absent c.index
   let near := close.filter fun c => c.solid.kind.stands && c.solid.toss.isNone && p.held != some c.index
-  let near := near.filter (·.guided) ++ near.filter (!·.guided)
+  let near := if near.any (·.guided) then near.filter (·.guided) ++ near.filter (!·.guided) else near
   ({g,r,w,p,near,inside := engulfed r p near,parts,part,lead := longest/parts.real},close)
 
 /-- Advance one player against the solids. The bodies feel the weight and the push of the

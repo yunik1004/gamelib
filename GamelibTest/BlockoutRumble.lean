@@ -136,6 +136,20 @@ private def shown (l : List (Array Seat × Round)) : String := reprStr (l.map (�
 #guard (yard.play 0 crew).isEmpty && (yard.play 12 crew).all fun (_,r) => !r.stalled && r.out.length ≤ 4
 private def cup : PointMatch := {places := [2,1], rounds := 3}
 #guard (contests [yard] cup 3 crew).all fun (_,rows) => rows.length == 3 && rows.all (·.length == 4)
+-- Another order of the places changes each row and not the rounds. The last seat of this order is always first.
+#guard (contests [yard] cup 3 crew (rank := fun r => r.places.map (9 - ·))).map (·.2) == (contests [yard] cup 3 crew).map fun (_,rows) => rows.map (·.map (9 - ·))
+-- A pilot who hides never hits or grabs, and it looks at the edge and stays on the floor until the time ends. The same pilot with `hides := 0` ends the duel.
+private def shy : Pilot := {exact_ with care := 100, hides := 100, finish := 100, grab := 100}
+#guard let r := duel 5 club (pilot := shy); r.hits.isEmpty && r.grabs == 0 && r.throws == 0 && r.stalled
+#guard !(duel 5 club (pilot := {shy with hides := 0})).hits.isEmpty
+-- The first part is the one of the plain matches. If all players get the first place in each round, a fight changes nothing.
+#guard (hidden [yard] cup 6 crew).1 == mkRat ((contests [yard] cup 6 crew).countP fun (l,rows) => cup.champion? l.size rows == some 0) 6
+#guard let (a,b) := hidden [yard] cup 6 crew (rank := fun r => r.places.map fun _ => 0); a == b
+-- With the time alone a hiding player still wins 3 of 40 matches. If the number of opponents that a player threw out gives the places, it wins none and a fighter wins 7.
+private def bold (r : Round) : List Nat :=
+  let outs (i : Nat) : Nat := r.out.countP fun (who,_,e) => who != i && e == .beaten i
+  (List.range 4).map fun i => (List.range 4).countP fun j => outs i < outs j
+#guard hidden [yard] cup 40 crew == (4/40,3/40) && hidden [yard] cup 40 crew (rank := bold) == (7/40,0)
 
 /-! ## Reports on a round that is written by hand -/
 

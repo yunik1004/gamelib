@@ -10,7 +10,8 @@ Without `Stage.air`, a move happens in the plane, a body stands on the highest f
 
 Heroes swim and dive in rooms with deep water, climb the ropes of the level, drive wagons and boats, shoot from a thing with a `turret`, and set traps with `Foe.trips`.
 Friends with `Player.plans` shoot at one rival together, know what the others see, go up to a place with a view if they have a long gun, wait for friends before a place with more rivals, send one of
-three around, and set traps on ways that the rivals see late. `Player.groups`, `Player.rounds` and `Player.lurks` turn the last three off, so you can measure them.
+three around, and set traps on ways that the rivals see late. `Player.groups`, `Player.rounds` and `Player.lurks` turn the last three off, so you can measure them. `Player.strides`
+lets a hero with a far goal go on past a far rival.
 
 Limits: a lift takes the hero up after a wait. The computer player knows the map, does not walk through living bodies and stops at edges that its way does not go down. It takes cover behind walls with
 few places in view and does not shut doors as a shield. Friends do not talk. A driver with a turret aims like a hero on foot. A current has one direction and speed in each room. It moves
@@ -22,22 +23,27 @@ open Gamelib.Lab (Dice)
 namespace Internal
 variable (g : Game)
 
+/-- One of the first units, `k` in all, hunts and stands at this door. This loop runs for each door on each tick, so it makes no object. -/
+private def knocks (w : World) (e : Site.Edge) : Nat → Bool
+  | 0 => false
+  | k+1 => (let u := w.units[k]!; u.mode == .chase && e.far u.at_ < g.posts[k]!.foe.radius + 14) || knocks w e k
+
 def doorTick : M Unit := do
   let w ← get
   let s := g.site
   let mut opens := w.opens
   let mut shuts := w.shuts
-  for e in s.edges do
-    if e.beside < s.rooms.size && s.rooms[e.room]!.door then
-      let i := e.room
-      let hand := w.heroes.any fun m => m.alive && m.target.isNone && e.far m.at_ < 44 && s.rooms[i]!.needs.all m.pack.held.contains
-      let foe := s.rooms[i]!.needs == [] && w.units.zipIdx.any fun (u,k) => u.mode == .chase && e.far u.at_ < g.posts[k]!.foe.radius + 14
-      let open_ := opens[i]! ≤ w.now && w.now < shuts[i]!
-      if open_ then
-        if foe || w.heroes.any fun m => m.alive && e.far m.at_ < 34 then shuts := shuts.set! i (max shuts[i]! (w.now+g.doors.2))
-      else if (hand || foe) && shuts[i]! ≤ w.now then
-        opens := opens.set! i (w.now+g.doors.1)
-        shuts := shuts.set! i (w.now+g.doors.1+g.doors.2)
+  for k in s.gates do
+    let e := s.edges[k]!
+    let i := e.room
+    let hand (_ : Unit) := w.heroes.any fun m => m.alive && m.target.isNone && e.far m.at_ < 44 && s.rooms[i]!.needs.all m.pack.held.contains
+    let foe (_ : Unit) := s.rooms[i]!.needs.isEmpty && knocks g w e w.units.size
+    let open_ := opens[i]! ≤ w.now && w.now < shuts[i]!
+    if open_ then
+      if foe () || w.heroes.any fun m => m.alive && e.far m.at_ < 34 then shuts := shuts.set! i (max shuts[i]! (w.now+g.doors.2))
+    else if shuts[i]! ≤ w.now && (hand () || foe ()) then
+      opens := opens.set! i (w.now+g.doors.1)
+      shuts := shuts.set! i (w.now+g.doors.1+g.doors.2)
   set {w with opens, shuts}
 
 def noiseTick : M Unit := do
@@ -56,16 +62,24 @@ def common (fact : String) : Bool := g.stops.contains fact || g.site.rooms.any (
 /-- All heroes learn a fact and make a new plan. -/
 def tell (fact : String) : M Unit := modify fun w => {w with heroes := w.heroes.map fun m => if m.pack.held.contains fact then {m with plan := 0} else {m with plan := 0, pack := {m.pack with held := fact :: m.pack.held}}}
 
+/-- The items from number `i` on that nobody has taken and that a hero at a place touches. -/
+def inReach (w : World) (here : Spot) : Nat → Nat → List Nat
+  | 0,_ => []
+  | n+1,i => if wide w.loot[i]!.2 here < 36 && !w.taken[i]! then i :: inReach w here n (i+1) else inReach w here n (i+1)
+
 def handTick : M Unit := do
-  for h in [0:g.players.size] do
+  let turned := g.rules.turns && (← get).now%2 = 1
+  for k in [0:g.players.size] do
+    let h := if turned then g.players.size-1-k else k
     let w ← get
     if w.heroes[h]!.alive && !w.heroes[h]!.down then
-      for i in [0:w.loot.size] do
-        let w ← get
-        if !w.taken[i]! then
+      let here := w.heroes[h]!.at_
+      -- The hero does not move here, and most items lie far away.
+      for i in inReach w here w.loot.size 0 do
+          let w ← get
           let (d,p) := w.loot[i]!
           let m := w.heroes[h]!
-          if wide p m.at_ < 36 && !(tall g && g.site.size < (floorAt g p d.high - m.z).abs) && !(g.rules.stays d.name && m.got.contains d.name) then
+          if !(tall g && g.site.size < (floorAt g p d.high - m.z).abs) && !(g.rules.stays d.name && m.got.contains d.name) then
             if let some pack := d.take m.pack then
               let stays := g.rules.stays d.name
               set {w with heroes := w.heroes.set! h {m with pack, plan := 0, got := if stays then d.name :: m.got else m.got}, taken := if stays then w.taken else w.taken.set! i true, gone := if i < w.gone.size then w.gone.set! i w.now else w.gone}
@@ -93,7 +107,7 @@ def startOf (h : Nat) : M (Option Nat) := do
   let places := if g.rules.starts.isEmpty then #[g.start] else g.rules.starts
   -- The own starts of the team, as long as they count.
   let own (i : Nat) : Bool := g.rules.homes[i]?.all fun x => x.team = g.rules.teamOf h && x.first ≤ w.stage && w.stage ≤ x.last
-  let free (i : Nat) : Bool := own i && (List.range (bodies g)).all fun k => !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 places[i]!
+  let free (i : Nat) : Bool := own i && (List.range (bodies g)).all fun k => !living g w k || radiusOf g k + g.site.radius ≤ wide (spotAt g w k) places[i]!
   let l := (List.range places.size).filter free
   if g.rules.versus && !g.rules.homes.isEmpty then return l.head? else
   if g.rules.versus then
@@ -159,7 +173,8 @@ def returnTick : M Unit := do
 def tick : M Unit := do
   doorTick g
   -- Teams take turns with the first look, so the numbers of the heroes give no team an advantage.
-  let turned := !g.rules.teams.isEmpty && (← get).now/4%2 = 1
+  let now := (← get).now
+  let turned := if g.rules.turns then now%2 = 1 else !g.rules.teams.isEmpty && now/4%2 = 1
   for k in [0:g.players.size] do
     let h := if turned then g.players.size-1-k else k
     heroTick g h g.players[h]!
@@ -223,7 +238,7 @@ def land : M Unit := do
         let mut z : Option Float := none
         for _ in [0:12] do
           let (q,y) ← ground g g.rules.starts[i]! 120
-          if (List.range (bodies g)).all fun k => k = lead g + h || !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 q then
+          if (List.range (bodies g)).all fun k => k = lead g + h || !living g w k || radiusOf g k + g.site.radius ≤ wide (spotAt g w k) q then
             p := q
             z := y
             break
@@ -309,6 +324,6 @@ def playCrew (g : Stage) (guns : Array Gun) (rules : Rules) (players : Array Pla
   let sums := if g.rules.goal.isSome then w.points else (List.range (teams g + 1)).toArray.map fun t => (((List.range players.size).filter (rules.teamOf · = t)).foldl (fun n h => n + w.heroes[h]!.frags) (0 : Int)).toNat
   let most := (List.range sums.size).foldl (fun n t => if t = 0 then n else max n sums[t]!) 0
   let victor := if w.over.isSome || (g.rules.goal matches some (.assault ..) | some (.escort ..)) then w.victor else match (List.range sums.size).filter fun t => t != 0 && sums[t]! = most with | [t] => t | _ => 0
-  return {ending := w.over.getD .late, ticks := w.now, victor, points := sums, heroes := (w.heroes.mapIdx fun h m => {report := report g w h, kills := m.kills, frags := m.frags, falls := m.falls.reverse, dealt := m.dealt, healed := m.healed, helped := m.helped, rode := m.total, swam := m.swam, roped := m.roped, landed := m.landed, start := m.start})}
+  return {ending := w.over.getD .late, ticks := w.now, victor, points := sums, steps := w.steps, near := w.near, heroes := (w.heroes.mapIdx fun h m => {report := report g w h, kills := m.kills, frags := m.frags, falls := m.falls.reverse, dealt := m.dealt, healed := m.healed, helped := m.helped, rode := m.total, swam := m.swam, roped := m.roped, landed := m.landed, start := m.start})}
 
 end Gamelib.Sectors.Fight

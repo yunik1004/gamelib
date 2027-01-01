@@ -59,6 +59,9 @@ def slow (g : Cells) (goal : Nat) : Array Nat := Id.run do
 #guard fields.any fun g => (g.distances 0).contains Cells.nowhere
 /-- The test of a line, point by point. -/
 def open_ (g : Cells) (a b : Point) : Bool := let n := 2*a.far b/g.cell+1; (List.range n).all fun i => g.open_ (a.1+((b.1-a.1)*(i+1 : Nat)).tdiv n,a.2+((b.2-a.2)*(i+1 : Nat)).tdiv n)
+-- The table of closed cells saves time and changes no answer.
+#guard fields.all fun g => !g.closed.isEmpty && (List.range 20).all fun i => (List.range 20).all fun j =>
+  let (a,b) : Point × Point := (((61*i : Nat),(47*i%900 : Nat)),((63*j : Nat),(900-46*j : Int))); g.clear a b == {g with closed := #[]}.clear a b
 #guard fields.all fun g => (List.range 12).all fun i => (List.range 12).all fun j => let (a,b) : Point × Point := (((97*i : Nat),(61*i%900 : Nat)),((53*j : Nat),(850-70*j : Int))); g.clear a b == open_ g a b
 -- A line that ends outside of the field is closed, also on a field without a rock near it.
 #guard fields.all fun g => !g.clear (50,50) (-1,50) && !g.clear (50,50) (50,901)

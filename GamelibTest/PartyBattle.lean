@@ -1,4 +1,5 @@
 import Gamelib.Simulation.PartyBattle
+import Gamelib.Verification.Balance.Stored
 
 /-! Nine different rule sets for `PartyBattle`, the boundaries of the engine and a failing input for each check of the content. -/
 
@@ -207,7 +208,9 @@ def turnsOf (p : Brain) : Nat := Id.run do
   return n
 #guard (turnsOf (hits "Ember"),turnsOf (hits "Frost"),turnsOf {order := fun _ _ _ => .pass}) == (6,4,6)
 def rates : List Nat := [Brain.chance rules,Brain.novice rules,Brain.fair rules,Brain.sharp rules 6].map fun p => rate rules p (.novice rules) start
-#guard match rates with | [a,b,c,d] => a < b && a < c && 36 ≤ d | _ => false
+#guard match rates with | [a,b,c,d] => a < b && a < c && a < d | _ => false
+-- The player who thinks ahead in six imagined battles clearly wins more than 90 of 100 battles.
+#guard (⟨won (rules.many (versus (.sharp rules 6 6) (.novice rules)) start 300 8000),300⟩ : Wins).above (90/100)
 end Icon
 
 /-! ## 4. A weakness knocks down and gives another action. When all enemies lie, the party strikes together -/
@@ -530,6 +533,38 @@ def mask_ : State := {trait "mask" with mimics := true,wakes := true}
 #guard let r := rate rules (Brain.partners rules) (Brain.chance rules) (fun d => {b with dice := d}) 40; 30 ≤ r
 end Pairs
 
+/-! ### The place in a team gives no advantage -/
+
+namespace Place
+/-- One strong unit and one weak unit with the same health and the same defense. Every blow at one of them has the same points. -/
+def rules : Rules := {
+  values := #["force","skin","swift"],speed := 2,tempo := .together,swaps := true,amount := fun h => h.ratio 0 1,skills := #[{name := "Hit",effects := [Act.harm 40]},{name := "Slap",effects := [Act.harm 40]}]
+  kinds := #[{name := "Ace",health := 100,values := #[14,10,10],skills := [(1,"Hit"),(1,"Slap")],habits := [{skill := "Hit",pick := .weakest}]},{name := "Page",health := 100,values := #[4,10,10],skills := [(1,"Hit"),(1,"Slap")]},
+    {name := "Guest",health := 100,values := #[9,10,10],skills := [(1,"Hit"),(1,"Slap")]}]}
+def table (l : List String) (d : Dice) : Battle := rules.start (l.map (rules.make · 1 0) ++ ["Guest","Guest"].map (rules.make · 1 1)) d #[{slots := 2},{slots := 2}]
+/-- The same two units in both orders against one enemy: 600 battles each, on other seeds. -/
+def swapped (hero foe : Brain) : Gap := let go (l : List String) (first : Nat) : Wins := ⟨won (rules.many (versus hero foe) (table l) 600 first),600⟩; .apart (go ["Ace","Page"] 71000) (go ["Page","Ace"] 72000)
+/-- A broken `fair`: it takes the first of equal orders. -/
+def firstOne : Brain := {order := fun b i _ => (best? (rules.orders b i) (rules.points b i)).getD .pass}
+-- The order of the team changes the rate by clearly less than 12 of 100. Against a player who takes the first of equal orders it changes the rate by more than 12.
+#guard [Brain.fair rules,.novice rules].all fun p => (swapped (.fair rules) p).between (-12/100) (12/100)
+#guard let g := swapped (.fair rules) firstOne; !g.between (-12/100) (12/100) && g.below (-12/100)
+/-- How often of 1000 choices a player strikes the first one of two equal enemies. -/
+def strikes (p : Brain) : Wins := ⟨(List.range 1000).countP fun n => let b := {table ["Ace","Page"] (.ofSeed n) with choosing := true}; match p.order (rules.view b 0 (.ofSeed n)) 0 (.ofSeed n) with | .use _ t _ => t = 2 | _ => false,1000⟩
+#guard [Brain.novice rules,.fair rules,.sharp rules 2 1,.script rules].all fun p => (strikes p).between (40/100) (60/100)
+#guard !(strikes firstOne).between (40/100) (60/100) && (strikes firstOne).won == 1000
+-- Either unit of a pair thinks first, and the other one knows its order. A side with one unit needs no dice for this.
+def early (l : List String) : Wins := ⟨(List.range 400).countP fun n => ((rules.chooseAll (fun _ => {order := fun b _ _ => if b.told.isEmpty then .use 1 2 else .use 0 2}) (table l (.ofSeed n))).told.lookup 0).any (· == .use 1 2),400⟩
+#guard (early ["Ace","Page"]).between (40/100) (60/100) && (early ["Ace"]).won == 400
+/-- A blow whose target has fallen goes to any of the two others. A lure beside the target takes it, and with two lures either one. -/
+def lands (change : Battle → Battle) : List Nat := (List.range 40).map fun n =>
+  let b := change (rules.start (["Ace"].map (rules.make · 1 0) ++ ["Guest","Guest","Guest"].map (rules.make · 1 1)) (.ofSeed n) #[{slots := 1},{slots := 3}])
+  let c := now {rules with skills := rules.skills.map ({· with element := "spark"})} b 0 (.use 0 1); ((List.range' 1 3).find? fun j => (c.unit j).health < 100 && 0 < (c.unit j).health).getD 0
+def lure (l : List Nat) (b : Battle) : Battle := l.foldl (fun b i => b.change i fun u => {u with states := {state := Pairs.lure,innate := true} :: u.states}) b
+#guard let l := lands (·.change 1 (·.lose 100)); l.contains 2 && l.contains 3 && l.all (1 < ·)
+#guard (lands (lure [3])).all (· == 3) && (lands (lure [1,3])).all (· == 1) && (let l := lands (lure [2,3]); l.contains 2 && l.contains 3 && !l.contains 1)
+end Place
+
 /-! ## What all rule sets share -/
 
 /-- The same seed gives the same battle, a battle that somebody saved goes on in the same way, and no player breaks the rules. -/
@@ -571,6 +606,10 @@ def seen : Battle := Classic.rules.view (Classic.fight.change 4 fun u => {u with
 -- With other hidden facts, the player gives the same order.
 #guard let r := Classic.rules; let b := Classic.fight; let c := {b.change 4 (fun u => {u with resists := [("fire",0)],values := #[99,0,0,1],skills := u.skills ++ [11]}) with dice := .ofSeed 77}
   [Brain.novice r,.fair r,.sharp r 6].all fun p => (List.range 4).all fun i => p.order (r.view b 0 dice) i dice == p.order (r.view c 0 dice) i dice
+-- With a very large lead, `sharp` takes an order with the most points, like `fair`. Without a lead, it takes another one at least once.
+#guard let r := Classic.rules; let b := r.view Classic.fight 0 dice
+  let plain (lead : Nat) : Bool := (List.range 4).all fun i => r.points b i ((Brain.sharp r (lead := lead)).order b i dice) == r.points b i ((Brain.fair r).order b i dice)
+  plain 1000000 && !plain 0
 
 /-! ### Mistakes in the content -/
 

@@ -60,6 +60,40 @@ def back : Report := {won := some true,began := true,log := [turn false 3,turn t
 #guard (slotIn r fair [fair] 4 2 [5] 10) == (fair,0)
 #guard knockouts r [6,6,6] [] 3 10 == [[6,6]] && knockouts r [6,6] [] 2 3 == [] && knockouts {r with life := 10} [6,3] [] 2 10 == [[6]]
 
+/-! The order of a deck list -/
+-- A search costs nothing here, and it can bring a Titan or dust.
+def finders : Rules := {r with cards := cards.push {name := "Finder",kind := .spell,abilities := [Ability.onPlay [.take] (.card .deck {kind := some .unit})]}}
+def hunter : Entry := ⟨{name := "hunter",cards := copies [(4,2),(1,4),(0,3),(5,4),(7,5)]},{}⟩
+/-- This player takes what stands first in the list of its deck. -/
+def firstCard (r : Rules) (_ : Style) (d : CardDuel) : Move :=
+  let place (m : Move) : Nat := match m with
+    | .play 7 (.card c _) _ => 100+(d.seat d.turnOf).deck.idxOf c | .play c .. => 200+c | .attack .. => 300 | .pass => 1000 | _ => 500
+  (legal r d).foldl (fun a b => if place b < place a then b else a) .pass
+def firstDuel (r : Rules) (x y : Entry) (dice : Dice) : CardDuel := Id.run do
+  let mut d := start r x.deck y.deck (fun _ => true) (fun _ => true) dice
+  for _ in [0:2000] do
+    if d.over then break
+    d := d.step r (firstCard r {} d)
+  return d
+#guard (hunter.deck.reorder 0) == hunter.deck && (hunter.deck.reorder 1).cards == hunter.deck.cards.reverse &&
+  (List.range 6).all fun k => (hunter.deck.reorder k).cards.mergeSort == hunter.deck.cards.mergeSort && (k < 2 || (hunter.deck.reorder k).cards != hunter.deck.cards)
+-- The computer player makes the same moves if all lists are turned around. A player who takes the first card does not, in 3 of 12 duels or more.
+#guard (List.range 12).all fun k => (torn finders hunter fair (Dice.ofSeed k)).isEmpty
+#guard 3 ≤ (List.range 12).countP fun k => !(torn finders hunter fair (Dice.ofSeed k) firstCard).isEmpty
+-- The results say the same. The test finds the wrong player on ten of ten seed sets, and it accepts the right one there.
+#guard (List.range 10).all fun s => let of_ (f : Rules → Entry → Entry → Dice → CardDuel) := orderFaults (orderRates finders hunter [fair] [0,1,2] 200 (100000*s) f)
+  of_ play == [] && (of_ firstDuel).any (·.1 = 1)
+-- Single duels of a long trial: each seed gives one duel, and every second one begins with the entry itself.
+#guard (List.range 40).all fun k =>
+  let d := if k%2 = 0 then play r fair weak (.ofSeed k) else play r weak fair (.ofSeed k)
+  wonAt r fair [weak] k == match d.result with | some (.won s) => (s = 0) = (k%2 = 0) | _ => k%2 = 0
+#guard wonAt {r with turns := 1} fair [weak] 0 && !wonAt {r with turns := 1} fair [weak] 1
+-- The best card comes from the search, wherever it stands.
+#guard (List.range 4).all fun k => let d : CardDuel := {turn := 3,a := {life := 20,mana := 1,most := 1,hand := [7],deck := (hunter.deck.reorder k).cards},b := {life := 20,deck := [0]}}
+  firstMove finders {} d == .play 7 (.card 4)
+#guard orderFaults [(0,50,100),(1,52,100)] == [] && orderFaults [(0,50,100),(1,90,100)] == [(0,1/2,9/10),(1,9/10,1/2)] && orderFaults [(0,50,100)] == []
+#guard let g : Design := .of finders [hunter,fair] (runs := 200); g.orderless && !g.listReader.orderless && g.ordered == []
+
 /-! A whole game as one value -/
 def g : Design := .of r [fair,weak] [weak,weak] #[cards[4]!,cards[5]!] (seed := 100) (runs := 60)
 #guard g.reports == t.reports && g.rates == t.rates && g.who == [0,1] && g.others 0 == [weak] && g.n 500 == 60

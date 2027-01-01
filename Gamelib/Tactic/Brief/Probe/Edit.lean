@@ -21,9 +21,9 @@ private def shown (e : Expr) (v : Nat) : String :=
     if places = 0 then digits else s!"{digits.dropEnd places}.{digits.takeEnd places}"
   else toString v
 
-/-- One kind of change. A number becomes larger or zero, a list loses an entry, a truth value turns around, or a text or
-a constant such as `Color.red` becomes another one of the same definition. -/
-inductive Turn where | more | none | drop | flip | name
+/-- One kind of change. A number becomes larger or zero, a list loses an entry, a truth value turns around, a text or
+a constant such as `Color.red` becomes another one of the same definition, or a list entry becomes a copy of the entry before it. -/
+inductive Turn where | more | none | drop | flip | name | twin
   deriving BEq
 
 /-- Two texts, or two constants of one type. -/
@@ -104,6 +104,11 @@ partial def edit (turn : Turn) (k : Nat) (e : Expr) (pool : Array Expr := #[]) :
     if ← next then
       done s!"without entry {here+1}"
       return e.appArg!
+  if turn == .twin && e.isAppOfArity ``List.cons 3 && e.appArg!.isAppOfArity ``List.cons 3 && e.getArg! 1 != e.appArg!.getArg! 1 then
+    let here := (← get).1
+    if ← next then
+      done s!"entry {here+2} → a copy of entry {here+1}"
+      return e.updateApp! e.appFn! (e.appArg!.updateApp! (mkApp2 e.appArg!.getAppFn (e.getArg! 0) (e.getArg! 1)) e.appArg!.appArg!)
   if let some i := judged? e then
     let mut args := e.getAppArgs
     for j in [0:args.size] do

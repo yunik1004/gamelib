@@ -138,6 +138,9 @@ private def list (seed : Nat) (upgrades : Nat := 50) : List Order := learner g f
 #guard (list 1 0).length == 4 && list 3 == list 3 && (careless g f (.ofSeed 1) 6).length == 6 && learner g {f with pads := #[]} [] (.ofSeed 1) == []
 #guard let l := g.sample (lanes f) f (fun d => {orders := learner g f (f.worth 300) d}) 12; l.length == 12 && wins l == 12 && rate l == 1 && comeback l 2 == (0,0)
 #guard let l := g.sample (lanes f) f (fun _ => {orders := []}) 3; wins l == 0 && unfinished l == 0 && (comeback l 1).2 == 3
+-- With `waits`, the first wave comes 20 ticks after the first tower, also if the player calls it. Without a tower no wave comes.
+#guard let late (n : Nat) (h : Field) := (g.run (lanes f) h (fun w (m : Unit) => (.call :: if w.time = n then [.order ⟨0,.build 0⟩] else [],m)) 300 (g.begin_ (lanes f) h ())).log.toList.head?.map (·.atTime)
+  late 100 {f with waits := true} == some 120 && late 0 {f with waits := true} == some 20 && late 100 f == some 20 && late 999 {f with waits := true} == none
 -- A limit of ten ticks stops each game. This is no defeat.
 #guard let l := g.sample (lanes f) f (fun _ => {orders := []}) 3 (limit := 10); wins l == 0 && unfinished l == 3
 

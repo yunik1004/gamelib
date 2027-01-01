@@ -18,14 +18,14 @@ namespace Vec
 instance : Add Vec := ⟨fun a b => ⟨a.x+b.x,a.y+b.y,a.z+b.z⟩⟩
 instance : Sub Vec := ⟨fun a b => ⟨a.x-b.x,a.y-b.y,a.z-b.z⟩⟩
 instance : Neg Vec := ⟨fun a => ⟨-a.x,-a.y,-a.z⟩⟩
-def scale (a : Vec) (k : Float) : Vec := ⟨a.x*k,a.y*k,a.z*k⟩
-def dot (a b : Vec) : Float := a.x*b.x + a.y*b.y + a.z*b.z
-def cross (a b : Vec) : Vec := ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
-def length (a : Vec) : Float := (a.dot a).sqrt
+@[inline] def scale (a : Vec) (k : Float) : Vec := ⟨a.x*k,a.y*k,a.z*k⟩
+@[inline] def dot (a b : Vec) : Float := a.x*b.x + a.y*b.y + a.z*b.z
+@[inline] def cross (a b : Vec) : Vec := ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
+@[inline] def length (a : Vec) : Float := (a.dot a).sqrt
 /-- The direction of a vector. A zero vector gives the up direction. -/
-def unit (a : Vec) : Vec := let n := a.length; if n < 1e-9 then ⟨0,0,1⟩ else a.scale (1/n)
+@[inline] def unit (a : Vec) : Vec := let n := a.length; if n < 1e-9 then ⟨0,0,1⟩ else a.scale (1/n)
 /-- The horizontal part. -/
-def flat (a : Vec) : Vec := {a with z := 0}
+@[inline] def flat (a : Vec) : Vec := {a with z := 0}
 def up : Vec := ⟨0,0,1⟩
 /-- The direction on the ground for a heading: 0 is the first axis and 90 is the second one. -/
 def heading (degrees : Float) : Vec := let a := radians degrees; ⟨a.cos,a.sin,0⟩
@@ -38,7 +38,7 @@ def veer (d : Vec) (degrees : Float) : Vec :=
 /-- The direction of `a` lies within `half` degrees around the unit direction `dir`. -/
 def within (a dir : Vec) (half : Float) : Bool := (radians half).cos ≤ a.unit.dot dir
 /-- The direction of a vector, or `other` if the vector is shorter than `least` meters. -/
-def unitOr (a other : Vec) (least : Float := 0.01) : Vec := if a.length < least then other else a.unit
+@[inline] def unitOr (a other : Vec) (least : Float := 0.01) : Vec := if a.length < least then other else a.unit
 /-- A unit direction at a right angle to a unit direction. -/
 def across (a : Vec) : Vec := (a.cross (if a.z.abs < 0.9 then up else ⟨1,0,0⟩)).unit
 /-- An attack in the unit direction `dir` hits a body of radius `radius` that stands `a` away. The attack reaches `reach` meters far and covers
@@ -62,10 +62,10 @@ structure Frame where
 
 namespace Frame
 /-- A direction of the world in the axes of the frame. -/
-def dirLocal (f : Frame) (v : Vec) : Vec := ⟨v.dot f.ex,v.dot f.ey,v.dot f.ez⟩
-def toLocal (f : Frame) (p : Vec) : Vec := f.dirLocal (p - f.at_)
-def dir (f : Frame) (v : Vec) : Vec := f.ex.scale v.x + f.ey.scale v.y + f.ez.scale v.z
-def toWorld (f : Frame) (v : Vec) : Vec := f.at_ + f.dir v
+@[inline] def dirLocal (f : Frame) (v : Vec) : Vec := ⟨v.dot f.ex,v.dot f.ey,v.dot f.ez⟩
+@[inline] def toLocal (f : Frame) (p : Vec) : Vec := f.dirLocal (p - f.at_)
+@[inline] def dir (f : Frame) (v : Vec) : Vec := f.ex.scale v.x + f.ey.scale v.y + f.ez.scale v.z
+@[inline] def toWorld (f : Frame) (v : Vec) : Vec := f.at_ + f.dir v
 
 /-- Rotate a vector around a unit axis. The right-hand rule gives the direction. -/
 def spin (axis : Vec) (angle : Float) (v : Vec) : Vec :=

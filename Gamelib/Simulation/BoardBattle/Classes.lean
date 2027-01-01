@@ -250,7 +250,8 @@ def deed (p : Captain) (b : Battle Soldier) (i : Nat) : Nat → Act → Int :=
       | .ready => 2
       | .wait => 0
     (gain*p.hunt/10 : Nat)
-/-- Points for a captain. A cell loses points for the danger, the sleeping enemies that wake there, the way to the goal and the distance to the next friend. -/
+/-- Points for a captain. A cell loses points for the danger, the sleeping enemies that wake there, the way to the goal and the distance to the next friend.
+The captain does not foresee that a sleeping enemy stops a walk before its end. -/
 def taste (p : Captain) (b : Battle Soldier) (i : Nat) : Points :=
   let w := b.unit i
   let awake := (b.against w.side).filterMap fun (_,e) => if p.care ≠ 0 && e.awake then some e else none
@@ -268,11 +269,11 @@ def taste (p : Captain) (b : Battle Soldier) (i : Nat) : Points :=
 def captain (p : Captain) : Brain Soldier := fun b i d =>
   let (slips,d) := d.chance p.slip
   if slips then let l := s.rules.orders b i; l.getD (d.roll l.size).1 ⟨(b.unit i).at_,.wait⟩ else s.rules.bestAt (s.taste p) b i d
-/-- The worth of an open battle for the first side: living units, their health, awake enemies, touched things and the way to the goal. -/
+/-- The worth of an open battle for the first side: living units, their health, the health of the enemies, more for the awake ones, touched things and the way to the goal. -/
 def outlook (b : Battle Soldier) : Int :=
   let squad := b.side 0
   let sum (l : List (Nat × Fighter Soldier)) := (l.map fun (_,x) => x.health).sum
-  60*squad.length + 6*sum squad - 5*sum ((b.side 1).filter (·.2.awake)) + 30*b.touched.length -
+  60*squad.length + 6*sum squad - 3*sum (b.side 1) - 2*sum ((b.side 1).filter (·.2.awake)) + 30*b.touched.length -
     ((squad.map fun (_,w) => min 60 (s.ways.nearest lost (s.aim b w.at_) w.at_)).sum : Nat)
 /-- One round of a captain against `enemy`. -/
 def round (p : Captain) (b : Battle Soldier) : Battle Soldier := s.rules.round s.mission.task (sides [s.captain p,s.enemy]) b

@@ -19,6 +19,9 @@ structure Trail where
   /-- A mark counts only for a player at most this many meters above it. Set it if the player must come down to a mark,
   for example to a portal in the floor. `none` ignores the height. -/
   high : Option Float := none
+  /-- Names of solids that are back after a fall in a race, for example an item that the next try needs or a plank that broke. A solid that disappeared because it needs one of them
+  comes back only with its own name here. All players share the solids, so a fall of one player brings them back for all. A search and a replay stop at a fall and do not use this. -/
+  returns : List String := []
   deriving Repr, Inhabited
 
 /-- Hold an input for some steps. -/
@@ -187,7 +190,7 @@ take no hit. A faster run can exist. -/
 def Trail.best? (hunt : Hunt := {}) (steps : Nat := 0) : Option Float :=
   (c.run? hunt steps).script?.bind fun s => if c.confirms s steps hunt.clean then some (seconds c.level s) else none
 
-/-- A computer player. `delay` counts the steps between two decisions and `aim` is the greatest
+/-- A computer player. `delay` counts the steps between two decisions. The seed gives the step of the first decision, so equal bots react equally early over many seeds. `aim` is the greatest
 error of its direction in degrees. In `skill` of 100 decisions it looks ahead for `sight` steps and
 compares a run, a jump, a wait and two turns. Otherwise it runs and jumps over gaps. In `grip` of
 100 decisions it grabs a rival within reach, and both are slow for half a second. -/
@@ -215,11 +218,12 @@ structure Bot where
 * `survive` stays near `center`. A fall is final, and the round ends when `stop` players are out.
 * `haul` carries `items` from the pile to the nest of the own team. Bot `i` plays for `teams[i]`.
   When the pile is empty, players steal from the fullest other nest. A fall returns the item. A
-  grab takes the item of an opponent.
+  grab takes the item of an opponent if the own hands are empty.
 * `goals` moves the free solid `ball`. Zone `k` is the goal of team `k`, and a ball in it is a point
   for the other team. Then the ball returns to its start. `nests` of the result holds the points.
 
-In a race a player who falls into a rising floor leaves the round if the last mark is below it. -/
+In a race a player who falls into a rising floor leaves the round if the place of the new start is below it. This place
+lies one meter above the last mark. Before the first mark it is the start of the player. -/
 inductive Rules where
   | race
   | survive (center : Vec) (stop : Nat)
@@ -227,8 +231,11 @@ inductive Rules where
   | goals (ball : String) (homes : Array Zone) (teams : Array Nat)
   deriving Repr, Inhabited
 
-/-- The result of a round with many players. Times are seconds. -/
+/-- The result of a round with many players. Times are seconds.
+A time can lie between two steps. `arrivals` gives the order for equal times. So the order in which the players move in a step does not decide a place. -/
 structure Race where
+  /-- The players in the finish with their times, the winner first. The time is the moment when the body enters the finish on a straight way between two steps.
+  A player who lands in the finish arrives at the end of the step. -/
   finished : List (Nat × Float)
   /-- The last ground of each player who fell. -/
   falls : List Vec
@@ -237,18 +244,36 @@ structure Race where
   /-- Fast contacts between players. -/
   bumps : Nat
   left : List Nat
-  /-- Players who left a survival round, in order. -/
+  /-- Players who left the round, the first one first. The time is the moment when the body passes the lowest height of the level. In a survival round
+  the round ends after the step in which `stop` players are out, so the list can be longer than `stop`. -/
   out : List (Nat × Float) := []
   grabs : Nat := 0
   /-- Items in each nest and in the pile. A carried item counts for the pile. -/
   nests : List Nat := []
   pile : Nat := 0
-  /-- The last places of the players in `left`. -/
+  /-- Where the players in `left` stand at the end, in the order of their numbers. This is not a ranking. `finished` has the order of the arrivals, also if two arrive in one step. -/
   places : List Vec := []
   deriving Repr
 
 /-- The next state of a simple random source. The upper bits are the most random ones. -/
 def draw (s : UInt64) : UInt64 := s * 6364136223846793005 + 1442695040888963407
+/-- The lot of a player in the round with this seed. The lots of players only put equal arrivals in order. The lots of teams choose between equal nests. Over many seeds each number wins
+equally often. -/
+def lot (seed player : Nat) : UInt64 := (List.range (player+2)).foldl (fun s _ => draw s) (.ofNat seed ^^^ 0x9E3779B97F4A7C15)
+/-- Sort players with their times, the earliest first. For equal times the lower `lot` is first. The order of the input does not matter. -/
+def arrivals (seed : Nat) (l : List (Nat × Float)) : List (Nat × Float) :=
+  l.mergeSort fun a b => a.2 < b.2 || (a.2 == b.2 && lot seed a.1 ≤ lot seed b.1)
+/-- A random source of its own for one purpose, so that it changes no other random choice of the round. -/
+private def source (seed : Nat) (purpose : UInt64) : UInt64 := draw (draw (.ofNat seed ^^^ purpose))
+/-- The numbers below `n` in a random order, and the next state of the source. -/
+private def shuffle (n : Nat) (s : UInt64) : Array Nat × UInt64 :=
+  (List.range (n-1)).foldl (init := (Array.range n,s)) fun (l,s) k =>
+    let s := draw s
+    (l.swapIfInBounds k (k + (s >>> 33).toNat % (n-k)),s)
+/-- For each bot a random number of steps below its `delay`. -/
+private def phases (seed : Nat) (team : Array Bot) : Array Nat := (team.foldl (init := ((#[] : Array Nat),source seed 0xD1B54A32D192ED03)) fun (l,s) b =>
+  let s := draw s
+  (l.push ((s >>> 33).toNat % max 1 b.delay),s)).1
 private def unitRandom (s : UInt64) : Float := (s >>> 33).toNat.real / 2147483648
 
 /-- Ground at most half a meter below a point of the world at this step. -/
@@ -292,13 +317,15 @@ private def patience (last : Nat × Float × Nat × Bool) (m t pause : Nat) (nea
   else if away + 0.2 < least then (m,away,t,false)
   else if since + pause < t && near < (home - p.at_).length then (m,1e9,t,true) else (m,least,since,false)
 
-/-- Push players apart who overlap. The number counts the fast contacts. -/
-private def jostle (body : Runner) (runs : Array (Option (Player × Nat))) : Array (Option (Player × Nat)) × Nat := Id.run do
+/-- Push players apart who overlap, in the order of this step. The number counts the fast contacts. -/
+private def jostle (body : Runner) (order : Array Nat) (runs : Array (Option (Player × Nat))) : Array (Option (Player × Nat)) × Nat := Id.run do
   let r := body.radius
   let mut runs := runs
   let mut bumps := 0
-  for i in [0:runs.size] do
-    for j in [i+1:runs.size] do
+  for h : a in [0:order.size] do
+    let i := order[a]
+    for h : b in [a+1:order.size] do
+      let j := order[b]
       if let (some (a,m),some (b,n)) := ((runs[i]?).join,(runs[j]?).join) then
         let d := b.at_ - a.at_
         if d.x.abs < 2*r && d.y.abs < 2*r && d.z.abs < body.height && d.flat.length < 2*r then
@@ -322,8 +349,14 @@ private structure Field where
   beats : Array Beat
   /-- The number of the ball. -/
   ball : Option Nat
+  /-- The numbers of the solids in `returns`. -/
+  back : List Nat
   /-- The steps without progress after which a patient bot walks back. -/
   pause : Nat
+  /-- A bot decides in the steps `t` for which its delay divides `t` plus its phase. -/
+  phases : Array Nat
+  /-- The numbers of the teams in the order of their lots. The first one counts for equal nests, and among several opponents. -/
+  teams : List Nat
   /-- The greatest distance of a jump on flat ground, with a small reserve. -/
   leap : Float
 
@@ -335,6 +368,9 @@ private structure Round where
   /-- The inputs until the next decisions. -/
   plans : Array Input
   rng : UInt64
+  /-- The order of the players in this step, for turns, grabs and pushes, with a random source of its own. -/
+  order : Array Nat
+  deck : UInt64
   /-- The last ground of each player. -/
   solid : Array Vec
   /-- The step until which a grab slows a player, and the step until which a player does not carry after a throw. -/
@@ -373,9 +409,9 @@ private def goal (b : Bot) (m : Nat) : Vec :=
   let from_ := if m = 0 then f.c.start else f.targets.getD (m-1) {}
   a + (Vec.up.cross (a - from_).flat.unit).scale b.lane
 
-/-- The fullest nest of another team. -/
+/-- The fullest nest of another team. For equal nests the lot of the round decides. -/
 private def richest (i : Nat) (x : Round) : Option Nat :=
-  (List.range x.nests.size).foldl (init := (none : Option Nat)) fun best n =>
+  f.teams.foldl (init := (none : Option Nat)) fun best n =>
     if n == f.side i || x.nests.getD n 0 = 0 then best
     else if best.all fun m => x.nests.getD m 0 < x.nests.getD n 0 then some n else best
 
@@ -387,7 +423,7 @@ private def target (i : Nat) (bot : Bot) (p : Player) (m : Nat) (x : Round) : Ve
   | .survive center _ => center
   | .goals _ homes _ =>
     let b := ((f.ball.bind fun k => (x.world.bodies[k]?).join).map (·.frame.at_)).getD {}
-    bot.dribble p.at_ b ((homes[f.side i]?).getD ⟨{},{}⟩).at_ (((homes.toList.zipIdx.find? (·.2 != f.side i)).map (·.1.at_)).getD {})
+    bot.dribble p.at_ b ((homes[f.side i]?).getD ⟨{},{}⟩).at_ ((((f.teams.find? (· != f.side i)).bind (homes[·]?)).map (·.at_)).getD {})
   | .haul z homes _ _ =>
     if x.holds? i then (homes.getD (f.side i) z).at_
     else if 0 < x.pile then z.at_ else (((f.richest i x).bind (homes[·]?)).getD z).at_
@@ -436,12 +472,12 @@ private def decide_ (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (
   let (luck,x) := x.roll
   x.plan i (if luck * 100 < bot.skill.real then f.ponder t x.world bot p target e else f.react scene x.world bot p target e)
 
-/-- Grab a rival within reach. Both are slow for half a second, and an item changes its owner. -/
+/-- Grab a rival within reach. Among several rivals the first one in the order of this step counts. Both are slow for half a second, and an item changes its owner. -/
 private def grab (t i : Nat) (bot : Bot) (p : Player) (m : Nat) (x : Round) : Round :=
   if !(0 < bot.grip && x.slow.getD i 0 ≤ t) then x else
   let (luck,x) := x.roll
   if !(luck * 100 < bot.grip.real) then x else
-  let rival := (List.range f.team.size).find? fun j => j != i && x.slow.getD j 0 ≤ t &&
+  let rival := x.order.find? fun j => j != i && x.slow.getD j 0 ≤ t &&
     (x.run? j).any fun (o,n) => (o.at_ - p.at_).length < 1.2 && o.down ≤ 0 && match f.rules with
       | .race => m < n || (m == n && (f.goal bot m - o.at_).flat.length < (f.goal bot m - p.at_).flat.length)
       | .survive .. => true
@@ -471,24 +507,39 @@ private def input (t i : Nat) (scene : Array Scene) (bot : Bot) (p : Player) (x 
 
 /-! ### After the step of a player -/
 
-/-- The end of the step for the player: the time, the number and what the player drops. -/
-private def leave (t i : Nat) (x : Round) : (Nat × Float) × Round := ((i,(t+1).real*f.g.tick),{x with runs := x.runs.set! i none})
+/-- The player leaves the round after the part `part` of the step: the number, the time and the round without the player. -/
+private def leave (t i : Nat) (part : Float) (x : Round) : (Nat × Float) × Round := ((i,(t.real+part)*f.g.tick),{x with runs := x.runs.set! i none})
 private def release (q : Player) (x : Round) : Round := {x with world := {x.world with held := x.world.held.filter (some · != q.held)}}
 
-/-- The player falls out of the level and starts again at the last mark. In a survival round, or if the floor has reached this mark, the player is out. An item goes back to the pile. -/
-private def fall (t i : Nat) (bot : Bot) (q : Player) (m : Nat) (x : Round) : Round :=
+/-- The solids in `returns` are whole and at their places again. -/
+private def renew (x : Round) : Round :=
+  if f.back.isEmpty then x else
+  let stays (i : Nat) : Bool := !f.back.contains i
+  let w := x.world
+  {x with world := {w with removed := w.removed.filter stays,cracked := w.cracked.filter (stays ·.1),expired := w.expired.filter stays}}
+
+/-- The player falls out of the level and starts again at the last mark. In a survival round, or if the floor is above the place of the new start, the player is out. An item goes back to
+the pile. -/
+private def fall (t i : Nat) (bot : Bot) (p q : Player) (m : Nat) (x : Round) : Round :=
   let x := release q x
   let x := {x with falls := x.falls.push (x.solid.getD i {})}
   let x := if x.holds? i then {x with pile := x.pile+1}.hold i false else x
   let home := if m = 0 then bot.start else f.goal bot (m-1) + ⟨0,0,1⟩
   if (f.rules matches .survive ..) || home.z < f.g.floorAt t then
-    let (now,x) := f.leave t i x
+    let above := p.at_.z - f.g.floorAt t
+    let (now,x) := f.leave t i (if above ≤ 0 then 0 else min 1 (above/(p.at_.z - q.at_.z))) x
     {x with out := x.out.push now}
-  else {x with runs := x.runs.set! i (some ({at_ := home,down := 1,hits := q.hits},m))}
+  else let x := if f.rules matches .race then f.renew x else x
+    {x with runs := x.runs.set! i (some ({at_ := home,down := 1,hits := q.hits},m))}
 
-/-- The player stands in the finish with all items. -/
-private def finish (t i : Nat) (q : Player) (x : Round) : Round :=
-  let (now,x) := f.leave t i (release q x)
+/-- The part of a straight step from `p` to `q` before the point enters the zone. It is zero if `p` is in the zone. -/
+private def entry (z : Zone) (p q : Vec) : Float :=
+  let along (at_ size p q : Float) := let out := (p - at_).abs - size/2; if out ≤ 0 then 0 else min 1 (out/(q - p).abs)
+  max (along z.at_.x z.size.x p.x q.x) (max (along z.at_.y z.size.y p.y q.y) (along z.at_.z z.size.z p.z q.z))
+
+/-- The player stands in the finish with all items. A player who was in the air arrives at the end of the step. -/
+private def finish (t i : Nat) (p q : Player) (x : Round) : Round :=
+  let (now,x) := f.leave t i (if p.ground.isNone then 1 else entry f.c.finish p.at_ q.at_) (release q x)
   {x with finished := x.finished.push now}
 
 /-- Take an item from the pile or from the fullest nest, or put it into the own nest. -/
@@ -507,7 +558,7 @@ private def turn (t i : Nat) (scene : Array Scene) (x : Round) : Round :=
   match f.team[i]?,x.run? i with
   | some bot,some (p,m) =>
     let (target,x) := f.retry t i bot p m (f.target i bot p m x) x
-    let x := if p.down ≤ 0 && (t+i) % (max 1 bot.delay) = 0 then f.grab t i bot p m (f.decide_ t i scene bot p target x) else x
+    let x := if p.down ≤ 0 && (t + f.phases.getD i 0) % (max 1 bot.delay) = 0 then f.grab t i bot p m (f.decide_ t i scene bot p target x) else x
     let (plan,x) := f.input t i scene bot p x
     let (q,world) := f.g.stepPlayer scene x.world p plan
     let x := {x with
@@ -517,8 +568,8 @@ private def turn (t i : Nat) (scene : Array Scene) (x : Round) : Round :=
       hits := if q.hits != p.hits then x.hits.push p.at_ else x.hits
       solid := if q.ground.isSome then x.solid.set! i q.at_ else x.solid}
     let race := f.rules matches .race
-    if q.at_.z < f.g.floorAt t then f.fall t i bot q m x
-    else if race && q.ground.isSome && f.c.finish.holds q.at_ && f.c.stocked x.world then f.finish t i q x
+    if q.at_.z < f.g.floorAt t then f.fall t i bot p q m x
+    else if race && q.ground.isSome && f.c.finish.holds q.at_ && f.c.stocked x.world then f.finish t i p q x
     else
       let mark := if race then f.c.passed f.targets x.world m (f.goal bot m) q.at_ else 0
       f.carry i q.at_ {x with runs := x.runs.set! i (some (q,mark))}
@@ -542,7 +593,8 @@ private def over (x : Round) : Bool := x.runs.all (·.isNone) || match f.rules w
 /-- The state before the first step. -/
 private def begin_ (seed : Nat) : Round :=
   let each {A : Type} (a : A) : Array A := f.team.map fun _ => a
-  { world := f.g.begin_, runs := f.team.map fun b => some ({at_ := b.start},0), plans := each {}, rng := .ofNat seed, solid := f.team.map (·.start)
+  { world := f.g.begin_, runs := f.team.map fun b => some ({at_ := b.start},0), plans := each {}, rng := .ofNat seed, order := #[], deck := source seed 0x8CB92BA72F3D8DD7
+    solid := f.team.map (·.start)
     slow := each 0, rested := each 0, holds := each false, tries := each (0,1e9,0,false)
     pile := match f.rules with | .haul _ _ n _ => n | _ => 0
     nests := match f.rules with | .haul _ z _ _ | .goals _ z _ => z.map fun _ => 0 | _ => #[] }
@@ -550,27 +602,33 @@ private def begin_ (seed : Nat) : Round :=
 end Field
 
 /-- Run all bots at once. In a race each bot runs to its next mark and returns to its last mark
-after a fall. Players are solid and push each other aside. The order of the players changes in
-each step. The bots do not foresee other players, so the result is an estimate. -/
+after a fall. Players are solid and push each other aside. No number of a player or a team has an advantage over many seeds:
+the seed gives the step of the first decision of each bot, a new random order of the players for the turns, grabs and pushes of each step, and lots for
+equal nests and equal places. These choices have random sources of their own. The bots do not foresee other players, so the result is an estimate. -/
 def Trail.play (rules : Rules) (bots : List Bot) (time : Float) (seed : Nat := 1) : Race := Id.run do
   let g := c.level
   let last := parts (time/g.tick)
   let team := bots.toArray
   let f : Field := {
-    c,rules,team,targets := c.targets,pause := parts (3/g.tick),leap := 0.85*2*g.runner.jump/(max 0.1 g.gravity)*g.runner.speed
+    c,rules,team,phases := phases seed team
+    teams := ((List.range (match rules with | .haul _ z _ _ | .goals _ z _ => z.size | _ => 0)).map fun n => (n,(0 : Float))) |> arrivals seed |>.map (·.1)
+    targets := c.targets,pause := parts (3/g.tick),leap := 0.85*2*g.runner.jump/(max 0.1 g.gravity)*g.runner.speed
     beats := g.beats (last + bots.foldl (fun m b => max m (if b.patient then 2*b.sight else b.sight)) 0)
-    ball := match rules with | .goals b _ _ => g.index? b | _ => none}
+    ball := match rules with | .goals b _ _ => g.index? b | _ => none
+    back := c.returns.filterMap g.index?}
   let mut x := f.begin_ seed
   for t in [0:last] do
     if f.over x then break
     let beat := f.beats.getD t default
     let scene := beat.at_ x.world
-    for k in [0:team.size] do x := f.turn t ((t+k) % team.size) scene x
-    let (runs,fast) := jostle g.runner x.runs
+    let (order,deck) := shuffle team.size x.deck
+    x := {x with order,deck}
+    for i in order do x := f.turn t i scene x
+    let (runs,fast) := jostle g.runner order x.runs
     x := f.score t {x with runs,bumps := x.bumps+fast,world := g.stepBodies (beat.at_ x.world) x.world (some beat.calm)}
   return {
-    finished := x.finished.toList,falls := x.falls.toList,hits := x.hits.toList,bumps := x.bumps,left := (List.range team.size).filter fun i => (x.run? i).isSome
-    out := x.out.toList,grabs := x.grabs,nests := x.nests.toList,pile := x.pile + (x.holds.toList.filter id).length
+    finished := arrivals seed x.finished.toList,falls := x.falls.toList,hits := x.hits.toList,bumps := x.bumps,left := (List.range team.size).filter fun i => (x.run? i).isSome
+    out := arrivals seed x.out.toList,grabs := x.grabs,nests := x.nests.toList,pile := x.pile + (x.holds.toList.filter id).length
     places := x.runs.toList.filterMap fun r => r.map (·.1.at_)}
 
 /-- Run a race. -/

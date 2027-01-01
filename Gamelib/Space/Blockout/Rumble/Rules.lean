@@ -134,7 +134,8 @@ structure Rumble where
 
 /-- A simple computer player. It decides each `delay` seconds, and its direction is wrong by up to `aim` degrees. In `care` of 100 decisions it looks at the ground, the storm and the
 trains ahead for `look` seconds. In `grab` of 100 chances it grabs somebody who is awake. It always grabs a sleeping body within reach if `finish` of 100 chances say so, and carries it to the nearest edge.
-In `wild` of 100 decisions it runs anywhere. In `grudge` of 100 decisions it goes for the leader of the match. -/
+In `wild` of 100 decisions it runs anywhere. In `grudge` of 100 decisions it goes for the leader of the match.
+In `hides` of 100 decisions it runs anywhere and does nothing to the others. A pilot with 100 never attacks and never stands still, so it is hard to catch. -/
 structure Rumble.Pilot where
   delay : Float := 0.25
   aim : Float := 15
@@ -144,6 +145,7 @@ structure Rumble.Pilot where
   finish : Nat := 80
   wild : Nat := 0
   grudge : Nat := 0
+  hides : Nat := 0
   deriving Repr, BEq, Inhabited
 
 /-- A player of a round. Without a team everybody else is an opponent. -/

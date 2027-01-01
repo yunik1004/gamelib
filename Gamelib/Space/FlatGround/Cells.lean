@@ -16,6 +16,8 @@ structure Cells where
   rocky : Bool := false
   /-- The steps from each cell, made by `build`. They save time only. -/
   links : Array (List (Nat × Nat)) := #[]
+  /-- For each corner of the cells, the number of closed cells above it and left of it, made by `build`. They save time only. -/
+  closed : Array Nat := #[]
   deriving Repr, DecidableEq, Inhabited
 
 namespace Cells
@@ -43,7 +45,11 @@ def build (wide deep : Nat) (rocks : List (Int × Int × Nat × Nat)) (cell : Na
     let (x,y) : Int × Int := ((i%g.across : Nat)*c,(i/g.across : Nat)*c)
     rocks.any fun (a,b,w,d) => a < x+c && x < a+w && b < y+c && y < b+d
   let g := {g with blocked,rocky := blocked.any id}
-  if g.rocky then {g with links := (Array.range blocked.size).map g.around} else g
+  if !g.rocky then g else
+  let row := g.across+1
+  let closed := (List.range (row*(g.down+1))).foldl (init := (#[] : Array Nat)) fun a i =>
+    a.push (if i%row = 0 || i < row then 0 else a[i-1]!+a[i-row]!-a[i-row-1]!+if blocked[(i/row-1)*g.across+i%row-1]! then 1 else 0)
+  {g with links := (Array.range blocked.size).map g.around,closed}
 /-- `around`, from the table if there is one. -/
 @[inline] private def steps (i : Nat) : List (Nat × Nat) := match g.links[i]? with | some l => l | none => g.around i
 def inside (p : Point) : Bool := 0 ≤ p.1 && 0 ≤ p.2 && p.1 ≤ g.wide && p.2 ≤ g.deep
@@ -65,15 +71,29 @@ private def opens (blocked : @& Array Bool) (c across down : @& Nat) (wide deep 
     if px < 0 || py < 0 || wide < px || deep < py then false else
     if blocked.getD (min (py.toNat/c) (down-1)*across+min (px.toNat/c) (across-1)) true then false else
     opens blocked c across down wide deep x y dx dy n k (i+1)
+/-- Both places lie on the ground, and no cell of the box around them is closed. Then nothing closes a line between them either. -/
+private def free (a b : Point) : Bool :=
+  if g.closed.isEmpty || !g.inside a || !g.inside b then false else
+  let (c,n,m) := (max 1 g.cell,g.across,g.down)
+  let (ax,bx) := (min (a.1.toNat/c) (n-1),min (b.1.toNat/c) (n-1))
+  let (ay,by_) := (min (a.2.toNat/c) (m-1),min (b.2.toNat/c) (m-1))
+  let (x0,x1) := if ax ≤ bx then (ax,bx+1) else (bx,ax+1)
+  let (y0,y1) := if ay ≤ by_ then (ay*(n+1),(by_+1)*(n+1)) else (by_*(n+1),(ay+1)*(n+1))
+  g.closed[y1+x1]!+g.closed[y0+x0]! = g.closed[y1+x0]!+g.closed[y0+x1]!
 /-- No closed cell lies on the line. The test looks twice for each cell of the line. -/
 def clear (a b : Point) : Bool :=
-  if !g.rocky then true else
+  if !g.rocky || g.free a b then true else
   let n := 2*a.far b/(max 1 g.cell)+1
   opens g.blocked (max 1 g.cell) g.across g.down g.wide g.deep a.1 a.2 (b.1-a.1) (b.2-a.2) n n 1
 
 /-- A cost above all real ones: the cell has no way to the goal. -/
 def nowhere : Nat := 10^9
 
+/-- Give the neighbors of a cell with the cost `c` their smaller costs. They wait in the list of their new cost, and `left` counts the cells that wait. -/
+private def relax (c : @& Nat) : List (Nat × Nat) → Array Nat → Array (List Nat) → Nat → Array Nat × Array (List Nat) × Nat
+  | [],cost,wait,left => (cost,wait,left)
+  | (j,s) :: l,cost,wait,left =>
+    if c+s < cost.getD j nowhere then relax c l (cost.set! j (c+s)) (wait.modify ((c+s)%8) (j :: ·)) (left+1) else relax c l cost wait left
 /-- The costs of the shortest ways from all cells to one cell. -/
 def distances (goal : Nat) : Array Nat := Id.run do
   let mut cost := Array.replicate (g.across*g.down) nowhere
@@ -91,11 +111,10 @@ def distances (goal : Nat) : Array Nat := Id.run do
     for i in now do
       left := left-1
       if cost.getD i nowhere != c then continue
-      for (j,s) in g.steps i do
-        if c+s < cost.getD j nowhere then
-          cost := cost.set! j (c+s)
-          wait := wait.modify ((c+s)%8) (j :: ·)
-          left := left+1
+      let (cost',wait',left') := relax c (g.steps i) cost wait left
+      cost := cost'
+      wait := wait'
+      left := left'
   return cost
 
 /-- The next place on the way from `a` to `b`, or `none` if there is no way. The distances to each goal are kept for later. A walker goes straight to the farthest place of its way that it can reach on a line. -/
@@ -136,34 +155,41 @@ private def touching (xs ys : @& Array Int) (rs : @& Array Nat) (x y : @& Int) (
     let dy := (ys[b]!-y).natAbs
     if r ≤ dy || r*r ≤ dx*dx+dy*dy then touching xs ys rs x y radius n (b+1) else b
 
+/-- The moves so far after the move of one pair. `i` is the smaller number, and `j` stands at `dx` and `dy` from it. `r` is the sum of both radii. -/
+@[inline] private def separate (n i j : Nat) (dx dy : Int) (r : Nat) (fa fb side : Bool) (shift : Array Point) : Array Point :=
+  let shift := if shift.isEmpty then .replicate n (0,0) else shift
+  let d := length dx dy
+  let over := (r-d+1)/2*(if fa || fb then 2 else 1)
+  let (px,py) : Point := if d = 0 then ((if i%2 = 0 then (over : Int) else 0),(if i%2 = 0 then 0 else (over : Int))) else ((dx*over).tdiv d,(dy*over).tdiv d)
+  let (px,py) : Point := if side then (px-py.tdiv 2,py+px.tdiv 2) else (px+py.tdiv 2,py-px.tdiv 2)
+  let shift := if fa then shift else shift.modify i fun (x,y) => (x-px,y-py)
+  if fb then shift else shift.modify j fun (x,y) => (x+px,y+py)
+
+/-- Take one walker `i` apart from the listed bodies from the number `b` on. -/
+@[specialize] private def leave (n i : Nat) (x y : Int) (radius : Nat) (firm : Bool)
+    (ids : @& Array Nat) (xs ys : @& Array Int) (rs : @& Array Nat) (meets side : Nat → Nat → Bool) : Nat → Nat → Array Point → Array Point
+  | 0,_,shift => shift
+  | k+1,b,shift =>
+    let b := touching xs ys rs x y radius (ids.size-b) b
+    if ids.size ≤ b then shift else
+    let j := ids[b]!
+    let shift := if i < j then
+        if meets i j then separate n i j (xs[b]!-x) (ys[b]!-y) (radius+rs[b]!) false firm (side i j) shift else shift
+      else if meets j i then separate n j i (x-xs[b]!) (y-ys[b]!) (radius+rs[b]!) firm false (side j i) shift else shift
+    leave n i x y radius firm ids xs ys rs meets side k (b+1) shift
+
 /-- The moves that take `n` bodies apart, each pair by half of its overlap, and a little to the side, so a walker passes a body in its way. A body that stands `firm` leaves the whole way to the other one. `meets i j` tells that two bodies cannot stand in one place.
 `side i j` chooses the side. Let it change between the pairs, or one half of the field has an advantage. A body that is `alone` meets nobody, and a list of such bodies saves time. The answer is empty if nobody overlaps. -/
-@[specialize] def jostle (n : Nat) (at_ : Nat → Point) (radius : Nat → Nat) (firm : Nat → Bool) (meets side : Nat → Nat → Bool) (alone : Nat → Bool := fun _ => false) : Array Point := Id.run do
-  let l := (Array.range n).filter (!alone ·)
-  let xs := l.map fun i => (at_ i).1
-  let ys := l.map fun i => (at_ i).2
-  let rs := l.map radius
-  let mut shift : Array Point := .replicate n (0,0)
-  let mut any := false
-  for a in [0:l.size] do
-    let i := l[a]!
-    let (x,y,ra) := (xs[a]!,ys[a]!,rs[a]!)
-    let mut b := a+1
-    for _ in [a+1:l.size] do
-      b := touching xs ys rs x y ra (l.size-b) b
-      if l.size ≤ b then break
-      let (j,dx,dy,r) := (l[b]!,xs[b]!-x,ys[b]!-y,ra+rs[b]!)
-      b := b+1
-      if !meets i j then continue
-      let (fa,fb) := (firm i,firm j)
-      if fa && fb then continue
-      let d := length dx dy
-      let over := (r-d+1)/2*(if fa || fb then 2 else 1)
-      let (px,py) : Point := if d = 0 then ((if i%2 = 0 then (over : Int) else 0),(if i%2 = 0 then 0 else (over : Int))) else ((dx*over).tdiv d,(dy*over).tdiv d)
-      let (px,py) : Point := if side i j then (px-py.tdiv 2,py+px.tdiv 2) else (px+py.tdiv 2,py-px.tdiv 2)
-      any := true
-      if !fa then shift := shift.modify i fun (x,y) => (x-px,y-py)
-      if !fb then shift := shift.modify j fun (x,y) => (x+px,y+py)
-  return if any then shift else #[]
+@[specialize] def jostle (n : Nat) (at_ : Nat → Point) (radius : Nat → Nat) (firm : Nat → Bool) (meets side : Nat → Nat → Bool) (alone : Nat → Bool := fun _ => false) : Array Point :=
+  -- Two firm bodies never move, so only pairs with a walker count. The moves of the pairs add up, so their order does not matter.
+  let walkers := (Array.range n).filter fun i => !alone i && !firm i
+  if walkers.isEmpty then #[] else
+  let posts := (Array.range n).filter fun i => !alone i && firm i
+  let (xs,ys,rs) := (walkers.map fun i => (at_ i).1,walkers.map fun i => (at_ i).2,walkers.map radius)
+  let (us,vs,qs) := (posts.map fun i => (at_ i).1,posts.map fun i => (at_ i).2,posts.map radius)
+  walkers.size.fold (init := #[]) fun a _ shift =>
+    let (i,x,y,r) := (walkers[a]!,xs[a]!,ys[a]!,rs[a]!)
+    let shift := leave n i x y r false walkers xs ys rs meets side (walkers.size-a) (a+1) shift
+    leave n i x y r true posts us vs qs meets side posts.size 0 shift
 
 end Gamelib.FlatGround

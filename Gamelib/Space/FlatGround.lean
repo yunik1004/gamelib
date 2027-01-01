@@ -110,7 +110,7 @@ private def pace (s : FlatGround) (x y dx dy : Int) (r : Nat) : Point :=
     let (p,q) := if flat then (if 2*x ≤ b.low.1+b.high.1 then (x-n,y) else (x+n,y)) else if 2*y ≤ b.low.2+b.high.2 then (x,y-n) else (x,y+n)
     let (p,q) := s.clamp p q r
     if s.free p q r then (p,q) else (x,y)
-/-- One step of a disk. A wall takes the part of the step that leads into it. A body that would stand still goes to the nearer end of the wall. A step longer than the disk goes in parts near a wall, so no body jumps over one.
+/-- One step of a disk. A wall takes the part of the step that leads into it. If more than about 2.5 times as much of the step leads into the wall as along it, or if nothing is left, the body goes with the full step to the nearer end of the wall, also against its own direction. This suits computer players. For a person with a stick, take only the free part of the step. A step longer than the disk goes in parts near a wall, so no body jumps over one.
 At a corner a disk counts as a square. -/
 def walk (s : FlatGround) (x y dx dy : Int) (r : Nat) : Point :=
   if s.walls.isEmpty || square dx dy ≤ 4*r*r || s.sees (x,y) (x+dx,y+dy) r then s.pace x y dx dy r else

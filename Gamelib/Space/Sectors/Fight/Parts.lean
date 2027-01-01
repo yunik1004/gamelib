@@ -24,6 +24,8 @@ structure Effect where
   holds : Bool := false
   /-- Aimed shots at the body go wrong by up to this angle in radians. -/
   blur : Float := 0
+  /-- The own aimed shots of the body go wrong by up to this angle in radians, as after a blow at the eyes. -/
+  dizzy : Float := 0
   /-- The body gets this much health after each such number of ticks, or loses it if the number is negative. Layers do not stop the loss. -/
   pulse : Option (Nat × Int) := none
   /-- Other heroes and enemies see the body only up to this distance. -/
@@ -47,7 +49,9 @@ def Active.next (l : List Active) : List Active := if l.isEmpty then l else l.fi
   | none => some a
   | some n => if n ≤ 1 then none else some {a with left := some (n-1)}
 def Active.over (l : List Active) (f : Effect → Float) : Float := if l.isEmpty then 1 else l.foldl (fun x a => x*f a.effect) 1
-def Active.blur (l : List Active) : Float := if l.isEmpty then 0 else l.foldl (fun x a => x + a.effect.blur) 0
+def Active.sum (l : List Active) (f : Effect → Float) : Float := if l.isEmpty then 0 else l.foldl (fun x a => x + f a.effect) 0
+/-- The greatest error that the effects of two bodies add to an aimed shot of the first one at the second one. -/
+def Active.astray (shooter target : List Active) : Float := Active.sum shooter (·.dizzy) + Active.sum target (·.blur)
 /-- Nobody sees a body with these effects from this distance. -/
 def Active.hidden (l : List Active) (distance : Float) : Bool := l.any fun a => a.effect.hides.any (· < distance)
 def Active.held (l : List Active) : Bool := l.any (·.effect.holds)
@@ -147,7 +151,9 @@ inductive Act where
   /-- The hero jumps with these speeds up and in the direction of its step. It needs `Stage.air`. -/
   | leap (up ahead : Float)
   deriving Repr, Inhabited
-/-- The moment in which a computer player uses a power. -/
+/-- The moment in which a computer player uses a power. In this moment, all attacks, returns, things to build and leaps must be possible,
+and one act must be of use: one of these four, health for a wound, points for a layer, an effect that the hero or a friend does not have yet, or a dash.
+With `near`, a dash is of use only if something hurt the hero in the last second. -/
 inductive Moment where
   /-- The hero has a target within this distance. -/
   | near (distance : Float)
@@ -459,6 +465,8 @@ structure Player where
   rounds : Bool := true
   /-- With `plans`, the hero waits at a place that its team holds where few ways into the place see it. -/
   lurks : Bool := true
+  /-- With `plans`, a hero with a far goal goes on past a far rival and shoots on its way. -/
+  strides : Bool := true
   /-- The hero starts its way to the next circle of the ring with this number of ticks in reserve. -/
   care : Nat := 400
   deriving Repr, Inhabited
@@ -573,6 +581,9 @@ structure Rules where
   versus : Bool := false
   /-- A shot of a friend does this part of its damage. -/
   friendly : Float := 1
+  /-- In each second tick the heroes act and take items in the reverse order, so a low number is no advantage. Without it, the hero with the lower number always comes first. Then only teams take turns with their acts,
+  and never with items. -/
+  turns : Bool := false
   /-- A dead hero comes back after this number of ticks. In a fight between heroes it stands at a free place far from all living others, and else at its own start or the next free one. -/
   back : Option Nat := none
   /-- Dead heroes wait for the next multiple of this number of ticks after the time in `back`, so friends come back together. -/
@@ -663,6 +674,10 @@ structure Match where
   victor : Nat := 0
   /-- The points of each team, the entry zero excepted. With `assault` and `escort`, team 1 has the number of zones or the distance of the load. -/
   points : Array Nat := #[]
+  /-- With `assault`, the ticks at which team 1 took its zones one after the other. -/
+  steps : Array Nat := #[]
+  /-- With `assault`, the greatest part of the next zone that team 1 ever had, in ticks of `Zone.take`. It decides between two attacks with the same number of zones. -/
+  near : Nat := 0
   deriving Repr, Inhabited
 def Match.falls (m : Match) : List Fall := m.heroes.toList.flatMap (·.falls)
 

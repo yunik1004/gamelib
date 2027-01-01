@@ -46,6 +46,11 @@ def seated : World := let w := world (game) places; {w with heroes := w.heroes.m
 #guard let w := ((do hurt (game) 1 50 3; hurt (game) 0 50 3).run seated).2; w.heroes[0]!.pack.health = 100 && w.units[0]!.health = 250
 #guard let w := ((do hurt (game) 0 500 3; explode (game)).run seated).2; w.heroes[0]!.rides.isNone && w.heroes[1]!.rides.isNone && w.heroes[0]!.pack.health = 70
 #guard let w := ((alight (game) 1).run seated).2; w.heroes[1]!.rides.isNone && (56 : Float) ≤ wide w.heroes[1]!.at_ ⟨300,300⟩ && w.heroes[0]!.rides == some 0
+/-- The two heroes in the wagon, and a third friend. `driver` has the wheel. `late` gets in after the other one. -/
+def crewed (driver late : Nat) : World := {seated with heroes := seated.heroes.mapIdx fun i m => {m with rides := some 0,drives := i = driver,seat := if i = late then 2 else if i = driver then 0 else 1}}
+-- The gun goes to the last one who gets in, and never to the driver beside another rider, also if the driver has the higher number.
+#guard gunner (crewed 0 1) [0,1,2] = some 1 && gunner (crewed 0 2) [0,1,2] = some 2 && gunner (crewed 2 0) [0,1,2] = some 0 && gunner (crewed 1 2) [0,1] = some 0
+#guard gunner (crewed 0 1) [0] = some 0 && gunner (crewed 0 1) [] = none
 -- A rival beside the wagon ends the ride, and a wagon at full speed hurts one in its way.
 #guard let g := game; let w := world g places; let w := {w with heroes := w.heroes.modify 2 ({· with at_ := ⟨700,300⟩})}; (run g 400 w).heroes.all (·.total < 200)
 def rammed (speed : Float) : Nat :=

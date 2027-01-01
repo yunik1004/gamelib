@@ -106,17 +106,20 @@ private def placesOf (l : Array Racer) : List Nat :=
   let score (r : Racer) := match r.finish with | some t => 1e9-t | none => r.goal
   l.toList.map fun a => l.toList.countP fun b => score a < score b
 
+/-- Two vehicles that still race touch each other. Most pairs do not, so this question makes no copy of a racer. -/
+private def touches (c : @& Course) (x y : @& Seat) (a b : @& Racer) : Bool :=
+  a.way == b.way && (a.ride.d-b.ride.d).abs < (x.vehicle.width+y.vehicle.width)/2 && a.finish.isNone && b.finish.isNone && c.apart a.way a.ride.s b.ride.s < (x.vehicle.length+y.vehicle.length)/2
+
 /-- Vehicles that touch push each other to the side. The heavy one moves less. The number counts the contacts. -/
 def shoulder (c : Course) (seats : Array Seat) (l : Array Racer) : Array Racer × Nat := Id.run do
   let mut l := l
   let mut bumps := 0
   for i in [0:l.size] do for j in [0:i] do
-    let (a,b) := (l[i]?.getD default,l[j]?.getD default)
-    if let (some x,some y) := (seats[i]?,seats[j]?) then
-      let (x,y) := (x.vehicle,y.vehicle)
-      let wide := (x.width+y.width)/2
-      let off := a.ride.d-b.ride.d
-      if a.finish.isNone && b.finish.isNone && a.way == b.way && c.apart a.way a.ride.s b.ride.s < (x.length+y.length)/2 && off.abs < wide then
+    if i < seats.size then
+      if touches c seats[i]! seats[j]! l[i]! l[j]! then
+        let (a,b,x,y) := (l[i]!,l[j]!,seats[i]!.vehicle,seats[j]!.vehicle)
+        let wide := (x.width+y.width)/2
+        let off := a.ride.d-b.ride.d
         let push := (wide-off.abs)*0.6*(if off < 0 then -1 else 1)/(x.mass+y.mass)
         bumps := bumps+1
         l := l.set! i {a with ride := {a.ride with d := a.ride.d+push*y.mass}}

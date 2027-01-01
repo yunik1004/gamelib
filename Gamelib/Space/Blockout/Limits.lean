@@ -559,7 +559,7 @@ def mash (seed count : Nat) (side : Bool := true) (hold : Nat := 10) : List Hold
   return out.toList
 
 /-- Nobody gets past the obstacle: `bars` gives a proof, and `runs` random runs of the engine stay within the
-limits of this proof. The best try of a search stays within them too. -/
+limits of this proof. The best try of a search stays within them too. The edge of the region counts as a way past the obstacle, so a region that is too small gives `false`. -/
 def Trail.barred (c : Trail) (r : Region) (runs : Nat := 100) : Bool :=
   (c.limits r).toOption.any fun e => c.closes r e == .proved && ((List.range runs).all fun k => (c.strays r e (mash k 60 r.side)).isNone) &&
     match c.run? {width := 16, decisions := 60, clean := false, angles := if r.side then [0,180] else [0,60,120,180,240,300]} with

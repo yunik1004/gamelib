@@ -65,6 +65,14 @@ structure Brief.Aim (K : Type) where
   gaps : List String := []
   deriving Repr, DecidableEq
 
+/-- Write the full labels of the row in place of the short ones that end with `…`. -/
+def Brief.Aim.resolve {K : Type} (a : Aim K) (row : Brief K) : Aim K :=
+  let samples := Brief.fullLabel row.sampleLabels
+  {a with evidence := a.evidence.map fun
+    | .limit s b => .limit (samples s) b
+    | .opinion s l => .opinion (samples s) l
+    | .play s l => .play (Brief.fullLabel (row.findings.filterMap fun | .review t => some t | _ => none) s) l}
+
 /-- A reason why an aim is not confirmed. -/
 inductive Brief.Doubt where
   /-- The aim gives no basis for the sample. -/
@@ -96,6 +104,7 @@ def Brief.latest (version : String) (results : List Play) : Option Play :=
 /-- List the reasons in the order of the findings, then the gaps. An empty list means that all
 limits have a basis outside their own result and that a person confirmed the aim in the current version. -/
 def Brief.Aim.doubts {K : Type} (a : Aim K) (row : Brief K) (version : String) : List Doubt :=
+  let a := a.resolve row
   let basis (s : String) := a.evidence.findSome? fun | .limit t b => if s == t then some b else none | _ => none
   let played (s : String) := (a.evidence.findSome? fun | .play t l => if s == t then some l else none | _ => none).getD []
   (row.findings.filterMap fun
@@ -140,6 +149,7 @@ aims must have the same order. An opinion moves nothing out of `unsupported`. -/
 def Brief.standing {K : Type} [BEq K] (env : Environment) (rows : List (Brief K)) (aims : List (Aim K)) (version : String)
     (asked : List (K × String × String) := []) : List (Standing K) :=
   (rows.zip aims).map fun (row,aim) =>
+    let aim := aim.resolve row
     let opinions := aim.evidence.flatMap fun | .opinion s l => l.map (s,·) | _ => []
     let (fresh,old) := opinions.partition fun (s,o) => asked.any fun (k,t,a) => k == row.key && t == s && a == o.asked
     let short := List.map fun ((s,o) : String × Opinion) => (s,o.evaluator,o.value)
@@ -155,7 +165,7 @@ def Brief.standing {K : Type} [BEq K] (env : Environment) (rows : List (Brief K)
 
 /-- Require one aim for each brief row in the same order. A sample without a basis and a review without
 a play entry leave the row unconfirmed. Reject evidence for an unknown finding, blank text, unknown declarations and a failed play test of the
-current version. `admitted` lists the rows that are not confirmed. The check fails if the
+current version. A label can be short if it ends with `…`. `admitted` lists the rows that are not confirmed. The check fails if the
 list hides such a row or still contains a confirmed one. Run `guardBrief` too. The check cannot read an
 aim or judge a reason. -/
 def guardBriefAims {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K))
@@ -167,6 +177,7 @@ def guardBriefAims {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief K
   if aims.map (·.key) != rows.map (·.key) then
     throwError "the aims {aims.map (toString ·.key)} do not match the rows {rows.map (toString ·.key)}"
   for (row,aim) in rows.zip aims do
+    let aim := aim.resolve row
     let id := toString row.key
     if Text.isBlank aim.player then issues := issues.push s!"row '{id}' has no aim for the player"
     if aim.gaps.any Text.isBlank then issues := issues.push s!"row '{id}' has a blank gap"

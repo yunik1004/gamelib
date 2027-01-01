@@ -15,23 +15,38 @@ def circle (w : World) (h : Nat) (d : Float) : List Nat :=
   let m := w.heroes[h]!
   h :: (mates g h).filter fun k => let q := w.heroes[k]!; q.alive && !q.down && q.at_.far m.at_ < d && look g w m.at_ (m.z+eyeOf g w h) (lead g + k)
 
-/-- All acts of a power have an effect now. An attack needs a target in its reach, and a blast needs room for the hero and its friends. -/
-def fits (w : World) (h : Nat) (x : Power) : Bool :=
+/-- Something hurt the hero in the last second. -/
+def threatened (w : World) (m : Hero) : Bool := m.hurtAt != 0 && w.now < m.hurtAt+35
+
+/-- An act that cannot work now would waste the power. An attack needs a target in its reach, and a blast needs room for the hero and its friends. -/
+def possible (w : World) (h : Nat) (act : Act) : Bool :=
   let m := w.heroes[h]!
-  x.acts.all fun act => match act with
+  match act with
   | .cast s => (m.target.any fun t => !allied g w (lead g + h) t &&
-    let q := (place g w t).1
+    let q := (spotAt g w t)
     let d := q.far m.at_
     let far := match s.reach with | .touch n => d < n + radiusOf g t - 6 | _ => true
     fresh w m t && far && 0.97 < m.face.dot (q.sub m.at_).unit && !between g w (friends g w h) m.at_ q &&
       (s.blast = 0 || (s.blast.real + 30 < d && (friends g w h).all fun k => s.blast.real + 30 < w.heroes[k]!.at_.far q)))
-  | .mend _ => decide (m.pack.health < m.pack.most)
-  | .aid d _ => (circle g w h d).any fun k => let q := w.heroes[k]!; decide (q.pack.health < q.pack.most)
   | .raise d => (corpse g w h d).isSome
   | .build kin _ _ => (List.range g.posts.size).any fun i => g.posts[i]!.reserve && g.posts[i]!.foe.kin == kin && (w.units[i]!.mode == .dead || w.units[i]!.side == some h)
   | .leap .. => g.air.isSome
-  | .patch n _ => m.pack.layers.any fun l => l.name == n && l.points < l.most
   | _ => true
+
+/-- An act changes something for the hero or a friend now. A dash helps a hero under fire. In a moment that is no fight at a distance, such as a ball that comes near, the moment is the reason for the dash. -/
+def useful (w : World) (h : Nat) (moment : Moment) (act : Act) : Bool :=
+  let m := w.heroes[h]!
+  match act with
+  | .mend _ => decide (m.pack.health < m.pack.most)
+  | .aid d _ => (circle g w h d).any fun k => let q := w.heroes[k]!; decide (q.pack.health < q.pack.most)
+  | .patch n _ => m.pack.layers.any fun l => l.name == n && l.points < l.most
+  | .gain e _ => !m.pack.has e.name
+  | .share d e _ => (circle g w h d).any fun k => !w.heroes[k]!.pack.has e.name
+  | .dash .. => !(moment matches .near _) || threatened w m
+  | _ => true
+
+/-- All acts of the power are possible, and at least one is of use. So a power that heals and hides also starts without a wound. -/
+def fits (w : World) (h : Nat) (x : Power) : Bool := x.acts.all (possible g w h) && x.acts.any (useful g w h x.moment)
 
 /-- The moment that the brief names for a power has come. -/
 def due (w : World) (h : Nat) (p : Player) (x : Power) : Bool :=
@@ -43,7 +58,7 @@ def due (w : World) (h : Nat) (p : Player) (x : Power) : Bool :=
   | .guard d => m.target.isNone && (duty g w h).any (fun (q,_) => q.far m.at_ < d) && !w.units.any fun u => u.mode != .dead && u.side == some h
   | .travel d => m.target.isNone && d < 16*(m.way.size-m.leg).real
   | .ledge => (m.target.isNone || hurries g w h || w.now < m.climbs) && ledge g w h
-  | .near d => m.target.any fun t => fresh w m t && !allied g w (lead g + h) t && (place g w t).1.far m.at_ < d
+  | .near d => m.target.any fun t => fresh w m t && !allied g w (lead g + h) t && (spotAt g w t).far m.at_ < d
   | .crowd n => n ≤ inView g w h
   | .weak => m.pack.weak
   | .ball => w.balls.any fun b => b.owner != lead g + h && !allied g w b.owner (lead g + h) && b.born + p.react ≤ w.now && [3,6,9,12].any fun n => wide (b.at_.add (b.v.scale n)) m.at_ < g.site.radius + 24
@@ -84,21 +99,35 @@ def perform (w : World) (h : Nat) (p : Player) (k : Nat) (act : Act) : M Unit :=
     mine h fun m => {m with loud := true, noise := w.now+1, fired := m.fired.modify (g.guns.size+k) (· + s.count)}
     release g h p s (g.guns.size+k) (dealing m [])
 
+/-- No power from number `k` on comes back on this tick or changes with the points of the hero. -/
+def idles (w : World) (m : Hero) : Nat → Nat → Bool
+  | 0,_ => true
+  | i+1,k =>
+    let x := m.pack.powers[k]!
+    let (n,next) := m.stock[k]!
+    (match x.charge with
+      | some c => (n == if c ≤ m.energy then 1 else 0) && next == 0
+      | none => !(n < x.uses && next ≤ w.now)) && idles w m i (k+1)
+
 /-- The powers come back, and the computer player uses one of them in its moment. -/
 def castTick (h : Nat) (p : Player) : M Unit := do
   let w ← get
   let m := w.heroes[h]!
   if m.pack.powers.isEmpty then return
-  let stock := m.stock.mapIdx fun k (n,next) => let x := m.pack.powers[k]!; if let some c := x.charge then (if c ≤ m.energy then 1 else 0,0) else if n < x.uses && next ≤ w.now then (n+1,w.now+x.cool) else (n,next)
-  mine h ({· with stock})
+  let calm := idles w m m.stock.size 0
+  let stock := if calm then m.stock else m.stock.mapIdx fun k (n,next) =>
+    let x := m.pack.powers[k]!
+    if let some c := x.charge then (if c ≤ m.energy then 1 else 0,0) else if n < x.uses && next ≤ w.now then (n+1,w.now+x.cool) else (n,next)
+  if !calm then mine h ({· with stock})
   if 0 < g.rules.charge && w.now%32 = 0 then mine h fun m => {m with energy := m.energy+g.rules.charge}
   if m.pack.effects.any (·.effect.mutes) then return
   if !p.casts || w.now%4 != 0 || m.reload.isSome then return
   let eyes := inView g w h
-  for (x,k) in m.pack.powers.zipIdx do
+  for k in [0:m.pack.powers.size] do
+    let x := m.pack.powers[k]!
     if 0 < stock[k]!.1 && (x.busy = 0 || (m.busy = 0 && m.shots.isEmpty)) then
       -- A team keeps its great powers for a fight of several.
-      let saves := x.charge.isSome && teamed g h && !(x.moment matches .wounded .. | .fallen _ | .weak | .ball) && (eyes < 2 || (circle g w h 900).length < 2) && ((mates g h).any fun k => w.heroes[k]!.alive)
+      let saves := x.charge.isSome && teamed g h && !(x.moment matches .wounded .. | .fallen _ | .weak | .ball) && eyes < 2 && (circle g w h 900).length < 2 && ((mates g h).any fun k => w.heroes[k]!.alive)
       if fits g w h x && due g w h p x && !saves then
         if (← roll 100) < p.dodge then
           mine h fun m => {m with stock := m.stock.modify k fun (n,next) => (n-1,if n = x.uses then w.now+x.cool else next), used := m.used.modify k (· + 1), energy := if x.charge.isSome then 0 else m.energy, busy := max m.busy x.busy}

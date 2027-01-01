@@ -17,7 +17,7 @@ def alight (h : Nat) : M Unit := do
     let free := compass.toList.findSome? fun d =>
       let p := u.at_.add (d.unit.scale (r*1.42))
       match feel g w p g.site.radius u.z g.site.size with
-      | some (top,roof,_) => if (top-u.z).abs ≤ g.site.step && g.site.size ≤ roof-top && (List.range (bodies g)).all (fun k => k = lead g + h || !living g w k || radiusOf g k + g.site.radius ≤ wide (place g w k).1 p) then some (p,top) else none
+      | some (top,roof,_) => if (top-u.z).abs ≤ g.site.step && g.site.size ≤ roof-top && (List.range (bodies g)).all (fun k => k = lead g + h || !living g w k || radiusOf g k + g.site.radius ≤ wide (spotAt g w k) p) then some (p,top) else none
       | none => none
     match free with
     | some (p,z) => mine h fun m => {m with at_ := p, z, rides := none, drives := false, jam := 0, v := ⟨0,0⟩, plan := 0, way := #[], leg := 0, tired := w.now+140}
@@ -45,6 +45,10 @@ def drive (h : Nat) (s : Site) (i c : Nat) (sails : Bool) : M Unit := do
 /-- The heroes in a thing. -/
 def riders (w : World) (i : Nat) : List Nat := (List.range g.players.size).filter fun k => w.heroes[k]!.rides == some i
 
+/-- The hero at the gun of a thing: the one who got in last. The driver has it only alone. -/
+def gunner (w : World) (l : List Nat) : Option Nat :=
+  ((l.foldl (init := none) fun (b : Option (Nat × Nat)) k => let m := w.heroes[k]!; if !m.drives && b.all (·.1 ≤ m.seat) then some (m.seat,k) else b).map (·.2)).orElse fun _ => l.head?
+
 /-- The gun on the thing `i` shoots for the hero `h`. -/
 def turretTick (h i k : Nat) (p : Player) : M Unit := do
   let w ← get
@@ -53,7 +57,7 @@ def turretTick (h i k : Nat) (p : Player) : M Unit := do
   if m.target.any (fun t => !allied g w (lead g + h) t) && u.cools ≤ w.now then
     let x := g.guns[k]!
     let t := m.target.getD 0
-    if (place g w t).1.far u.at_ < g.range && look g w u.at_ (u.z+muzzleOf g w (lead g + h)) t && !between g w (friends g w h) u.at_ (place g w t).1 then
+    if (spotAt g w t).far u.at_ < g.range && look g w u.at_ (u.z+muzzleOf g w (lead g + h)) t && !between g w (friends g w h) u.at_ (spotAt g w t) then
       modify fun w => {w with units := w.units.modify i ({· with cools := w.now + max 1 (x.cycle+x.cool)})}
       for _ in [0:max 1 x.shots] do
         mine h fun m => {m with noise := w.now+1, fired := m.fired.modify k (· + x.strike.count)}
@@ -114,7 +118,7 @@ def driveTick (h i : Nat) (ride : Ride) (m : Hero) (friend : List Nat) : M Unit 
   let v := (step.map (·.1)).getD v
   let q := u.at_.add v
   -- Others in the way get hurt. A thing in the way stops it.
-  let hit := (List.range (bodies g)).filter fun k => k != i && living g w k && !(lead g ≤ k && w.heroes[k-lead g]!.rides.isSome) && !apart g w i k && wide (place g w k).1 q < f.radius + radiusOf g k && wide (place g w k).1 q < wide (place g w k).1 u.at_
+  let hit := (List.range (bodies g)).filter fun k => k != i && living g w k && !(lead g ≤ k && w.heroes[k-lead g]!.rides.isSome) && !apart g w i k && wide (spotAt g w k) q < f.radius + radiusOf g k && wide (spotAt g w k) q < wide (spotAt g w k) u.at_
   match (if hit.any (· < lead g) then none else step.map (·.2)) with
   | some z =>
     modify fun w => {w with units := w.units.modify i ({· with at_ := q, z, v})}
@@ -140,18 +144,19 @@ def rideTick (h : Nat) (p : Player) : M Unit := do
   let w ← get
   let m := w.heroes[h]!
   let friend := riders g w i
-  let close := m.target.any fun t => !allied g w (lead g + h) t && (place g w t).1.far u.at_ < 450
+  let close := m.target.any fun t => !allied g w (lead g + h) t && (spotAt g w t).far u.at_ < 450
   let broken := 3*u.health < (g.posts[i]!.foe.health : Int)
   -- Without a driver nobody waits in it.
   let armed := ride.turret.isSome && !broken
   -- The gun on the thing shoots for the last friend in it.
-  if let some k := ride.turret then if friend.getLast? == some h then turretTick g h i k p
+  let shooter := gunner w friend == some h
+  if let some k := ride.turret then if shooter then turretTick g h i k p
   if (close && !armed) || broken || !(friend.any fun k => w.heroes[k]!.drives) then
     for k in friend do alight g k
     return
   if !m.drives then
     mine h ({· with face := toward m p (sight g w m u.v.unit), busy := m.busy-1})
-    if armed && friend.getLast? == some h then return
+    if armed && shooter then return
     return ← shoots g h p
   driveTick g h i ride m friend
 

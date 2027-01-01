@@ -82,6 +82,8 @@ structure Skill where
   reads : Bool := true
   /-- Strong roles hide until they know something or are in danger. -/
   hides : Bool := true
+  /-- If `hides` holds, a liar chooses the target of its harmful action by chance in this percent of the nights. Otherwise it takes the seat that looks clean and strong, where a guard waits. -/
+  mixes : Nat := 50
   /-- In a bluffing game, how often a player thinks about a claim that is false. -/
   bluffs : Nat := 15
   /-- In a bluffing game, challenge a claim with a smaller chance to be true. -/

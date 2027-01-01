@@ -25,6 +25,8 @@ import Gamelib.Verification.Balance.Match
 import Gamelib.Verification.Balance.Plans
 import Gamelib.Verification.Balance.Players
 import Gamelib.Verification.Balance.Stages
+import Gamelib.Verification.Balance.Stored
+import Gamelib.Verification.Balance.Strong
 
 open Verso.Genre Manual InlineLean
 
@@ -39,7 +41,7 @@ A simulation plays your rules many times with computer players. It compares vers
 what people do or enjoy.
 
 * Start with {ref "balance-lab"}[the balance of a whole game]. It names the steps that the other sections use.
-* {ref "balance-players"}[Computer players for any game], {ref "balance-two-sides"}[records between two sides] and
+* {ref "balance-players"}[Computer players for any game], {ref "balance-strong"}[strong players], {ref "balance-two-sides"}[records between two sides] and
   {ref "balance-audit"}[matchups, picks and luck] help with rules of your own.
 * {ref "balance-dial"}[A choice of an amount] and {ref "balance-careers"}[growth over many runs] answer one question each.
 * For a genre, see {ref "balance-deck-run"}[a run with a deck], {ref "balance-card-duel"}[a duel of two decks],
@@ -48,6 +50,47 @@ what people do or enjoy.
 
 The {ref "brief-kind"}[table of kinds of games] links complete examples. For the limits of each engine, see
 [game simulations](https://github.com/yunik1004/gamelib/blob/main/docs/Modules.md#game-simulations) in the module guide.
+
+# Keep luck out of a claim about wins
+%%%
+tag := "balance-clear"
+%%%
+
+A trial with fixed seeds always gives the same result. This makes the build stable, but it does not make the claim true. With 48 games, a side that really wins half of its games often wins 60 of 100. Ask for a clear verdict.
+
+Import `Gamelib.Verification.Balance.Stored`.
+
+```lean
+namespace BalanceExamples.Clear
+open Gamelib Lab
+
+-- "The new guard wins more than half." 29 of 48 look good and prove nothing.
+#guard (29 : Rat)/48 > 1/2 && !(Wins.above ⟨29,48⟩ (1/2))
+#guard Wins.above ⟨1160,1920⟩ (1/2)
+-- How many games does a clear verdict need, if the share stays the same?
+#guard Wins.needs ⟨29,48⟩ ⟨0,1/2⟩ == some 154
+
+/-- A long trial. The setup holds the rules. -/
+def play (damage seed : Nat) : Bool := ((Dice.ofSeed seed).roll 100).1 < 50+damage
+def rows : List (Stored Nat) :=
+  [{name := "strong hit",setup := 9,first := 5000,games := 2000,won := 1178,head := 1982525727247}]
+/-- The mark that `mark` gave at the time of the trial. -/
+def mark : String := toString (repr (StoredTrials.setups rows))
+def trials : StoredTrials Nat := {rows,mark := "[(\"strong hit\", 9, 5000, 2000)]"}
+#guard trials.issues mark play == []
+#guard trials.holds ["strong hit"] fun l => l.all (·.between (1/2) (2/3))
+-- Another rule makes the stored result old.
+#guard trials.issues mark (fun damage seed => play (damage+30) seed) != []
+end BalanceExamples.Clear
+```
+
+1. Choose the number of games before the trial, and use seeds that no tuning used. A trial that grows until it passes lets luck through.
+2. Judge a share with {name Gamelib.Lab.Wins}`Wins`, a difference with {name Gamelib.Lab.Gap}`Gap`, and a number such as deaths or coins with {name Gamelib.Lab.Mean}`Mean`. State the greatest possible distance of two numbers as the `range` of a mean, because a small sample can miss the rare great ones. Each asks for 2.5 standard deviations to spare. Use {name Gamelib.Lab.Gap.paired}`Gap.paired` if both versions play the same seeds.
+3. Read `issue?`. It says how many games are missing. If the share lies on the limit, more games do not help. Change the design, or find a better reason for the limit.
+4. If the trial is too long for the build, play it once in a compiled program, and keep the counts in {name Gamelib.Lab.StoredTrials}`StoredTrials`. The mark tells when the rules changed, and the build plays the first games again and compares each answer with `head`. {name Gamelib.Lab.StoredTrials.measure}`StoredTrials.measure` prints both numbers.
+5. Give the sample a broken version that really plays a broken game. Such a game fails clearly after few matches.
+
+The smallest of ten shares is often low by chance, so demand a clear verdict for each of them. The verdict holds for these computer players. It does not say how people play.
 
 # Test the balance of a whole game
 %%%
@@ -442,6 +485,70 @@ The game stops after `limit` steps. {name Gamelib.Lab.Tally}`Tally` counts such 
 
 A big game is faster in a module of your library than in a test file. In a test file, name the game and the players as definitions, so that each worker makes its own copy.
 
+# Check whether the balance holds for strong players
+%%%
+tag := "balance-strong"
+%%%
+
+A fair result between weak players can be wrong. People get better, and then one side can win nearly always. Give the same player more time to think, step by step, and watch the result.
+
+Import `Gamelib.Verification.Balance.Strong`.
+
+```lean
+namespace BalanceExamples.Strong
+open Gamelib Lab
+
+/-- Take one, two or three stones. The last stone wins.
+The state holds the stones and whether the first seat moves. -/
+def moves (v : Nat × Bool) : Array Nat := (Array.range (min 3 v.1)).map (· + 1)
+def game : Lab.Game (Nat × Bool) Nat (Nat × Bool) where
+  turn s := .of s.2
+  view _ s := s
+  step s x y d := ((s.1 - ((if s.2 then x else y).getD 1),!s.2),d)
+  over s := if s.1 = 0 then some (.won !s.2) else none
+def arena : Arena (Nat × Bool) Nat (Nat × Bool) :=
+  {game,start := fun d => ((10,true),d),limit := 20}
+
+def thinker : Thinker ((Nat × Bool) × Dice) Nat (Nat × Bool) where
+  game := game.party
+  who v := if v.2 then 0 else 1
+  moves
+  imagine v d := (v,d)
+  key v := v.1.toUInt64
+def player (tries : Nat) : Player (Nat × Bool) Nat := thinker.player {tries}
+
+def points (o : Option Bool) : Option Int := o.map fun won => if won then 1000 else -1000
+/-- Both sides have the same budget. Does the first seat win? -/
+def question (budget seed : Nat) : Option Int :=
+  points (arena.play (player budget) (player budget) (.ofSeed seed)).won
+/-- The greater budget against the smaller one. The seats change with the seed. -/
+def duel (now before seed : Nat) : Option Int :=
+  points (arena.seat (player now) (player before) (seed/2) (seed%2 = 1)).won
+def ladder : List Rung := climb (doubles 2 9) duel question 60
+
+-- Weak players see a fair game. Strong ones show that the first seat always wins.
+#guard ladder[0]!.result.share < 6/10 && ladder[8]!.result.share == 1
+-- The result stops moving at some budget, but not among the first four.
+def settles : Settled → Bool
+  | .from_ _ => true
+  | _ => false
+#guard settles (verdict ladder (1/10)) && !settles (verdict (ladder.take 4) (1/10))
+end BalanceExamples.Strong
+```
+
+1. Write a {name Gamelib.Lab.Thinker}`Thinker`. Its `imagine` makes a whole state from a view and fills the hidden parts by chance. Test it with {name Gamelib.Lab.Thinker.misfits}`Thinker.misfits`. The player gets only the view, so it cannot read hidden cards.
+2. Let the players climb a ladder of budgets with {name Gamelib.Lab.climb}`climb`. `question` asks what you want to know, such as the wins of one deck against another. `duel` shows whether more time still helps.
+3. Read {name Gamelib.Lab.verdict}`verdict`. `from_ b` says that the result stays the same from the budget `b` on. `moves` says that it still changes. `unsure` asks for more games.
+4. Read {name Gamelib.Lab.skillTo}`skillTo`. If the greatest budget still beats the one before, stronger players exist.
+5. For a game with bluffs, use {name Gamelib.Lab.Thinker.scholar}`Thinker.scholar` in place of the search. The search does not learn from the bets of the other side.
+6. For a long game with players of your own, turn their numbers into knobs. {name Gamelib.Lab.exploit}`exploit` looks for the settings that beat one fixed player. {name Gamelib.Lab.league}`league` lets both sides improve in turns.
+7. For more than two roles, such as the six openings of a strategy game, describe them with {name Gamelib.Lab.Roles}`Roles`. {name Gamelib.Lab.Roles.alone}`Roles.alone` tunes one role against all others, {name Gamelib.Lab.Roles.league}`Roles.league` tunes all of them, and {name Gamelib.Lab.Roles.table}`Roles.table` shows each pair.
+8. Store the best players that a search finds as data, and check only them in the build. The search itself can take an hour.
+
+Do this before you call a game fair. In one design of this repository, three thieves won about 60 of 100 games against a keeper. Then a search tuned the keeper alone, and the same thieves won fewer than 20.
+
+A search that finds no weak spot proves nothing. Another player can still find one. The numbers hold for these computer players and do not predict people.
+
 # Test a duel of two decks
 %%%
 tag := "balance-card-duel"
@@ -481,6 +588,8 @@ def duels : Table := table rules [fast,slow] 200
 -- This finite sample compares two decks for these computer players only.
 #guard duels.reports.length == 200 && duels.reports.all fun x => !x.endless
 #guard duels.rate 0 1 + duels.rate 1 0 == 1
+-- The player makes the same moves if all lists of cards are turned around.
+#guard (List.range 4).all fun k => torn rules fast slow (Dice.ofSeed k) == []
 -- The proof of the flow model gives a limit for the moves of a turn.
 #guard (rules.turnLimit? [0,1,2,3,4]).any fun n =>
   duels.reports.all fun x => x.longest ≤ n
@@ -502,6 +611,7 @@ end BalanceExamples.CardDuel
    No theorem says that the duel keeps this model, so compare the limit with simulated turns.
 3. Play each deck against each other deck with {name Gamelib.CardDuel.table}`table`. Read {name Gamelib.Lab.openers}`openers` for the first player. Compare rules with
    and without an extra card for the second player.
+   A deck list has no order for people. Look with {name Gamelib.CardDuel.torn}`torn` and {name Gamelib.CardDuel.orderRates}`orderRates` for a result that depends on it.
 4. Use {name Gamelib.Lab.cycles}`cycles` and {name Gamelib.Lab.shares}`shares` for the field, and {name Gamelib.CardDuel.drawnWorth}`drawnWorth` for single cards.
 5. Search for a better list with {name Gamelib.CardDuel.improve}`improve`. Test a new card with {name Gamelib.CardDuel.slotIn}`slotIn`. Then give the same search a card that is
    much too strong, and count on how many seed sets it finds this card.

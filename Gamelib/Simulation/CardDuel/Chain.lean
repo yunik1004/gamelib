@@ -277,10 +277,10 @@ def run (r : Rules) : Nat → CardDuel → CardDuel
     match (if !r.lead || !d.opening.isEmpty then none else (d.around d.active).find? fun s => !(d.seat s).field.isEmpty && (d.front? s).isNone) with
     | some s =>
       let l := (d.seat s).field
-      if l.length = 1 || foreign s then run r fuel (d.setFront s ((l.foldl (fun (x : Body) b => if x.health < b.health then b else x) (l.headD default)).id)) else {ask d with leading := some s}
+      if l.length = 1 || foreign s then run r fuel (d.setFront s ((d.sortBy (fun id => 1000000-((d.body? id).elim 0 (·.2.health))) (l.map (·.id))).headD 0)) else {ask d with leading := some s}
     | none =>
     match d.cull? r with
-    | some (s,l) => if foreign s then run r fuel (d.remove r [l.getLastD 0]) else {ask d with culling := some s}
+    | some (s,l) => if foreign s then run r fuel (d.remove r [(d.sortBy (fun id => (d.body? id).elim 0 (·.2.force)) l).headD 0]) else {ask d with culling := some s}
     | none =>
     match d.placing,d.forges with
     | x :: rest,_ =>
@@ -305,9 +305,9 @@ def run (r : Rules) : Nat → CardDuel → CardDuel
           if a.blind && final && (!a.may || l.agreed) then
             let all := t :: more
             -- Nobody knows the result before. A plan expects one of the targets.
-            let (k,dice) := if d.dream.isSome then (more.length/2,d.dice) else d.dice.roll all.length
+            let (k,dice) := if d.dream.isSome then (((d.expect? all).map all.idxOf).getD 0,d.dice) else d.dice.roll all.length
             run r fuel (({go {l with agreed := true,target := some (all.getD k t)} with dice,news := d.news+1}))
-          else if foreign (if a.other then d.foe l.owner else l.owner) || (more.isEmpty && !(a.may && !l.agreed)) then run r fuel (go {l with agreed := true,target := if a.defers && r.chain && !d.resolving then none else some t}) else {ask d with swapped := a.other}
+          else if foreign (if a.other then d.foe l.owner else l.owner) || (more.isEmpty && !(a.may && !l.agreed)) then run r fuel (go {l with agreed := true,target := if a.defers && r.chain && !d.resolving then none else some ((d.pickOne? (t :: more)).getD t)}) else {ask d with swapped := a.other}
     if d.resolving then
       match d.chain with
       | l :: rest =>

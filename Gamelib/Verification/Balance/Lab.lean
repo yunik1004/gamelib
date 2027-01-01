@@ -39,17 +39,23 @@ structure Trial where
   wins : Array Bool
   deriving Repr, DecidableEq, Inhabited
 
+/-- A list with only this value. The compiler does not look through this function, so it cannot move the work for `a` into a task. Give it all values that a task reads. -/
+@[noinline] def held {A : Type} (a : A) : List A := [a]
+
 /-- `sweep` that leaves out the rest of the work if nobody needs the answer any more, see `Gamelib.stopped`. -/
-private unsafe def sweepUnsafe {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
-  let tasks := max 1 tasks
-  let size := max 1 ((count + tasks - 1)/tasks)
-  ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i =>
-    if i < count && !unsafeBaseIO (stopped i) then some (f i) else none).flatMap Task.get
+@[inline] unsafe def sweepUnsafe {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A := match held (count,f,tasks) with
+  | [] => []
+  | (count,f,tasks) :: _ =>
+    let tasks := max 1 tasks
+    let size := max 1 ((count + tasks - 1)/tasks)
+    ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i =>
+      if i < count && !unsafeBaseIO (stopped i) then some (f i) else none).flatMap Task.get
 
 /-- The results of `f` for all numbers below `count`, in their order. At most `tasks` workers share the work, eight without another number. `sweep_eq` proves that the number of workers does not
-change the results. A sweep inside another one multiplies the workers. The interpreter evaluates a definition without arguments again when a task reads it. The compiler can also move a `let` into `f`.
-So write a function that receives a large value as an argument and calls `sweep`. Only a caller that has thrown the answer away gets a shorter list, see `Gamelib.stopped`. -/
-@[implemented_by sweepUnsafe] def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
+change the results. A sweep inside another one multiplies the workers. The interpreter evaluates a definition without arguments of the same file again in each worker that reads it.
+So write a function that receives a large value as an argument and calls `sweep`. The function is inline, so each worker keeps its values from game to game. A compiled function that receives `f` and
+calls `sweep` loses them after each game, unless it is inline too. Only a caller that has thrown the answer away gets a shorter list, see `Gamelib.stopped`. -/
+@[inline, implemented_by sweepUnsafe] def sweep {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat := 8) : List A :=
   let tasks := max 1 tasks
   let size := max 1 ((count + tasks - 1)/tasks)
   ((List.range ((count + size - 1)/size)).map fun k => spawn fun _ => ((List.range size).map (k*size + ·)).filterMap fun i => if i < count then some (f i) else none).flatMap Task.get
@@ -87,7 +93,7 @@ theorem sweep_eq {A : Type} (count : Nat) (f : Nat → A) (tasks : Nat) : sweep 
   rw [← List.filterMap_flatMap,blocks,eq,cut]
 
 /-- `sweep` for the entries of a list: the results of `f` in the order of the list, with at most `tasks` workers. -/
-def parallel {A B : Type} (l : List A) (f : A → B) (tasks : Nat := 8) : List B :=
+@[inline] def parallel {A B : Type} (l : List A) (f : A → B) (tasks : Nat := 8) : List B :=
   let l := l.toArray
   (sweep l.size (fun i => l[i]?.map f) tasks).filterMap id
 
@@ -99,7 +105,7 @@ theorem parallel_eq {A B : Type} (l : List A) (f : A → B) (tasks : Nat) : para
 
 /-- Play the seeds from `first` on. At most `tasks` workers share the runs, eight without another number, and `trial_wins` proves that they give the same results as one thread. Compare two versions
 on the same seeds. After a search, test the result on seeds that the search did not use. -/
-def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) (tasks : Nat := 8) : Trial := ⟨(sweep runs (fun k => play (.ofSeed (first+k))) tasks).toArray⟩
+@[inline] def trial (runs : Nat) (play : Dice → Bool) (first : Nat := 0) (tasks : Nat := 8) : Trial := ⟨(sweep runs (fun k => play (.ofSeed (first+k))) tasks).toArray⟩
 
 theorem trial_wins (runs : Nat) (play : Dice → Bool) (first tasks : Nat) :
     (trial runs play first tasks).wins = (Array.range runs).map fun k => play (.ofSeed (first+k)) := by

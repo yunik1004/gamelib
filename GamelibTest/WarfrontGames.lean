@@ -46,6 +46,12 @@ def number (s : State) (k : String) (side : Nat := 0) : Nat := s.world.bodies.co
 #guard let s := game.obey start 0 (.make 0); (mine s).jobs.length == 1 && (mine s).purse[0]! == 0 && number (game.run 79 s) "drudge" == 5 && number (game.run 80 s) "drudge" == 6 && game.used s 0 == 6
 #guard (mine (game.obey (game.obey start 0 (.make 0)) 0 (.make 0))).jobs.length == 1 && (mine (game.obey rich 0 (.make 1))).jobs == [] && (mine (game.obey (game.obey rich 0 (.make 0)) 0 (.make 0))).jobs.length == 1
 #guard let full := {rich with world := (List.range 5).foldl (fun w _ => (game.war.add w 0 0 (700,2400)).1) rich.world}; (mine (game.obey full 0 (.make 0))).jobs == []
+-- At the end of a walk a fighter guards the place and a worker holds it. A worker who digs keeps its order.
+#guard let s := game.obey start 0 (.dig 1 2)
+  let (w,pike) := game.war.add s.world 1 0 (1500,2400) (.go (1540,2400))
+  let s := {s with world := w.modify 2 ({· with order := .go (700,1500)}) |>.modify 3 fun b => {b with order := .go b.at_}}
+  let order (id : Nat) := ((game.arrive s).world.body? id).map (·.order)
+  (pike.bind order) == some (.push (1540,2400)) && order 3 == some .hold && order 1 == (s.world.body? 1).map (·.order) && ((game.arrive s 30).world.body? (pike.getD 0)).map (·.order) == some (.go (1540,2400))
 -- A builder walks, works and is free again. Its death ends the work.
 def built : State := game.obey rich 0 (.build 5 (1200,1500) (some 1))
 #guard (mine built).works.length == 1 && (mine built).purse[0]! == 880 && number (game.run 150 built) "yard" == 0 && number (game.run 260 built) "yard" == 1 && (mine (game.run 260 built)).works == []

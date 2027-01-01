@@ -15,13 +15,15 @@ namespace Gamelib.Blockout.Rumble
 
 private def World.frame (w : World) (c : Scene) : Frame := (((w.bodies[c.index]?).join).map (·.frame)).getD c.next
 
+private def depths : Array Float := #[0.0,0.5,1.0,1.5,2.0]
 /-- A body at `p` stands or falls at most two meters to a solid that does not hurt. -/
 def stands (scene : Array Scene) (w : World) (p : Vec) : Bool :=
   scene.any fun c => c.solid.kind.stands && !c.solid.hurts && !w.absent c.index &&
     let f := World.frame w c
     let d := p - f.at_
     let far := c.reach + 2.4
-    d.dot d ≤ far*far && [0.0,0.5,1.0,1.5,2.0].any fun d => (c.touch f (p - ⟨0,0,d⟩) 0.3).isSome
+    -- One ball around all five places rejects most solids.
+    d.dot d ≤ far*far && !c.misses f p.x p.y (p.z-1) 1.301 && depths.any fun d => !c.misses f p.x p.y (p.z-d) 0.3 && (c.touch f (p - ⟨0,0,d⟩) 0.3).isSome
 
 /-- A solid that hurts comes nearer than `gap` to the middle of a body at `p`. -/
 private def menaced (scene : Array Scene) (w : World) (p : Vec) (gap : Float) : Bool :=
@@ -136,24 +138,44 @@ private def steer (body : Runner) (p : Player) (scene : Array Scene) (world : Wo
     let choice := #[Vec.veer e 45,Vec.veer e (-45),{},Vec.veer e 90,Vec.veer e (-90),home,-e] ++ Vec.compass
     (choice.find? safe).getD (if ring.any fun (c,r,_) => r < (here - c).flat.length + 1 then home else e)
 
-/-- Bodies push each other apart. The lighter one moves more. -/
+/-- Of `k` fighters from number `j` on, how many come before the first one that is near enough to a body at `x`, `y` and `z` for a push. This loop runs for all pairs on each tick, so it makes no object. -/
+private def crowd (seats : @& Array Seat) (men : @& Array Man) (x y z radius : Float) : Nat → Nat → Nat
+  | 0,_ => 0
+  | k+1,j =>
+    match men[j]?,seats[j]? with
+    | some o,some s =>
+      let gap := radius + s.fighter.body.radius
+      if !o.gone && (o.p.at_.x - x).abs < gap && (o.p.at_.y - y).abs < gap && (o.p.at_.z - z).abs < 1.4 then 0 else crowd seats men x y z radius k (j+1) + 1
+    | _,_ => crowd seats men x y z radius k (j+1) + 1
+
+/-- Fighters `i` and `j` push each other apart if their bodies meet. The lighter one moves more. -/
+private def pushed (s r : Seat) (i j : Nat) (x y : Man) (men : Array Man) : Array Man :=
+  let d := y.p.at_ - x.p.at_
+  let gap := s.fighter.body.radius + r.fighter.body.radius
+  if !(d.flat.length < gap) then men else
+    let e := d.flat.unitOr ⟨1,0,0⟩ 1e-6
+    let (ma,mb) := (s.fighter.body.mass,r.fighter.body.mass)
+    let share := mb/(ma+mb)
+    let v := min 0 ((y.p.velocity - x.p.velocity).dot e)
+    let way := min (gap - d.flat.length) 0.1
+    (men.set! i {x with p := {x.p with at_ := x.p.at_ - e.scale (way*share),velocity := x.p.velocity + e.scale (v*share)}}).set! j
+      {y with p := {y.p with at_ := y.p.at_ + e.scale (way*(1-share)),velocity := y.p.velocity - e.scale (v*(1-share))}}
+
+/-- All bodies push each other apart. -/
 private def apart (seats : Array Seat) (men : Array Man) : Array Man := Id.run do
   let mut men := men
   for i in [0:men.size] do
-    for j in [i+1:men.size] do
-      let (some x,some y) := (men[i]?,men[j]?) | continue
-      if x.gone || y.gone || x.heldBy.isSome || y.heldBy.isSome then continue
-      let d := y.p.at_ - x.p.at_
-      let (some s,some r) := (seats[i]?,seats[j]?) | continue
-      let gap := s.fighter.body.radius + r.fighter.body.radius
-      if d.x.abs < gap && d.y.abs < gap && d.z.abs < 1.4 && d.flat.length < gap then
-        let e := d.flat.unitOr ⟨1,0,0⟩ 1e-6
-        let (ma,mb) := (s.fighter.body.mass,r.fighter.body.mass)
-        let share := mb/(ma+mb)
-        let v := min 0 ((y.p.velocity - x.p.velocity).dot e)
-        let way := min (gap - d.flat.length) 0.1
-        men := (men.set! i {x with p := {x.p with at_ := x.p.at_ - e.scale (way*share),velocity := x.p.velocity + e.scale (v*share)}}).set! j
-          {y with p := {y.p with at_ := y.p.at_ + e.scale (way*(1-share)),velocity := y.p.velocity - e.scale (v*(1-share))}}
+    let mut j := i+1
+    -- Each turn of this loop finds the next pair, so it needs at most as many turns as there are fighters.
+    for _ in [i+1:men.size] do
+      if men.size ≤ j then break
+      let (some x,some s) := (men[i]?,seats[i]?) | break
+      if x.gone || x.heldBy.isSome then break
+      j := j + crowd seats men x.p.at_.x x.p.at_.y x.p.at_.z s.fighter.body.radius (men.size-j) j
+      let some y := men[j]? | break
+      let some r := seats[j]? | break
+      if y.heldBy.isNone then men := pushed s r i j x y men
+      j := j+1
   return men
 
 /-! ## State of play -/
@@ -385,9 +407,12 @@ private def decide (i : Nat) (seat : Seat) (g : Game) (m : Man) : Act × Man × 
   let (want,act,m,dice) := match m.holds with
     | some j => let (want,act) := carry r x g seat.fighter m j; (want,act,m,dice)
     | none => fight r x i seat foe g m dice
+  -- Without `hides` no dice roll, so the other pilots keep their results.
+  let (hide,dice) := if pilot.hides = 0 then (false,dice) else dice.chance pilot.hides
   let (wild,dice) := dice.chance pilot.wild
   let (turn,dice) := dice.roll 360
-  let want := if wild then Vec.veer ⟨1,0,0⟩ turn.real else want
+  let want := if wild || hide then Vec.veer ⟨1,0,0⟩ turn.real else want
+  let act := if hide then .none else act
   let act := match act with | .throw e => if wild then .throw (Vec.veer e (turn.real/4 - 45)) else act | _ => act
   let (want,m) := detour x want (turn < 180) busy m
   let e : Vec := if want.length < 0.3 then {} else want.flat.unit
@@ -615,22 +640,29 @@ private def turn (i : Nat) (g : Game) : Game := Id.run do
   if let some why := exit? r x g m then (g,m) := leave r x i why g m
   return g.save i m
 
+/-- A fighter from number `i` on is in the arena and belongs to another side than `s`. -/
+private def others (s : Nat) (men : @& Array Man) (side : @& Array Nat) : Nat → Nat → Bool
+  | 0,_ => false
+  | k+1,i => (match men[i]?,side[i]? with | some m,some t => !m.gone && t != s | _,_ => false) || others s men side k (i+1)
+
 /-- The result if the round ends after this tick, the last one of the round with `final`. -/
 private def finish? (final : Bool) (g : Game) : Option Round :=
-  let out := {g.out with out := g.left.toList,pickups := g.pickups.toList}
+  -- Only the end of the round needs the lists.
+  let out (_ : Unit) : Round := {g.out with out := g.left.toList,pickups := g.pickups.toList}
   if r.hauls then
     let count := r.haul.nests.mapIdx fun k _ => r.haul.ahead.getD k 0 + (List.range g.items.size).countP fun n => r.nest? (g.items.getD n {}) == some k && !g.carried n
-    let out := {out with nests := count.toList}
-    if let some k := count.findIdx? (r.haul.need ≤ ·) then some {out with won := some k}
+    let out (u : Unit) : Round := {out u with nests := count.toList}
+    if let some k := count.findIdx? (r.haul.need ≤ ·) then some {out () with won := some k}
     else if final then
       let top := count.foldl max 0
-      some {out with stalled := true,won := if count.countP (· == top) = 1 then count.findIdx? (· == top) else none}
+      some {out () with stalled := true,won := if count.countP (· == top) = 1 then count.findIdx? (· == top) else none}
     else none
   else
-    let living := ((g.men.zip r.side).filter fun (m,_) => !m.gone).map (·.2)
-    match living[0]? with
-    | none => some out
-    | some s => if living.all (· == s) then some {out with won := some s} else none
+    -- The side of the first fighter in the arena. The round goes on as long as somebody of another side is there too.
+    let first := (g.men.findIdx? (!·.gone)).bind (r.side[·]?)
+    match first with
+    | none => some (out ())
+    | some s => if others s g.men r.side g.men.size 0 then none else some {out () with won := some s}
 
 /-- The arena of a round in which the storm closes around `eye`. -/
 private def Arena.of (a : Rumble) (st : Stage) (seats : Array Seat) (crown : Option Nat) (eye : Vec) : Arena := {

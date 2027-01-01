@@ -36,9 +36,14 @@ def search (h : Nat) : M (Option Nat) := do
     return g.site.stand p z
 
 /-- The place on deep water nearest to a point. -/
-def shore (s : Site) (p : Spot) : Option Nat := ((List.range s.flat).foldl (init := none) fun (b : Option (Float × Nat)) c =>
-  let r := s.cells[c]!.room
-  if r < s.rooms.size && s.rooms[r]!.swims then let d := (s.spotOf c).far p; if b.all (d < ·.1) then some (d,c) else b else b).map (·.2)
+def shore (s : Site) (p : Spot) : Option Nat := if s.waters.isEmpty then none else some (nearest s.waters.size 0 0 ((s.spotOf s.waters[0]!).far p + 1))
+where
+  nearest : Nat → Nat → Nat → Float → Nat
+    | 0,_,best,_ => best
+    | k+1,i,best,far =>
+      let c := s.waters[i]!
+      let d := (s.spotOf c).far p
+      if d < far then nearest k (i+1) c d else nearest k (i+1) best far
 
 /-- A thing with a free seat that shortens a long way: one near the hero that stands empty or in which a friend sits. -/
 def lift? (w : World) (h : Nat) (goal : Spot) : Option Nat := do
@@ -55,12 +60,17 @@ def lift? (w : World) (h : Nat) (goal : Spot) : Option Nat := do
         (!r.sails || (shore s goal).any fun k => (s.spotOf k).far goal + 600 < far)
   (good.foldl (fun (b : Option (Float × Nat)) i => let d := w.units[i]!.at_.far m.at_; if b.all (d < ·.1) then some (d,i) else b) none).map (·.2)
 
-/-- The places that things such as barrels close. The result is empty if there is no such thing. -/
-def closedCells (w : World) : Array Bool := Id.run do
+/-- The places that things such as barrels close have the number one in the table, and all others zero. -/
+def closedCells (w : World) : Table := Id.run do
   let s := g.site
-  let mut blocked := if (w.units.zipIdx.any fun (u,i) => u.mode != .dead && g.posts[i]!.foe.solid) then Array.replicate s.cells.size false else #[]
-  for (u,i) in w.units.zipIdx do
+  let mut blocked := Table.filled 0 0
+  let mut empty := true
+  for i in [0:w.units.size] do
+    let u := w.units[i]!
     if u.mode != .dead && g.posts[i]!.foe.solid then
+      if empty then
+        blocked := Table.filled s.cells.size 0
+        empty := false
       let r := g.posts[i]!.foe.radius + s.radius + 8
       let n := (r/Site.fine).ceil.toUInt64.toNat
       if let some k := s.cellAt u.at_ then
@@ -70,11 +80,15 @@ def closedCells (w : World) : Array Bool := Id.run do
             if c < s.flat && wide u.at_ (s.spotOf c) < r then
               for l in [0:s.cells.size/max 1 s.flat] do
                 let c := c+l*s.flat
-                if c < s.flat || (s.cells[c]!.floor-u.z).abs < g.posts[i]!.foe.height then blocked := blocked.set! c true
+                if c < s.flat || (s.cells[c]!.floor-u.z).abs < g.posts[i]!.foe.height then blocked := blocked.set c 1
   return blocked
+/-- The place has the number one in the table of the closed places. -/
+@[inline] def closes (closed : Table) (k : Nat) : Bool := match closed.parts[k/256]? with
+  | some l => (match l[k%256]? with | some n => n != 0 | none => false)
+  | none => false
 
 /-- Go to a thing that shortens the way to a goal, or step into it. The answer tells whether the hero does so. -/
-def boards (h c : Nat) (closed : Array Bool) (goal : Spot) : M Bool := do
+def boards (h c : Nat) (closed : Table) (goal : Spot) : M Bool := do
   let w ← get
   let m := w.heroes[h]!
   let s := g.site
@@ -82,12 +96,13 @@ def boards (h c : Nat) (closed : Array Bool) (goal : Spot) : M Bool := do
   let u := w.units[i]!
   if u.at_.far m.at_ < (radiusOf g i+34)*1.42 + 14 then
     let driver := !(w.heroes.any fun x => x.rides == some i)
-    mine h ({· with rides := some i, drives := driver, rode := 0, jam := 0, plan := 0, way := #[], leg := 0, shots := #[], reload := none, using_ := none})
+    let seat := w.heroes.foldl (fun n x => if x.rides == some i then max n (x.seat+1) else n) 0
+    mine h ({· with rides := some i, drives := driver, seat, rode := 0, jam := 0, plan := 0, way := #[], leg := 0, shots := #[], reload := none, using_ := none})
     return true
   let near := compass.toList.foldl (init := none) fun (b : Option (Float × Nat)) d => match s.stand (u.at_.add ⟨(radiusOf g i+34)*(d.x+0.5).floor,(radiusOf g i+34)*(d.y+0.5).floor⟩) (some u.z) with
     | some k => let n := (s.spotOf k).far m.at_; if b.all (n < ·.1) then some (n,k) else b
     | none => b
-  if let some (_,k) := near then if let some (_,way) := s.route c k m.pack.held (fun k => closed[k]?.getD false) (climbOf g m.pack) (2*s.bound c k + 40) then
+  if let some (_,k) := near then if let some (_,way) := s.route c k m.pack.held (closes closed) (climbOf g m.pack) (2*s.bound c k + 40) then
     mine h ({· with way, leg := 0, plan := w.now+35, stuck := false})
     return true
   return false
@@ -141,13 +156,16 @@ def plan (h : Nat) (p_ : Player) : M Unit := do
   let seek ← if first.isNone && after.isNone && !g.rules.rings.isEmpty then search g h else pure none
   let aim := ((first.orElse fun _ => after).bind fun (p,z) => s.stand p z).orElse fun _ => seek
   let climb := climbOf g m.pack
-  let shutOff := fun k => closed[k]?.getD false
+  let shutOff := closes closed
   -- A thing can stand on the goal. Then the hero goes to the nearest free place beside it.
   let beside (k : Nat) : Nat := if !shutOff k then k else ((List.range 6).findSome? fun r => compass.toList.findSome? fun d =>
     (s.stand ((s.spotOf k).add (d.scale ((r+1).real*Site.fine))) (some s.cells[k]!.floor)).filter fun e => !shutOff e).getD k
   let aim := aim.map beside
   -- Without an item in reach, only the way to the far goal counts. A cost of 130 is less than 1100 units.
-  let picks := first.isNone && w.loot.zipIdx.any fun ((d,p),i) => !w.taken[i]! && p.far m.at_ < 1100 && wants g m d && !(storm g w p)
+  let rec lies : Nat → Bool
+    | 0 => false
+    | i+1 => (let (d,p) := w.loot[i]!; p.far m.at_ < 1100 && !w.taken[i]! && !(storm g w p) && wants g m d) || lies i
+  let picks := first.isNone && lies w.loot.size
   let short (k : Nat) : Option (Nat × Array Nat) :=
     let more := boost g w h
     if (crate? g w h).isSome then s.route c k m.pack.held shutOff (climb+more) else
@@ -157,16 +175,24 @@ def plan (h : Nat) (p_ : Player) : M Unit := do
     let way ← detour g h p_ c k n way shutOff climb
     mine h ({· with way, leg := 0, plan := w.now+105, stuck := false})
     return
-  let (cost,back) := s.spread c m.pack.held shutOff (aim.map fun _ => 130) climb
   let far := 1000000000
-  let costOf (p : Spot) (z : Option Float := none) := match s.stand p z with | some k => cost[k]! | none => far
-  let mut best := (far,far)
-  for ((d,p),i) in w.loot.zipIdx do
-    if !w.taken[i]! && wants g m d && (p_.seeks || !hidden p) && first.isNone && !(storm g w p) then
-      let n := costOf p d.high
-      -- A cost of two is one cell of 16 units.
-      let limit := if d.heals && 2*m.pack.health < m.pack.most && aim.isNone then far else if hidden p || (g.rules.versus && g.rules.goal.isNone && g.rules.rings.isEmpty) then 400 else 130
-      if n < limit && n < best.1 then best := (n,(s.stand p d.high).getD c)
+  -- The items that the hero wants, each with its place and the greatest cost of a way to it. The search ends at the first one, so it reads only a small part of the level.
+  let limit (d : Drop) (p : Spot) : Nat :=
+    -- A cost of two is one cell of 16 units.
+    if d.heals && 2*m.pack.health < m.pack.most && aim.isNone then far else if hidden p || (g.rules.versus && g.rules.goal.isNone && g.rules.rings.isEmpty) then 400 else 130
+  -- The standing place of an item lies at most two columns and two rows beside it.
+  let near (d : Drop) (p : Spot) : Bool := (s.cellAt p).any fun k => s.atLeast c k < limit d p + 6
+  let items : Array (Nat × Nat) := if !first.isNone then #[] else w.loot.zipIdx.filterMap fun ((d,p),i) =>
+    if !w.taken[i]! && (aim.isNone || p.far m.at_ < 1500 || !s.ropes.isEmpty) && !(storm g w p) && (p_.seeks || !hidden p) && near d p && wants g m d then (s.stand p d.high).bind fun k =>
+      let limit := limit d p
+      if s.atLeast c k < limit then some (k,limit) else none
+    else none
+  let aims := if items.isEmpty then none else some (items.foldl (fun (t : Table) (k,limit) => if t[k]! < limit then t.set k limit else t) (Table.filled s.cells.size 0))
+  let look (_ : Unit) := s.spread c m.pack.held shutOff (aim.map fun _ => 130) climb aims
+  let skips := items.isEmpty && aim.isSome
+  let (cost,back) := if skips then (Table.filled 0 far,Table.filled 0 c) else look ()
+  let costOf (p : Spot) := match s.stand p with | some k => cost[k]! | none => far
+  let best := if items.isEmpty then (far,far) else items.foldl (fun (b : Nat × Nat) (k,limit) => let n := cost[k]!; if n < limit && n < b.1 then (n,k) else b) (far,far)
   let goal ← if best.1 < far then pure (some best.2) else if let some (p,z) := first.orElse fun _ => after then pure (s.stand p z) else if seek.isSome then pure seek else if g.rules.versus then search g h else
     match nextStop g w m costOf with
     | some k => pure k
@@ -177,6 +203,7 @@ def plan (h : Nat) (p_ : Player) : M Unit := do
   if best.1 = far then if let some k := aim then if let some (_,way) := s.route c k m.pack.held shutOff climb then
     mine h ({· with way, leg := 0, plan := w.now+105, stuck := false})
     return
+  let (cost,back) := if skips then look () else (cost,back)
   match goal with
   | some k =>
     -- A thing beside the hero can close all places around it. Then the hero goes past the thing.
@@ -186,20 +213,28 @@ def plan (h : Nat) (p_ : Player) : M Unit := do
     else mine h ({· with way := Site.path back k, leg := 0, plan := w.now+105, stuck := false})
   | none => mine h ({· with stuck := true, roam := none, plan := w.now+35})
 
+/-- A solid thing stands at a place. -/
+private def solidAt (w : World) (p : Spot) (more : Float) : Nat → Bool
+  | 0 => false
+  | i+1 => (wide w.units[i]!.at_ p < g.posts[i]!.foe.radius + more && w.units[i]!.mode != .dead && g.posts[i]!.foe.solid) || solidAt w p more i
+/-- The steps of `straight` from number `k` on, `n` in all. The body stands at the height `z`. -/
+private def paces (w : World) (h : Nat) (a d : Spot) (n : Nat) (crowd solid : Bool) : Nat → Nat → Float → Option Float
+  | 0,_,z => some z
+  | m+1,k,z =>
+    let p := a.add (d.scale (k.real/n.real))
+    match tread g w h z p crowd with
+    | none => none
+    | some x => if (x.top < z - g.site.step && k < n) || (solid && solidAt g w p g.site.radius w.units.size) then none else paces w h a d n crowd solid m (k+1) x.top
 /-- The hero walks straight to a place and stands on the ground all the way. With `floor` the way must end at this height, and not under a deck. -/
-def straight (w : World) (h : Nat) (p : Spot) (floor : Option Float := none) : Bool := Id.run do
+def straight (w : World) (h : Nat) (p : Spot) (floor : Option Float := none) : Bool :=
   let m := w.heroes[h]!
   let d := p.sub m.at_
   let n := (d.size/12).ceil.toUInt64.toNat
-  let mut z := m.z
-  for k in [1:n+1] do
-    match footing g w h z (m.at_.add (d.scale (k.real/n.real))) with
-    | some h =>
-      if h < z - g.site.step && k < n then return false
-      if w.units.zipIdx.any fun (u,i) => u.mode != .dead && g.posts[i]!.foe.solid && wide u.at_ (m.at_.add (d.scale (k.real/n.real))) < g.posts[i]!.foe.radius + g.site.radius then return false
-      z := h
-    | none => return false
-  return floor.all fun f => (z-f).abs ≤ g.site.step
+  -- One look at the bodies around tells whether the steps must look at them.
+  let far := max d.x.abs d.y.abs
+  match paces g w h m.at_ d n (meets g w (lead g + h) m.at_ far) (solidAt g w m.at_ (g.site.radius + far + 1) w.units.size) n 1 m.z with
+  | none => false
+  | some z => floor.all fun f => (z-f).abs ≤ g.site.step
 
 /-- The rope that comes next on the way: its number, its direction, and the place at which the hero takes it. -/
 def nextRope (m : Hero) (leg : Nat) : Option (Nat × Bool × Spot × Float) := if g.site.ropes.isEmpty then none else do

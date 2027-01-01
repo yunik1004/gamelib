@@ -7,10 +7,14 @@ namespace Gamelib.Sectors.Fight.Internal
 open Gamelib.Lab (Dice)
 variable (g : Game)
 
+/-- The numbers below `n` for which `ok` holds, before the list `l`. -/
+@[specialize] def picks (ok : Nat → Bool) : Nat → List Nat → List Nat
+  | 0,l => l
+  | n+1,l => picks ok n (if ok n then n :: l else l)
 /-- The living heroes that stand on their feet. -/
 def standing (w : World) : List Nat := (List.range g.players.size).filter fun k => let m := w.heroes[k]!; m.alive && !m.down && m.fell.isNone
 /-- The friends of a hero, without the hero. -/
-def mates (h : Nat) : List Nat := (List.range g.players.size).filter fun k => k != h && g.rules.mates h k
+def mates (h : Nat) : List Nat := picks (fun k => k != h && g.rules.mates h k) g.players.size []
 def teams : Nat := (List.range g.players.size).foldl (fun n h => max n (g.rules.teamOf h)) 0
 
 /-- The hero has friends and plays with them. -/
@@ -146,7 +150,8 @@ def goalTick : M Unit := do
       let l := crowds g w z.at_ z.reach z.high
       let (s,new) := Hold.next w.holds[w.stage]! z l (· = 1)
       let stage := if new then w.stage+1 else w.stage
-      set {w with holds := w.holds.set! w.stage s, stage, points := w.points.set! 1 stage, ends := if new then w.ends+bonus else w.ends}
+      set {w with holds := w.holds.set! w.stage s, stage, points := w.points.set! 1 stage, ends := if new then w.ends+bonus else w.ends,
+                   steps := if new then w.steps.push w.now else w.steps, near := if new then 0 else max w.near s.done}
       if new then modify fun w => {w with heroes := w.heroes.map ({· with plan := 0})}
       if stage = zones.size then wins 1 else if !new && w.ends ≤ w.now && l[1]?.getD 0 = 0 then wins 2
   | .escort path reach speed back most gates _ bonus =>
@@ -318,10 +323,10 @@ def perch (w : World) (h : Nat) (p : Spot) : Option (Spot × Float × Array Nat)
     let (_,way) ← s.route c k m.pack.held (climb := climbOf g m.pack + boost g w h) (most := 2*s.bound c k+200)
     return (s.spotOf k,z,way)
 
-/-- The living other heroes. -/
-def others (w : World) (h : Nat) : List Nat := (List.range g.players.size).filter fun k => k != h && w.heroes[k]!.alive && w.heroes[k]!.aboard = 0
-def friends (w : World) (h : Nat) : List Nat := if g.rules.versus && g.rules.teams.isEmpty then [] else (others g w h).filter (g.rules.mates h ·)
-def rivals (w : World) (h : Nat) : List Nat := if !g.rules.versus then [] else if g.rules.teams.isEmpty then others g w h else (others g w h).filter (!g.rules.mates h ·)
+/-- The living other heroes for whom `ok` holds. -/
+def others (w : World) (h : Nat) (ok : Nat → Bool := fun _ => true) : List Nat := picks (fun k => k != h && ok k && (let m := w.heroes[k]!; m.alive && m.aboard = 0)) g.players.size []
+def friends (w : World) (h : Nat) : List Nat := if g.rules.versus && g.rules.teams.isEmpty then [] else others g w h (g.rules.mates h ·)
+def rivals (w : World) (h : Nat) : List Nat := if !g.rules.versus then [] else if g.rules.teams.isEmpty then others g w h else others g w h (!g.rules.mates h ·)
 /-- The team of the hero holds the place that it needs, or defends it. -/
 def holding (w : World) (h : Nat) (p : Spot) : Bool :=
   let team := g.rules.teamOf h

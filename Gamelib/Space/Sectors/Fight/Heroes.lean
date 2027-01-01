@@ -72,14 +72,19 @@ def swimTick (h : Nat) : M Bool := do
 /-- A hero behind a low wall reloads and rests. It hears an enemy that comes near, and stands up. -/
 def hideTick (h : Nat) : M Unit := do
   let w ← get
-  let near := (List.range (bodies g)).any fun i => i != lead g + h && living g w i && (place g w i).1.far w.heroes[h]!.at_ < 260 &&
+  let near := (List.range (bodies g)).any fun i => i != lead g + h && living g w i && (spotAt g w i).far w.heroes[h]!.at_ < 260 &&
     (if lead g ≤ i then !allied g w (lead g + h) i else w.units[i]!.mode != .sleep && 0 < g.posts[i]!.foe.stride)
   mine h fun m => {m with busy := m.busy-1, crouched := m.crouched+1, hide := if near || (m.reload.isNone && !m.pack.rests) then 0 else m.hide}
 
-/-- The next step of a hero that sees a target. A hero in a hurry goes on, and one with a long gun can climb to a place near it. -/
+/-- The team needs the hero at a far place, and the target is much farther than the best distance of its gun. Then the hero shoots on its way and does not stop. -/
+def passesBy (w : World) (h t : Nat) : Bool :=
+  let m := w.heroes[h]!
+  teamed g h && g.players[h]!.strides && (sneaks m).isNone && (duty g w h).any (fun (p,_) => 900 < p.far m.at_) && max 700 (2*ideal g.guns[m.gun]!) < (spotAt g w t).far m.at_
+
+/-- The next step of a hero that sees a target. A hero in a hurry goes on, and so does one that passes by a far target. One with a long gun can climb to a place near it. -/
 def fightStep (h t : Nat) (p : Player) : M Unit := do
   let w ← get
-  if hurries g w h || bound_ g w h then
+  if hurries g w h || bound_ g w h || passesBy g w h t then
     let move ← goes g h p
     return ← mine h ({· with move})
   -- A hero with a long gun goes up to a place near it and shoots on the way.

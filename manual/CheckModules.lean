@@ -264,6 +264,30 @@ private def lacksAims (file : System.FilePath) (source : String) : Bool :=
 
 #guard !lacksAims "../GamelibTest/A.lean" "run_cmd guardBrief (keys) rows"
 
+/-- The checks that a design misses. A design is one file or all files of its folder. `source` holds the text of all its files. -/
+private def lacksWhole (source : String) : List String :=
+  if !source.contains "guardBriefAims " then [] else
+  ["guardBriefWhole ","guardBriefUnits ","guardBriefBorrowed "].filter (!source.contains ·)
+
+#guard lacksWhole "guardBriefAims rows\n  guardBriefUnits [] l" == ["guardBriefWhole ","guardBriefBorrowed "]
+#guard lacksWhole "#guard true" == []
+
+private def checkDesigns : IO Unit := do
+  let mut designs : Std.HashMap String String := ∅
+  for file in ← System.FilePath.walkDir "../GamelibTest" do
+    if file.extension != some "lean" then continue
+    let parts := file.components.drop 2
+    let key := match parts with
+      | [_] => none
+      | area :: folder :: _ => some s!"{area}/{folder}"
+      | [] => none
+    if let some key := key then designs := designs.insert key (designs.getD key "" ++ (← IO.FS.readFile file))
+  let mut issues := #[]
+  for (key,source) in designs do
+    for c in lacksWhole source do issues := issues.push s!"GamelibTest/{key} has no {c.trimAscii}"
+  unless issues.isEmpty do throw <| IO.userError ("\n".intercalate (issues.qsort (· < ·)).toList)
+  IO.println s!"Checked {designs.size} designs for the parts that a builder needs."
+
 private def checkTests (library : Std.HashSet Lean.Name) : IO Unit :=
   checkIndex "../GamelibTest" "../GamelibTest/README.md" "## Test index" " tests" false
     fun file _ area => do
@@ -274,4 +298,5 @@ private def checkTests (library : Std.HashSet Lean.Name) : IO Unit :=
 
 run_cmd checkModules (← Lean.getEnv).header.moduleNames
 run_cmd checkTests (Std.HashSet.ofArray (← Lean.getEnv).header.moduleNames)
+run_cmd checkDesigns
 run_cmd checkProofImports

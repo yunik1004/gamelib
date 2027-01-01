@@ -99,7 +99,8 @@ structure Result where
 /-- The floor on which the run was lost. -/
 def Result.fell (r : Result) : Option Nat := if r.won then none else (r.visits.getLast?).map (·.floor)
 
-/-- A player for a whole run. Ratings are in points, and a missing card or relic has the rating zero. -/
+/-- A player for a whole run. Ratings are in points, and a missing card or relic has the rating zero. The rating of an improved card minus the rating of the card itself is the worth of the
+improvement in a deck as large as the first one. Without a rating for the improved card, the player sees no gain. -/
 structure Player where
   fight : CardFight.Pilot := {}
   /-- What each room is worth on the way. -/
@@ -116,6 +117,8 @@ structure Player where
   bulk : Int := 1
   /-- The player rests below this percent of health and improves a card above it. -/
   restAt : Nat := 60
+  /-- The turns that the player expects in a fight, above zero. They matter only for the improvement of cards with `once`: see `drawn`. -/
+  turns : Nat := 5
   /-- Points for one health in an event. -/
   life : Int := 4
   /-- All choices outside fights by chance. -/
@@ -181,12 +184,37 @@ def removeCard (p : Player) (s : State) (dice : Dice) : State × Dice :=
   let bad := if p.blind then s.deck[k]? else top s.deck fun c => -(p.cards.lookup c).getD 0
   (if s.deck.length < 2 then s else {s with deck := bad.elim s.deck s.deck.erase},d)
 
-/-- Improve the card with the highest rating of its improved version. -/
+/-- How often one card of a deck with `size` cards comes into the hand in a fight. A card with `once` counts at most once. Extra draws and cards that stay in the hand do not count. -/
+def drawn (p : Player) (once : Bool) (size : Nat) : Rat :=
+  let n : Rat := (p.turns*t.rules.hand : Nat)/(max 1 size : Nat)
+  if once then min 1 n else n
+
+/-- The points that a player gains if one copy of `card` becomes `up`: the difference of the ratings, times the draws in this deck for each draw in the first deck.
+A player without a rating for `up` sees no gain. -/
+def gain (p : Player) (deck : List Nat) (card up : Nat) : Int :=
+  let once := (t.rules.cards[card]?).any (·.once)
+  let first := t.drawn p once t.deck.length
+  let more := (p.cards.lookup up).elim 0 (· - (p.cards.lookup card).getD 0)
+  if first ≤ 0 then 0 else ((more : Rat)*t.drawn p once deck.length/first).floor
+
+/-- The cards of a deck that can improve, with their improved versions. -/
+def upgrades (deck : List Nat) : List (Nat × Nat) := deck.filterMap fun c => ((t.rules.cards[c]?).bind (·.up)).map (c,·)
+private def upgrade (deck : List Nat) (x : Nat × Nat) : List Nat := x.2 :: deck.erase x.1
+/-- The improvement with the greatest gain. -/
+def bestUpgrade (p : Player) (deck : List Nat) : Option (Nat × Nat) := top (t.upgrades deck) fun (c,up) => t.gain p deck c up
+
+/-- Improve the card with the greatest gain. -/
 def improveCard (p : Player) (s : State) (dice : Dice) : State × Dice :=
-  let can := s.deck.filterMap fun c => ((t.rules.cards[c]?).bind (·.up)).map (c,·)
+  let can := t.upgrades s.deck
   let (k,d) := dice.roll can.length
-  let choice := if p.blind then can[k]? else top can fun (c,up) => max ((p.cards.lookup c).getD 0) ((p.cards.lookup up).getD 0)
-  ({s with deck := choice.elim s.deck fun (c,up) => up :: s.deck.erase c},d)
+  ({s with deck := (if p.blind then can[k]? else t.bestUpgrade p s.deck).elim s.deck (upgrade s.deck)},d)
+
+/-- The points of the best `count` improvements, one after the other. A deck without such a card gains nothing. -/
+def gains (p : Player) (deck : List Nat) : Nat → Int
+  | 0 => 0
+  | n+1 => match t.bestUpgrade p deck with
+    | some x => t.gain p deck x.1 x.2 + gains p (upgrade deck x) n
+    | none => 0
 
 private def pay (s : State) (n : Nat) : State := {s with gold := s.gold-n,spent := s.spent+n}
 
@@ -230,16 +258,18 @@ def Deal.apply (p : Player) (s : State) (deal : Deal) (dice : Dice) : State × D
   let (relics,d') := t.newRelics s deal.relics d
   return ({s with relics := relics ++ s.relics},d')
 
-/-- The points of an answer for a player. An answer that leaves less than a quarter of the health is the last choice. -/
+/-- The points of an answer for a player. Improvements count with `gains` for the deck with the new cards of the answer.
+Health above the greatest health does not count. An answer that leaves less than a quarter of the health is the last choice. -/
 def Deal.score (p : Player) (s : State) (deal : Deal) : Int :=
-  deal.gold + p.life*(deal.health + deal.most) + 120*(deal.relics : Int) + 60*(deal.remove : Int) + 50*(deal.improve : Int) +
+  let healed := min ((s.most : Int) + deal.most - s.health) deal.health
+  deal.gold + p.life*(healed + deal.most) + 120*(deal.relics : Int) + 60*(deal.remove : Int) + t.gains p (deal.cards ++ s.deck) deal.improve +
     (deal.cards.map fun c => (p.cards.lookup c).getD 0).sum - (if 4*((s.health : Int) + deal.health) < s.most then 1000 else 0)
 
 def event (p : Player) (s : State) (dice : Dice) : State × Dice :=
   let (e,d) := one t.events dice
   let deals := (e.elim [] (·.deals)).filter fun deal => 0 ≤ (s.gold : Int) + deal.gold
   let (k,d) := d.roll deals.length
-  match if p.blind then deals[k]? else top deals (·.score p s) with
+  match if p.blind then deals[k]? else top deals (·.score t p s) with
   | some deal => deal.apply t p s d
   | none => (s,d)
 

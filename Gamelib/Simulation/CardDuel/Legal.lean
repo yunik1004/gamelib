@@ -50,13 +50,13 @@ def targets (r : Rules) (d : CardDuel) (s : Side) (aim : Aim) (came : List (Side
   let all (z : Zone) (f : Filter) (w : Whose) (others : Bool) : List Target := (w.sides d s).flatMap fun p => match z with
     | .field => ((d.seat p).field.filter fun b => !(others && b.id = self) && f.body r b).map (Target.body ·.id)
     | .set | .stand => ((d.seat p).covers.filter fun c => c.id != self && c.up == (z == .stand) && f.card r c.card).map (.cover ·.id)
-    | z => (((d.seat p).pile z).filter (f.card r)).map (Target.card · (d.hops s p))
+    | z => (((d.seat p).pile z).filter (f.card r)).mergeSort.map (Target.card · (d.hops s p))
   match aim with
   | .none => [.none]
   | .unit w f => units w f
   | .any w => units w {} ++ (near w).map .player
   | .card z f w =>
-    (near w).flatMap fun p => ((((d.seat p).pile z).filter (f.card r)).eraseDups).map (Target.card · (d.hops s p))
+    (near w).flatMap fun p => (((d.seat p).pile z).filter (f.card r)).eraseDups.mergeSort.map (Target.card · (d.hops s p))
   | .cover => (d.foes s).flatMap fun p => (d.seat p).covers.map (.cover ·.id)
   | .thing w => units w {} ++ (w.sides d s).flatMap fun p => ((d.seat p).covers.filter (·.id != self)).map (.cover ·.id)
   | .fighter w =>
@@ -197,15 +197,15 @@ def payments (r : Rules) (d : CardDuel) (s : Side) (zone : Zone) (card id : Nat)
     | .total z key least most f => let l := totals r d (d.seat s) zone z card id key least most f; if r.choose then l else l.take 1
     | .many z least most f =>
       let all := payers r (d.seat s) zone z card id f
-      let all := if r.choose then all else all.mergeSort fun x y => worth z x ≤ worth z y
-      (List.range (min most all.length + 1 - least)).flatMap fun k => if r.choose then combos (least+k) all else [all.take (least+k)]
+      let all := if r.choose then all else d.sortBy (worth z) all
+      (List.range (min most all.length + 1 - least)).flatMap fun k => if r.choose then combos (least+k) all.mergeSort else [all.take (least+k)]
     | .lot z least most step false =>
-      let all := ((d.seat s).pile z).mergeSort fun x y => worth .deck x ≤ worth .deck y
-      ((List.range (min most all.length + 1)).filter fun n => least ≤ n && (n-least) % max 1 step = 0).flatMap fun n => if r.choose then combos n all else [all.take n]
+      let all := d.sortBy (worth .deck) ((d.seat s).pile z)
+      ((List.range (min most all.length + 1)).filter fun n => least ≤ n && (n-least) % max 1 step = 0).flatMap fun n => if r.choose then combos n all.mergeSort else [all.take n]
     | .lot z least most step true => ((List.range (min most ((d.seat s).pile z).length + 1)).filter fun n => least ≤ n && (n-least) % max 1 step = 0).map ([·])
     | c => if !r.choose then [[]] else match c with
-    | .use z n f | .banish z n f | .deck z n f | .vanish z n f => combos n (payers r (d.seat s) zone z card id f)
-    | .show n f => combos n (payers r (d.seat s) zone .hand card id f)
+    | .use z n f | .banish z n f | .deck z n f | .vanish z n f => combos n (payers r (d.seat s) zone z card id f).mergeSort
+    | .show n f => combos n (payers r (d.seat s) zone .hand card id f).mergeSort
     | .prey n f => combos n (payers r (d.seat (d.foe s)) zone .field card id f)
     | _ => [[]]
   (l.foldl (fun all p => all.flatMap fun x => (one p).map fun y => x ++ [y]) [[]]).filter fun x => (d.payAll? r s zone card id l x).isSome
@@ -356,7 +356,7 @@ def swings (r : Rules) (d : CardDuel) : List Move :=
   | [x,y] =>
     if p.swung || d.barred r s .arrive then [] else
     let fits (n : Nat) : Bool := !d.shut r s n && (r.cards[n]?).any fun c => c.kind == .unit && c.plain && (c.fact? r.scaled).any fun (k : Int) => ((min x y : Nat) : Int) < k && k < ((max x y : Nat) : Int)
-    let all := (p.hand.filter fits).map (Zone.hand,·) ++ ((p.shown.filter fun n => p.vault.contains n && fits n).map (Zone.vault,·))
+    let all := (p.hand.filter fits).mergeSort.map (Zone.hand,·) ++ ((p.shown.filter fun n => p.vault.contains n && fits n).mergeSort.map (Zone.vault,·))
     ((List.range (min all.length r.slots)).flatMap fun k => (combos (k+1) all)).filterMap fun l => if (swingBy r d s l).isSome then some (.swing l) else none
   | _ => []
 

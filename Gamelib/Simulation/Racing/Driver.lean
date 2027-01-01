@@ -115,6 +115,11 @@ def slip (dr : Driver) (dice : Lab.Dice) : Slip × Lab.Dice :=
   let (late,dice) := dice.chance dr.lapse
   ({side := dr.wobble*(a.real/1000-1), late},dice)
 
+/-- The time of the last one of the first `n` levels, or `last` without one. -/
+private def lastOf : Nat → List (Float × Float) → Float → Float
+  | n+1,(t,_) :: l,_ => lastOf n l t
+  | _,_,last => last
+
 /-- The input of the driver for one step. `aside` moves the target to the left, for example around a trap. The driver starts a slide only in a corner that is long enough for the first level, and ends it with the wished level or with the corner. -/
 def wheel (dr : Driver) (v : Vehicle) (l : Road.Lane) (plan : Guide) (r : Ride) (slip : Slip := {}) (aside : Float := 0) : Wheel :=
   let ahead := 4+0.4*r.v
@@ -127,7 +132,7 @@ def wheel (dr : Driver) (v : Vehicle) (l : Road.Lane) (plan : Guide) (r : Ride) 
     | none => false
     | some k =>
       if dr.slides == 0 then false else
-      let level := (k.levels.take dr.slides).getLast?.elim 0 (·.1)
+      let level := lastOf dr.slides k.levels 0
       let first := k.levels.head?.elim 1e9 (·.1)
       let need := first*r.v*1.05
       let left := l.left (r.s+0.12*r.v)

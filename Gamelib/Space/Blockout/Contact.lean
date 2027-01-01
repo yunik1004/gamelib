@@ -72,11 +72,23 @@ def Scene.leaves (o : Scene) (wide : Vec → Float) : Vec :=
   let half := match o.solid.shape with | .box size => size.z/2 | _ => 0
   o.next.at_ + o.next.ez.scale (half + wide o.next.ez + 0.02)
 
+/-- A fast test without new objects: a ball at `x`, `y` and `z` certainly does not touch the solid. The answer `false` says nothing, so `touch` gives the same result with or without this test.
+A ball touches a box or a cylinder only if its middle is at most `r` outside of each pair of sides. The margin covers the rounding of both computations. -/
+def Scene.misses (c : @& Scene) (f : @& Frame) (x y z r : Float) : Bool :=
+  let dx := x - f.at_.x
+  let dy := y - f.at_.y
+  let dz := z - f.at_.z
+  let far := c.reach + r
+  far*far < dx*dx + dy*dy + dz*dz || match c.solid.shape with
+  | .box s =>
+    let m := r + 1e-6
+    s.x/2 + m < (dx*f.ex.x + dy*f.ex.y + dz*f.ex.z).abs || s.y/2 + m < (dx*f.ey.x + dy*f.ey.y + dz*f.ey.z).abs || s.z/2 + m < (dx*f.ez.x + dy*f.ez.y + dz*f.ez.z).abs
+  | .cylinder _ h => h/2 + (r + 1e-6) < (dx*f.ez.x + dy*f.ez.y + dz*f.ez.z).abs
+  | _ => false
+
 /-- Contact of a ball with a solid. The normal points to the ball and the depth is positive. -/
 def Scene.touch (c : Scene) (f : Frame) (p : Vec) (r : Float) : Option (Float × Vec) :=
-  let d := p - f.at_
-  let far := c.reach + r
-  if far*far < d.dot d then none else
+  if c.misses f p.x p.y p.z r then none else
   let (gap,n) := c.solid.shape.gap (f.toLocal p)
   if gap < r then some (r-gap,f.dir n) else none
 

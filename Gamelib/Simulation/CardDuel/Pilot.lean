@@ -140,7 +140,54 @@ def score (r : Rules) (y : Style) (d : CardDuel) (s : Side) : Int :=
       let mean := theirs/(max 1 rivals.length : Nat)
       if y.leader = 0 then mean else mean + y.leader*(values.foldl max (values.headD 0)-mean)/100
 
-/-- The best answer, target or pass of a player who must decide outside the main phase. An answer must gain `patience` points, and the points that `save` names for its card. -/
+/-- The card that a move uses. -/
+private def Move.about : Move → Option Nat | .play c .. | .cover c .. | .build c .. | .hang c | .use _ _ c .. => some c | _ => none
+
+/-- The points after each possible next move that uses one of these cards. -/
+private def gains (r : Rules) (y : Style) (s : Side) (only : List Nat) (d : CardDuel) : List (Nat × Int) :=
+  if only.isEmpty then [] else (d.legal r).filterMap fun m => match m.about with | some c => if only.contains c then some (c,(d.step r m).score r y s) else none | none => none
+
+/-- The points after the best next move with one of these cards. -/
+def useNow (r : Rules) (y : Style) (d : CardDuel) (s : Side) (only : List Nat) : Int :=
+  if d.over || d.turnOf != s then 0 else (d.gains r y s only).foldl (fun a x => max a x.2) (d.score r y s)
+
+/-- What these cards bring in an own turn with fresh mana and summons: for each card the points that its best move gains, and all of them together. It looks at one move for each card. -/
+def useLater (r : Rules) (y : Style) (d : CardDuel) (s : Side) (only : List Nat) : Int :=
+  if d.over then 0 else
+  let next := {d with active := s,choosing := false,shedding := false,fought := false,late := false,stage := .main,window := none,chain := [],waiting := [],strike := none,fight := none,war := none,attempt := none,placing := [],forges := [],resolving := false}.edit s fun p =>
+    {p with summons := r.summons,used := [],mana := if r.sources then p.mana else min r.mana (p.most+1)}
+  let start := next.score r y s
+  let best := (next.gains r y s only).foldl (init := ([] : List (Nat × Int))) fun l (c,n) =>
+    if n ≤ start then l else match l.lookup c with | none => (c,n) :: l | some x => if x < n then (c,n) :: l.filter (·.1 != c) else l
+  (best.map (·.2-start)).sum
+
+/-- One state of several with the same points, such as the states after a search for different cards. The cards that only some of the hands hold decide: first their use now, then their use in the next own
+turn, and then the lot of each state. The order of the list never decides. -/
+def untie (r : Rules) (y : Style) (s : Side) (l : List (UInt64 × CardDuel × α)) : Option (CardDuel × α) :=
+  let hand (d : CardDuel) : List Nat := (d.seat s).hand
+  let lucky (l : List (UInt64 × CardDuel × α)) : Option (CardDuel × α) := (l.foldl (fun (b : Option (UInt64 × CardDuel × α)) x => if b.any (x.1 ≤ ·.1) then b else some x) none).map (·.2)
+  match l with
+  | [] => none
+  | [x] => some x.2
+  | x :: rest =>
+    let common := rest.foldl (fun l x => l.filter ((hand x.2.1).contains ·)) (hand x.2.1)
+    -- Hands of the same cards leave the choice to the lot.
+    if common.length = (hand x.2.1).length && rest.all fun z => (hand z.2.1).all common.contains then lucky l else
+    let own (d : CardDuel) : List Nat := ((hand d).filter (!common.contains ·)).eraseDups
+    let most (f : CardDuel → Int) (l : List (UInt64 × CardDuel × α)) : List (UInt64 × CardDuel × α) :=
+      match l with
+      | [] | [_] => l
+      | _ => let rows := l.map fun x => (f x.2.1,x); let top := rows.foldl (fun n x => max n x.1) (-3000000); (rows.filter (·.1 = top)).map (·.2)
+    lucky (most (fun d => d.useLater r y s (own d)) (most (fun d => d.useNow r y s (own d)) l))
+
+/-- The cards on both sides, without their order. -/
+private def stamp (d : CardDuel) : UInt64 :=
+  let of_ (k : Nat) (l : List Nat) : UInt64 := l.foldl (fun n c => n + Lab.scramble (.ofNat (16*c+k))) 0
+  let seat (k : Nat) (p : Seat) : UInt64 := of_ k p.hand + of_ (k+1) (p.field.map (·.card)) + of_ (k+2) (p.covers.map (·.card)) + of_ (k+3) p.grave + of_ (k+4) p.vault
+  seat 0 d.a + seat 8 d.b + (d.attempt.elim 0 fun x => Lab.scramble (.ofNat x.body.card)) + if d.more.isEmpty then 0 else (d.more.zipIdx.map fun (p,k) => Lab.scramble (seat 0 p + .ofNat k)).foldl (· + ·) 0
+
+/-- The best answer, target or pass of a player who must decide outside the main phase. An answer must gain `patience` points, and the points that `save` names for its card.
+A tie never goes to the first move of a list, see `untie`. -/
 def reply (r : Rules) (y : Style) (d : CardDuel) : Move :=
   let s := d.turnOf
   let v := d.veil r s y.fog
@@ -157,17 +204,23 @@ def reply (r : Rules) (y : Style) (d : CardDuel) : Move :=
   | [m] => m
   | l =>
     let base := if d.window.isSome then value .pass + y.patience else if war && l.contains .pass then (v.step r .pass).score r y s else -2000000
-    (l.foldl (init := ((.pass : Move),base)) fun best m => if m == .pass then best else let n := value m; if best.2 < n then (m,n) else best).1
+    let (_,tied) := l.foldl (init := (base,([] : List Move))) fun (most,tied) m => if m == .pass then (most,tied) else
+      let n := value m; if most < n then (n,[m]) else if n = most && !tied.isEmpty then (n,m :: tied) else (most,tied)
+    match tied with
+    | [] => .pass
+    | [m] => m
+    | _ => ((untie r y s (tied.map fun m => (v.lot m,v.step r m,m))).map (·.2)).getD .pass
 
 /-- Whole attacks for rules with `ranks`: all units, all but one, the strongest ones and each unit alone. Each attack ends with the move that starts it. -/
 private def charges (d : CardDuel) (l : List Move) : List (List Move) :=
   let force (m : Move) : Nat := match m with | .attack id _ => (d.body? id).elim 0 (·.2.force) | _ => 0
-  let face := (l.filter (· matches .attack _ none)).mergeSort fun a b => force b ≤ force a
+  let sort (l : List Move) := l.mergeSort fun a b => force b < force a || (force a == force b && d.lot a ≤ d.lot b)
+  let face := sort (l.filter (· matches .attack _ none))
   let posts := (l.filterMap fun | .attack _ (some t) => some t | _ => none).eraseDups
   let sets := (List.range face.length).flatMap (fun k => [face.take (k+1),[face.getD k .pass]] ++ if 2 < face.length then [face.eraseIdx k] else [])
   -- Against another target: units until its health is used up.
   let hunts := posts.map fun t =>
-    let l := (l.filter fun | .attack _ (some x) => x = t | _ => false).mergeSort fun a b => force b ≤ force a
+    let l := sort (l.filter fun | .attack _ (some x) => x = t | _ => false)
     (l.foldl (fun ((out,left) : List Move × Nat) m => if left = 0 then (out,left) else (out ++ [m],left-force m)) ([],(d.body? t).elim 0 (·.2.health))).1
   ((sets ++ hunts).filter (!·.isEmpty)).eraseDups.map (· ++ [.pass])
 
@@ -179,16 +232,25 @@ private def tries (r : Rules) (g : CardDuel) : List (List Move) :=
     charges g joins ++ others.map ([·])
   if g.more.isEmpty then of_ g else of_ g ++ ((g.legal r).filter (· matches .face _)).flatMap fun f => ((of_ (g.step r f)).filter (· != [.pass])).map (f :: ·)
 
-/-- Plans of the active player with their points, the best first. A state counts as if the turn ends there. -/
+/-- A step of the search: the moves from the last one back, their lot, the state after them, and a number for the cards in it. -/
+private structure Draft where
+  lot : UInt64
+  state : CardDuel
+  path : List Move
+  stamp : UInt64
+
+/-- Plans of the active player with their points, the best first. A state counts as if the turn ends there. Of moves that lead to the same points, only one goes on, and `untie` names it. Of finished plans
+with the same points, the longer one comes first, and then the larger lot. So the order of a deck or a hand decides nothing. -/
 def plans (r : Rules) (y : Style) (d : CardDuel) : List (Int × List Move) := Id.run do
   let s := d.active
   let v := d.veil r s y.fog
-  let mut found : List (Int × List Move) := [(v.score r y s,[])]
+  let mut found : List (Int × List Move × UInt64) := [(v.score r y s,[],0)]
   let mut layer : List (CardDuel × List Move) := [(v,[])]
   -- A battle without a unit that can attack is no plan.
   let armed (g : CardDuel) : Bool := (g.seat s).field.any fun b => b.ready && 0 < b.force && b.pose == .attack && !b.words.still
   for _ in [0:y.depth] do
-    let mut next : List (Int × CardDuel × List Move) := []
+    -- Steps with the same points and the same counts of cards form a group. Each one holds another set of cards.
+    let mut next : Array (Int × List Draft) := #[]
     for (g,path) in layer do
       for l in tries r g do
         let m := (l.find? (!· matches .face _)).getD .pass
@@ -200,17 +262,32 @@ def plans (r : Rules) (y : Style) (d : CardDuel) : List (Int × List Move) := Id
         if let .reveal id .. := m then if (g.cover? id).any (·.2.turn = g.turn) then continue
         let h := l.foldl (·.step r ·) g
         let n := h.score r y s
-        let same := next.any fun (k,x,_) => k = n && x.choosing = h.choosing && x.stage == h.stage && (!r.both || x.window = h.window) &&
+        let same (k : Int) (l : List Draft) : Bool := k = n && l.head?.any fun e => let x := e.state; x.choosing = h.choosing && x.stage == h.stage && (!r.both || x.window = h.window) &&
           let a := x.seat s; let b := h.seat s
           x.war == h.war && x.leading == h.leading && a.front = b.front && a.sown = b.sown && a.mana = b.mana && a.hand.length = b.hand.length && a.field.length = b.field.length && a.summons = b.summons && (x.more.isEmpty || (x.sides.map fun t => (x.seat t).life) == h.sides.map fun t => (h.seat t).life)
-        if same then continue
         let path := l.reverse ++ path
-        if !h.choosing && !(r.both && h.window.isSome) then found := (n,path) :: found
+        let e : Draft := {lot := v.lot path,state := h,path,stamp := stamp h}
+        match next.findIdx? fun x => same x.1 x.2 with
+        | some i => next := next.modify i fun (k,l) => (k,match l.find? (·.stamp = e.stamp) with | none => e :: l | some x => if e.lot ≤ x.lot then l else e :: l.filter (·.stamp != e.stamp))
+        | none => next := next.push (n,[e])
+    -- Only the groups that go on need the choice by `untie`. The others keep the largest lot.
+    let lucky (l : List Draft) : UInt64 := l.foldl (fun n e => max n e.lot) 0
+    let mut groups := (next.toList.map fun (n,l) => (n,lucky l,l)).mergeSort fun a b => b.1 < a.1 || (a.1 = b.1 && b.2.1 ≤ a.2.1)
+    layer := []
+    let mut room := y.beam
+    for (n,big,l) in groups do
+      let goes := l.head?.any fun e => !e.state.over && (!r.lead || e.state.turn = v.turn)
+      let one := if goes && 0 < room then (untie r y s (l.map fun e => (e.lot,e.state,e))).map (·.2) else l.find? (·.lot = big)
+      if let some e := one then
+        let h := e.state
+        if !h.choosing && !(r.both && h.window.isSome) then found := (n,e.path,e.lot) :: found
         -- A strike ends the turn, and the plan ends with it.
-        if !h.over && (!r.lead || h.turn = g.turn) then next := (n,h,path) :: next
-    if next.isEmpty then break
-    layer := ((next.mergeSort fun a b => b.1 ≤ a.1).take y.beam).map (·.2)
-  return ((found.mergeSort fun a b => b.1 ≤ a.1).take 6).map fun (n,l) => (n,l.reverse)
+        if goes && 0 < room then
+          room := room-1
+          layer := layer ++ [(h,e.path)]
+    if layer.isEmpty then break
+  let first (a b : Int × List Move × UInt64) : Bool := b.1 < a.1 || (a.1 = b.1 && (b.2.1.length < a.2.1.length || (a.2.1.length = b.2.1.length && b.2.2 ≤ a.2.2)))
+  return ((found.mergeSort first).take 6).map fun (n,l,_) => (n,l.reverse)
 
 /-- Deal the hidden cards of the player `t` by chance. `pool` is the whole deck of this player, as experience or a list of popular decks tells it. Cards that both players see are not dealt again. -/
 def imagine (r : Rules) (d : CardDuel) (s : Side) (pool : List Nat) (dice : Dice) (t : Side := d.foe s) : CardDuel :=
@@ -328,6 +405,27 @@ def playTableMoves (r : Rules) (l : List Entry) (dice : Dice) : CardDuel × List
     -- New cards and answers change the plan.
     if d.news != news then fresh := true
   return (d,done.reverse)
+
+/-- The first move that a player without `guess` and without mistakes makes here. -/
+def firstMove (r : Rules) (y : Style) (d : CardDuel) : Move :=
+  if d.window.isSome || d.shedding || d.turnOf != d.active || !d.opening.isEmpty then reply r y d else (((plans r y d).head?).bind (·.2.head?)).getD .pass
+
+/-- The same state with the cards of each deck, hand and vault in the opposite order. -/
+def turnedLists (d : CardDuel) : CardDuel := d.mapSeats fun p => {p with deck := p.deck.reverse,hand := p.hand.reverse,vault := p.vault.reverse}
+
+/-- Play a duel and ask the player at each state two times, once with all lists of cards turned around. The answer names the turns with two different moves and these moves. A list has no order for people,
+so each row is a fault. This test is exact and needs few duels. It sees the choices of the player and the effects that a plan expects. `orderRates` also sees faults in the rest of the rules. `decide` can
+be another player. -/
+def torn (r : Rules) (x y : Entry) (dice : Dice) (decide : Rules → Style → CardDuel → Move := firstMove) : List (Nat × Move × Move) := Id.run do
+  let mut d := startTable r [(x.deck,x.style.keeps r),(y.deck,y.style.keeps r)] dice
+  let mut out := []
+  for m in (playTableMoves r [x,y] dice).2 do
+    let style := if d.turnOf = 0 then x.style else y.style
+    let a := decide r style d
+    let b := decide r style d.turnedLists
+    if a != b then out := (d.turn,a,b) :: out
+    d := d.step r m
+  return out.reverse
 
 /-- `playTableMoves` for two players, after `start`. -/
 def playMoves (r : Rules) (x y : Entry) (dice : Dice) : CardDuel × List Move := playTableMoves r [x,y] dice

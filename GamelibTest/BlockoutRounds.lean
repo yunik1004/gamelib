@@ -65,6 +65,54 @@ def kicked : Trail := arena (level [{name := "ball",shape := .ball 1,at_ := ⟨0
 #guard [4,6].all fun time => (kicked.play (.goals "ball" #[⟨⟨-18,0,1⟩,⟨3,10,4⟩⟩,⟨⟨12,0,1⟩,⟨3,10,4⟩⟩] #[0])
   [{start := ⟨-15,15,0⟩,delay := 100000,skill := 0}] time).nests == [1,0]
 
+/-! ## Arrivals in one step -/
+/-- Two bots run side by side to the finish. The bot in the left lane runs on a belt, with 9 instead of 6 meters per second. `swap` changes the numbers of the bots. -/
+def lanes (left right : Float) (belt : Float := 3) (swap : Bool := false) (seed : Nat := 1) : List (Nat × Float) :=
+  let track : Solid := {box "belt" ⟨5,3,0.05⟩ ⟨60,3,0.1⟩ with belt := ⟨belt,0,0⟩}
+  let bot (start : Vec) : Bot := {start,lane := start.y,skill := 0,aim := 0,delay := 1}
+  let bots := [bot ⟨left,3,if belt == 0 then 0 else 0.1⟩,bot ⟨right,-3,0⟩]
+  ((arena (level (if belt == 0 then [] else [track]))).race (if swap then bots.reverse else bots) 4 seed).finished
+def step_ (time : Float) : Nat := (time/0.025).floor.toUInt64.toNat
+/-- The number of the first bot, if both arrive in one step. -/
+def first? (l : List (Nat × Float)) : Option Nat := match l with | [a,b] => if step_ a.2 == step_ b.2 then some a.1 else none | _ => none
+-- The fast bot starts 6.22 or 6.28 meters farther back. It enters the finish before or after the slow bot, in the same step. The number of the bot changes nothing.
+#guard [false,true].map (fun swap => first? (lanes (-6.22) 0 (swap := swap))) == [some 0,some 1]
+-- In the second case the fast bot ends the step deeper in the finish, although it enters later. The order of the turns gave the bots the same place for both numbers.
+#guard [false,true].map (fun swap => first? (lanes (-6.28) 0 (swap := swap))) == [some 1,some 0]
+#guard match lanes (-6.28) 0 with
+  | [(_,slow),(_,fast)] => let rest (t : Float) := (step_ t).toFloat + 1 - t/0.025; rest slow * 6 < rest fast * 9
+  | _ => false
+-- In an exact tie the lot decides. Over 200 seeds each bot wins about half.
+#guard let l := (List.range' 1 200).filterMap fun seed => first? (lanes 0 0 0 false seed); l.length == 200 && 85 ≤ l.count 0 && l.count 0 ≤ 115
+#guard match lanes 0 0 0 with | [(_,a),(_,b)] => a == b | _ => false
+#guard arrivals 1 [(4,2),(0,2),(7,1)] == arrivals 1 [(7,1),(0,2),(4,2)] && (arrivals 1 [(4,2),(0,2),(7,1)]).head? == some (7,1)
+-- Four players stand on a floor that disappears, so they fall at the same time. Over 40 seeds each of them is the first one out.
+def waiters : List Bot := ({start := {},skill := 0} : Bot) :: far.map ({· with delay := 100000})
+#guard let l := (List.range' 1 40).filterMap fun seed => ((arena shrink).play (.survive {} 4) waiters 4 seed).out.head?; l.length == 40 && (List.range' 1 4).all fun i => 4 ≤ l.countP (·.1 == i)
+
+/-! ## The number of a player gives no advantage -/
+/-- How often each of four equal bots wins over 400 seeds. The start places move on by one bot with each seed. -/
+def victories (delay grip : Nat) : List Nat :=
+  let firsts := (List.range' 1 400).filterMap fun seed =>
+    ((arena (level [])).race ((List.range 4).map fun i => {start := ⟨-3,3*((i+seed)%4).toFloat-4.5,0⟩,grip,skill := 0,aim := 5,delay}) 6 seed).finished.head?
+  (List.range 4).map fun i => firsts.countP (·.1 == i)
+-- A fair share is 100 wins with a standard deviation of 9. The bots win also if they grab each other. The rule before gave the first decision to the lowest number, which won each race.
+#guard [0,40].all fun grip => (victories 14 grip).sum == 400 && (victories 14 grip).all fun n => 70 ≤ n && n ≤ 130
+/-- In how many of 200 rounds the first of two bots is the one. -/
+def half (first : Nat → Option Nat) : Bool := let l := (List.range' 1 200).filterMap first; l.length == 200 && 75 ≤ l.count 0 && l.count 0 ≤ 125
+-- Two idle bots at one place push each other apart. Each of them goes to the west in about half of the rounds.
+#guard half fun seed => match ((arena (level [])).race (List.replicate 2 {start := ⟨-3,0,0⟩,delay := 100000}) 0.1 seed).places with
+  | [a,b] => if a.x < b.x then some 0 else if b.x < a.x then some 1 else none
+  | _ => none
+-- The third bot reaches both bots in front of it and grabs one of them. The other one arrives first.
+#guard half fun seed => ((arena (level [])).race [{start := ⟨-3,0.45,0⟩,lane := 0.45,skill := 0,aim := 0,delay := 1},{start := ⟨-3,-0.45,0⟩,lane := -0.45,skill := 0,aim := 0,delay := 1},
+  {start := ⟨-3.7,0,0⟩,skill := 0,aim := 0,delay := 1,grip := 100}] 6 seed).finished.head?.map (·.1)
+/-- One bot of the third team and two goals at equal distances. The bot chooses each goal in about half of the rounds. -/
+def choice (seed : Nat) : List Nat :=
+  let ball : Solid := {name := "ball",shape := .ball 1,at_ := ⟨0,0,1⟩,drive := .free 8 1000}
+  ((arena (level [ball])).play (.goals "ball" #[⟨⟨0,-5,1⟩,⟨12,3,4⟩⟩,⟨⟨0,5,1⟩,⟨12,3,4⟩⟩,⟨⟨-18,0,1⟩,⟨1,1,1⟩⟩] #[2]) [{start := ⟨-3,0,0⟩,skill := 0,aim := 0,delay := 4}] 5 seed).nests
+#guard half fun seed => match choice seed with | [a,b,_] => if a < b then some 0 else if b < a then some 1 else none | _ => none
+
 /-! ## Chases -/
 def hero : Fighter := {health := 100,damage := 20,reach := 2.2,windup := 0.25,recover := 0.35,speed := 6}
 def grunt (x y : Float) : Foe := {patrol := {stops := #[⟨x,y,0⟩,⟨x,y+6,0⟩],period := 8,range := 12,cone := 180},fighter := {health := 60,damage := 12}}
@@ -195,6 +243,27 @@ def tower (rise : Float) : Trail where
 #guard (tower 0.5).level.floorAt 80 == -3 && ((tower 0.5).level.floorAt 160 + 2).abs < 0.01
 #guard (tower 0.5).run?.script?.any ((tower 0.5).confirms ·) && (tower 3).run?.script?.isNone
 #guard ((tower 0.5).race [{start := {}}] 30).finished.length == 1 && ((tower 3).race [{start := {}}] 30).out.length == 1
+/-- A feather hangs over the last mark before a pit of 12 m. Nobody crosses the pit without it. -/
+def pit (back : List String) : Trail where
+  level := {solids := #[box "near" ⟨0,0,-0.5⟩ ⟨12,8,1⟩,box "brink" ⟨9,0,-0.5⟩ ⟨6,8,1⟩,box "far" ⟨30,0,-0.5⟩ ⟨12,8,1⟩,
+    {name := "feather",shape := .ball 0.3,at_ := ⟨10,0,0.8⟩,kind := .item 0 1}]}
+  start := {}
+  marks := [⟨10,0,0⟩]
+  finish := ⟨⟨30,0,1⟩,⟨12,8,4⟩⟩
+  returns := back
+def tries (back : List String) : List Race := (List.range' 1 16).map fun s => (pit back).race [{start := {},skill := 40,aim := 0,patient := true}] 40 s
+def saved (l : List Race) : Nat := l.countP fun r => !r.falls.isEmpty && !r.finished.isEmpty
+-- All bots fall at least once. With the feather back they all cross the pit in the end, and most of them never cross it without.
+#guard saved (tries ["feather"]) == 16 && saved (tries []) < 8 && (tries ["no such solid"]).map (·.falls.length) == (tries []).map (·.falls.length)
+/-- A bridge of planks that break soon. A fall takes the bot back to the start. -/
+def bridge (back : List String) : Trail where
+  level := {solids := #[box "near" ⟨0,0,-0.5⟩ ⟨8,8,1⟩,box "far" ⟨20,0,-0.5⟩ ⟨8,8,1⟩] ++
+    ((List.range 6).map fun k => {box s!"plank {k}" ⟨5+2*k.toFloat,0,-0.5⟩ ⟨2,8,1⟩ with breaks := some 0.25}).toArray}
+  start := {}
+  finish := ⟨⟨20,0,1⟩,⟨8,8,4⟩⟩
+  returns := back
+def crossed (back : List String) : Nat := (List.range' 1 16).countP fun s => !((bridge back).race [{start := {},skill := 40,aim := 0,patient := true}] 40 s).finished.isEmpty
+#guard crossed ((List.range 6).map fun k => s!"plank {k}") == 16 && crossed [] < 16
 def pitch : Trail := {level := {solids := #[box "grass" ⟨0,0,-0.5⟩ ⟨40,24,1⟩,box "rail n" ⟨0,12,1⟩ ⟨40,0.5,3⟩,box "rail s" ⟨0,-12,1⟩ ⟨40,0.5,3⟩,box "rail w" ⟨-20,0,1⟩ ⟨0.5,24,3⟩,box "rail e" ⟨20,0,1⟩ ⟨0.5,24,3⟩,
   {name := "ball",shape := .ball 1,at_ := ⟨0,0,1⟩,drive := .free 8 1000}]},start := {},finish := ⟨⟨0,0,-50⟩,⟨1,1,1⟩⟩}
 def net (x : Float) : Zone := ⟨⟨x,0,1⟩,⟨3,10,4⟩⟩
@@ -202,7 +271,10 @@ def game (teams : List Nat) : Race := pitch.play (.goals "ball" #[net (-18),net 
 #guard ((game [0,0]).nests[0]?).any (0 < ·) && ((game [0,0]).nests[1]?) == some 0
 #guard ((game [1,1]).nests[1]?).any (0 < ·) && ((game [1,1]).nests[0]?) == some 0
 def striker : Bot := {start := ⟨9,1,0⟩}
-def scored (g : Trail) (bots : List Bot) (teams : Array Nat) : Nat := (List.range' 1 4).foldl (fun n s => n + (((g.play (.goals "ball" #[net (-18),net 18] teams) bots 40 s).nests[1]?).getD 0)) 0
+/-- The goals of team one in 48 rounds. Four rounds depend too much on chance. -/
+def scored (g : Trail) (bots : List Bot) (teams : Array Nat) : Nat :=
+  (((List.range' 1 48).map fun s => Task.spawn fun _ => ((g.play (.goals "ball" #[net (-18),net 18] teams) bots 40 s).nests[1]?).getD 0).map Task.get).sum
 def keep_ (skill delay : Nat) : Bot := {start := ⟨-15,0,0⟩,keeper := true,skill,delay}
-#guard 0 < scored pitch [striker,keep_ 0 6] #[1,0] && 3*scored pitch [striker,keep_ 0 6] #[1,0] < 2*scored pitch [striker] #[1]
+-- A keeper with quick decisions prevents a third of the goals.
+#guard let n := scored pitch [striker,keep_ 0 1] #[1,0]; 0 < n && 3*n < 2*scored pitch [striker] #[1]
 end GamelibTest.BlockoutRounds

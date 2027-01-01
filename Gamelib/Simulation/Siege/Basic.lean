@@ -151,6 +151,8 @@ structure Field where
   power : Nat := 100
   offer : List Nat := []
   stars : List Nat := [1]
+  /-- The first wave waits for the first tower and comes `rest` ticks after it. -/
+  waits : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
 end Siege
@@ -265,6 +267,8 @@ structure World (S : Type) where
   skills : Array Nat
   casts : List (Nat × Cell) := []
   called : Bool := false
+  /-- No tower stood yet, and the first wave waits for one. -/
+  waits : Bool := false
   land : S
   over : Option Bool := none
   deriving Repr, Inhabited
@@ -310,7 +314,7 @@ def spawns (g : Siege) (f : Field) (k : Nat) (wave : List Pack) : List (Nat × F
 
 def start (g : Siege) (r : Rules S) (f : Field) : World S :=
   let waves := f.waves.zipIdx.map fun (w,k) => g.spawns f k w
-  {gold := f.gold, lives := f.lives, begins := g.rest, queue := waves.headD [], later := waves.drop 1, skills := (g.skills.map fun _ => 0).toArray, land := r.survey []
+  {gold := f.gold, lives := f.lives, begins := g.rest, queue := waves.headD [], later := waves.drop 1, skills := (g.skills.map fun _ => 0).toArray, land := r.survey [], waits := f.waits
    over := if f.waves.isEmpty then some true else none}
 
 end Gamelib.Siege

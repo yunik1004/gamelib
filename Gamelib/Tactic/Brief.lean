@@ -40,6 +40,22 @@ def Brief.outstanding (rows : List (Brief K)) : List (K × Finding) :=
 def throwIssues (issues : List String) : Elab.Command.CommandElabM Unit :=
   unless issues.isEmpty do throwError "{"\n".intercalate issues}"
 
+/-- Run several checks and stop with the problems of all of them. Without it, the first check that fails hides the others, and each repair needs a new run. Example:
+`Brief.together [guardBrief keys rows,guardBriefTopics rows topics keysOfTopics]`. -/
+def Brief.together (checks : List (Elab.Command.CommandElabM Unit)) : Elab.Command.CommandElabM Unit := do
+  let mut found : Array MessageData := #[]
+  for check in checks do
+    try check catch e =>
+      if e.isRuntime || e.isInterrupt then throw e
+      found := found.push e.toMessageData
+  unless found.isEmpty do throwError MessageData.joinSep found.toList "\n"
+
+/-- The full label for a short one: `Practiced players win…` stands for the only label with this beginning. End the short label with `…`. Without this sign, with no such label or with
+several of them, the text stays as it is. So a changed limit at the end of a label needs a change in one place. -/
+def Brief.fullLabel (labels : List String) (s : String) : String :=
+  if !s.endsWith "…" then s else
+  match labels.eraseDups.filter (·.startsWith (s.dropEnd 1).toString) with | [l] => l | _ => s
+
 /-- The entries that a list has more than once, each of them once. -/
 private def repeated {A : Type} [BEq A] (l : List A) : List A := l.eraseDups.filter (1 < l.count ·)
 
@@ -78,7 +94,7 @@ def Brief.issues [DecidableEq K] [ToString K] (known : Name → Bool) (keys : Li
   order ++ rows.flatMap (rowIssues known requireSamplesOnly)
 
 /-- Check that a brief has one row for each source key in the same order. Reject blank or repeated keys, blank titles or findings,
-rows without links or findings, unknown declarations, repeated sample labels within a row and failed samples. One error lists all problems.
+rows without links or findings, unknown declarations, repeated sample labels within a row and failed samples. One error lists all problems. `Brief.draft` shows the values of a failed sample.
 By default, allow manual checks, options and conflicts. Set `requireSamplesOnly`
 to reject those entries. Neither mode checks the meaning of a link. -/
 def guardBrief [DecidableEq K] [ToString K] (keys : List K) (rows : List (Brief K))

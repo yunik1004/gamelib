@@ -66,15 +66,15 @@ def Rules.orders (b : Battle) (i : Nat) : Array Order :=
 
 /-! ## What a side sees -/
 
-/-- A unit of the other side as a player knows it. A reserve that nobody has seen looks like the mean of the own side with its usual attack. Only the number of reserves is known. -/
-def Rules.mask (b : Battle) (side : Nat) (u : Fighter) : Fighter := Id.run do
+/-- A unit of the other side as a player knows it. A reserve that nobody has seen looks like the mean of the own side with the usual attack of the own unit `guess`. Only the number of reserves is known. -/
+def Rules.mask (b : Battle) (side guess : Nat) (u : Fighter) : Fighter := Id.run do
   let w := r.shown
   let own := b.units.filter fun x => x.side = side && !x.gone
   let mean (f : Fighter → Int) : Int := own.foldl (fun n x => n+f x) 0/max 1 own.size
   let common (u : Fighter) : Array Int := means b side u.values.size
   let most := max 10 (mean fun x => (x.most:Int)).toNat
   if !w.bench && !u.here && !u.met then
-    let first := (own.getD 0 default).skills.extract 0 1
+    let first := (own.getD (guess % max 1 own.size) default).skills.extract 0 1
     return {u with name := "?",kind := r.kinds.size,kinds := [],resists := [],states := [],values := common u,most,health := if u.alive then most else 0,skills := first,uses := first.map fun k => (r.skill k).uses,cool := first.map fun _ => 0,phase := 1000,veil := some [],arrives := 0,row := 0}
   -- A unit in disguise looks like the last reserve.
   let last := if u.here && u.states.any (·.state.mimics) then ((b.units.toList.filter fun x => x.side = u.side && x.alive && !x.here).getLast?) else none
@@ -91,11 +91,12 @@ def Rules.mask (b : Battle) (side : Nat) (u : Fighter) : Fighter := Id.run do
     u := {u with values := common u,might := part u.gave,tough := part u.got}
   if !w.health then u := {u with most,health := if u.health = 0 then 0 else most*((10*u.health+u.most-1)/max 1 u.most)/10}
   return u
-/-- The battle as one side knows it, with other dice. Elements, values, skills, orders, items, phases and reserves of the other side are hidden unless `Rules.shown` shows them. -/
+/-- The battle as one side knows it, with other dice. They also choose which own unit lends its attack to the reserves that nobody has seen.
+Elements, values, skills, orders, items, phases and reserves of the other side are hidden unless `Rules.shown` shows them. -/
 def Rules.view (b : Battle) (side : Nat) (dice : Dice) : Battle :=
   {b with
     dice,mind := ⟨scramble (dice.state+0x51AFD7ED558CCD)⟩,dream := true,keep := false,log := [],counts := #[],pulses := [],falls := [],
-    units := b.units.map fun u => if u.side = side then u else r.mask b side u,
+    units := b.units.map fun u => if u.side = side then u else r.mask b side (dice.roll (2^20)).1 u,
     sides := b.sides.modify (1-side) fun s => {s with bag := #[]},
     told := b.told.filter fun (i,_) => (b.unit i).side = side,
     known := b.known.filter (·.1 = side),
@@ -193,13 +194,14 @@ def Rules.cast (b : Battle) (i k : Nat) (s : Skill) (target : Nat) : Battle :=
         let (y,b) := b.roll own.length
         (q,s,if own.contains target then target else own.getD y target,b)
   let l := r.targets b i s
-  -- A state can pull the skill to its owner.
-  let pulled (l : List Nat) : Nat := if s.aim != .foe || s.pierces then target else
-    (l.find? fun j => (b.unit j).states.any fun a => a.state.pulls.any fun n => n == s.element || s.tags.contains n).getD target
-  let b := if l.contains (pulled l) && pulled l != target then (b.unit (pulled l)).states.foldl (fun b a => if a.state.pulls.isEmpty then b else b.reveal (pulled l) a.state.name) b else b
+  let any (l : List Nat) (b : Battle) : Nat × Battle := if l.length = 1 then (l.headD 0,b) else let (x,b) := b.roll l.length; (l.getD x 0,b)
+  -- A state can pull the skill to its owner. With several such units, a target that is one of them keeps the skill, or the dice choose.
+  let catchers := if s.aim != .foe || s.pierces then [] else l.filter fun j => (b.unit j).states.any fun a => a.state.pulls.any fun n => n == s.element || s.tags.contains n
+  let (pulled,b) := if catchers.isEmpty || catchers.contains target then (target,b) else any catchers b
+  let b := if pulled != target then (b.unit pulled).states.foldl (fun b a => if a.state.pulls.isEmpty then b else b.reveal pulled a.state.name) b else b
   let (l,b) : List Nat × Battle := match s.aim with
     | .random n => if l.isEmpty then ([],b) else n.fold (init := ([],b)) fun _ _ (out,b) => let (x,b) := b.roll l.length; (l.getD x 0 :: out,b)
-    | a => if !a.single then (l,b) else if l.contains (pulled l) then ([pulled l],b) else if r.retargets then (l.take 1,b) else ([],b)
+    | a => if !a.single then (l,b) else if l.contains pulled then ([pulled],b) else if r.retargets && !l.isEmpty then let (x,b) := any l b; ([x],b) else ([],b)
   let b := if r.hooks.isEmpty then b else r.calm (r.stir b i .uses)
   if !(b.unit i).active then b else
   let b := (b.deal fun d => {d with user := i}).tally k fun c => {c with uses := c.uses+1}
@@ -392,10 +394,12 @@ def Rules.arrange (b : Battle) (l : List (Nat × Order)) : Battle :=
 def Rules.rearrange (b : Battle) : Battle :=
   if b.queue.any (·.extra) || b.queue.length < 2 then b else
   {b with queue := Initiative.schedule (fun e => ⟨match e.moved with | some late => if late then 1000000 else 0 | none => 1+r.rank b e.unit (e.order.getD .pass),r.rush b e.unit e.soon⟩) b.queue}
-/-- The orders of all units that have none yet. Each one sees the state at the start of the round and the orders of its friends before it. -/
+/-- The orders of all units that have none yet. Each one sees the state at the start of the round and the orders of its friends before it. With more than
+one unit on a side the dice of the players choose who thinks first, so the place in the team decides nothing. -/
 def Rules.chooseAll (brains : Brains) (b : Battle) : Battle :=
   let b := {b with choosing := true}
-  let b := b.active.foldl (init := b) fun b i =>
+  let (l,b) := if b.active.length ≤ 2 then (b.active,b) else let (dice,b) := b.think; ((dice.shuffle b.active.toArray).1.toList,b)
+  let b := l.foldl (init := b) fun b i =>
     if b.told.any (·.1 = i) then b else
     if !r.trainer && ((b.unit i).busy.isSome || b.any i (fun s => 100 ≤ s.skips && s.except.isEmpty)) then {b with told := b.told ++ [(i,.pass)]} else
     let (o,b) := r.ask brains b i

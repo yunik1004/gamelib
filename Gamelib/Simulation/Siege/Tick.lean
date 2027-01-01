@@ -220,6 +220,7 @@ private def finish (x : Tick S) : Tick S := Id.run do
 
 /-- Play the enemies, the towers and the skills for one tick. The gold is the business of `step`, which counts the events. The newest event comes first. -/
 def advance (w : World S) : World S × List Event :=
+  let w := if !w.waits then w else if w.posts.isEmpty then {w with begins := w.time+1+g.rest} else {w with waits := false}
   let x : Tick S := {world := w}
   let x := if w.time = w.begins then x.say (.began w.wave) else x
   let x := g.finish (g.shoot r (g.fall r (g.move (g.cast r (enter r x)))))

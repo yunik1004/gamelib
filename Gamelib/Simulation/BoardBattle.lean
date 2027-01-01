@@ -213,21 +213,27 @@ def Rules.strike (b : Battle K) (i j : Nat) : Battle K :=
   | some h =>
     let b := r.land b i j h
     if (b.unit j).alive then match r.answer (b.unit j) (b.unit i) with | some h => r.land b j i h | none => b else b
-/-- Walk cell by cell. Each enemy that stands ready shoots once, when its shot becomes possible. -/
+/-- Sleeping units that notice an enemy wake their group. -/
+def Rules.alarm (b : Battle K) : Battle K :=
+  b.living.foldl (init := b) fun b (i,_) => let f := b.unit i
+    if !f.awake && (b.against f.side).any fun (_,e) => r.wakes f e then b.wake f.side f.group else b
+/-- Walk cell by cell. Each enemy that stands ready shoots once, when its shot becomes possible. A sleeping group that notices the unit wakes and stops the walk. If another unit stands on that cell,
+the walk goes on to the next free one. -/
 def Rules.walk (b : Battle K) (i : Nat) (way : List Nat) : Battle K := Id.run do
   let mut b := b
+  let mut seen := false
   for c in way do
+    if seen && !(b.taken i).contains (b.unit i).at_ then return b
     b := b.change i fun f => {f with at_ := c}
     for (j,e) in b.against (b.unit i).side do
       if e.ready && (b.unit i).alive then
         if let some h := r.react e (b.unit i) then b := (r.land b j i h).change j fun f => {f with ready := false}
     if !(b.unit i).alive then return b
+    let next := r.alarm b
+    seen := seen || b.fighters.countP (·.awake) < next.fighters.countP (·.awake)
+    b := next
   return b
-/-- Sleeping units that notice an enemy wake their group. -/
-def Rules.alarm (b : Battle K) : Battle K :=
-  b.living.foldl (init := b) fun b (i,_) => let f := b.unit i
-    if !f.awake && (b.against f.side).any fun (_,e) => r.wakes f e then b.wake f.side f.group else b
-/-- Carry out an order. The answer is `none` if the rules do not allow it: a dead unit, a cell out of reach or taken, or an act that is not possible there. -/
+/-- Carry out an order. If a group wakes and stops the walk, the act follows if it is possible from there. Otherwise a unit that wanted to act stands ready, if it can. The answer is `none` if the rules do not allow it: a dead unit, a cell out of reach or taken, or an act that is not possible there. -/
 def Rules.obey? (b : Battle K) (i : Nat) (o : Order) : Option (Battle K) :=
   let steps := r.steps b i
   let way := r.range b i (if o.act = .wait then max steps (r.dash b i) else steps)
@@ -236,7 +242,9 @@ def Rules.obey? (b : Battle K) (i : Nat) (o : Order) : Option (Battle K) :=
   | some path =>
     if !(b.unit i).alive || (b.taken i).contains o.to_ || !(r.acts b i o.to_).contains o.act then none else
     let b := r.alarm (r.walk {b with log := (b.round,i,o) :: b.log} i path)
-    some <| if !(b.unit i).alive then b else match o.act with
+    let at_ := (b.unit i).at_
+    let act := if at_ = o.to_ || o.act = .wait then o.act else let can := r.acts b i at_; if can.contains o.act then o.act else if can.contains .ready then .ready else .wait
+    some <| if !(b.unit i).alive then b else match act with
       | .wait => b
       | .ready => b.change i fun f => {f with ready := true}
       | .strike j => r.strike b i j

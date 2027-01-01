@@ -114,6 +114,12 @@ def hiddenSwap (a b : Array Nat) (i : Nat) : Bool :=
 -- A wolf sees its partner, so for the wolf these two deals differ.
 #guard !hiddenSwap #[3,2,1,4,0] #[3,4,1,2,0] 2
 #guard ((seated nights #[3,2,1,4,0]).view 2).pals book == [1] && ((seated nights #[3,2,1,4,0]).view 0).pals book == []
+/-- The targets of the wolf at seat 2 in forty nights. The wolf at seat 1 is its partner, and it has heard that seat 0 is the seer. -/
+def strikes (mixes : Nat) (hides := true) : List Nat :=
+  let v := ((seated nights #[3,2,1,4,0] {Skill.expert with mixes,hides}).tell 2 {fact := .one 0 (1 <<< 3)}).view 2
+  (book.acts.toList.find? (·.2.1.name == "strike")).elim [] fun (_,a,_) => ((List.range 40).flatMap fun k => (prowl book a v [0,1,3,4] (.ofSeed k)).1).eraseDups
+-- `mixes` moves the wolf from one kind of seat to all seats but the one of its partner. A wolf that does not hide never mixes, and the default is one half.
+#guard (strikes 100).length = 3 && !(strikes 100).contains 1 && (strikes 0).length < 3 && strikes 100 false == strikes 0 false && (default : Skill).mixes = 50
 /-- The choices depend on nothing but the view. -/
 theorem same_view {s t : State} {i : Nat} (h : s.view i = t.view i) (d : Dice) : speak true book (s.view i) d = speak true book (t.view i) d := by rw [h]
 

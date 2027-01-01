@@ -51,10 +51,8 @@ def refile (r : Rules) (d : CardDuel) (o : Side) (n : Nat) : CardDuel := match r
 /-- A card leaves the game face down. -/
 def lose (d : CardDuel) (s : Side) (n : Nat) : CardDuel := d.edit s fun p => {p with gone := n :: p.gone}
 
-/-- The matching cards that a cost takes, the lowest worth first. -/
-def cheapest (r : Rules) (l : List Nat) (n : Nat) : List Nat :=
-  let w (c : Nat) := (r.cards[c]?).elim 0 (·.worth)
-  (l.mergeSort fun x y => w x ≤ w y).take n
+/-- The matching cards that a cost takes, the lowest worth first. Lots decide between cards of equal worth. -/
+def cheapest (r : Rules) (d : CardDuel) (l : List Nat) (n : Nat) : List Nat := (d.sortBy (fun c => (r.cards[c]?).elim 0 (·.worth)) l).take n
 
 /-- The cards that can pay for `use` and `banish`: numbers on the table, or numbers of cards. -/
 def payers (r : Rules) (p : Seat) (from_ zone : Zone) (self id : Nat) (f : Filter) : List Nat := match zone with
@@ -78,7 +76,7 @@ def totals (r : Rules) (d : CardDuel) (p : Seat) (from_ zone : Zone) (self id ke
         else if least ≤ now then (if picked.all fun y => now < least+value y then ((x :: picked).reverse :: out,fuel-1) else (out,fuel-1))
         else go rest (x :: picked) now (out,fuel-1)
       go rest picked sum next
-  (go ((payers r p from_ zone self id f).mergeSort fun x y => worth x ≤ worth y) [] 0 ([],20000)).1.reverse.eraseDups
+  (go (d.sortBy worth (payers r p from_ zone self id f)) [] 0 ([],20000)).1.reverse.eraseDups
 
 /-- A ban on `Touch.grave` or `Touch.exile` stops this cost. -/
 private def Pay.stopped (r : Rules) (s : Side) (from_ : Zone) (d : CardDuel) (c : Pay) : Bool :=
@@ -96,8 +94,8 @@ def Pay.run? (r : Rules) (s : Side) (from_ : Zone) (self id : Nat) (d : CardDuel
       | .field | .set | .stand =>
         let card (k : Nat) := ((d.body? k).map (·.2.card)).or ((d.cover? k).map (·.2.card))
         let w (k : Nat) := ((card k).bind (r.cards[·]?)).elim 0 (·.worth)
-        (all.mergeSort fun x y => w x ≤ w y).take n
-      | _ => cheapest r all n
+        (d.sortBy w all).take n
+      | _ => cheapest r d all n
     if l.length = n && l.all fun x => l.count x ≤ all.count x then some l else none
   let strip (zone : Zone) (l : List Nat) : CardDuel := l.foldl (fun d n => (d.pick? s zone n).getD d) d
   -- Cards of a zone go to the grave, or out of the game from there.
@@ -119,7 +117,7 @@ def Pay.run? (r : Rules) (s : Side) (from_ : Zone) (self id : Nat) (d : CardDuel
     | .set | .stand => l.foldl (fun d id => (d.unset? id).elim d fun (t,c,d) => d.lose t c.card) d
     | _ => l.foldl (fun d n => d.lose s n) (strip zone l)
   | .lot zone least most step false =>
-    let l := if picked.isEmpty then ((d.seat s).pile zone).take least else picked
+    let l := if picked.isEmpty then cheapest r d ((d.seat s).pile zone) least else picked
     if l.length < least || most < l.length || (l.length-least) % max 1 step != 0 then none else l.foldlM (fun d c => (d.pick? s zone c).map (·.lose s c)) d
   | .lot zone least most step true =>
     let n := match picked with | [] => least | k :: _ => k
@@ -127,7 +125,7 @@ def Pay.run? (r : Rules) (s : Side) (from_ : Zone) (self id : Nat) (d : CardDuel
     if l.length < n || n < least || most < n || (n-least) % max 1 step != 0 then none else some (n.repeat (fun d =>
       let l := (d.seat s).pile zone
       -- A plan does not know which cards go.
-      let (k,dice) := if d.dream.isSome then (0,d.dice) else d.dice.roll l.length
+      let (k,dice) := if d.dream.isSome then (l.idxOf (d.expectCard l),d.dice) else d.dice.roll l.length
       let c := l.getD k 0
       (({d with dice,news := d.news+1} : CardDuel).pick? s zone c).elim d (·.lose s c)) d)
   | .total zone key least most f =>
@@ -357,7 +355,7 @@ private def harm (x : Step) (e : Effect) : CardDuel :=
   | .split n w => broken <| (power n).repeat (fun d =>
       let units : List Target := (w.sides d s).flatMap fun p => ((d.seat p).field.filter fun b => 0 < b.health && !b.traits.gear && free b p).map (.body ·.id)
       let l : List Target := units ++ (w.sides d s).map .player
-      let (k,dice) := if d.dream.isSome then (l.length/2,d.dice) else d.dice.roll l.length
+      let (k,dice) := if d.dream.isSome then (((d.expect? l).map l.idxOf).getD 0,d.dice) else d.dice.roll l.length
       let d := {d with dice,news := d.news+1}
       match l[k]? with | some (.body id) => bled d (d.touch id (wound r 1 false)) | some (.player p) => burn d p 1 | _ => d) d
   | .brawl =>

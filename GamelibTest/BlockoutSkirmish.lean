@@ -71,6 +71,18 @@ private def with_ (f : Soldier → Soldier) : Rat := rate ({even with attack := 
 #guard 9/10 < with_ ({· with health := 1000})
 #guard rate [] == 0
 
+/-- Three attackers wait next to the north store and shoot only eight meters far. The south store is nearer than 25 m too and is the first one of the list. -/
+private def feint (y : Float) : Skirmish :=
+  let short := {gun with hit := 1, near := 6, far := 8}
+  {duel ((List.range 3).map fun i => man (-5) (y+i.toFloat-1) ⟨-5,y+i.toFloat-1,0⟩ short) [man 25 0 ⟨25,0,0⟩ blank] with
+    sites := #[⟨⟨0,-8,1⟩,⟨6,6,3⟩⟩,⟨⟨0,8,1⟩,⟨6,6,3⟩⟩], time := 40, scatter := 0, help := 0}
+-- The alarm names the nearest store, so the defender dies at the crowd and not at the other store. The own place lies more than `post` meters away,
+-- so the defender goes on to the store and does not turn back.
+#guard ((one (feint 8)).deaths).any fun (_,p,attack) => !attack && 3 < p.y
+#guard ((one (feint (-8))).deaths).any fun (_,p,attack) => !attack && p.y < -3
+-- Without a crowd there is no alarm, and the defender stays.
+#guard (one {feint 8 with crowd := 4}).deaths.isEmpty
+
 /-! ## Contacts and smoke -/
 
 private def lane (smokes : List Smoke := []) : Skirmish := {duel [man (-20) 0 {}] [man 20 0 {}] [.box "north" ⟨0,7,2⟩ ⟨20,10,4⟩,.box "south" ⟨0,-7,2⟩ ⟨20,10,4⟩] with smokes, scatter := 0}

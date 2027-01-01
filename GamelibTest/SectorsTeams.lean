@@ -128,6 +128,9 @@ def both : List Spot := [⟨1024,256⟩,⟨100,400⟩,⟨1100,256⟩,⟨1900,400
   w.over.isNone && w.points[1]! = 100 && (run g 1 (change w 2 ({· with at_ := ⟨1900,256⟩}))).victor = 1
 def lines : Goal := .assault #[{zone with at_ := ⟨1024,256⟩},{zone with at_ := ⟨1100,256⟩}] 100 40
 #guard (let w := still lines far 300; w.victor = 1 && w.stage = 2 && w.now = 120) && (let w := still lines [⟨100,256⟩,⟨100,400⟩,⟨1024,256⟩] 300; w.victor = 2 && w.now = 101) && (still lines both 300).over.isNone
+-- The ticks of both zones, and the part of the first zone that the attackers had when the time ended or a defender came.
+#guard (still lines far 300).steps.size = 2 && (still lines far 300).steps.back? = some 119 && (still lines far 300).near = 0
+#guard let w := still lines far 30; w.steps == #[] && 0 < w.near && w.near < zone.take && (still lines both 300).near = 0
 
 /-! ## A load on a path, and flags -/
 

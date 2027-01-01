@@ -40,6 +40,29 @@ def fairPairs (b : Band) : Bool := lopsided g.who (look g.rates) b == []
 /-- Each deck wins inside the target against the other decks together. -/
 def fairDecks (b : Band) : Bool := g.who.all fun i => b.judgeWins ((g.duels.get.of_ i).map (·.won)) == .inside
 
+/-- A faulty version for `orderless`: each unit that arrives costs the other player a quarter of the life if the first card in the list of the own deck has a larger number than the last one. -/
+def listReader : Design := g.change fun x =>
+  let k := x.rules.customs.size
+  let read (l : Link) (d : CardDuel) : CardDuel :=
+    let first := (d.seat l.owner).deck.headD 0
+    let last := (d.seat l.owner).deck.getLastD 0
+    if last < first then d.edit (d.foe l.owner) (fun p => {p with life := p.life-(x.rules.life/4+1)}) else d
+  let part : Custom := {words := "Read the order of the deck",act := read}
+  let mark (c : Card) : Card := {c with abilities := c.abilities ++ if c.kind == .unit then [{moment := .enter,does := [.rule k]}] else []}
+  {x with rules := {x.rules with customs := x.rules.customs.push part,cards := x.rules.cards.map mark}}
+
+/-- Decks whose result depends on the order of their list, with the order, its rate and the rate of the other orders, see `orderFaults`. The present order takes its result from the table `duels`, and
+the reversed list and `more` orders by chance play `runs` duels against each other deck. Every balance claim needs this check first. -/
+def ordered (more : Nat := 1) (runs : Nat := 60) (z : Rat := 7/2) : List (String × Nat × Rat × Rat) := g.who.flatMap fun i =>
+  let now := g.duels.get.of_ i
+  let rows := (0,(rate now)*(now.length : Nat),now.length) :: orderRates g.rules (g.deck i) (g.others i) ((List.range (more+1)).map (· + 1)) (g.n runs) (g.seed+95000000+1000000*i)
+  (orderFaults rows z).map (((g.deck i).deck.name,·))
+/-- No player chooses another move if the lists of cards are turned around, in one duel of each two decks, see `torn`. -/
+def untorn : Bool := let n := g.decks.length
+  (Lab.sweep (n*n) fun k => k/n = k%n || (torn g.rules (g.deck (k/n)) (g.deck (k%n)) (Dice.ofSeed (g.seed+96000000+k))).isEmpty).all id
+/-- `untorn`, and no order of a deck list wins clearly more or less than another one, see `ordered`. -/
+def orderless (more : Nat := 1) (runs : Nat := 60) (z : Rat := 7/2) : Bool := g.untorn && g.ordered more runs z == []
+
 /-! ## Skill and cards -/
 
 /-- A careful player with a starting deck wins at least this share against careless players with full decks. -/

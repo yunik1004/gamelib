@@ -50,6 +50,18 @@ tag := "tasks-rules-and-verification"
   * {ref "brief-samples"}[Reject samples that pass whatever the design says]
   * {name Gamelib.DesignDoc.guardBriefSamples}`DesignDoc.guardBriefSamples`
 *
+  * {ref "brief-whole"}[Find what a programmer or an artist must guess: camera, inputs, units and borrowed rules]
+  * {name Gamelib.DesignDoc.guardBriefWhole}`guardBriefWhole`, {name Gamelib.DesignDoc.guardBriefWires}`guardBriefWires`, {name Gamelib.DesignDoc.guardBriefUnits}`guardBriefUnits`, {name Gamelib.DesignDoc.guardBriefBorrowed}`guardBriefBorrowed`
+*
+  * {ref "brief-hooks"}[Look for common design mistakes behind the reasons to go on playing]
+  * {name Gamelib.DesignDoc.guardBriefHooks}`guardBriefHooks`, {name Gamelib.DesignDoc.Brief.Hook.known}`Brief.Hook.known`, {name Gamelib.Lab.obvious?}`Lab.obvious?`, {name Gamelib.Lab.feigned}`Lab.feigned`
+*
+  * {ref "brief-draft"}[Run only the changed rows of a brief and see the values of a failed sample]
+  * {name Gamelib.DesignDoc.Brief.draft}`Brief.draft`
+*
+  * {ref "brief-fast"}[Keep a brief with many trials fast]
+  * {name Gamelib.DesignDoc.Brief.together}`Brief.together`, {name Gamelib.DesignDoc.guardBriefSamples}`DesignDoc.guardBriefSamples`
+*
   * {ref "brief-rows"}[Check the rows of a brief, change a checked brief and list manual checks]
   * {name Gamelib.DesignDoc.guardBrief}`DesignDoc.guardBrief`, {name Gamelib.DesignDoc.Brief.outstanding}`Brief.outstanding`, {name Gamelib.DesignDoc.Brief.unsampled}`Brief.unsampled`, {name Gamelib.DesignDoc.guardBriefRevision}`DesignDoc.guardBriefRevision`
 *
@@ -1005,6 +1017,12 @@ tag := "tasks-economy-and-strategy"
 *
   * {ref "balance-players"}[Let computer players test any game, and find a simple strategy that wins too often]
   * {name Gamelib.Lab.Game}`Lab.Game`, {name Gamelib.Lab.Player}`Lab.Player`, {name Gamelib.Lab.Player.slips}`Lab.Player.slips`, {name Gamelib.Lab.Player.reacts}`Lab.Player.reacts`, {name Gamelib.Lab.Model.ahead}`Lab.Model.ahead`, {name Gamelib.Lab.Arena.ideas}`Lab.Arena.ideas`, {name Gamelib.Lab.beaters}`Lab.beaters`
+*
+  * {ref "balance-clear"}[Keep luck out of a claim about wins, and store the result of a long trial]
+  * {name Gamelib.Lab.Wins}`Lab.Wins`, {name Gamelib.Lab.Gap}`Lab.Gap`, {name Gamelib.Lab.Mean}`Lab.Mean`, {name Gamelib.Lab.StoredTrials}`Lab.StoredTrials`
+*
+  * {ref "balance-strong"}[Check whether the balance holds for strong players]
+  * {name Gamelib.Lab.Thinker}`Lab.Thinker`, {name Gamelib.Lab.climb}`Lab.climb`, {name Gamelib.Lab.verdict}`Lab.verdict`, {name Gamelib.Lab.exploit}`Lab.exploit`, {name Gamelib.Lab.league}`Lab.league`
 *
   * {ref "balance-card-duel"}[Test a card duel of two players with own decks, hidden hands and answers]
   * {name Gamelib.CardDuel.table}`CardDuel.table`, {name Gamelib.Lab.openers}`Lab.openers`, {name Gamelib.CardDuel.improve}`CardDuel.improve`, {name Gamelib.CardDuel.Rules.unclear}`Rules.unclear`, {name Gamelib.CardDuel.Rules.loops}`Rules.loops`, {name Gamelib.TurnFlow.most_sound}`TurnFlow.most_sound`, {name Gamelib.Lab.shares}`Lab.shares`

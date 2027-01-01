@@ -120,8 +120,30 @@ run_cmd guardBriefSamples recursive ``recursive (broken := [("Three jumps",3*13 
 -- With a repeated label, a list such as `fixed` would not tell which sample it means.
 private def twice : List (Brief Nat) := [
   ⟨1,"Jump",[``jump],[.sample "Fits" (jump == 4)]⟩,⟨2,"Again",[``jump],[.sample "Fits" (jump == jump)]⟩]
-/-- error: sample label 'Fits' is repeated -/
+/--
+error: sample 'Fits' compares a value with itself
+sample label 'Fits' is repeated
+-/
 #guard_msgs in run_cmd guardBriefSamples twice ``twice (broken := [("Fits",false)])
+
+-- A false statement in `broken` cannot save a sample that tests nothing.
+/--
+error: sample 'Good' reads nothing from the design
+sample 'Same' compares a value with itself
+-/
+#guard_msgs in run_cmd guardBriefSamples empty ``empty (broken := [("Good",false),("Same",false),("Enough…",false),("One size",false)])
+
+-- The same sample runs with another definition in its place.
+private def low : Nat := 2
+private def paper : Rat := 2
+run_cmd guardBriefSamples good ``good (swaps := [("A jump…",``jump,``low)])
+/--
+error: sample 'The body is light' also passes with 'GamelibTest.BriefProbe.paper' in place of 'GamelibTest.BriefProbe.mass'
+'GamelibTest.BriefProbe.low' and 'GamelibTest.BriefProbe.mass' have different types
+sample 'The body is light' does not read 'GamelibTest.BriefProbe.jump'
+unknown swapped sample 'The bod y…'
+-/
+#guard_msgs in run_cmd guardBriefSamples good ``good (swaps := [("The body is…",``mass,``paper),("The body is…",``mass,``low),("The body is…",``jump,``low),("The bod y…",``mass,``paper)])
 
 -- With one try, only the larger number is tested.
 private def slow : List (Brief Nat) := [⟨1,"Jump",[``jump],[.sample "Not zero" (jump != 0)]⟩]
@@ -238,6 +260,14 @@ run_cmd do
 run_cmd do
   let found ← Lean.Elab.Command.liftTermElabM (crowded 8 (Brief.Probe.survey ``endless (patience := 1)))
   unless found.toList.map (·.2) == [.late 2 2] do throwError "{repr found}"
+
+/-! No number alone gives two actions the same key. A copy of a list entry does. -/
+private def keys : List (Nat × Nat) := [(1,5),(2,9),(3,11),(4,20)]
+private def bound : List (Brief Nat) := [⟨1,"Keys",[``keys],[.sample "Each action has its own key" ((keys.map (·.2)).eraseDups.length == keys.length)]⟩]
+run_cmd do
+  let found ← Lean.Elab.Command.liftTermElabM (Brief.Probe.survey ``bound)
+  let [(_,.alive text)] := found.toList | throwError "{repr found}"
+  unless text.endsWith "entry 2 → a copy of entry 1" do throwError text
 
 /-! A large design has several files in one folder. The check changes the definitions of all of them, and never the ones of other folders. -/
 run_cmd do

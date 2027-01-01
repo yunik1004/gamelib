@@ -3,7 +3,9 @@ import Gamelib.Simulation.PartyBattle.Flow
 /-! Computer players for a `PartyBattle`. Each one gets the view of its side, so it cannot read a hidden element, a hidden skill, an order of the other side or the dice of the battle.
 
 `chance` takes any legal order. `novice` takes the biggest number and does not think about elements. `fair` compares expected damage, health and states for this one action. `sharp` tries the best
-target of each skill in its head and plays some turns on. `script` follows the habits of a kind, as enemies do. -/
+target of each skill in its head and plays some turns on. `script` follows the habits of a kind, as enemies do.
+
+The dice of a player decide between equal choices, so the place of a unit in the team or of a skill on the menu gives no advantage. -/
 
 namespace Gamelib.PartyBattle
 open Lab
@@ -167,25 +169,27 @@ def Rules.points (b : Battle) (i : Nat) (o : Order) : Int := match o with
 /-! ## The players -/
 
 namespace Brain
+/-- The entry with the greatest value. The dice decide between equal ones. -/
+def pick? {A : Type} (l : Array A) (value : A → Int) (d : Dice) : Option A := best? (d.shuffle l).1 value
 def choose (l : Array Order) (d : Dice) : Order := l.getD (d.roll l.size).1 .pass
 /-- Any legal order with the same chance, but no escape. -/
 def chance : Brain := {name := "chance",order := fun b i d => choose ((r.orders b i).filter (· != .flee)) d}
 /-- The biggest number on the menu against the weakest enemy that it can see. It heals a friend below a third and knows no elements, no states and no boosts. -/
-def novice : Brain := {name := "novice",order := fun b i _ =>
+def novice : Brain := {name := "novice",order := fun b i d =>
   let power (s : Skill) : Int := s.effects.foldl (fun n e => match e.act with | .harm p m _ => n+(p*m*s.sure:Nat) | .flurry p l => n + (p*l.sum/max 1 l.length*s.sure:Nat) | _ => n) 0
   let heals (s : Skill) : Bool := s.effects.any fun e => e.act matches .heal _
   let value (k t : Nat) : Int :=
     let s := r.worked b i k
     if s.aim.hostile then power s*(if s.aim == .foe then 1 else 2)*100-(b.unit t).health else if heals s && 3*(b.unit t).health < (b.unit t).most then 10^12 else -1
-  (best? (r.orders b i) fun | .use k t 0 => value k t | .item k t => value k t-1 | .pass => 0 | _ => -10).getD .pass}
+  (pick? (r.orders b i) (fun | .use k t 0 => value k t | .item k t => value k t-1 | .pass => 0 | _ => -10) d).getD .pass}
 /-- Who comes from the bench: the one with the best exchange of blows. -/
-def comes (b : Battle) (side : Nat) (l : List Nat) : Nat :=
+def comes (b : Battle) (side : Nat) (l : List Nat) (d : Dice) : Nat :=
   let foes := b.active (·.side != side)
   let best (x y : Nat) : Int := (b.unit x).skills.foldl (fun n k => max n (r.expect b x y (r.worked b x k))) 1
-  (best? l.toArray fun j => foes.foldl (fun n f => n+100*(b.unit j).health/best f j-100*(b.unit f).health/best j f) 0).getD (l.headD 0)
+  (pick? l.toArray (fun j => foes.foldl (fun n f => n+100*(b.unit j).health/best f j-100*(b.unit f).health/best j f) 0) d).getD (l.headD 0)
 /-- Which units to bring when both players see all kinds first. `mine` are the own units, and `theirs` are the enemies as the player knows them. The result has `n` units, and the ones with the best
-exchanges stand in front. The units with the numbers of `sure` always come and stand before all others. -/
-def brings (mine theirs : List Fighter) (n : Nat) (sure : List Nat := []) : List Fighter :=
+exchanges stand in front. The units with the numbers of `sure` always come and stand before all others. `d` decides between equal units. -/
+def brings (mine theirs : List Fighter) (n : Nat) (sure : List Nat := []) (d : Dice := .ofSeed 0) : List Fighter :=
   let own := mine.toArray
   let b : Battle := {units := own ++ theirs.toArray.map ({· with side := 1}),dice := .ofSeed 0,dream := true}
   let best (x y : Nat) : Int := (b.unit x).skills.foldl (fun n k => max n (r.expect b x y (r.worked b x k))) 1
@@ -194,17 +198,18 @@ def brings (mine theirs : List Fighter) (n : Nat) (sure : List Nat := []) : List
   let trade (x y : Nat) : Int := max (-400) (min 400 (100*(b.unit x).health/best y x-100*(b.unit y).health/best x y))
   let table := (Array.range own.size).map fun x => foes.map (trade x)
   let mean (x : Nat) : Int := (table.getD x []).foldl (· + ·) 0
+  let all := (d.shuffle (Array.range own.size)).1
   -- One after the other: the unit that adds the most to the best answer against each enemy.
   let first := sure.take n
   let known := first.foldl (fun l x => ((table.getD x []).zip l).map fun (a,c) => max a c) (foes.map fun _ => (-400:Int))
   let (out,_) := (n-first.length).fold (init := (first,known)) fun _ _ (out,best) =>
     let value (x : Nat) : Int := ((table.getD x []).zip best).foldl (fun n (a,c) => n+4*max a c) 0+mean x
-    match best? ((Array.range own.size).filter (!out.contains ·)) value with
+    match best? (all.filter (!out.contains ·)) value with
     | some x => (out ++ [x],((table.getD x []).zip best).map fun (a,c) => max a c)
     | none => (out,best)
   (first ++ (out.drop first.length).mergeSort fun x y => mean y ≤ mean x).map fun x => own.getD x default
 /-- The best single action by `Rules.points`. -/
-def fair : Brain := {name := "fair",order := fun b i _ => (best? (r.orders b i) (r.points b i)).getD .pass,next := fun b s l _ => comes r b s l}
+def fair : Brain := {name := "fair",order := fun b i d => (pick? (r.orders b i) (r.points b i) d).getD .pass,next := comes r}
 
 /-- The worth of a battle for a side: 1000 for the full health of a side, 330 for its living units, and the rest of the own pools and items with a small weight. Both sides count the same, so one
 strong enemy weighs as much as a whole party. -/
@@ -221,9 +226,11 @@ def standing (b : Battle) (side : Nat) (thrift : Nat) : Int :=
   | _ => units+(thrift*items/4:Nat)
 
 /-- Think ahead: keep the best target of each skill, try each order in `samples` imagined battles, let `fair` play on for `depth` steps and compare the results. `thrift` is the price of a full pool
-that lasts for the next battle. It is high for a player who saves strength. The imagined battles have no phases, no hidden reserves and no hidden skills. -/
-def sharp (depth : Nat := 8) (samples : Nat := 2) (thrift : Nat := 30) (width : Nat := 8) : Brain := {name := "sharp",next := fun b s l _ => comes r b s l,order := fun b i d => Id.run do
-  let l := r.orders b i
+that lasts for the next battle. It is high for a player who saves strength. With a `lead` above 0, the player takes the order that `fair` would take, unless another one is better by this number
+in the mean of the samples. A short look ahead misses what pays later, such as a strengthened friend, and the lead keeps small gains from winning against it. The imagined battles have no phases, no hidden reserves and no hidden skills. -/
+def sharp (depth : Nat := 8) (samples : Nat := 2) (thrift : Nat := 30) (width : Nat := 8) (lead : Nat := 0) : Brain := {name := "sharp",next := comes r,order := fun b i d => Id.run do
+  -- In a mixed list the first of equal orders is any of them.
+  let (l,d) := d.shuffle (r.orders b i)
   if l.size ≤ 1 then return l.getD 0 .pass
   let mut best : Array (Nat × Order × Int) := #[]
   for o in l do
@@ -247,13 +254,16 @@ def sharp (depth : Nat := 8) (samples : Nat := 2) (thrift : Nat := 30) (width : 
     -- In a turn outside of a round, `obey` takes the form.
     let start := if w.choosing then r.chooseAll inner {w with told := w.told ++ [(i,o)]} else r.obey inner w i o
     n+standing r (r.steps inner depth start) side thrift
-  return (best? l.toArray value).getD .pass}
+  let first := (best? l.toArray value).getD .pass
+  if lead = 0 then return first
+  let plain := l.headD .pass
+  return if value plain+(lead*worlds.length : Nat) ≤ value first then first else plain}
 
 /-- The best order of each skill, the `swaps` best changes of places, and each form with the best skill. -/
-def shortlist (b : Battle) (i : Nat) (swaps : Nat) : List Order := Id.run do
+def shortlist (b : Battle) (i : Nat) (swaps : Nat) (d : Dice) : List Order := Id.run do
   let mut best : Array (Nat × Order × Int) := #[]
   let mut out : List (Order × Int) := []
-  for o in r.orders b i do
+  for o in (d.shuffle (r.orders b i)).1 do
     match o with
     | .flee | .shift .. => pure ()
     | .swap _ => out := (o,r.points b i o) :: out
@@ -271,17 +281,18 @@ def shortlist (b : Battle) (i : Nat) (swaps : Nat) : List Order := Id.run do
 /-- A player for two or more units that act together. It tries the orders of all own units that have not chosen yet in each combination, lets `fair` answer for the other side and play on to the end of
 `rounds` rounds, and takes the first order of the best combination. So it finds a guard for one unit while the other one strikes, or a skill that helps a partner. Outside of `Tempo.together` it is
 `sharp`. -/
-def partners (rounds : Nat := 2) (samples : Nat := 1) (swaps : Nat := 1) (thrift : Nat := 0) : Brain := {name := "partners",next := fun b s l _ => comes r b s l,order := fun b i d => Id.run do
+def partners (rounds : Nat := 2) (samples : Nat := 1) (swaps : Nat := 1) (thrift : Nat := 0) : Brain := {name := "partners",next := comes r,order := fun b i d => Id.run do
   if !b.choosing then return (sharp r (4*rounds) samples thrift).order b i d
   let side := (b.unit i).side
-  let others := (b.friends i).filter fun j => i < j && !b.told.any (·.1 = j)
+  let others := (b.friends i).filter fun j => i != j && !b.told.any (·.1 = j)
+  let own (j : Nat) : Dice := .ofSeed ((d.roll (2^50)).1+1000+j)
   let rec plans : List Nat → List (List (Nat × Order))
     | [] => [[]]
-    | j :: l => let rest := plans l; (shortlist r b j swaps).flatMap fun o => rest.map ((j,o) :: ·)
+    | j :: l => let rest := plans l; (shortlist r b j swaps (own j)).flatMap fun o => rest.map ((j,o) :: ·)
   let clash (l : List (Nat × Order)) : Bool :=
     let same := l.filterMap fun (_,o) => match o with | .shift n _ _ => some (1000+n) | .swap j => some j | _ => none
     same.eraseDups.length < same.length
-  let mine := shortlist r b i swaps
+  let mine := shortlist r b i swaps (own i)
   if mine.length ≤ 1 then return mine.headD .pass
   let all := (mine.flatMap fun o => (plans others).map ((i,o) :: ·)).filter (!clash ·)
   let inner : Brains := fun _ => fair {r with forms := []}
@@ -289,7 +300,7 @@ def partners (rounds : Nat := 2) (samples : Nat := 1) (swaps : Nat := 1) (thrift
   let value (l : List (Nat × Order)) : Int := worlds.foldl (init := 0) fun n w =>
     let start := r.chooseAll inner {w with told := w.told ++ l}
     n+standing r (Turns.run (fun x => x.result.isSome || b.round+rounds ≤ x.round) (r.step inner) (rounds*(2*b.units.size+2)) start) side thrift
-  return ((best? all.toArray value).bind (·.head?)).elim .pass (·.2)}
+  return ((pick? all.toArray value d).bind (·.head?)).elim .pass (·.2)}
 
 def ticket {A : Type} : List (Nat × A) → Nat → Option A
   | [],_ => none
@@ -308,9 +319,9 @@ def script : Brain := {name := "script",order := fun b i d =>
     let l := (r.targets b i (r.worked b i k)).toArray
     let target := match h.pick with
       | .chance => l.getD (d.roll l.size).1 0
-      | .weakest => (best? l fun j => -((b.unit j).health:Int)).getD 0
-      | .strongest => (best? l fun j => ((b.unit j).health:Int)).getD 0
-      | .best => (best? l fun j => r.points b i (.use k j)).getD 0
+      | .weakest => (pick? l (fun j => -((b.unit j).health:Int)) d).getD 0
+      | .strongest => (pick? l (fun j => ((b.unit j).health:Int)) d).getD 0
+      | .best => (pick? l (fun j => r.points b i (.use k j)) d).getD 0
     .use k target}
 
 /-- In `percent` of 100 choices, take any order. -/

@@ -104,6 +104,17 @@ run_cmd do
 /-- error: row '2' repeats the limit for 'A climb covers twenty meters' -/
 #guard_msgs in run_cmd guardBriefAims rows ((aims good [seen v]).map fun a => if a.key == 2 then {a with evidence := a.evidence ++ a.evidence} else a) v [2]
 
+-- A label can be short if it ends with the sign. A short label that fits two samples stays unknown.
+#guard Brief.fullLabel ["One climb","One cliff","Two"] "Tw…" == "Two" && Brief.fullLabel ["One climb","One cliff"] "One…" == "One…" && Brief.fullLabel ["Two"] "Tw" == "Tw"
+run_cmd guardBriefAims rows ((aims good [seen v]).map fun a => {a with evidence := a.evidence.map fun | .limit "One climb is too short" b => .limit "One climb…" b | e => e}) v [2]
+
+-- Several checks give all their problems at once.
+/--
+error: the design version is blank
+row '9' is missing
+-/
+#guard_msgs in run_cmd Brief.together [guardBriefAims rows (aims good []) "" [1,2],guardBrief [1,2] rows,guardBrief [1,2,9] rows]
+
 /-- error: the design version is blank -/
 #guard_msgs in run_cmd guardBriefAims rows (aims good []) "" [1,2]
 end GamelibTest.BriefAims

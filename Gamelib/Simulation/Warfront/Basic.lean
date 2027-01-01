@@ -336,7 +336,7 @@ def Rules.on (r : Rules) (g : Ground) : War :=
 
 namespace War
 variable (g : War)
-def kind (k : Nat) : Kind := g.rules.kinds.getD k default
+@[inline] def kind (k : Nat) : Kind := match g.rules.kinds[k]? with | some x => x | none => default
 def size : Nat := g.rules.kinds.size
 def nameOf (b : Body) : String := (g.kind b.kind).name
 

@@ -21,11 +21,11 @@ inductive Zone where
   | stand
   /-- Cards out of the game. Some effects can still reach them. -/
   | exile
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq, Hashable, Inhabited
 
 /-- How a unit lies on the table. Rules without `poses` use `attack` only. A `hidden` unit lies face down and defends. -/
 inductive Pose where | attack | defense | hidden
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq, Hashable, Inhabited
 
 /-- Where a spell or a trap goes after its play: to the grave, to a place of its own, onto a unit, or to the one place for the ground of its player. With `secret`
 the player pays for it and lays it face down. It then works by itself through abilities with the source `set` and a moment `when` or `brink`, and goes to the grave. A player cannot have the same one twice. -/

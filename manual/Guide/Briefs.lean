@@ -1,7 +1,16 @@
 import VersoManual
 import Gamelib.Logic.Readings
 import Gamelib.Space.Blockout.Plan
+import Gamelib.Tactic.Brief.BlockWorlds
+import Gamelib.Tactic.Brief.BodyGames
+import Gamelib.Tactic.Brief.Circuits
+import Gamelib.Tactic.Brief.Continents
+import Gamelib.Tactic.Brief.Empires
+import Gamelib.Tactic.Brief.Flights
+import Gamelib.Tactic.Brief.Machines
+import Gamelib.Tactic.Brief.OnlineWorlds
 import Gamelib.Tactic.Brief.CardBattles
+import Gamelib.Tactic.Brief.Draft
 import Gamelib.Tactic.Brief.Duels
 import Gamelib.Tactic.Brief.Factories
 import Gamelib.Tactic.Brief.Fighters
@@ -18,15 +27,20 @@ import Gamelib.Tactic.Brief.Monsters
 import Gamelib.Tactic.Brief.Shooters
 import Gamelib.Tactic.Brief.Sieges
 import Gamelib.Tactic.Brief.Tactics
+import Gamelib.Tactic.Brief.Tables
 import Gamelib.Tactic.Brief.Topic
 import Gamelib.Tactic.Brief.Trace
 import Gamelib.Tactic.Brief.Village
 import Gamelib.Tactic.Brief.Colonies
 import Gamelib.Tactic.Brief.HiddenRoles
+import Gamelib.Tactic.Brief.Hooks
 import Gamelib.Tactic.Brief.Hordes
 import Gamelib.Tactic.Brief.PartyBattles
 import Gamelib.Tactic.Brief.Sports
+import Gamelib.Verification.Balance.Choice
+import Gamelib.Verification.Balance.Lab
 import Gamelib.Tactic.Brief.Wars
+import Gamelib.Tactic.Brief.Whole
 import Gamelib.Verification.Evaluation.Brief
 
 open Verso.Genre Manual InlineLean
@@ -57,8 +71,11 @@ Work in this order:
 5. {ref "brief-rows"}[Write a row for each statement of the design], with samples and reviews.
 6. {ref "brief-flow"}[Write the flow of play] and {ref "brief-measure"}[compare it with a simulation].
 7. {ref "brief-aims"}[State the aim of each row] and where each limit comes from.
-8. {ref "brief-samples"}[Reject samples that test nothing].
-9. Let people play. Record each play test in the aims. No check replaces this step.
+8. {ref "brief-samples"}[Reject samples that test nothing]. A sample that plays many games needs `swaps` or a broken version.
+9. {ref "brief-whole"}[Answer the questions of the people who build the game]: camera, look, inputs, units and more.
+10. Let people play. Record each play test in the aims. No check replaces this step.
+
+While you work, {ref "brief-draft"}[run only the rows that you change].
 
 If the brief follows a written source, also {ref "brief-sources"}[record what each source says].
 
@@ -101,16 +118,19 @@ def version : String := Brief.version (jump,gaps,flow)
 
 /-! The checks. -/
 run_cmd do
-  guardBrief [1,2] rows
-  guardBriefTopics rows topics [("Gaps",[1]),("Flow of play",[2])]
-  guardBriefFlow aims 2 flow
-  -- Nobody has played the design, so both rows are open.
-  guardBriefAims rows aims version (admitted := [1,2])
-  guardBriefSamples rows ``rows
+  let rows := rows
+  Brief.together [
+    guardBrief [1,2] rows,
+    guardBriefTopics rows topics [("Gaps",[1]),("Flow of play",[2])],
+    guardBriefFlow aims 2 flow,
+    -- Nobody has played the design, so both rows are open.
+    guardBriefAims rows aims version (admitted := [1,2]),
+    guardBriefSamples rows ``rows]
 end BriefExamples.Start
 ```
 
-Change 3 to 5 in `gaps` and run the file again. The first command then names the sample that fails.
+Change 3 to 5 in `gaps` and run the file again. Lean then names the sample that fails.
+{name Gamelib.DesignDoc.Brief.together}`Brief.together` runs all checks and shows the problems of all of them.
 
 # Choose the topics for your kind of game
 %%%
@@ -252,6 +272,42 @@ You can also write a topic of your own, as the example does. The lists are in `G
   * Colony, town or park with people
   * {name Gamelib.DesignDoc.Brief.ColonyTopic.colonies}`ColonyTopic.colonies`
   * {name Gamelib.DesignDoc.Brief.ColonyTopic.towns}`ColonyTopic.towns`, {name Gamelib.DesignDoc.Brief.ColonyTopic.parks}`ColonyTopic.parks`, {name Gamelib.DesignDoc.Brief.ColonyTopic.chains}`ColonyTopic.chains`, {name Gamelib.DesignDoc.Brief.ColonyTopic.screens}`ColonyTopic.screens`
+*
+  * World of blocks
+  * {name Gamelib.DesignDoc.Brief.BlockTopic.worlds}`BlockTopic.worlds`
+  * {name Gamelib.DesignDoc.Brief.BlockTopic.dangers}`BlockTopic.dangers`, {name Gamelib.DesignDoc.Brief.BlockTopic.flows}`BlockTopic.flows`, {name Gamelib.DesignDoc.Brief.BlockTopic.screens}`BlockTopic.screens`
+*
+  * Machines that the player builds
+  * {name Gamelib.DesignDoc.Brief.MachineTopic.machines}`MachineTopic.machines`
+  * {name Gamelib.DesignDoc.Brief.MachineTopic.carts}`MachineTopic.carts`, {name Gamelib.DesignDoc.Brief.MachineTopic.wings}`MachineTopic.wings`, {name Gamelib.DesignDoc.Brief.MachineTopic.arms}`MachineTopic.arms`, {name Gamelib.DesignDoc.Brief.MachineTopic.rockets}`MachineTopic.rockets`, {name Gamelib.DesignDoc.Brief.MachineTopic.screens}`MachineTopic.screens`
+*
+  * Large open world
+  * {name Gamelib.DesignDoc.Brief.ContinentTopic.worlds}`ContinentTopic.worlds`
+  * {name Gamelib.DesignDoc.Brief.ContinentTopic.growth}`ContinentTopic.growth`, {name Gamelib.DesignDoc.Brief.ContinentTopic.gear}`ContinentTopic.gear`, {name Gamelib.DesignDoc.Brief.ContinentTopic.memory}`ContinentTopic.memory`
+*
+  * Empires with research, treaties and heirs
+  * {name Gamelib.DesignDoc.Brief.EmpireTopic.empires}`EmpireTopic.empires`
+  * {name Gamelib.DesignDoc.Brief.EmpireTopic.houses}`EmpireTopic.houses`, {name Gamelib.DesignDoc.Brief.EmpireTopic.parleys}`EmpireTopic.parleys`, {name Gamelib.DesignDoc.Brief.EmpireTopic.screens}`EmpireTopic.screens`
+*
+  * Online world with a market and groups
+  * {name Gamelib.DesignDoc.Brief.OnlineTopic.populations}`OnlineTopic.populations`
+  * {name Gamelib.DesignDoc.Brief.OnlineTopic.groups}`OnlineTopic.groups`, {name Gamelib.DesignDoc.Brief.OnlineTopic.alone}`OnlineTopic.alone`, {name Gamelib.DesignDoc.Brief.OnlineTopic.services}`OnlineTopic.services`
+*
+  * Realistic flight
+  * {name Gamelib.DesignDoc.Brief.FlightTopic.flights}`FlightTopic.flights`
+  * {name Gamelib.DesignDoc.Brief.FlightTopic.careers}`FlightTopic.careers`, {name Gamelib.DesignDoc.Brief.FlightTopic.cockpits}`FlightTopic.cockpits`
+*
+  * Realistic races
+  * {name Gamelib.DesignDoc.Brief.CircuitTopic.driving}`CircuitTopic.driving`
+  * {name Gamelib.DesignDoc.Brief.CircuitTopic.racing}`CircuitTopic.racing`, {name Gamelib.DesignDoc.Brief.CircuitTopic.endurance}`CircuitTopic.endurance`, {name Gamelib.DesignDoc.Brief.CircuitTopic.career}`CircuitTopic.career`
+*
+  * Headset game with the hands and the body
+  * {name Gamelib.DesignDoc.Brief.BodyTopic.bodies}`BodyTopic.bodies`
+  * {name Gamelib.DesignDoc.Brief.BodyTopic.charts}`BodyTopic.charts`, {name Gamelib.DesignDoc.Brief.BodyTopic.worlds}`BodyTopic.worlds`, {name Gamelib.DesignDoc.Brief.BodyTopic.tools}`BodyTopic.tools`
+*
+  * Cards, dice or pieces on a table
+  * {name Gamelib.DesignDoc.Brief.TableTopic.tables}`TableTopic.tables`
+  * {name Gamelib.DesignDoc.Brief.TableTopic.cooperative}`TableTopic.cooperative`, {name Gamelib.DesignDoc.Brief.TableTopic.rivals}`TableTopic.rivals`
 *
   * One against many, or another game without an engine
   * None. Write your own list
@@ -488,7 +544,8 @@ def course : Trail :=
   { level := { solids := #[ground "west" (-4) 30,ground "east" 33 50] }, start := {}
     marks := [⟨24,0,0⟩], near := 1, finish := ⟨⟨45,0,1⟩,⟨4,6,3⟩⟩ }
 def measures : List Flow.Measure :=
-  [(course.between 0 1).measure "Meadow" {} [50,90] 10,(course.between 1 2).measure "Gap" {} [50,90] 10]
+  -- Each player has 30 seconds. This is more than twice the time of each beat.
+  [(course.between 0 1).measure "Meadow" {} [50,90] 30,(course.between 1 2).measure "Gap" {} [50,90] 30]
 
 def flow (seconds : Nat) : Flow := { beats := [
   {name := "Meadow", seconds, role := .teach, skill := "run", strain := 1},
@@ -564,8 +621,8 @@ tag := "brief-samples"
 
 A sample such as `gap == gap` passes whatever the design says. {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples`
 changes the design in many small ways and runs each sample again. It reports a sample that never fails.
-A change makes a number larger or zero, removes a list entry, turns a truth value around, or repeats a text or a
-constant. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
+A change makes a number larger or zero, removes a list entry, turns a truth value around, repeats a text or a
+constant, or replaces a list entry by a copy of the entry before it. If a sample fails only because a changed list is too short for a read such as `a[i]!`, the check reports it as
 not decided.
 
 A large design can have several files in one folder, such as `Game.Rules` and `Game.Levels`. A brief in one of them also tests
@@ -600,11 +657,199 @@ end BriefExamples.Probe
 1. Write all samples in the definition of the brief.
 2. List definitions with settings of the test, such as the number of runs, in `tools`. A test with zero runs fails for no
    useful reason.
-3. If a sample needs a special change, such as a lock that disappears, write its statement about a broken version in
-   `broken`. The check fails if the broken version passes too.
-4. If nothing can break a sample, remove it. Name it in `fixed` only for a good reason.
+3. If a sample needs a special change, such as a lock that disappears, or if it plays many games, write a faulty version of
+   one definition. Name both in `swaps`, for example ("The cellar…",\`\`doors,\`\`oneDoor). The check runs the same sample with the faulty version, and it must fail.
+   A label can be short if it ends with `…`.
+4. If `swaps` is too slow, write the statement about a broken version in `broken`. The check fails if the broken version passes too.
+   It cannot compare your statement with the sample, so copy the statement with care.
+5. If nothing can break a sample, remove it. Name it in `fixed` only for a good reason.
 
 A sample that fails once can still be weak. The check does not judge whether a limit is the right one.
+
+# Answer the questions of the people who build the game
+%%%
+tag := "brief-whole"
+%%%
+
+A brief can pass all checks above and still leave a programmer with guesses: Where is the camera? Is `late` a number of ticks or of
+seconds? What does the key F do? Four checks find such holes.
+
+* {name Gamelib.DesignDoc.guardBriefWhole}`guardBriefWhole` asks for an answer to each question of a list. Join
+  {name Gamelib.DesignDoc.Brief.Question.every}`Question.every` with {name Gamelib.DesignDoc.Brief.Question.screen}`Question.screen`,
+  {name Gamelib.DesignDoc.Brief.Question.network}`Question.network` or {name Gamelib.DesignDoc.Brief.Question.table}`Question.table`, and add your own questions.
+* {name Gamelib.DesignDoc.guardBriefWires}`guardBriefWires` compares a list of the design with a type of the rules: controls with moves, a screen with
+  what the player sees, sounds with events. It finds a key without a rule and a rule that no key reaches.
+* {name Gamelib.DesignDoc.guardBriefUnits}`guardBriefUnits` asks for a unit and a meaning of each number in the structures that you name.
+* {name Gamelib.DesignDoc.guardBriefBorrowed}`guardBriefBorrowed` lists the modules of gamelib that give rules to the design, and asks for a sentence about each one.
+  A reader who builds the game in another program does not have these modules.
+
+Import `Gamelib.Simulation.Condition`, `Gamelib.Tactic.Brief.Whole`.
+
+```lean
+namespace BriefExamples.Whole
+open Gamelib Gamelib.DesignDoc
+
+structure Rules where
+  walk : Nat := 80
+  late : Nat := 2
+structure Move where
+  go : Option (Int × Int)
+  hit : Bool
+def soot : Condition := {name := "soot",ticks := 10,speed := 50}
+def speed (r : Rules) : Nat := Condition.over (Condition.add [] soot ()) (·.speed) r.walk
+def camera : String := "Behind the body, 2.2 m away and 1.7 m high. It slides nearer at a wall."
+def rows : List (Brief Nat) := [
+  ⟨1,"Walk",[``speed],[.sample "Soot halves the speed" (speed {} == 40)]⟩,
+  ⟨2,"Camera",[``camera],[.review "Look around a corner. The wall must not hide the body."]⟩]
+
+def questions : List Brief.Question := [⟨"Camera","Where is the camera, and what does it do at a wall?"⟩]
+run_cmd guardBriefWhole rows questions [("Camera",.rows [2])]
+/-- error: question 'Camera' has no answer. Where is the camera, and what does it do at a wall? -/
+#guard_msgs in run_cmd guardBriefWhole rows questions []
+
+run_cmd
+  guardBriefWires "keys" ["stick","F","escape"] ``Move [("stick",[`go]),("F",[`hit])]
+    (loose := [("escape","It opens the menu.")])
+  guardBriefUnits [``Rules] [⟨``Rules.walk,"cm in a tick","speed of a body"⟩,
+    ⟨``Rules.late,"ticks of 0.2 s","time from the view to the answer of a computer player"⟩]
+  guardBriefBorrowed [``speed] [(`Gamelib.Simulation.Condition,
+    "A percent of the speed rounds down. The same condition starts again and does not add up.")]
+end BriefExamples.Whole
+```
+
+If a decision is still open, answer with `.undecided` and name the question in `admitted`. The brief then shows the hole to each reader.
+The checks compare names and count entries. They cannot tell whether a row answers its question or whether a unit is right, so let somebody who did not write the
+brief build a small part of the game from it. This test found more holes than all checks before it.
+
+# Look for common design mistakes
+%%%
+tag := "brief-hooks"
+%%%
+
+This check is optional. Name a few reasons to go on playing your game. Each kind of reason has a common mistake, and a trial can measure most of these mistakes.
+
+Code cannot tell whether a game is fun. You decide what counts as a mistake: a game can break one of these rules on purpose. Then leave out that reason or the whole check.
+
+Import `Gamelib.Tactic.Brief.Hooks`, `Gamelib.Verification.Balance.Choice`.
+
+```lean
+namespace BriefExamples.Hooks
+open Gamelib Gamelib.DesignDoc
+
+/-- Mean coins of a new, a usual and an expert player on each road. -/
+def roads : List Lab.Way := [⟨"wall",[30,34,35]⟩,⟨"roofs",[12,33,61]⟩]
+#guard Lab.unused roads == [] && Lab.obvious? roads == none
+/-- With this prize, nobody takes the wall. -/
+def draft : List Lab.Way := [⟨"wall",[30,34,35]⟩,⟨"roofs",[31,70,120]⟩]
+#guard Lab.unused draft == ["wall"] && Lab.obvious? draft == some "roofs"
+
+def rows : List (Brief Nat) := [⟨1,"Two roads",[``roads],[
+  .sample "Each road is the best one for somebody" (Lab.unused roads == []),
+  .review "Ask after the run: why did you take this road?"]⟩]
+run_cmd guardBriefHooks rows [(.risk,["Each road is…"],[1])]
+end BriefExamples.Hooks
+```
+
+1. Choose two to five hooks from {name Gamelib.DesignDoc.Brief.Hook.known}`Brief.Hook.known`, or write your own {name Gamelib.DesignDoc.Brief.Hook}`Brief.Hook`. Do not take one that you must force on the game.
+2. Read the `trap` of each hook. It asks for the usual mistake.
+3. Measure the mistake with the trials of your design. The table below names a function for most of them.
+4. If you find the mistake, repair the game, or write why you want it.
+5. Name the row in which people judge the fun. Only a play test can show it.
+
+:::table +header
+*
+  * Question
+  * Function
+*
+  * Is an option always or never the best one?
+  * {name Gamelib.Lab.obvious?}`Lab.obvious?`, {name Gamelib.Lab.unused}`Lab.unused`, {name Gamelib.Lab.dullOffers}`Lab.dullOffers`
+*
+  * Is there a moment to stop, or does everybody go to the end?
+  * {name Gamelib.Lab.Pot.issues}`Lab.Pot.issues`
+*
+  * Does it pay to fail on purpose?
+  * {name Gamelib.Lab.feigned}`Lab.feigned`
+*
+  * Is the end the hardest part?
+  * {name Gamelib.Lab.endsHighest}`Lab.endsHighest` for trials, {name Gamelib.DesignDoc.Flow.climax}`Flow.climax` for the plan
+*
+  * How near to the goal do players lose, and how long is the way back?
+  * {name Gamelib.Lab.Defeat.close}`Lab.Defeat.close`, {name Gamelib.Lab.Defeat.slowest}`Lab.Defeat.slowest`
+*
+  * Is the game decided too early, or is nothing left to wish for?
+  * {name Gamelib.Lab.undecided}`Lab.undecided`, {name Gamelib.Lab.wishless}`Lab.wishless`
+*
+  * Do both uses of one supply matter?
+  * {name Gamelib.Lab.neglected}`Lab.neglected`
+*
+  * Does each thing act on others?
+  * {name Gamelib.Lab.loners}`Lab.loners`
+:::
+
+{name Gamelib.DesignDoc.guardBriefHooks}`guardBriefHooks` compares names only. It cannot see whether a sample measures the mistake. If a mistake stays, write it with its numbers into the `gaps` of the aim. Do not build tricks against the player, such as a false near miss or chance for real money.
+
+# Run only the rows that you change
+%%%
+tag := "brief-draft"
+%%%
+
+A brief with many trial games can need minutes. {name Gamelib.DesignDoc.Brief.draft}`Brief.draft` runs the samples of a few rows and shows the time of each one.
+A failed sample also shows the values that it compared.
+
+Import `Gamelib.Tactic.Brief.Draft`.
+
+```lean
+namespace BriefExamples.Draft
+open Gamelib.DesignDoc
+
+def wins : List Nat := [48,75]
+def rows : List (Brief Nat) := [
+  ⟨1,"Two maps",[``wins],[.sample "There are two maps" (wins.length == 2)]⟩,
+  ⟨2,"Fair maps",[``wins],[.sample "The best map gives at most 60 wins" (wins.foldl max 0 ≤ 60)]⟩]
+#guard_msgs (drop all) in run_cmd Brief.draft ``rows ["2"]
+end BriefExamples.Draft
+```
+
+The message of the last line is "row 2, FAILED in 0.0 s: The best map gives at most 60 wins", and below it "75 ≤ 60 is false".
+
+1. Write the command below the definition of the brief and above the guards. Write `#exit` in the next line, so that Lean stops there.
+2. Give the keys of the rows as texts. An empty list runs all rows and shows which samples are slow.
+3. Remove both lines at the end. The command always gives a warning, so a build with `warningAsError` reminds you.
+
+A row that you do not run can fail because of your change. Run the whole brief before you save it.
+
+# Keep a brief with many trials fast
+%%%
+tag := "brief-fast"
+%%%
+
+Several rows often need the same trial games. Play them once and share the result.
+
+Import `Gamelib.Verification.Balance.Lab`.
+
+```lean
+namespace BriefExamples.Fast
+open Gamelib Lab
+
+/-- The result of 2000 throws. Nothing runs before somebody reads it. -/
+def throws : Thunk Trial := .mk fun _ => trial 2000 fun dice => (dice.chance 70).1
+#guard 65/100 < throws.get.rate && throws.get.rate < 75/100
+#guard throws.get.wins.size == 2000
+end BriefExamples.Fast
+```
+
+1. Put the rules, the players and the shared results into `Game.lean`, and the rows into `Brief.lean`. Lean runs an imported file as compiled code if the library has `precompileModules = true`.
+2. Write each shared result as a `Thunk`, as in the example. A plain constant runs at each load of the file, also for a reader who needs only one number.
+3. Read the `Thunk` with `.get` before you start tasks of your own that need it. Tasks that wait for each other's result can stop for ever.
+4. Give slow samples a faulty design in `swaps` or a broken version in `broken`, so that {name Gamelib.DesignDoc.guardBriefSamples}`guardBriefSamples` plays them once more and not 48 times.
+5. Run the guards in one command with {name Gamelib.DesignDoc.Brief.together}`Brief.together`. Then the rows are evaluated once, and you see all failures at the same time.
+
+If you meet one of these messages, look here first:
+
+* `undefined symbol` when a design loads: the main file of your library does not import a module that the design uses.
+* `unknown identifier 'guardBriefSamples'`: import `Gamelib.Tactic.Brief.Probe`. The guards for the whole brief are in `Gamelib.Tactic.Brief.Whole`, and the draft command is in `Gamelib.Tactic.Brief.Draft`.
+* `List (String × Prop)` in a long `broken` list: write each entry with {name Gamelib.DesignDoc.Brief.fails}`Brief.fails`.
+* `unexpected identifier; expected '}'`: a new line inside `{a := 1, b := 2}` must start in the column of the first field.
 
 # Record what each source says
 %%%

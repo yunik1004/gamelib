@@ -60,6 +60,25 @@ def climb (l : Sectors String := tower) : Game := game l (zone 1300 300 (some 40
 def hill (back free : Bool) : Sectors String := {rooms := [box "low" 0 0 1400 600,box "rock" 1400 0 200 600 500,box "high" 1600 0 800 600],ropes := [{name := "cable",a := ⟨200,300⟩,b := ⟨2200,300⟩,low := 0,high := 0,speed := 20,back,free}]}
 def over (back : Bool) (from_ to : Float) : Bool := let g := game (hill back true) (zone to 300); (run g 1000 (world g [⟨from_,300⟩,⟨700,2000⟩])).victor = 1
 #guard over true 100 2300 && over true 2300 100 && over false 100 2300 && !over false 2300 100
+-- The two searches agree about a level with a cable in both directions.
+#guard [true,false].all fun back => let s := (hill back true).site body id
+  let (a,b) := ((s.stand ⟨60,60⟩).getD 0,(s.stand ⟨2350,540⟩).getD 0)
+  [(a,b),(b,a)].all fun (a,b) => ((s.route a b []).map (·.1)).getD 1000000000 = (s.spread a []).1[b]!
+-- A search with `aims` ends at the nearest one of several places, and its costs up to this place are the ones of the complete search. No way costs less than `atLeast`.
+#guard [true,false].all fun back => let s := (hill back true).site body id
+  let at_ (x y : Float) := (s.stand ⟨x,y⟩).getD 0
+  let (a,l) := (at_ 60 60,[at_ 700 300,at_ 2350 540,at_ 300 60])
+  let whole := (s.spread a []).1
+  let aims (limit : Nat) := l.foldl (fun (t : Table) k => t.set k limit) (Table.filled s.cells.size 0)
+  let early := s.spread a [] (aims := some (aims 1000000))
+  l.all (fun k => s.atLeast a k ≤ whole[k]!) && early.1[l[2]!]! = whole[l[2]!]! && 0 < whole[l[2]!]! && (Site.path early.2 l[2]!).back? == some l[2]! && whole[l[1]!]! < early.1[l[1]!]! &&
+    l.all fun k => (s.spread a [] (aims := some (aims 10))).1[k]! = whole[k]!
+/-- A hero at the west end sees a rival. The team needs the hero at a goal. -/
+def onTheWay (rival goal : Float) : Bool :=
+  let g := game {rooms := [box "field" 0 0 4000 600]} (zone goal 300)
+  passesBy g (world g [⟨100,300⟩,⟨rival,300⟩]) 0 1
+-- Only a hero with a far goal and a far rival goes on.
+#guard onTheWay 2000 3500 && !onTheWay 500 3500 && !onTheWay 2000 600
 -- A stunned hero falls, and one with free hands shoots from the cable.
 #guard let g := climb; let w := world g [⟨100,300⟩,⟨2350,60⟩]
   let w := (run g 1 {w with heroes := w.heroes.modify 0 fun m => {m with rope := some (0,true,200),z := 200,at_ := ⟨1190,300⟩,pack := stone}}).heroes[0]!; w.rope.isNone && w.z == 0

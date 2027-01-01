@@ -119,6 +119,45 @@ def against (r : Rules) (e : Entry) (field : List Entry) (runs : Nat) (first : N
 def inBand (b : Lab.Band) (r : Rules) (e : Entry) (field : List Entry) (most : Nat) (first : Nat := 0) : Bool :=
   b.holds most fun start count => let n := count*field.length; (against r e field count (first+start/2)*n,n)
 
+/-- One duel of an entry against a field, for a long trial such as `Lab.StoredTrials`. The seed gives the dice, the opponent and the player who begins. A duel without a winner counts for the player
+who began it. Each entry begins every second duel, so such duels count one half on average. -/
+def wonAt (r : Rules) (e : Entry) (field : List Entry) (seed : Nat) : Bool :=
+  let first := seed%2 = 0
+  let f := field.getD (seed/2%(max 1 field.length)) default
+  let d := if first then play r e f (Dice.ofSeed seed) else play r f e (Dice.ofSeed seed)
+  match d.result with | some (.won s) => (s = 0) = first | _ => first
+
+/-- The same cards in another order of the list: 0 as it stands, 1 from the end to the start, and each other number an order by chance. -/
+def Deck.reorder (x : Deck) (k : Nat) : Deck := if k = 0 then x else if k = 1 then {x with cards := x.cards.reverse,vault := x.vault.reverse} else
+  let mix (l : List Nat) := (deal l.length l (Dice.ofSeed (1000+k))).1
+  {x with cards := mix x.cards,vault := mix x.vault}
+
+/-- Won duels and all duels of a deck in several orders of its list, each order with `runs` duels against each deck of the field on seeds of its own. A duel without a winner counts one half. `duel` plays
+one duel, and the first entry begins. Give another player to test this player. -/
+def orderRates (r : Rules) (e : Entry) (field : List Entry) (orders : List Nat) (runs : Nat) (first : Nat := 0) (duel : Rules → Entry → Entry → Dice → CardDuel := play) : List (Nat × Rat × Nat) :=
+  orders.map fun k =>
+    let x : Entry := {e with deck := e.deck.reorder k}
+    let foes := field.toArray
+    let n := runs*field.length
+    let points := Lab.sweep n fun i =>
+      let y := foes.getD (i%field.length) default
+      let dice := Dice.ofSeed (first+10000000*k+i/2/field.length*field.length+i%field.length)
+      let swap := i/field.length%2 = 1
+      match (if swap then duel r y x dice else duel r x y dice).result with | some (.won s) => if (s = 0) != swap then 2 else 0 | _ => 1
+    (k,(points.sum : Nat)/2,n)
+
+/-- The orders whose rate lies more than `z` standard deviations away from the rate of all other orders together, with both rates. A list has no order for people. So each row is a fault: something in the
+rules or in the player reads the order. An empty answer says only that no difference is clear with so many duels. -/
+def orderFaults (rows : List (Nat × Rat × Nat)) (z : Rat := 7/2) : List (Nat × Rat × Rat) :=
+  let won := (rows.map (·.2.1)).sum
+  let all := (rows.map (·.2.2)).sum
+  let p := (won+1)/(all+2 : Nat)
+  rows.filterMap fun (k,w,n) =>
+    if n = 0 || n = all then none else
+    let a := w/n
+    let b := (won-w)/(all-n : Nat)
+    if z^2*p*(1-p)*(1/(n : Rat)+1/(all-n : Nat)) < (a-b)^2 then some (k,a,b) else none
+
 /-- `against` for several entries at the same time, with the entries. -/
 def trials (r : Rules) (l : List Entry) (field : List Entry) (runs : Nat) (first : Nat := 0) : List (Entry × Rat) :=
   Lab.sweep l.length fun i => let e := l.getD i default; (e,against r e field runs first)

@@ -45,7 +45,7 @@ def War.sound (w : War) (d : CardDuel) : List (Nat × Nat) := w.blocks.filter fu
 /-- Simple blocks, which a computer player expects of the other one: win a fight, or trade a unit for one with at least as much force, or save the life of the player. -/
 def simpleBlocks (d : CardDuel) (w : War) : List (Nat × Nat) := (w.guard? d).elim w.blocks fun t =>
   let own := (d.shields t).flatMap fun s => (d.seat s).field
-  let foes := ((w.rush d t).filter (!·.words.dread)).mergeSort fun a b => b.force ≤ a.force
+  let foes := ((w.rush d t).filter (!·.words.dread)).mergeSort fun a b => b.force < a.force || (a.force == b.force && d.lot a.id ≤ d.lot b.id)
   let kills (x y : Body) : Bool := (0 < x.force && x.words.venom) || y.health ≤ x.force
   let good := foes.foldl (init := w.blocks) fun out a =>
     let l := (own.filter fun b => fends b a && !out.any (·.1 = b.id))

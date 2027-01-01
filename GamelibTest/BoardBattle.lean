@@ -80,6 +80,10 @@ def go (b : Battle Soldier) (i to_ : Nat) (a : Act := .wait) : Battle Soldier :=
 #guard (s.rules.orders b 0).all fun o => (s.rules.obey? b 0 o).isSome
 -- One group wakes and the other one sleeps.
 #guard let c := go (b.change 0 fun f => {f with at_ := 4}) 0 6; (c.unit 2).awake && !(c.unit 3).awake
+-- The walk stops on the first cell on which a sleeping group sees the unit. If the act is not possible from there, the unit stands ready.
+#guard let far := b.change 0 fun f => {f with at_ := 3}
+  ((go far 0 5).unit 0).at_ = 5 && ((go far 0 7).unit 0).at_ = 6
+#guard let c := go (b.change 0 fun f => {f with at_ := 5}) 0 8 (.strike 2); (c.unit 0).at_ = 6 && (c.unit 0).ready && c.forecasts.isEmpty && (c.unit 2).awake
 -- A ready bow shoots once at an enemy that walks, and then never again before its next turn.
 #guard let c := (b.wake 1 1).change 1 fun f => {f with at_ := 14,ready := true}; let d := go c 2 6; d.forecasts.length = 1 && (d.unit 1).kind.clip = 1 && !(d.unit 1).ready
 -- The threatened cells are exactly the cells on which an awake sword can attack.

@@ -193,6 +193,20 @@ def grenade : Power := {name := "grenade", acts := [.cast {times := 0, sides := 
 def leap : Power := {name := "leap", acts := [.dash 14 8], moment := .ball, cool := 60}
 #guard (uses leap).any (0 < ·) && lost (many duel {player with dodge := 100} (with_ leap)) < lost (many duel {player with dodge := 100})
 
+-- A dash alone starts only under fire. With a second act that helps, it also starts before.
+def runs (x : Power) (g : Stage) : Nat := (one g 1 {player with dodge := 100} (with_ x) 200).used[0]!
+def away : Power := {name := "away", acts := [.dash 14 8], moment := .near 900, cool := 9999}
+def calm : Stage := {still with posts := still.posts.map fun p => {p with foe := {p.foe with near := none, far := none}}}
+#guard runs away calm == 0 && runs {away with acts := [.dash 14 8,.gain whole 70]} calm == 1
+-- A power that heals and gives an effect does not wait for a wound, but one that only heals does.
+#guard runs {away with acts := [.mend 40]} calm == 0 && runs {away with acts := [.mend 40,.gain whole 70]} calm == 1
+-- An effect that the hero has already is no reason for a second use.
+#guard runs {away with acts := [.gain whole 9999], cool := 10} calm == 1
+-- A blow at the eyes spoils the shots of the hero that has it. It does not protect this hero.
+#guard let dim : Effect := {name := "dim", dizzy := 0.5}; Active.astray [{effect := dim}] [] == 0.5 && Active.astray [] [{effect := dim}] == 0
+#guard let l := many duel player (pack.gain {name := "dim", dizzy := 0.5}); fired (many duel) < fired l && lost (many duel) < lost l
+#guard lost (many riflemen) ≤ lost (many riflemen player (pack.gain {name := "dim", dizzy := 0.5}))
+
 /-! ## Low walls -/
 
 /-- A hall with a wall that is as high as a hero who bends down. -/
@@ -244,6 +258,13 @@ def locked : Stage := {stage #[] with exit := ⟨700,256⟩, stops := ["key"], l
 def shellBox : Drop := {name := "box", use := fun p => some {p with ammo := p.ammo.modify 0 (· + 1)}}
 def boxes (r : Rules) : List Nat := (crew {stage #[] with loot := #[(shellBox,⟨72,96⟩)]} r 2 1 20).heroes.toList.map (·.report.pack.ammo[0]!)
 #guard boxes two == [201,200] && boxes {two with stays := (· == "box")} == [201,201]
+-- With `turns` the second hero comes first in each second tick. The box appears after one more tick, and then it goes to the other one.
+def taker (r : Rules) (ticks : Nat) : List Nat :=
+  let g : Game := {stage #[] with loot := #[(shellBox,⟨72,96⟩)],guns,players := Array.replicate 2 player,rules := r}
+  let w := (Internal.land g (Internal.start g #[pack,pack] (.ofSeed 1))).2
+  let w := (List.range ticks).foldl (fun w _ => (Internal.tick g {w with taken := w.taken.map fun _ => w.now+1 < ticks}).2) w
+  w.heroes.toList.map (·.pack.ammo[0]!)
+#guard taker two 1 == [201,200] && taker two 2 == [201,200] && taker {two with turns := true} 1 == [201,200] && taker {two with turns := true} 2 == [200,201]
 -- It comes back after its time, if the rules name it.
 #guard (boxes {two with renew := some 5}).sum == 402 && boxes {two with renew := some 5, renews := fun _ => false} == [201,200]
 -- An enemy who kills everybody ends the game. With a new life the heroes come back at their starts and keep the key.

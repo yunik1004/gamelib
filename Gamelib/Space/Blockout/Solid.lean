@@ -88,6 +88,7 @@ structure Solid where
   pressed : List String := []
   toss : Option Float := none
   cap : Option Float := none
+  /-- A loose solid that leaves this zone comes back to its start. Without it, a crate in a gap is lost, and the player can be stuck. -/
   pen : Option Zone := none
   deriving Repr, BEq, Inhabited
 
@@ -352,6 +353,7 @@ def lost (before after taken : List Nat) : List Nat :=
 
 /-- Remove the solids that break at this step. A solid whose `gone` time has passed counts as removed if another solid needs it. -/
 def settle (w : World) : World :=
+  if w.cracked.isEmpty && g.solids.all (·.gone.isNone) then w else
   let late := g.solids.zipIdx.toList.filterMap fun (s,i) =>
       if s.gone.any (· ≤ g.time w) && !w.removed.contains i && g.solids.any (·.needs.contains s.name) then some i else none
   let due := (w.cracked.filterMap fun (i,at_) => if at_ ≤ w.steps then some i else none) ++ late

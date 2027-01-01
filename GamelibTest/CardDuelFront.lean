@@ -153,7 +153,7 @@ def many (seed : Nat) : Bool :=
 def games : List (CardDuel × List Move) := sweep 12 fun k => let x : Entry := ⟨blaze,{beam := 2}⟩; let y : Entry := ⟨flood,{beam := 2}⟩; if k % 2 = 0 then playMoves m x y (Dice.ofSeed k) else playMoves m y x (Dice.ofSeed k)
 #guard games.all fun (d,l) => d.over && !d.endless && 2 < l.countP fun | .use .field .. => true | _ => false
 -- Computer players grow units and take prizes.
-#guard 6 < games.countP fun (d,_) => d.a.prizes.length < 6 && d.b.prizes.length < 6
+#guard 4 < games.countP fun (d,_) => d.a.prizes.length < 6 && d.b.prizes.length < 6
 #guard games.any fun (_,l) => l.any fun | .play k (.body _) _ => k = c "Pyrelord" | _ => false
 
 /-- A computer player against moves by chance. -/

@@ -7,15 +7,19 @@ namespace Gamelib.Sectors.Fight.Internal
 open Gamelib.Lab (Dice)
 variable (g : Game)
 
-/-- The hero can stand at a place after a step from height `z` and does not walk into a living body. The result is the new height. -/
-def footing (w : World) (h : Nat) (z : Float) (p : Spot) : Option Float := do
-  let (top,roof,low) ← feel g w p g.site.radius z g.site.size
-  let i ← g.site.roomAt p
-  let m := w.heroes[h]!
-  guard (!crowded g w (lead g + h) m.at_ p)
-  guard (g.site.rooms[i]!.needs.all m.pack.held.contains)
-  guard (g.site.size ≤ roof - top && (top - z ≤ g.site.step || (g.site.rooms[i]!.lift.isSome && low - z ≤ g.site.step)))
-  return top
+/-- The hero can stand at a place after a step from height `z`, and with `crowd` it does not walk into a living body. -/
+def tread (w : World) (h : Nat) (z : Float) (p : Spot) (crowd : Bool := true) : Option Site.Gap := match touch g w p g.site.radius z g.site.size with
+  | none => none
+  | some x =>
+    if !(g.site.size ≤ x.roof - x.top) then none else
+    let m := w.heroes[h]!
+    let fits : Bool := if g.site.gated then (match g.site.roomAt p with
+      | none => false
+      | some r => let r := g.site.rooms[r]!; r.needs.all m.pack.held.contains && (x.top - z ≤ g.site.step || (r.lift.isSome && x.low - z ≤ g.site.step))) else x.top - z ≤ g.site.step
+    if fits && !(crowd && crowded g w (lead g + h) m.at_ p) then some x else none
+/-- `tread` with two numbers: the new height and the height of the ceiling. -/
+def foothold (w : World) (h : Nat) (z : Float) (p : Spot) : Option (Float × Float) := (tread g w h z p).map fun x => (x.top,x.roof)
+def footing (w : World) (h : Nat) (z : Float) (p : Spot) : Option Float := (tread g w h z p).map (·.top)
 
 /-- A friend stands in the way of a shot from one place to another. -/
 def between (w : World) (friends : List Nat) (a b : Spot) : Bool := !g.rules.passes && friends.any fun k =>
@@ -37,7 +41,7 @@ def toward (m : Hero) (p : Player) (want : Spot) : Spot :=
   let turn := Float.atan2 (m.face.cross want) (m.face.dot want)
   (turned m.face (max (-p.turn) (min p.turn turn))).unit
 /-- The direction to the target, or another one without a target. -/
-def sight (w : World) (m : Hero) (other : Spot) : Spot := match m.target with | some t => ((place g w t).1.sub m.at_).unit | none => other
+def sight (w : World) (m : Hero) (other : Spot) : Spot := match m.target with | some t => ((spotAt g w t).sub m.at_).unit | none => other
 
 /-- The ticks that a gun needs until a target with this health falls at a distance, with its reloads and a price for its ammunition. -/
 def killTime (m : Hero) (x : Gun) (k : Nat) (health : Nat) (d wide_ : Float) (firm : Bool) : Float :=
@@ -56,13 +60,14 @@ def killTime (m : Hero) (x : Gun) (k : Nat) (health : Nat) (d wide_ : Float) (fi
 /-- The gun that kills the target in the least time, with the time of its reloads and a price for its ammunition. Its own blast forbids a gun at a short distance and next to a friend. -/
 def choose (w : World) (h i : Nat) : Nat := Id.run do
   let m := w.heroes[h]!
-  let to := (place g w i).1
+  let to := (spotAt g w i)
   let health := if lead g ≤ i then w.heroes[i-lead g]!.pack.health + Layer.whole w.heroes[i-lead g]!.pack.layers else w.units[i]!.health.toNat + Layer.whole w.units[i]!.layers
   let d := max 1 (m.at_.far to - radiusOf g i)
   let near := (friends g w h).any fun k => w.heroes[k]!.at_.far to < 160
   let aids := allied g w (lead g + h) i
   let mut best := (1e18,m.gun)
-  for (x,k) in g.guns.zipIdx do
+  for k in [0:g.guns.size] do
+    let x := g.guns[k]!
     if m.pack.guns[k]! && x.strike.mends == aids && x.cost ≤ m.pack.rounds x k then
       let blast := x.blast
       if blast = 0 || (220 < d && !near) then
@@ -129,12 +134,14 @@ def Danger.crosses (x : Danger) (score : Float) (end_ : Spot) : Float := Id.run 
       if 0 < v.dot d && d.size < v.size && (v.unit.cross d).abs < 2*g.site.radius then score := score - 20
   return score
 
-/-- Compare nine directions by the shots and claws that they meet in the next two thirds of a second. -/
+/-- Compare nine directions by the shots and claws that they meet in the next two thirds of a second. A step only loses points, so the search starts with the directions
+that lose least without a look at the ground, and stops when no other one can be better. -/
 def dodge (h : Nat) (p : Player) (w : World) (t : Nat) (x : Gun) : M Spot := do
   let m := w.heroes[h]!
   let clever := (← roll 100) < p.dodge
   let noise ← roll 9
-  let near := w.units.zipIdx.filter fun (u,i) => (u.mode == .chase || u.mode == .strike) && u.at_.far m.at_ < 500 && g.posts[i]!.foe.near.isSome
+  let near := (Array.range w.units.size).filterMap fun i => let u := w.units[i]!
+    if (u.mode == .chase || u.mode == .strike) && u.at_.far m.at_ < 500 && g.posts[i]!.foe.near.isSome then some (u,i) else none
   let balls := w.balls.filter fun b => b.owner != lead g + h && b.born + p.react ≤ w.now
   let weak := m.pack.weak
   let eyes := if !(clever && p.covers) then #[] else ((Array.range w.units.size).filter fun i => let u := w.units[i]!
@@ -148,43 +155,59 @@ def dodge (h : Nat) (p : Player) (w : World) (t : Nat) (x : Gun) : M Spot := do
   let tall := match g.crouch with | some c => if blasts then g.site.size else c.height | none => g.site.size
   let hides := !eyes.isEmpty && m.shots.isEmpty && (weak || m.reload.isSome || 2 < eyes.size || blasts)
   let aid := if !weak || !clever then none else healer? g w m
-  let to := (place g w t).1
+  let to := (spotAt g w t)
   -- A hidden hero comes from behind.
   let to := if (sneaks m).isSome && lead g ≤ t then to.sub (w.heroes[t-lead g]!.face.scale (g.site.radius+24)) else to
   let friends := friends g w h
   let post := duty g w h
   -- A hero stays behind the wall that it has built.
-  let behind := (w.units.zipIdx.find? fun (u,i) => u.side == some h && u.mode != .dead && g.posts[i]!.foe.thin && toFloat g.site.body.eye ≤ g.posts[i]!.foe.height).map fun (u,i) => u.at_.sub ((to.sub u.at_).unit.scale (g.posts[i]!.foe.radius*0.5+g.site.radius))
+  let own (i : Nat) : Bool := let u := w.units[i]!; u.side == some h && u.mode != .dead && g.posts[i]!.foe.thin && toFloat g.site.body.eye ≤ g.posts[i]!.foe.height
+  let behind := (picks own w.units.size []).head?.map fun i => let u := w.units[i]!; u.at_.sub ((to.sub u.at_).unit.scale (g.posts[i]!.foe.radius*0.5+g.site.radius))
   let want := if (sneaks m).isSome then 0 else if bursts g w t then max 600 (ideal x) else ideal x
   let upper := !g.site.decks.isEmpty && teamed g h && 450 ≤ want
   let danger : Danger := {w,me := h,clever,gun := x,target := t,to,near,balls,eyes,fires,blasts,weak,hides,tall,friends}
-  let mut best := (-1e18,(⟨0,0⟩ : Spot))
-  for k in [0:9] do
-    let dir := if k = 8 then ⟨0,0⟩ else compass[k]!.unit
-    let at_ (n : Float) : Spot := m.at_.add ((m.v.scale (min n 8*0.7)).add (dir.scale (15*max 0 (n-4))))
+  let hands := lead g ≤ t && x.strike.reach matches .touch _
+  let dirs : Array Spot := (Array.range 9).map fun k => if k = 8 then ⟨0,0⟩ else compass[k]!.unit
+  let glide := m.v.scale 5.6
+  let place (dir : Spot) (n : Float) : Spot := m.at_.add ((if n < 8 then m.v.scale (n*0.7) else glide).add (dir.scale (15*max 0 (n-4))))
+  -- The losses that need no look at the ground.
+  let easy := dirs.mapIdx fun k dir => Id.run do
     let mut score := if k = noise then 6 else 0
-    let mut z := m.z
-    for n in [4,8,14] do
-      match footing g w h z (at_ n) with
-      | some h => z := h
-      | none => score := score - 40
-    if let some r := g.site.roomAt (at_ 14) then if 0 < g.site.rooms[r]!.hurts then score := score - 25
-    let end_ := at_ 20
-    if clever then
-      score := danger.meets g score z at_ end_
-    -- Leave the line of fire of a friend, and find a free line.
-    score := danger.crosses g score end_
+    let end_ := place dir 20
+    -- An enemy comes to the hero. A rival with bare hands waits too, so the hero goes there and counts the nearest point of the way.
+    let miss (n : Float) : Float := (to.far (place dir n) - want).abs
+    score := score - (if hands then min (miss 8) (min (miss 14) (miss 20)) else (to.far end_ - want).abs)/12
     if let some (_,q) := aid then score := score - q.far end_/6
     -- A hero does not leave the place that its team needs.
     if let some (p,r) := post then
       let d := p.far end_ - max 40 (r*0.8)
       if 0 < d && p.far m.at_ < r+400 then score := score - d/8
+    if let some p := behind then score := score - (min 400 (p.far end_))/10
+    return score
+  let mut left := easy
+  let mut best := (-1e18,(⟨0,0⟩ : Spot))
+  for _ in [0:9] do
+    -- The direction with the least easy loss comes next.
+    let k := (List.range 9).foldl (fun b k => if left[b]! < left[k]! then k else b) 0
+    let mut score := left[k]!
+    if score ≤ best.1 then break
+    left := left.set! k (-1e18)
+    let dir := dirs[k]!
+    let end_ := place dir 20
+    -- Leave the line of fire of a friend, and find a free line.
+    score := danger.crosses g score end_
+    let mut z := m.z
+    for n in [4,8,14] do
+      if best.1 < score then
+        match footing g w h z (place dir n) with
+        | some h => z := h
+        | none => score := score - 40
+    if score ≤ best.1 then continue
+    if let some r := g.site.roomAt (place dir 14) then if 0 < g.site.rooms[r]!.hurts then score := score - 25
     -- A hero with a long gun keeps its place on an upper floor.
     if upper && z + g.site.step < m.z then score := score - 14
-    if let some p := behind then score := score - (min 400 (p.far end_))/10
-    -- An enemy comes to the hero. A rival with bare hands waits too, so the hero goes there and counts the nearest point of the way.
-    let miss (n : Float) : Float := (to.far (at_ n) - want).abs
-    score := score - (if lead g ≤ t && x.strike.reach matches .touch _ then min (miss 8) (min (miss 14) (miss 20)) else (to.far end_ - want).abs)/12
+    if clever then
+      score := danger.meets g score z (place dir) end_
     if best.1 < score then best := (score,dir)
   return best.2
 
@@ -198,9 +221,9 @@ def pull (h t : Nat) : M Unit := do
   if k != m.gun then mine h ({· with gun := k, busy := g.guns[k]!.swap, fresh := true, reload := none}) else
     let x := g.guns[k]!
     if m.pack.ready x k < x.cost && x.cost ≤ m.pack.rounds x k then mine h ({· with busy := x.reload, reload := some (w.now+x.reload), reloads := m.reloads+1}) else
-    let to := (place g w t).1
+    let to := (spotAt g w t)
     let d := to.sub m.at_
-    let near := match x.strike.reach with | .touch n => decide (d.size < n + radiusOf g t - 6) && !(tall g && g.site.size+16 < ((place g w t).2-m.z).abs) | _ => true
+    let near := match x.strike.reach with | .touch n => decide (d.size < n + radiusOf g t - 6) && !(tall g && g.site.size+16 < ((feetAt g w t)-m.z).abs) | _ => true
     -- At a distance the hero waits until its aim is calm.
     let wild := match x.kick with | some c => g.players[h]!.calms && w.now < m.hot+c.rest && 1.5*g.site.radius < d.size*min c.most (c.more*m.heat.real) | none => false
     if near && !wild && (sneaks m).all (d.size < 0.8*·) then
@@ -220,7 +243,7 @@ def release (h : Nat) (p : Player) (s : Strike) (gun : Nat) (deals : Float) (ste
   mine h fun m => if m.pack.effects.any (·.effect.breaks) then {m with pack := {m.pack with effects := m.pack.effects.filter (!·.effect.breaks)}} else m
   if s.mends then
     if let some t := m.target then
-      let near := match s.reach with | .touch n => (place g w t).1.far m.at_ < n + radiusOf g t | _ => true
+      let near := match s.reach with | .touch n => (spotAt g w t).far m.at_ < n + radiusOf g t | _ => true
       if near && lead g ≤ t && allied g w src t && look g w m.at_ (m.z+muzzleOf g w src) t then
         for _ in [0:s.count] do
           mend (t-lead g) (scaled (← damage s.times s.sides) deals) h
@@ -241,14 +264,14 @@ def release (h : Nat) (p : Player) (s : Strike) (gun : Nat) (deals : Float) (ste
         | _ => q
       (to.sub m.at_).unit
   let aim := turned aim (p.aim*(← error))
-  -- A target that is hard to see draws the shots away.
-  let blur := match m.target with | some t => Active.blur (effects g w t) | none => 0
+  -- A target that is hard to see draws the shots away, and a dizzy hero shoots past it.
+  let blur := Active.astray m.pack.effects (match m.target with | some t => effects g w t | none => [])
   let aim ← if 0 < blur then pure (turned aim (blur*(← error))) else pure aim
   let kick : Float := if gun < g.guns.size then (match g.guns[gun]!.kick with | some c => if w.now < m.hot+c.rest then min c.most (c.more*m.heat.real) else 0 | none => 0) else 0
   let aim ← if 0 < kick then pure (turned aim (kick*(← error))) else pure aim
   -- Where heights count, the same errors go up and down.
   let rise ← if !tall g then pure none else do
-    let flat := match m.target with | some t => slope g w (m.z+muzzleOf g w src) t ((place g w t).1.far m.at_) | none => 0
+    let flat := match m.target with | some t => slope g w (m.z+muzzleOf g w src) t ((spotAt g w t).far m.at_) | none => 0
     pure (some (flat + (p.aim+blur+kick)*(← error)))
   let hits : M Nat := do let n ← damage s.times s.sides; return if deals == 1 then n else scaled n deals
   match s.reach with
@@ -263,6 +286,7 @@ def release (h : Nat) (p : Player) (s : Strike) (gun : Nat) (deals : Float) (ste
 def fire (h : Nat) (p : Player) : M Unit := do
   let w ← get
   let m := w.heroes[h]!
+  if m.shots.isEmpty then return
   let due := (m.shots.filter (· ≤ w.now)).size
   if due = 0 then return
   let x := g.guns[m.gun]!
@@ -272,7 +296,7 @@ def fire (h : Nat) (p : Player) : M Unit := do
     let m := w.heroes[h]!
     if m.pack.ready x m.gun < x.cost then return
     -- The hero holds the fire while a friend runs through the line.
-    if m.target.any fun t => !x.strike.mends && between g w (friends g w h) m.at_ (place g w t).1 then return
+    if m.target.any fun t => !x.strike.mends && between g w (friends g w h) m.at_ (spotAt g w t) then return
     mine h fun m => {m with pack := m.pack.spend x m.gun}
     mine h fun m => {m with loud := m.loud || !x.quiet, noise := if x.quiet then m.noise else w.now+1, fired := m.fired.modify m.gun (· + x.strike.count)}
     let steady := x.steady && m.fresh
@@ -293,10 +317,10 @@ def watch (h : Nat) (p : Player) : M (Option Nat) := do
       if last[i]! + 35 < w.now || last[i]! = 0 then first := first.set! i w.now
       last := last.set! i w.now
   for i in rivals do
-    if (place g w i).1.far m.at_ < g.rules.sight && spots g w m.at_ eye i then
+    if (spotAt g w i).far m.at_ < g.rules.sight && spots g w m.at_ eye i then
       if last[i]! + 35 < w.now || last[i]! = 0 then first := first.set! i w.now
       last := last.set! i w.now
-  let armed := g.guns.zipIdx.any fun (x,k) => m.pack.guns[k]! && !x.strike.mends && !(x.strike.reach matches .touch _) && x.cost ≤ m.pack.rounds x k
+  let armed := g.guns.size.any fun k _ => let x := g.guns[k]!; m.pack.guns[k]! && !x.strike.mends && !(x.strike.reach matches .touch _) && x.cost ≤ m.pack.rounds x k
   -- A team shoots at one rival together.
   let helpers := if teamed g h then (mates g h).filter fun k => w.heroes[k]!.alive && !w.heroes[k]!.down else []
   let calls (i : Nat) : Float := if helpers.isEmpty then 0 else
@@ -304,15 +328,16 @@ def watch (h : Nat) (p : Player) : M (Option Nat) := do
     let part := min 1 (q.health.real/(max 1 q.most).real)
     let n := (helpers.countP fun k => w.heroes[k]!.target == some i).real
     -- In a fight for a place, the rivals at the place come first.
-    if g.rules.goal.isNone then 120*(min 2 n) else if (duty g w h).any fun (p,r) => (place g w i).1.far p < max 150 r then 200+60*(1-part)+40*(min 2 n) else 0
+    if g.rules.goal.isNone then 120*(min 2 n) else if (duty g w h).any fun (p,r) => (spotAt g w i).far p < max 150 r then 200+60*(1-part)+40*(min 2 n) else 0
   let mut best : Option (Float × Nat) := none
-  for (u,i) in w.units.zipIdx do
+  for i in [0:w.units.size] do
+    let u := w.units[i]!
     if u.mode != .dead && last[i]! = w.now && first[i]! + p.react ≤ w.now then
       let d := u.at_.far m.at_ + if m.target == some i then -200 else 0
       if (armed || d < 260) && best.all (d < ·.1) then best := some (d,i)
   for i in rivals do
     if last[i]! = w.now && first[i]! + p.react ≤ w.now then
-      let d := (place g w i).1.far m.at_ + (if m.target == some i then -200 else 0) + (if w.heroes[i-lead g]!.down then 600 else 0) - calls i
+      let d := (spotAt g w i).far m.at_ + (if m.target == some i then -200 else 0) + (if w.heroes[i-lead g]!.down then 600 else 0) - calls i
       if (armed || d < 260) && best.all (d < ·.1) then best := some (d,i)
   mine h ({· with first, last})
   -- A thing with a blast beside the enemy and far from the hero and its friends is a better target.
@@ -320,7 +345,7 @@ def watch (h : Nat) (p : Player) : M (Option Nat) := do
   let trick := if !p.tricks then none else best.bind fun (_,i) => (List.range w.units.size).find? fun k =>
     let e := g.posts[k]!.foe
     let q := w.units[k]!
-    0 < e.burst && e.stride ≤ 0 && q.mode != .dead && armed && wide q.at_ (place g w i).1 < e.burst.real*0.6 + radiusOf g i &&
+    0 < e.burst && e.stride ≤ 0 && q.mode != .dead && armed && wide q.at_ (spotAt g w i) < e.burst.real*0.6 + radiusOf g i &&
       e.burst.real + g.site.radius + 20 < wide q.at_ m.at_ && (if lead g ≤ i then true else 20 < w.units[i]!.health) && look g w m.at_ eye k &&
       friends.all fun f => e.burst.real + g.site.radius < wide q.at_ w.heroes[f]!.at_
   let target := trick.orElse fun _ => best.map (·.2)

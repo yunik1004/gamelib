@@ -8,12 +8,14 @@ import Gamelib.Verification.Balance.Sample
 namespace Gamelib.Blockout
 
 namespace Nav
+/-- The length of a diagonal step. It has a name of its own, so a search does not read the decimal number again. -/
+@[noinline] private def diagonal : Float := 1.4142135623730951
 /-- Next places with their distances. A walker crosses a cell diagonally only if both ways around its corner are free. -/
 def steps (n : Nav) (k : Int × Int) : List ((Int × Int) × Float) :=
   let near := n.links k
   near.map (·,1) ++ [(1,1),(1,-1),(-1,1),(-1,-1)].filterMap fun ((x,y) : Int × Int) =>
     let (a,b,q) := ((k.1+x,k.2),(k.1,k.2+y),(k.1+x,k.2+y))
-    if near.contains a && near.contains b && (n.links a).contains q && (n.links b).contains q then some (q,1.4142135623730951) else none
+    if near.contains a && near.contains b && (n.links a).contains q && (n.links b).contains q then some (q,diagonal) else none
 
 /-- Meters to a place from all places of the map up to `within` meters away. -/
 def meters (n : Nav) (goal : Int × Int) (within : Float := 1e9) : Std.HashMap (Int × Int) Float := Id.run do
@@ -87,8 +89,8 @@ structure Raid where
 the plant, if they defuse the bomb or if the `time` ends without a plant. The team wins that kills everybody else first, but a planted bomb
 must still be defused. The first attacker carries the bomb. After the death of the carrier the nearest attacker
 fetches it. Defenders come to a site `call` seconds after an attacker enters it, after a plant, or after one
-defender sees `crowd` attackers at once within `warn` meters of the site. A defender within `post` meters of the site keeps the
-own place until the plant.
+defender sees `crowd` attackers at once within `warn` meters of the site. A crowd near several sites counts for the nearest one. A defender whose last stop is within `post` meters of the site keeps
+this place until the plant.
 
 This is a plan of a fight and not a game with aim. Everybody looks in all directions, shoots at the nearest visible enemy. A player stands still for it if
 a shot then hits with a chance of at least `stand`. Otherwise the player walks on and shoots on the way.
@@ -130,6 +132,10 @@ def Nav.pair (a b : Int × Int) : UInt64 :=
   let part (x : Int) : UInt64 := (x + 32768).toNat.toUInt64 &&& 0xFFFF
   part a.1 <<< 48 ||| part a.2 <<< 32 ||| part b.1 <<< 16 ||| part b.2
 
+/-- The key of two places in a table. A table looks only at the last bits of a number, and there `pair` holds only one of the places. `scramble` spreads both over all bits and never gives two pairs
+the same key. -/
+@[inline] private def Nav.key2 (a b : Int × Int) : UInt64 := Lab.scramble (Nav.pair a b)
+
 /-- A map with everything that many rounds share: distances to goals, the next place on a way to a goal, and lines of sight. -/
 structure Skirmish.Ground where
   nav : Nav
@@ -148,7 +154,7 @@ def ground : Ground := {nav := m.level.nav ((m.attack.head?).map (·.start) |>.g
 /-- Eyes are 1.5 meters above the ground, and a shot aims at 1.1 meters. One free line in one of the two directions is enough. -/
 private def look (g : Ground) (a b : Int × Int) : Bool × Ground :=
   let key := if a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2) then (a,b) else (b,a)
-  let id := Nav.pair key.1 key.2
+  let id := Nav.key2 key.1 key.2
   match g.sight[id]? with
   | some s => (s,g)
   | none =>
@@ -158,7 +164,7 @@ private def look (g : Ground) (a b : Int × Int) : Bool × Ground :=
 
 /-- The next place on the shortest way to a goal. With `local_` the way must be shorter than `2*help` meters. -/
 private def turn (g : Ground) (goal k : Int × Int) (local_ : Bool := false) : (Int × Int) × Ground :=
-  let id := Nav.pair goal k
+  let id := Nav.key2 goal k
   match g.turn[id]? with
   | some q => (q,g)
   | none =>
@@ -336,10 +342,13 @@ private def spot (k : Now) (all : Array Actor) (counts : Bool) (i : Nat) (g : Gr
       if s && counts then seen := b.at_ :: seen
   return (target,seen,g)
 
-/-- A defender who sees a crowd of attackers next to a site gives the alarm. -/
+/-- A defender who sees a crowd of attackers near a site gives the alarm. If the crowd is near several sites, the alarm names the nearest one. -/
 private def warned (t : Float) (seen : List Vec) (x : Round) : Round :=
   if !(m.crowd ≤ seen.length && 0 < m.crowd) then x else
-  {x with alarm := (m.sites.findIdx? fun z => m.crowd ≤ seen.countP fun p => (p - z.at_).flat.length < m.warn).map (·,t + m.call)}
+  let near := m.sites.toList.zipIdx.filterMap fun (z,i) =>
+    let l := (seen.map fun p => (p - z.at_).flat.length).filter (· < m.warn)
+    if m.crowd ≤ l.length then some (i,l.foldl (· + ·) 0/l.length.toFloat) else none
+  {x with alarm := (near.foldl (init := (none : Option (Nat × Float))) fun best (i,d) => if best.all (d < ·.2) then some (i,d) else best).map (·.1,t + m.call)}
 
 /-- The player `i` aims at an enemy `d` meters away. After the time to react the answer is a shot with its chance. -/
 private def aim (t : Float) (i : Nat) (d : Float) (x : Round) : Round × Option Float :=
@@ -403,9 +412,11 @@ private def fetches (k : Now) (i : Nat) (x : Round) : Bool := i < k.count && x.o
   let d (j : Nat) := ((x.actor j).at_ - x.bomb).length
   k.attackers.all fun j => j == i || d i < d j || (d i == d j && i < j)
 
-/-- The alarm calls the defender `i`. Before the plant a defender near the site keeps the own place. -/
+/-- The alarm calls the defender `i`. Before the plant a defender whose own place, the last stop, is near the site stays there. -/
 private def called (k : Now) (i : Nat) (x : Round) : Bool := k.count ≤ i && x.alarm.any fun (site,at_) => at_ ≤ k.t &&
-  (x.out.plant.isSome || (m.sites[site]?).any fun z => m.post < (z.at_ - (x.actor i).at_).flat.length)
+  (x.out.plant.isSome || (m.sites[site]?).any fun z =>
+    let man := (x.actor i).man
+    m.post < (z.at_ - ((man.stops.getLast?).map (·.1)).getD man.start).flat.length)
 
 /-- The nearest teammate who fights within `help` meters. -/
 private def friend? (k : Now) (g : Ground) (i : Nat) (x : Round) : Option Vec :=

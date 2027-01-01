@@ -74,7 +74,7 @@ def opening (g : Design) (r : Rules) (most : Nat := 200) : Rat := openers (table
 def worthOf (g : Design) (i : Nat) : List (Nat × Rat) := drawnWorth (g.duels.get.of_ i) (g.deck i).deck.cards
 def strongest (g : Design) : List Rat := g.who.map fun i => ((g.worthOf i).map (·.2)).foldl max 0
 /-- The cards of a deck with the least worth, as places for a new card. -/
-def weakest (g : Design) (i most : Nat) : List Nat := ((g.worthOf i).mergeSort fun a b => a.2 ≤ b.2).take most |>.map (·.1)
+def weakest (g : Design) (i most : Nat) : List Nat := ((g.worthOf i).mergeSort fun a b => a.2 < b.2 || (a.2 = b.2 && a.1 ≤ b.1)).take most |>.map (·.1)
 def played (l : List Entry) (c : Nat) : Nat := l.countP fun e => (e.deck.cards ++ e.deck.vault).contains c
 /-- Cards that can be in a deck and that no full deck plays. -/
 def unused (g : Design) : List Nat := (List.range g.rules.cards.size).filter fun c => (g.rules.cards[c]?).any (0 < ·.copies) && played g.decks c = 0
@@ -99,11 +99,16 @@ def gain (g : Design) (i : Nat) (rounds : Nat := 4) (brood : Nat := 12) (runs : 
 /-- `gain` for each full deck. -/
 def gains (g : Design) (rounds : Nat := 4) (brood : Nat := 12) (runs : Nat := 24) (check : Nat := 250) : List Rat := g.who.map (g.gain · rounds brood runs check)
 
+/-- The rules with all new cards, and deck `i` with `copies` of its new card in the places of weak cards. A short search picks them out of the `places` weakest ones. -/
+def renewed (g : Design) (copies places i : Nat) : Rules × Entry :=
+  let r := {g.rules with cards := g.rules.cards ++ g.release}
+  (r,(slotIn r (g.deck i) (g.others i) (g.rules.cards.size+i) copies (g.weakest i places) (min 40 (max 1 (g.runs/4))) (g.seed+700000) 2).1)
+
 /-- What the new card for deck `i` gains against the old field. `copies` new cards take the places of weak cards, and only one new card is in the game at a time. `check` duels against each deck
 measure the gain. -/
 def creepAt (g : Design) (copies places i : Nat) (check : Nat := 500) : Rat :=
-  let r := {g.rules with cards := g.rules.cards ++ g.release}
-  g.gainOf r i (slotIn r (g.deck i) (g.others i) (g.rules.cards.size+i) copies (g.weakest i places) (min 40 (max 1 (g.runs/4))) (g.seed+700000) 2).1 check
+  let (r,e) := g.renewed copies places i
+  g.gainOf r i e check
 
 /-- `creepAt` for each new card. -/
 def creep (g : Design) (copies places : Nat) (check : Nat := 500) : List Rat := g.who.map (g.creepAt copies places · check)

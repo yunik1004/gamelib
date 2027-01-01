@@ -46,6 +46,8 @@ private structure Search where
   tried : Nat := 0
   /-- Changes of texts and constants. They have an own number of tries, so they take none from the other changes. -/
   named : Nat := 0
+  /-- Copies of list entries, also with an own number of tries. -/
+  twins : Nat := 0
   /-- The first failure with an error message. -/
   shaken : Option String := none
   /-- The check could not build some change. -/
@@ -97,10 +99,12 @@ private def pulse (h : Host) (sample : Expr) (tries : Nat) (tools : List Name) :
   setEnv env
   let first := launch env' opts name
   let mut s : Search := {blocked := names.any fun c => (env.find? c) matches some (.opaqueInfo _)}
-  -- Texts and names come last.
-  for (c,t,k,pool) in plan #[.more,.none,.drop,.flip] ++ (if tries = 0 then #[] else plan #[.name]) do
+  -- Texts and names come after the values, and copies of entries come last.
+  for (c,t,k,pool) in plan #[.more,.none,.drop,.flip] ++ (if tries = 0 then #[] else plan #[.name] ++ plan #[.twin]) do
     if t == .name then
-      if s.named ≥ (tries+1)/2 then break
+      if s.named ≥ (tries+1)/2 then continue
+    else if t == .twin then
+      if s.twins ≥ (tries+1)/2 then break
     else if s.tried ≥ tries then continue
     if s.slow.contains c then continue
     let (v,_,change) := (edit t k (body c) pool).run (0,none)
@@ -109,20 +113,20 @@ private def pulse (h : Host) (sample : Expr) (tries : Nat) (tools : List Name) :
     let env' ← getEnv
     setEnv env
     if let some name := built then
-      s := if t == .name then {s with named := s.named+1} else {s with tried := s.tried+1}
+      s := if t == .name then {s with named := s.named+1} else if t == .twin then {s with twins := s.twins+1} else {s with tried := s.tried+1}
       s := {s with jobs := s.jobs.push (c,s!"{privateToUserName c}: {change}",← launch env' opts name)}
     -- A text in a proof or in a type cannot change alone. That says nothing about the numbers.
-    else if t != .name then s := {s with blocked := true}
+    else if t != .name && t != .twin then s := {s with blocked := true}
     if s.jobs.size ≥ s.size then
       let (result,s') ← s.collect h first
       s := s'
       if let some p := result then return p
-      if 8 ≤ (← h.running) then return .late (s.tried+s.named) s.slow.size
+      if 8 ≤ (← h.running) then return .late (s.tried+s.named+s.twins) s.slow.size
   let (result,s') ← s.collect h first
   s := s'
   if let some p := result then return p
   if let some text := s.shaken then return .shaken text
-  let tried := s.tried+s.named
+  let tried := s.tried+s.named+s.twins
   return if !s.slow.isEmpty then .late tried s.slow.size else if s.blocked then .unbuilt tried else .idle tried
 
 /-- Test one sample. Several changes can share too little memory bandwidth and make each answer late. So wait for the late
@@ -185,6 +189,40 @@ def survey (root : Name) (tries : Nat := 48) (tools : List Name := []) (patience
         let list := ", ".intercalate (slow.toList.map fun (l,t) => s!"'{l}' {t/1000} s")
         logInfo m!"slow samples: {list}. A broken version in `broken` saves this time"
 
+/-- Whether a part of the sample compares an expression with itself. -/
+private def mirrored (e : Expr) : Bool := (e.find? fun e =>
+  (e.isAppOfArity ``BEq.beq 4 || e.isAppOfArity ``LE.le 4 || e.isAppOfArity ``HEq 4) && e.getArg! 2 == e.getArg! 3 || e.isAppOfArity ``Eq 3 && e.getArg! 1 == e.getArg! 2).isSome
+
+/-- The samples in `labels` that cannot depend on the design, whatever a broken version says. -/
+def hollow (root : Name) (labels : List String) : MetaM (List String) := do
+  let env ← getEnv
+  let some (.defnInfo d) := env.find? root | return []
+  return (samples d.value).toList.filterMap fun (l,e) => if !labels.contains l then none else
+    if (reach env e).isEmpty then some s!"sample '{l}' reads nothing from the design"
+    else if mirrored e then some s!"sample '{l}' compares a value with itself" else none
+
+/-- Run a sample with the definition `draft` in place of `target`. Return a problem unless the sample then fails. -/
+def swapped (root : Name) (label : String) (target draft : Name) : MetaM (Option String) := do
+  let env ← getEnv
+  let some (.defnInfo d) := env.find? root | throwError "'{root}' is not a definition"
+  let some (_,e) := (samples d.value).find? (·.1 == label) | return some s!"unknown swapped sample '{label}'"
+  let some old := env.find? target | return some s!"unknown definition '{privateToUserName target}'"
+  let some new := env.find? draft | return some s!"unknown definition '{privateToUserName draft}'"
+  unless ← isDefEq old.type new.type do return some s!"'{privateToUserName draft}' and '{privateToUserName target}' have different types"
+  let names := reach env e
+  unless names.contains target do return some s!"sample '{label}' does not read '{privateToUserName target}'"
+  withTheReader Core.Context (fun c => {c with maxHeartbeats := 0}) <| withOptions (fun o => o.setBool `Elab.async false) do
+    let built ← rebuild names target (mkConst draft) e
+    let env' ← getEnv
+    setEnv env
+    let some name := built | return some s!"sample '{label}' cannot run with '{privateToUserName draft}'. Give a broken version"
+    let run ← launch env' (← getOptions) name
+    let a := run.answer.get
+    return match a.holds with
+      | some true => some s!"sample '{label}' also passes with '{privateToUserName draft}' in place of '{privateToUserName target}'"
+      | some false => if a.noisy then some s!"sample '{label}' fails with '{privateToUserName draft}' only with another error message" else none
+      | none => some s!"sample '{label}' cannot run with '{privateToUserName draft}'. Give a broken version"
+
 end Brief.Probe
 /-- An entry for `broken` in `guardBriefSamples`: the label of a sample and its statement about a broken version of the
 design. The list can have any length. -/
@@ -211,10 +249,11 @@ that some change makes the sample fail. A sample that fails for one change can s
 
 **Changes.** A change makes one number larger or zero, takes one entry out of a list, turns one truth value around, or
 replaces a text or a constant such as `Color.red` by another one of the same definition, so that two entries are equal.
-`tries` limits the changes of one sample. The replacements of texts and constants come last, at most half as many as `tries`.
+Last, it replaces a list entry by a copy of the entry before it. This finds samples such as "each action has its own key".
+`tries` limits the changes of one sample. The replacements of texts and constants and the copies come last, each at most half as many as `tries`.
 The check reads the definitions of the current file and of modules in the same folder that the file imports. So a large
 design can have several files. Use `lake lean` or `lake build`, because `lake env lean` does not know the name of the module. Write each sample in the definition of the brief itself, and use
-each label once.
+each label once. In the options, a label can be short if it ends with `…`.
 
 **Options.**
 - `tools`: definitions with numbers that belong to the test and not to the design, such as the number of runs. A test with
@@ -222,6 +261,9 @@ each label once.
 - `broken`: for a sample that needs a special change, such as a lock that disappears, its label and the same statement
   about a broken version of the design. That statement must be false. Write each entry with `Brief.fails`, because Lean
   reads a comparison such as `a < b` in a list of 33 or more plain pairs as a `Prop` and gives an error.
+- `swaps`: the better way for a slow sample. An entry such as ("Practiced players win…",``rules,``draft) runs the same sample once more, with the definition `draft` in place of `rules`, and the
+  sample must fail. Nobody retypes the statement, so the broken version cannot test something else. The changed copies are not compiled, so keep the number of games small.
+  In `broken` the check sees only a false statement and cannot compare it with the sample. It rejects such a sample only if the sample reads nothing from the design or compares a value with itself.
 - `fixed`: samples that no change can break. Give the reason next to the list. The check cannot confirm the reason if a
   change has no answer or cannot be built.
 
@@ -243,14 +285,21 @@ even if a time limit stops the run. A message at the end lists these samples wit
 is. Lean runs each sample once to build `rows`, before this check starts. That time has no names. -/
 def guardBriefSamples {K : Type} (rows : List (Brief K)) (root : Name) (fixed : List String := [])
     (tries : Nat := 48) (tools : List Name := []) (patience : Nat := 4) (broken : List (String × Bool) := [])
-    (room : Nat := 6) (loud : Nat := 20) : Elab.Command.CommandElabM Unit := do
+    (room : Nat := 6) (loud : Nat := 20) (swaps : List (String × Name × Name) := []) : Elab.Command.CommandElabM Unit := do
   let labels := rows.flatMap (·.sampleLabels)
-  let found ← Elab.Command.liftTermElabM (Brief.Probe.survey root tries tools patience (broken.map (·.1)) room loud)
+  let broken := broken.map fun (l,b) => (Brief.fullLabel labels l,b)
+  let swaps := swaps.map fun (l,s) => (Brief.fullLabel labels l,s)
+  let fixed := fixed.map (Brief.fullLabel labels)
+  let given := broken.map (·.1) ++ swaps.map (·.1)
+  let found ← Elab.Command.liftTermElabM (Brief.Probe.survey root tries tools patience given room loud)
   let env ← getEnv
-  let mut issues := if labels.isEmpty then #["the brief has no sample"] else #[]
+  let hollow ← Elab.Command.liftTermElabM (Brief.Probe.hollow root given)
+  let mut issues := if labels.isEmpty then #["the brief has no sample"] else hollow.toArray
+  for (l,target,draft) in swaps do
+    if let some issue ← Elab.Command.liftTermElabM (Brief.Probe.swapped root l target draft) then issues := issues.push issue
   for l in labels.eraseDups do
     if 1 < labels.count l then issues := issues.push s!"sample label '{l}' is repeated"
-    unless found.any (·.1 == l) || broken.any (·.1 == l) do
+    unless found.any (·.1 == l) || given.contains l do
       issues := issues.push s!"sample '{l}' is not written in '{privateToUserName root}'"
   for (l,holds) in broken do
     unless labels.contains l do issues := issues.push s!"unknown broken sample '{l}'"

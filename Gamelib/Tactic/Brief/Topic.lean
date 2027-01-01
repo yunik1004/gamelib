@@ -71,7 +71,7 @@ def guardBriefTopics {K : Type} [DecidableEq K] [ToString K] (rows : List (Brief
     let linked ← (group.flatMap (·.links)).anyM fun name =>
       return (← Elab.Command.liftTermElabM (do inside 3 (← resultNames name))).any topic.types.contains
     unless topic.types.isEmpty || linked do
-      issues := issues.push s!"topic '{topic.title}' links no {String.intercalate " or " (topic.types.map toString)}"
+      issues := issues.push s!"topic '{topic.title}' links no definition with a value of the type {String.intercalate " or " (topic.types.map toString)}. A link to the type itself is not enough"
   throwIssues issues.toList
 
 end Gamelib.DesignDoc

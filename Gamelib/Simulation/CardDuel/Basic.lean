@@ -14,7 +14,7 @@ namespace CardDuel
 /-- A player by the place at the table, in the order of turns. The place 0 begins. `false` and `true` stand for the first two places, so a duel of two reads `d.seat false` and `d.seat true`. -/
 structure Side where
   place : Nat
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq, Hashable, Inhabited
 instance : Repr Side := ⟨fun s n => reprPrec s.place n⟩
 instance : OfNat Side n := ⟨⟨n⟩⟩
 instance : LE Side := ⟨fun a b => a.place ≤ b.place⟩
@@ -150,7 +150,7 @@ inductive Target where
   | mode (ability : Nat)
   /-- More than one target. -/
   | also (first rest : Target)
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq, Hashable, Inhabited
 
 /-- The single targets. -/
 def Target.all : Target → List Target
@@ -418,7 +418,7 @@ inductive Move where
   | shed (card : Nat)
   /-- End the turn or the battle, or give no answer. -/
   | pass
-  deriving Repr, DecidableEq, Inhabited
+  deriving Repr, DecidableEq, Hashable, Inhabited
 
 end CardDuel
 
@@ -689,6 +689,24 @@ def sides (d : CardDuel) : List Side := if d.more.isEmpty then [0,1] else ((List
 @[inline] def allSeats (d : CardDuel) (f : Seat → Bool) : Bool := f d.a && f d.b && d.more.all f
 /-- Change all players. -/
 @[inline] def mapSeats (d : CardDuel) (f : Seat → Seat) : CardDuel := {d with a := f d.a,b := f d.b,more := if d.more.isEmpty then d.more else d.more.map f}
+
+/-! ### Ties. The order of a list never decides. -/
+
+/-- The lot of a thing: a number from the dice of the duel and from the thing itself. Nobody rolls for it, so the dice stay as they are. The larger lot wins a tie. The place of a thing in a list has no
+part in it, and another seed gives other lots. -/
+def lot [Hashable α] (d : CardDuel) (x : α) : UInt64 := Lab.scramble (d.dice.state + Lab.scramble (hash x + 0x5851F42D4C957F2D))
+/-- The thing with the largest lot. -/
+def pickOne? [Hashable α] (d : CardDuel) (l : List α) : Option α :=
+  (l.foldl (fun (best : Option (UInt64 × α)) x => let n := d.lot x; if best.any (fun y => n ≤ y.1) then best else some (n,x)) none).map (·.2)
+/-- Sort by a number, the lowest first. Lots order things with the same number. -/
+def sortBy [Hashable α] (d : CardDuel) (w : α → Nat) (l : List α) : List α := l.mergeSort fun x y => w x < w y || (w x == w y && d.lot x ≤ d.lot y)
+/-- One of these different things, as a dream expects it of an effect by chance. It reads no dice, so a plan learns nothing about the next roll. The turn and the number of the event change it. -/
+def expect? [Hashable α] (d : CardDuel) (l : List α) : Option α :=
+  let key := Lab.scramble (.ofNat (1000*d.turn+d.news))
+  (l.foldl (fun (best : Option (UInt64 × α)) x => let n := Lab.scramble (key + hash x); if best.any (fun y => n ≤ y.1) then best else some (n,x)) none).map (·.2)
+/-- `expect?` for cards. A card with more copies comes more often. -/
+def expectCard (d : CardDuel) (l : List Nat) : Nat := ((d.expect? l.mergeSort.zipIdx).map (·.1)).getD 0
+
 def fields (d : CardDuel) : List Body := d.a.field ++ (d.b.field ++ if d.more.isEmpty then [] else d.more.flatMap (·.field))
 def allCovers (d : CardDuel) : List Cover := d.a.covers ++ (d.b.covers ++ if d.more.isEmpty then [] else d.more.flatMap (·.covers))
 /-- The player so many places after this one, and the places from one player to another. -/

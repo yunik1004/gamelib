@@ -153,6 +153,8 @@ structure Hero where
   /-- The thing in which the hero sits, whether it drives, and the ticks without progress. -/
   rides : Option Nat := none
   drives : Bool := false
+  /-- The turn in which the hero got into the thing. A later one has a higher number. -/
+  seat : Nat := 0
   jam : Nat := 0
   /-- Until this tick the hero goes up to a better place, also in a fight. -/
   climbs : Nat := 0
@@ -229,6 +231,9 @@ structure World where
   stage : Nat := 0
   load : Float := 0
   ends : Nat := 0
+  /-- With `assault`, the ticks at which team 1 took its zones, and the greatest part of the next one that it had, in ticks. -/
+  steps : Array Nat := #[]
+  near : Nat := 0
   circle : Circle := {}
   called : Array Bool := #[]
   /-- The way of the plane: its first point and its direction. -/
@@ -240,14 +245,14 @@ def roll (n : Nat) : M Nat := modifyGet fun w => let (k,d) := w.dice.roll n; (k,
 def error : M Float := do return ((← roll 256).real - (← roll 256).real)/255
 def damage (times sides : Nat) : M Nat := do return times*(1 + (← roll sides))
 def turned (a : Spot) (angle : Float) : Spot := let (c,s) := (angle.cos,angle.sin); ⟨a.x*c-a.y*s,a.x*s+a.y*c⟩
-def wide (a b : Spot) : Float := max (a.x-b.x).abs (a.y-b.y).abs
+@[inline] def wide (a b : Spot) : Float := max (a.x-b.x).abs (a.y-b.y).abs
 def shut (s : Site) (w : World) (i : Nat) : Bool := s.rooms[i]!.door && !(w.opens[i]! ≤ w.now && w.now < w.shuts[i]!)
 
 variable (g : Game)
 
 /-- The number of the first hero among all bodies, and the number of all bodies. -/
-def lead : Nat := g.posts.size
-def bodies : Nat := g.posts.size + g.players.size
+@[inline] def lead : Nat := g.posts.size
+@[inline] def bodies : Nat := g.posts.size + g.players.size
 def radiusOf (i : Nat) : Float := if lead g ≤ i then g.site.radius else g.posts[i]!.foe.radius
 /-- The hero swims in deep water. -/
 def wet (w : World) (h : Nat) : Bool := g.site.pools && (let m := w.heroes[h]!; m.rides.isNone && m.rope.isNone && (g.site.roomAt m.at_).any fun r => let r := g.site.rooms[r]!; r.swims && m.z ≤ r.floor + 1)
@@ -255,6 +260,9 @@ def wet (w : World) (h : Nat) : Bool := g.site.pools && (let m := w.heroes[h]!; 
 def bound_ (w : World) (h : Nat) : Bool := (!g.swim.armed && wet g w h) || w.heroes[h]!.under || w.heroes[h]!.rope.any fun (k,_) => !g.site.ropes[k]!.free
 def heightOf (w : World) (i : Nat) : Float := if lead g ≤ i then if wet g w (i-lead g) then g.swim.head else (match g.crouch with | some c => if w.heroes[i-lead g]!.low then c.height else g.site.size | none => g.site.size) else g.posts[i]!.foe.height
 def place (w : World) (i : Nat) : Spot × Float := if lead g ≤ i then let m := w.heroes[i-lead g]!; (m.at_,m.z) else let u := w.units[i]!; (u.at_,u.z)
+/-- The place and the height of a body without a pair for both. -/
+@[inline] def spotAt (w : World) (i : Nat) : Spot := if lead g ≤ i then w.heroes[i-lead g]!.at_ else w.units[i]!.at_
+@[inline] def feetAt (w : World) (i : Nat) : Float := if lead g ≤ i then w.heroes[i-lead g]!.z else w.units[i]!.z
 def living (w : World) (i : Nat) : Bool := if lead g ≤ i then (let m := w.heroes[i-lead g]!; m.alive && m.aboard = 0) else w.units[i]!.mode != .dead
 /-- The height of the gun of a body over its feet, and the height of its eyes for a hero. -/
 def muzzleOf (w : World) (i : Nat) : Float := if lead g ≤ i && wet g w (i-lead g) then min g.muzzle g.swim.head else g.muzzle
@@ -276,15 +284,21 @@ def through (w : World) (src i : Nat) : Bool := if i < lead g then g.posts[i]!.f
 /-- Heights count: bodies jump, or the level has decks. -/
 def tall : Bool := g.air.isSome || g.site.layered
 /-- One body is over the other one. -/
-def apart (w : World) (i k : Nat) : Bool := tall g && (let (a,b) := ((place g w i).2,(place g w k).2); b + heightOf g w k ≤ a || a + heightOf g w i ≤ b)
+def apart (w : World) (i k : Nat) : Bool := tall g && (let (a,b) := ((feetAt g w i),(feetAt g w k)); b + heightOf g w k ≤ a || a + heightOf g w i ≤ b)
+/-- The highest floor under a body: `top`, or a thing of `crates` that carries it and on which it can stand. -/
+private def raised (w : World) (p : Spot) (radius z : Float) : Nat → Nat → Float → Float
+  | 0,_,top => top
+  | n+1,k,top =>
+    let i := w.crates[k]!
+    let u := w.units[i]!
+    let f := g.posts[i]!.foe
+    raised w p radius z n (k+1) (if u.mode != .dead && wide u.at_ p < f.radius + 0.7*radius && u.z + f.height ≤ z + 0.01 then max top (u.z+f.height) else top)
 /-- The floor, the ceiling and the lowest floor for a body with its feet at the height `z`. -/
-def feel (w : World) (p : Spot) (radius z height : Float) : Option (Float × Float × Float) :=
-  let r := g.site.feelAt p radius z height (shut g.site w)
-  if w.crates.isEmpty then r else r.map fun (top,roof,low) =>
-    (w.crates.foldl (fun top i =>
-      let u := w.units[i]!
-      let f := g.posts[i]!.foe
-      if u.mode != .dead && wide u.at_ p < f.radius + 0.7*radius && u.z + f.height ≤ z + 0.01 then max top (u.z+f.height) else top) top,roof,low)
+def touch (w : World) (p : Spot) (radius z height : Float) : Option Site.Gap := match g.site.touchAt p radius z height (shut g.site w) with
+  | none => none
+  | some x => if w.crates.isEmpty then some x else some {x with top := raised g w p radius z w.crates.size 0 x.top}
+/-- `touch` with three numbers. -/
+def feel (w : World) (p : Spot) (radius z height : Float) : Option (Float × Float × Float) := (touch g w p radius z height).map fun x => (x.top,x.roof,x.low)
 /-- The top of the thing on which a hero stands. -/
 def crate? (w : World) (h : Nat) : Option Nat :=
   let m := w.heroes[h]!
@@ -292,7 +306,7 @@ def crate? (w : World) (h : Nat) : Option Nat :=
 /-- The height of a place: the given one, or the floor of its room. -/
 def floorAt (p : Spot) (high : Option Float := none) : Float := high.getD (((g.site.roomAt p).map fun i => g.site.rooms[i]!.floor).getD 0)
 /-- The slope from one height to the middle of a body at a distance. -/
-def slope (w : World) (z : Float) (i : Nat) (d : Float) : Float := ((place g w i).2 + 0.55*heightOf g w i - z)/max 1 d
+def slope (w : World) (z : Float) (i : Nat) (d : Float) : Float := ((feetAt g w i) + 0.55*heightOf g w i - z)/max 1 d
 
 /-- The body is under water. -/
 def sunk (w : World) (i : Nat) : Bool := lead g ≤ i && w.heroes[i-lead g]!.under
@@ -301,7 +315,7 @@ def look (w : World) (a : Spot) (eye : Float) (i : Nat) : Bool :=
   !sunk g w i && (lead g ≤ i || g.posts[i]!.foe.veiled.all (a.far b < ·)) &&
   g.site.sees a eye b z (z+heightOf g w i) (shut g.site w)
 /-- Like `look`, but the body can hide from the eye. -/
-def spots (w : World) (a : Spot) (eye : Float) (i : Nat) : Bool := !Active.hidden (effects g w i) ((place g w i).1.far a) && look g w a eye i
+def spots (w : World) (a : Spot) (eye : Float) (i : Nat) : Bool := !Active.hidden (effects g w i) ((spotAt g w i).far a) && look g w a eye i
 
 /-! ## Damage -/
 
@@ -395,7 +409,7 @@ def shoot (src : Nat) (dir : Spot) (n : Nat) (length : Float := g.range) (gun : 
   let mut best : Option (Float × Nat) := none
   for i in [0:bodies g] do
     if i != src && living g w i && !sunk g w i then
-      let d := (place g w i).1.sub a
+      let d := (spotAt g w i).sub a
       let t := dir.dot d
       let r := breadth g w i
       if 0 < t && t < length + r && (dir.cross d).abs < r && !through g w src i && best.all (t < ·.1) then
@@ -403,7 +417,7 @@ def shoot (src : Nat) (dir : Spot) (n : Nat) (length : Float := g.range) (gun : 
           | none => look g w a (z+muzzle) i
           | some k =>
             let y := z+muzzle+k*t
-            let low := (place g w i).2
+            let low := (feetAt g w i)
             low ≤ y && y ≤ low + heightOf g w i && t*t*(1+k*k) < (length+r)*(length+r) && g.site.sees a (z+muzzle) (a.add (dir.scale t)) (y-0.5) (y+0.5) (shut g.site w)
         if meets then best := some (t,i)
   if let some (t,i) := best then
@@ -463,8 +477,8 @@ def flyBalls : M Unit := do
     let z := b.z + b.vz
     let mut hit := none
     for i in [0:bodies g] do
-      if i != b.owner && hit.isNone && living g w i && !sunk g w i && wide (place g w i).1 p < breadth g w i + 6 && !through g w b.owner i then
-        let h := (place g w i).2
+      if i != b.owner && hit.isNone && living g w i && !sunk g w i && wide (spotAt g w i) p < breadth g w i + 6 && !through g w b.owner i then
+        let h := (feetAt g w i)
         if h - 8 ≤ z && z ≤ h + heightOf g w i + 8 then hit := some i
     let wall := match g.site.roomAt p with
       | none => true
@@ -486,15 +500,29 @@ def flyBalls : M Unit := do
 
 def compass : Array Spot := #[⟨1,0⟩,⟨0.72,0.72⟩,⟨0,1⟩,⟨-0.72,0.72⟩,⟨-1,0⟩,⟨-0.72,-0.72⟩,⟨0,-1⟩,⟨0.72,-0.72⟩]
 
+@[inline] private def closer (from_ to q : Spot) (reach : Float) : Bool := let d := wide q to; d < reach && d < wide q from_
 /-- Another body stands at a place and the move leads nearer to it. -/
-def crowded (w : World) (self : Nat) (from_ to : Spot) : Bool := Id.run do
+def crowded (w : World) (self : Nat) (from_ to : Spot) : Bool :=
   let r := radiusOf g self
-  for i in [0:bodies g] do
-    -- Most bodies are far away, so the distance comes first.
-    let q := if lead g ≤ i then w.heroes[i-lead g]!.at_ else w.units[i]!.at_
-    if wide q to < r + radiusOf g i && wide q to < wide q from_ then
-      if i != self && living g w i && !(i < lead g && g.posts[i]!.foe.thin) && !apart g w self i && !(i < lead g && lead g ≤ self && w.heroes[self-lead g]!.rides == some i) then return true
-  return false
+  -- Most bodies are far away, so the distance comes first.
+  let rec units : Nat → Bool
+    | 0 => false
+    | i+1 => (closer from_ to w.units[i]!.at_ (r+g.posts[i]!.foe.radius) && i != self && living g w i && !g.posts[i]!.foe.thin && !apart g w self i && !(lead g ≤ self && w.heroes[self-lead g]!.rides == some i)) || units i
+  let rec heroes : Nat → Bool
+    | 0 => false
+    | i+1 => (closer from_ to w.heroes[i]!.at_ (r+g.site.radius) && lead g + i != self && living g w (lead g + i) && !apart g w self (lead g + i)) || heroes i
+  heroes g.players.size || units g.posts.size
+
+/-- Some living body, `self` excepted, stands so near to a place that `crowded` can meet it on a move of at most the length `far` from there. Without such a body `crowded` is false. -/
+def meets (w : World) (self : Nat) (from_ : Spot) (far : Float) : Bool :=
+  let r := radiusOf g self + far + 1
+  let rec units : Nat → Bool
+    | 0 => false
+    | i+1 => (wide w.units[i]!.at_ from_ < r+g.posts[i]!.foe.radius && i != self && living g w i && !g.posts[i]!.foe.thin) || units i
+  let rec heroes : Nat → Bool
+    | 0 => false
+    | i+1 => (wide w.heroes[i]!.at_ from_ < r+g.site.radius && lead g + i != self && living g w (lead g + i)) || heroes i
+  heroes g.players.size || units g.posts.size
 
 def stepUnit (i dir : Nat) : M Bool := do
   if 8 ≤ dir then return false
@@ -507,14 +535,14 @@ def stepUnit (i dir : Nat) : M Bool := do
   | some (top,roof,low) =>
     let step := g.site.step
     if roof - top < f.height || (!f.flies && (step < top - u.z || step < top - low)) || crowded g w i u.at_ p || (g.site.pools && !f.flies && (g.site.roomAt p).any (g.site.rooms[·]!.swims)) then return false
-    set {w with units := w.units.set! i {u with at_ := p, z := if f.flies then max top (min (roof-f.height) (u.z + max (-12) (min 12 ((place g w u.target).2 - u.z)))) else top}}
+    set {w with units := w.units.set! i {u with at_ := p, z := if f.flies then max top (min (roof-f.height) (u.z + max (-12) (min 12 ((feetAt g w u.target) - u.z)))) else top}}
     return true
 
 /-- Look for a way toward the target: straight, then along one axis, then the old direction, then any other one, and back at last. -/
 def turnUnit (i : Nat) : M Unit := do
   let w ← get
   let u := w.units[i]!
-  let d := (place g w u.target).1.sub u.at_
+  let d := (spotAt g w u.target).sub u.at_
   let f := g.posts[i]!.foe
   let h := if 10 < d.x then 0 else if d.x < -10 then 4 else 8
   let v := if 10 < d.y then 2 else if d.y < -10 then 6 else 8
@@ -537,7 +565,7 @@ def closest (w : World) (p : Spot) (ok : Nat → Bool := fun _ => true) : Option
   let mut best : Option (Float × Nat) := none
   for i in [lead g:bodies g] do
     if living g w i then
-      let d := (place g w i).1.far p
+      let d := (spotAt g w i).far p
       if best.all (d < ·.1) && ok i then best := some (d,i)
   return best.map (·.2)
 
@@ -550,8 +578,8 @@ def attack (i : Nat) (s : Strike) : M Unit := do
   let f := g.posts[i]!.foe
   let (b,z) := place g w u.target
   let d := (b.sub u.at_).unit
-  -- A target that is hard to see draws the shots away.
-  let blur := Active.blur (effects g w u.target)
+  -- A target that is hard to see draws the shots away, and a dizzy enemy shoots past it.
+  let blur := Active.astray u.effects (effects g w u.target)
   let d ← if 0 < blur then pure (turned d (blur*(← error))) else pure d
   let deals := Active.over u.effects (·.deals)
   let hits : M Nat := do let n ← damage s.times s.sides; return if deals == 1 then n else scaled n deals
@@ -604,7 +632,7 @@ def think (i : Nat) : M Unit := do
   let other := if sees || 0 < u.grudge || g.players.size ≤ 1 || u.target < lead g then none else closest g w u.at_ (fun k => !allied g w i k && spots g w u.at_ (u.z+f.height*3/4) k)
   let (u,sees) := match other with | some k => ({u with target := k},true) | none => (u,sees)
   if other.isSome then modify fun w => {w with units := w.units.set! i u}
-  let d := u.at_.far (place g w u.target).1
+  let d := u.at_.far (spotAt g w u.target)
   if let some s := f.near then
     if d < f.claw + radiusOf g u.target && sees then
       begin_ g i s true
@@ -632,12 +660,12 @@ def unitTick (i : Nat) : M Unit := do
       if u.fell + n ≤ w.now && w.now%32 = i%32 then
         if (← roll 256) < 5 then
           let p := g.posts[i]!.at_
-          let free := (List.range (bodies g)).all fun k => k = i || !living g w k || radiusOf g k + f.radius ≤ wide (place g w k).1 p
+          let free := (List.range (bodies g)).all fun k => k = i || !living g w k || radiusOf g k + f.radius ≤ wide (spotAt g w k) p
           if free then
             forget i
             modify fun w => {w with units := w.units.set! i {at_ := p, z := ((g.site.roomAt p).map fun r => g.site.rooms[r]!.floor).getD 0, health := f.health, layers := f.layers, target := ((closest g w p).getD (lead g))}}
   if let some n := f.trips then
-    if u.mode != .dead && (closest g w u.at_ fun k => (u.side.isNone || !allied g w i k) && (place g w k).1.far u.at_ < n && ((place g w k).2-u.z).abs < g.site.size).isSome then
+    if u.mode != .dead && (closest g w u.at_ fun k => (u.side.isNone || !allied g w i k) && (spotAt g w k).far u.at_ < n && ((feetAt g w k)-u.z).abs < g.site.size).isSome then
       hurtUnit g i u.health.toNat i true
       return
   if u.mode == .dead || !f.fights || Active.held u.effects then return
@@ -645,7 +673,7 @@ def unitTick (i : Nat) : M Unit := do
     let p := u.at_.add v
     let mut hit := none
     for k in [0:bodies g] do
-      if k != i && living g w k && wide (place g w k).1 p < f.radius + radiusOf g k then hit := some k
+      if k != i && living g w k && wide (spotAt g w k) p < f.radius + radiusOf g k then hit := some k
     let stop : Unit_ → Unit_ := ({· with dash := none, mode := .chase, clock := f.beat})
     if let some k := hit then
       modify fun w => {w with units := w.units.modify i stop}
@@ -695,8 +723,10 @@ def effectTick : M Unit := do
       else modify fun w => {w with units := w.units.modify i fun u => if u.mode == .dead then u else {u with health := min (g.posts[i]!.foe.health : Int) (u.health+n)}}
   modify fun w => {w with
     units := if w.units.any fun u => !(u.effects.isEmpty && u.layers.isEmpty) then w.units.map fun u => if u.mode == .dead then u else {u with effects := Active.next u.effects, layers := Layer.grow u.layers w.now u.hurtAt} else w.units
+    -- Most heroes have no effect and get nothing back on this tick, and they stay the same objects.
     heroes := w.heroes.map fun m =>
       let health := match m.pack.heals with | some r => if m.alive && !m.down && m.fell.isNone && m.pack.health < m.pack.most && r.due w.now m.hurtAt then min m.pack.most (m.pack.health+r.gain) else m.pack.health | none => m.pack.health
+      if m.pack.effects.isEmpty && health = m.pack.health && (m.down || m.pack.layers.all (·.heals.isNone)) then m else
       {m with pack := {m.pack with health, effects := Active.next m.pack.effects, layers := if m.down then m.pack.layers else Layer.grow m.pack.layers w.now m.hurtAt}}}
 
 end Internal
